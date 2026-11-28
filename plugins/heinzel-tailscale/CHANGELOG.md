@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.11
+
+`hz tailscale status` and the assistant's status tool report sharing as ready once the web app has verified it,
+instead of staying on "Turning on…". They check that the Tailscale route matches what the web app verified and that
+the web app still answers on this computer.
+
 ## 0.9.10
 
 Turn sharing on after reinstall to adopt an existing private Tailscale Serve route that already points to the

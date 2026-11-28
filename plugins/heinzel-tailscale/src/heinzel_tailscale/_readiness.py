@@ -1,7 +1,15 @@
 """Only an authenticated owning web instance can confirm its bound listener and loaded origin policy."""
 
+import contextlib
+import json
 import logging
+import os
+import socket
+import tempfile
 import time
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import cast
 
 from heinzel import CurrentUser, HeinzelError, LocalWebRuntime
 
@@ -9,6 +17,67 @@ from heinzel_tailscale._mapping import Mapping
 
 _LOG = logging.getLogger(__name__)
 _EVENT = "tailscale.status.finish"
+RECORD = "web-ready.json"
+
+
+def listening(port: int) -> bool:
+    """Whether something accepts a connection on this machine's loopback `port` within half a second."""
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+class ReadyRecord:
+    """What the web owner verified, for a CLI or MCP process that has no listener of its own (bead ws6g).
+
+    `{origin, backend_port, verified_at}` in the plugin's state folder, written atomically and readable by this user
+    only. It never makes a status ready by itself: the reader also needs the same mapping in Tailscale and a live
+    loopback listener on that port, so a record a crash left behind changes nothing.
+    """
+
+    def __init__(self, state_dir: Path) -> None:
+        """Keep the record in `<state_dir>/tailscale`."""
+        self.path = state_dir / "tailscale" / RECORD
+
+    def keep(self, mapping: Mapping) -> None:
+        """Record a verified mapping; a full or locked disk only loses the record, never the status."""
+        data = {
+            "origin": mapping.origin,
+            "backend_port": mapping.backend_port,
+            "verified_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        }
+        with contextlib.suppress(OSError):
+            self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            handle, temporary = tempfile.mkstemp(dir=self.path.parent, prefix=".web-ready-", suffix=".json")
+            try:
+                with os.fdopen(handle, "w", encoding="utf-8") as file:
+                    json.dump(data, file)
+                Path(temporary).replace(self.path)
+            except BaseException:
+                Path(temporary).unlink(missing_ok=True)
+                raise
+
+    def clear(self) -> None:
+        """Forget the record: sharing is off, so the CLI reports off with the right target."""
+        with contextlib.suppress(OSError):
+            self.path.unlink(missing_ok=True)
+
+    def confirms(self, mapping: Mapping) -> bool:
+        """Whether the web owner verified exactly this mapping and its listener still answers on loopback."""
+        try:
+            data: object = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        if not isinstance(data, dict):
+            return False
+        record = cast("dict[str, object]", data)
+        return (
+            record.get("origin") == mapping.origin
+            and record.get("backend_port") == mapping.backend_port
+            and listening(mapping.backend_port)
+        )
 
 
 class SharingReadiness:
