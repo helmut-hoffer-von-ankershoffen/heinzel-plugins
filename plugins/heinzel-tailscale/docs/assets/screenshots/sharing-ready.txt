@@ -1,6 +1,5 @@
 Skip to content
 Heinzelmännchen
-Heinzelmännchen
 Contracts
 Team graph
 Organisation
@@ -13,7 +12,7 @@ Today
 
 Nothing needs you right now. Ask anything below.
 
-v0.9.56
+v0.9.58
 Updates, off
 0
 System health, warning

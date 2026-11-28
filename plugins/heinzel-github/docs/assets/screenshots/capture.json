@@ -1,21 +1,21 @@
 {
   "format": 2,
   "plugin": "heinzel-github",
-  "core_version": "0.9.56",
+  "core_version": "0.9.58",
   "inputs_sha256": "78f7f5e87ff4a90abeabf5860d0b06095eef357588756a17852ae6548b1001a8",
   "images": {
-    "docs/assets/screenshots/workflow-collection.png": "2eeac8f732a6bc5013a8013bf6465f879a33f0b2913c3a124cc31e7f5e9cbb35",
-    "docs/assets/screenshots/workflow-context.png": "99083b3298b151b8bb0cd6f322c9bd7b3a2532a06d618b4a56f012279701d993",
-    "docs/assets/screenshots/merged-work.png": "e02c200fb34fd2a0c6348545bd99f4ff85d144d1bc20c5c3a1619e7906a78623",
-    "docs/assets/screenshots/issue-changes.png": "9f6482200efa429b26eceef7eb74048da5a9f054238ad09ea4e28ff002f58cb6",
+    "docs/assets/screenshots/workflow-collection.png": "a1b2f3e98a55d55e4471db5f0fc5b98ca7ab1b1ea5bb016a5dedf8b31a71a045",
+    "docs/assets/screenshots/workflow-context.png": "02a2514b02093c6742071559fb16236ba11f124e862331703826b1940badd454",
+    "docs/assets/screenshots/merged-work.png": "9fe8c0b3f809fd8135828bb29593517b9ccb031da4abbe2147a228f7a9a98cd5",
+    "docs/assets/screenshots/issue-changes.png": "af3589d1ac243888361250db353f3fea2e0054fedef0a05d943f3805c2cba7ea",
     "docs/assets/screenshots/merged-cli.png": "64627cdc9e333b9330f89b9713ce629fd8617801ac95ad1c94c037f83a6d5171",
     "docs/assets/screenshots/issues-json.png": "27909799fbe4fa0e56c903a62df0069ad5a576140650617a12ca23d9f27e79c8"
   },
   "transcripts": {
-    "workflow-collection.txt": "3f2f6de0cf0ff0c58909783c4a061d3ed63de94ee83ecd5b6f9411803aa9691b",
-    "workflow-context.txt": "09d07cc21a24c8738aabf3ad64d0eba9557f56c4e75a72b87f7ceee62247f1e6",
-    "merged-work.txt": "0c53991d30cf27b05e141c2e69a6853de229202facbf6f907b9d04d216b9b629",
-    "issue-changes.txt": "26ac5eb79482bf2988ca21b6a4c354b24bf41ecd6b0e39ab8a176452b793c4ca",
+    "workflow-collection.txt": "8e9927b7764907366669876c455221cfcd6a2df99f493e4a45eb75f7b5348721",
+    "workflow-context.txt": "a20b94ed537d099800ce452e603be896e444ba2d58dce11cf5dbd21a3e1bf1bc",
+    "merged-work.txt": "7c98401054f0c28b124d8b0ae6d8588f0e71a534120532235abb85afc66a060a",
+    "issue-changes.txt": "91f6ce4a1fa8a9eb9cb8acfd647db6f7a8cb1d2cdf1917d2c68febf565048cd1",
     "merged-cli.txt": "e4df52085e704c49ba37bd75f62656de48cd879405856220a53bcebb7efdebb4",
     "issues-json.txt": "a866c9bd0fe09d6dc1355428d53f5ce30511912b71452e84e925b65b89f104b0"
   }
