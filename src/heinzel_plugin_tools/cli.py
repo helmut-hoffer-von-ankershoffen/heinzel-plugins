@@ -172,7 +172,8 @@ def run(command: list[str], *, cwd: Path = ROOT, env: dict | None = None, timeou
     environment = child_environment(env)
     executable = resolve_executable(arguments[0], environment)
     print("→ " + " ".join(arguments), flush=True)
-    result = subprocess.run(  # noqa: S603 - resolved executable, validated argument vector, no shell
+    # A resolved executable and a validated argument vector, without a shell.
+    result = subprocess.run(  # noqa: S603
         arguments, executable=executable, cwd=cwd, env=environment, check=False, timeout=timeout
     )
     print(f"{'✓' if result.returncode == 0 else '✗'} {arguments[0]}: {time.monotonic() - started:.2f}s", flush=True)
