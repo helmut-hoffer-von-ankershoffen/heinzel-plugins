@@ -122,7 +122,8 @@ def test_the_workflow_opens_one_pr_per_plugin_without_secrets_in_the_capture():
     assert 'if [ "$AUTOMERGE" = true ]' in script and "gh pr merge" in script
     assert "--force" not in script
     expression = "${{ secrets.GALLERY_REFRESH_TOKEN || github.token }}"
-    assert propose["steps"][0]["with"]["token"] == expression
+    assert propose["steps"][0]["with"] == {"persist-credentials": False}  # no token left in .git for artifacts
+    assert 'git push "$remote"' in script and "x-access-token:$GH_TOKEN" in script
     assert (
         next(step for step in propose["steps"] if "gh pr create" in step.get("run", ""))["env"]["GH_TOKEN"]
         == expression
