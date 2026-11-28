@@ -106,8 +106,13 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+    # A PR opened with the default token starts no CI, so merge mode would never merge. Owner's choice: the optional
+    # secret GALLERY_REFRESH_TOKEN (contents and pull requests write on this repository), or the repository setting
+    # "Allow GitHub Actions to create and approve pull requests" plus a manual CI run per recapture PR.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ secrets.GALLERY_REFRESH_TOKEN || github.token }}
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           python-version: "3.15"
@@ -118,7 +123,7 @@ jobs:
           path: ${{ runner.temp }}/recapture
       - name: Open one recapture PR per changed plugin
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GALLERY_REFRESH_TOKEN || github.token }}
           VERSION: ${{ needs.plan.outputs.version }}
           AUTOMERGE: ${{ needs.plan.outputs.automerge }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
