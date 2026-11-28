@@ -3,8 +3,10 @@
 import json
 import logging
 from datetime import datetime
+from typing import Annotated
 
 import pytest
+import typer
 from heinzel import CodeHost, Config, Issue, Kernel, Module, PullRequest, Tracker, Window
 from heinzel.heads.cli import build
 from typer.testing import CliRunner
@@ -44,28 +46,32 @@ def digest() -> Module:
 
 
 def hz(kernel: Kernel, *args: str) -> tuple[int, object]:
-    """Run `hz ... --json`: the exit code and the parsed result; for a failure, just its message."""
     result = CliRunner().invoke(build(kernel), [*args, "--json"])
     try:
         output = json.loads(result.output)
     except json.JSONDecodeError:
-        output = result.output
-    return result.exit_code, failure_message(output) if result.exit_code else output
+        return result.exit_code, result.output
+    failed = result.exit_code and isinstance(output, dict) and isinstance(output.get("error"), str)
+    return result.exit_code, f"Error: {output['error']}" if failed else output  # a JSON error reads like the text
 
 
-def failure_message(output: object) -> object:
-    """The message of a failed command, as Core prints it under `--json`: `Error: ...` text or an `error` object."""
-    if isinstance(output, dict) and isinstance(output.get("error"), str):
-        return output["error"]
-    if isinstance(output, str):
-        return output.strip().removeprefix("Error:").strip()
-    return output
+@pytest.mark.parametrize(
+    "printed",
+    ["Error: gh is missing", json.dumps({"error": "gh is missing", "code": "not_supported"})],
+)
+def test_a_failure_reads_the_same_as_text_or_as_a_json_error_object(monkeypatch, printed):
+    """Core prints a failure under `--json` as `Error: ...` text or as an `{error, code}` object (aj7c)."""
+    app = typer.Typer()
 
+    @app.command()
+    def fail(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
+        assert as_json
+        typer.echo(printed, err=True)
+        raise typer.Exit(1)
 
-def test_a_failure_reads_the_same_as_text_or_as_a_json_error_object():
-    assert failure_message("Error: gh is missing\n") == "gh is missing"
-    assert failure_message({"error": "gh is missing", "code": "not_supported"}) == "gh is missing"
-    assert failure_message({"checks": []}) == {"checks": []}  # a result that sets the exit code stays as it is
+    monkeypatch.setitem(globals(), "build", lambda _kernel: app)
+    code, output = hz(None)  # type: ignore[arg-type]  # the patched build ignores it
+    assert (code, str(output).strip()) == (1, "Error: gh is missing")
 
 
 @pytest.fixture
@@ -133,6 +139,7 @@ def test_without_gh_the_command_and_doctor_say_how_to_install_it(github_kernel, 
     code, output = hz(kernel, "digest", "merged", "acme/widgets", SINCE, UNTIL)
     assert code != 0
     assert str(output).split() == [
+        "Error:",
         *INSTALL_GH.split(),
         "then",
         "run",
