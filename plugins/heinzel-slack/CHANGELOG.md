@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+A CLI delete waits, at most 3 seconds, for the Withdrawn edit before the process exits.
+
 ## 0.3.2
 
 Bound SlackCLI subprocess cleanup and preserve process-group ownership while retiring the child.

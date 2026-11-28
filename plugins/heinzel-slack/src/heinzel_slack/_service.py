@@ -1,5 +1,6 @@
 """The engine behind the channel: deliver a notice, share a draft, bring back an exact, owner-bound answer."""
 
+import atexit
 import hashlib
 import threading
 import time
@@ -37,6 +38,8 @@ CHANNEL = "slack"
 SELF_ACTION = "hz_self_"
 """Prefix of a self-channel question button's `action_id` (ADR 0160); approvals use `hz_approve` and `hz_decline`."""
 Outcome = Literal["approved", "declined", "expired", "superseded"]
+WITHDRAW_GRACE = 3.0
+"""Seconds a process waits at most, at exit, for Withdrawn edits still on their way (a CLI delete exits at once)."""
 
 
 class Metadata(BaseModel):
@@ -91,6 +94,7 @@ class SlackService:
         self._lock = threading.Lock()
         self._counts = {"approved": 0, "declined": 0, "refused": 0}
         self.withdrawing: list[threading.Thread] = []
+        self._draining = False
 
     @property
     def store(self) -> Store:
@@ -257,7 +261,8 @@ class SlackService:
         `request_id` is the host's id (stored as `external`, its row id is `slot(request_id)`), so a draft stored
         before a post that never got a receipt is found too; `reference` is the receipt's, when there was one. A
         posted message is withdrawn in Slack, best effort, on a background thread, replacing even a settled one
-        that still shows the draft: forgetting never waits on the network and never fails because of it.
+        that still shows the draft: forgetting never waits on the network and never fails because of it. At exit the
+        process waits for those threads, at most `WITHDRAW_GRACE` seconds in total.
         """
         keys = {key for key in (request_id, slot(request_id) if request_id else "", reference) if key}
         if not keys or (self._store is None and not (self._directory / "approvals.sqlite3").exists()):
@@ -272,7 +277,16 @@ class SlackService:
                     thread = threading.Thread(target=self._withdraw, args=where, name="slack-withdraw", daemon=True)
                     self.withdrawing.append(thread)
                     thread.start()
+                    if not self._draining:
+                        self._draining = True
+                        atexit.register(self.drain)
         self.store.forget(keys)
+
+    def drain(self, timeout: float | None = None) -> None:
+        """Wait for started withdrawals, together at most `timeout` (`WITHDRAW_GRACE`) seconds; run at exit."""
+        deadline = time.monotonic() + (WITHDRAW_GRACE if timeout is None else timeout)
+        for thread in list(self.withdrawing):
+            thread.join(max(0.0, deadline - time.monotonic()))
 
     def _withdraw(self, team: str, owner: str, channel: str, ts: str) -> None:
         # Content-free: nothing of the draft is sent again, and the edit replaces the whole message.
