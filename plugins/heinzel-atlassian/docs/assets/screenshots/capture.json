@@ -1,17 +1,17 @@
 {
   "format": 2,
   "plugin": "heinzel-atlassian",
-  "core_version": "0.9.56",
+  "core_version": "0.9.58",
   "inputs_sha256": "38c27b84c80e9a88d742272baf881c31939d050c1abedc906e5a0a65607f6062",
   "images": {
-    "docs/assets/screenshots/review-inventory.png": "ed50b65b159b8d74938ffde5e6f1327c64cb3a199707d02a3f810c98deabe43a",
-    "docs/assets/screenshots/workflow-context.png": "28cf0bb62a8374d97955638b508ba75302f1f2a321a9540f288f2012bc2bcd59",
+    "docs/assets/screenshots/review-inventory.png": "81896864b76a78d3bb9b8798747bec4e0917d488ead7eb6f4738f364ebfe0e09",
+    "docs/assets/screenshots/workflow-context.png": "bc7a5f0db200313a7a55ee403dd0b9f137ff5934b753c0823d827ca2583f3bc0",
     "docs/assets/screenshots/issues-json.png": "3d382450dbdfa292bef30950879d86395ada9ac612462d3838e63f2c15eb2d19",
     "docs/assets/screenshots/confluence-cli.png": "700df0383f176cc32cbc6a7a75a61127115099cfa34109ea8c130ee076ea8d62"
   },
   "transcripts": {
-    "review-inventory.txt": "9b750c92a48f9b1e1437e3c7ce584b72e0e9ba612072be1895f1c1d06224b056",
-    "workflow-context.txt": "ff3312d67fd72ccc5e7d14975be038b6af3e639360822da06959c2c6bc3e0ef4",
+    "review-inventory.txt": "3450edd17e16e4a2e3758d6ccc0fcf852badf88cf91473449aedb9a9b8eaf841",
+    "workflow-context.txt": "95a1bba0bcede9e24545a1a6925afffe82fc33f09628bcfca7644e954ba755c8",
     "issues-json.txt": "aac6434c0d1d1dece3ee23798229598f722dbee48a9bc4a854dfc3d6fb532cdc",
     "confluence-cli.txt": "dbac0428b2123fd6cfb248be30010051986995ee83bfa9e33b4b1a272541b710"
   }
