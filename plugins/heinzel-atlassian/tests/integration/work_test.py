@@ -18,11 +18,9 @@ BOUND = Config(files=(), data={"atlassian": {"site_url": SITE}})
 def hz(kernel, *args: str):
     result = CliRunner().invoke(build(kernel), [*args, "--json"])
     try:
-        output = json.loads(result.output)
+        return result.exit_code, json.loads(result.output)
     except json.JSONDecodeError:
         return result.exit_code, result.output
-    failed = result.exit_code and isinstance(output, dict) and isinstance(output.get("error"), str)
-    return result.exit_code, f"Error: {output['error']}" if failed else output  # a JSON error reads like the text
 
 
 @pytest.fixture

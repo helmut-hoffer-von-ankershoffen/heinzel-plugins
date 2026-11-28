@@ -3,10 +3,8 @@
 import json
 import logging
 from datetime import datetime
-from typing import Annotated
 
 import pytest
-import typer
 from heinzel import CodeHost, Config, Issue, Kernel, Module, PullRequest, Tracker, Window
 from heinzel.heads.cli import build
 from typer.testing import CliRunner
@@ -48,30 +46,9 @@ def digest() -> Module:
 def hz(kernel: Kernel, *args: str) -> tuple[int, object]:
     result = CliRunner().invoke(build(kernel), [*args, "--json"])
     try:
-        output = json.loads(result.output)
+        return result.exit_code, json.loads(result.output)
     except json.JSONDecodeError:
         return result.exit_code, result.output
-    failed = result.exit_code and isinstance(output, dict) and isinstance(output.get("error"), str)
-    return result.exit_code, f"Error: {output['error']}" if failed else output  # a JSON error reads like the text
-
-
-@pytest.mark.parametrize(
-    "printed",
-    ["Error: gh is missing", json.dumps({"error": "gh is missing", "code": "not_supported"})],
-)
-def test_a_failure_reads_the_same_as_text_or_as_a_json_error_object(monkeypatch, printed):
-    """Core prints a failure under `--json` as `Error: ...` text or as an `{error, code}` object (aj7c)."""
-    app = typer.Typer()
-
-    @app.command()
-    def fail(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
-        assert as_json
-        typer.echo(printed, err=True)
-        raise typer.Exit(1)
-
-    monkeypatch.setitem(globals(), "build", lambda _kernel: app)
-    code, output = hz(None)  # type: ignore[arg-type]  # the patched build ignores it
-    assert (code, str(output).strip()) == (1, "Error: gh is missing")
 
 
 @pytest.fixture
