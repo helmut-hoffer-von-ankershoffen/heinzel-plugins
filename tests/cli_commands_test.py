@@ -762,3 +762,30 @@ def test_an_unrecognized_heinzel_prefixed_dependency_is_treated_as_a_sibling(col
     project.metadata["project"]["dependencies"].append("heinzel-never-installed")
     with pytest.raises(ValueError, match="sibling plugin distribution"):
         cli.boundaries(project)
+
+
+@pytest.mark.parametrize("mode", ["render_check", "verify"])
+def test_gallery_comparisons_pin_the_core_the_capture_recorded(collection, monkeypatch, mode):
+    seen = []
+    monkeypatch.setattr(cli, "recorded_core", lambda project: "https://files.example/recorded.whl")
+    monkeypatch.setattr(cli.subprocess, "call", lambda command, **_: seen.append(command) or 0)
+    assert cli.capture_plugin(project_in(collection), None, **{mode: True}) == 0
+    assert seen[0][seen[0].index("--core") + 1] == "https://files.example/recorded.whl"
+
+
+def test_an_explicit_core_and_a_new_capture_never_use_the_recorded_core(collection, monkeypatch):
+    seen = []
+    monkeypatch.setattr(cli, "recorded_core", lambda project: pytest.fail("recorded Core must not be consulted"))
+    monkeypatch.setattr(cli.subprocess, "call", lambda command, **_: seen.append(command) or 0)
+    assert cli.capture_plugin(project_in(collection), "candidate.whl", render_check=True) == 0
+    assert cli.capture_plugin(project_in(collection), None) == 0
+    assert seen[0][seen[0].index("--core") + 1] == "candidate.whl"
+    assert "--core" not in seen[1]
+
+
+def test_a_comparison_without_an_installable_recorded_core_uses_the_newest(collection, monkeypatch):
+    seen = []
+    monkeypatch.setattr(cli, "recorded_core", lambda project: None)
+    monkeypatch.setattr(cli.subprocess, "call", lambda command, **_: seen.append(command) or 0)
+    assert cli.capture_plugin(project_in(collection), None, render_check=True) == 0
+    assert "--core" not in seen[0]
