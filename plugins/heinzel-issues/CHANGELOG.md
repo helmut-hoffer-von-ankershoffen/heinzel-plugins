@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- The plugin-local `make` targets use the current plugin tools (0.4.2), so `make check-fast` no longer stops on
+  an unsupported vendor manifest.
+
 ## 0.3.0
 
 - Every report becomes a bead the team's schema accepts: kind, priority, `phase:idea`, repo, area, severity for a

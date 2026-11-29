@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.3
 
+The plugin-local `make` targets use the current plugin tools (0.4.2).
 A CLI delete waits, at most 3 seconds, for the Withdrawn edit before the process exits.
 An approved or declined message that is replaced later keeps its Approved or Declined ending.
 
