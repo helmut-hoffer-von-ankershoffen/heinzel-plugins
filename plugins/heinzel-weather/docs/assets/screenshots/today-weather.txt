@@ -68,7 +68,7 @@ Clear sky
 
 Nothing needs you right now. Ask anything below.
 
-v0.9.59+g0934164d0
+v0.9.59
 Updates, off
 0
 System health, warning

@@ -1,21 +1,21 @@
 {
   "format": 2,
   "plugin": "heinzel-weather",
-  "core_version": "0.9.59+g0934164d0",
+  "core_version": "0.9.59",
   "inputs_sha256": "1bf88b1a49f60ed612081b39a72cd8f3923b8e28bb3069dbf8292b9079914237",
   "images": {
-    "docs/assets/screenshots/today-weather.png": "71f647e147006f6f1da0afb3f70d9ddd399b9a005b2e72cdf49a5435ca74306a",
+    "docs/assets/screenshots/today-weather.png": "cfa4cefdb9644055616eae540105e03dd1ddb2c154bb50255d5a1d2c4c594f81",
     "docs/assets/screenshots/weather-detail.png": "ab3826e3b8455191073655df664280bf128326cd92f75b240e5cecd9c1b420ad",
-    "docs/assets/screenshots/weather-page.png": "5f24dc0e058ee856e7f3c151fd4a510ce7cd1fe4cf15a9f1fb137f52e346eb55",
-    "docs/assets/screenshots/phone-weather.png": "c070c65d2a8b11e2b601dfb92e265d938b424a95bf61d0d5af073545e1a82bb9",
+    "docs/assets/screenshots/weather-page.png": "1f20c3dca252af9f1b2c8d9e92d3d885511d2361eb520b5883b2078bc35da51a",
+    "docs/assets/screenshots/phone-weather.png": "1652e4578478fbeb44b9e04c0f3c33d43ba373e5074509bdb32e66d23a8ffcca",
     "docs/assets/screenshots/cli-weather.png": "71b3f9d23c8b638b2d5f1dd167624092d6c80ef6151303da19c7676a38b3b15c",
     "docs/assets/screenshots/cli-forecast.png": "a7bbaca71180265eafddbfb8c79c7e4afa148f6d41f9bd48d2e175530e75a18a"
   },
   "transcripts": {
-    "today-weather.txt": "421ccfdbebb150ce6965b49effe195e78545ea6de8cfacebb14385ff03331ce0",
-    "weather-detail.txt": "46eadacaca83311d524035fa78b3b61ae5f2de994f4eb66c61f56df0f0401474",
-    "weather-page.txt": "4c82afd410e9c3b63f83aff4a9e04c53789cbc6b2fc2c930c3a173530cd4c5b4",
-    "phone-weather.txt": "3d68ce8b07c03ac9f7cdaa9b1ac50f248bb9c547a12e80f5f1be1dae9b54df24",
+    "today-weather.txt": "7b664659955c460b973b499dc8b8ea101986bf83b5c670b835515e6e86bdc5f6",
+    "weather-detail.txt": "e75d3aeb05a84903632415c3a792bb9be368188399959da0b989f24251e8e790",
+    "weather-page.txt": "e8cba45596f82efef3d175d3497ac2e5bbd8d532954daee155ac7ee08f720163",
+    "phone-weather.txt": "3383770fda41392211560d5137fec6bfa3909cf8314a2fc94ad9eba2ae4da760",
     "cli-weather.txt": "6a2fba007fcf1e2fc362a66bd59844d8aad7228ce5ef8352cab3c08edd3e6ee3",
     "cli-forecast.txt": "2fc2ea8b6b92c9139b6d004e94a367066f8ed7e19ed9b41fd8fab01b13c3b647"
   }
