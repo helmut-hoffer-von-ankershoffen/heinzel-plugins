@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 const require = createRequire(new URL("../../web/package.json", import.meta.url));
 const {chromium} = require("playwright-core");
+import {openAppWithSetupClosed} from "./app-ready.mjs";
 const [url] = process.argv.slice(2);
 const browser = await chromium.launch().catch(() => chromium.launch({channel:"chrome"}));
 try {
   const page = await browser.newPage({viewport:{width:1280,height:900}});
   await page.addInitScript(() => localStorage.setItem("hz.onboarding", JSON.stringify({step:"you", visited:[], closed:true})));
-  await page.goto(url);
-  await page.locator("#splash").waitFor({state:"hidden"});
+  await openAppWithSetupClosed(page, url);
   // Not scoped to the footer: when the meter doesn't fit, "More status items" shows it in a popover outside it.
   const control = page.locator('[data-footer-content="resource:machine"] button').first();
   for (const width of [1280,360,390]) {
