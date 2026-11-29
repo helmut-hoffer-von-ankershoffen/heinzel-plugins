@@ -234,6 +234,34 @@ def test_submit_cleans_text_and_reports_received(tmp_path):
         service(tmp_path, tracker).submit("   ")
 
 
+class SchemaTracker(FakeTracker):
+    def __init__(self):
+        super().__init__()
+        self.filed = []
+
+    def submit(self, title, body, attachments=(), *, filing=None):
+        self.filed.append(filing)
+        return super().submit(title, body, attachments)
+
+
+def test_a_connector_that_takes_the_filing_gets_it_and_one_that_does_not_is_called_without(tmp_path):
+    schema = SchemaTracker()
+    service(tmp_path, schema).submit("Saving crashes", kind="bug", usable="no")
+    (filing,) = schema.filed
+    assert (filing.type, filing.priority, filing.labels) == ("bug", 1, ["bug", "phase:idea", "core", "sev:critical"])
+    plain = FakeTracker()
+    assert service(tmp_path, plain).submit("Saving crashes", kind="bug").details.id == "t-1"
+
+
+def test_an_agents_incomplete_fields_never_reach_the_connector(tmp_path):
+    from heinzel_issues import ReportFields
+
+    schema = SchemaTracker()
+    with pytest.raises(TrackerError, match="exactly one size is required"):
+        service(tmp_path, schema).submit("Saving crashes", fields=ReportFields(kind="bug", priority=1))
+    assert schema.filed == []
+
+
 def test_done_work_shows_its_release(tmp_path):
     tracker = FakeTracker()
     tracker.submit("Clock", "Clock")
@@ -413,3 +441,11 @@ def test_watch_does_not_announce_release_for_no_longer_visible_report(tmp_path):
     issues.clock = lambda: T0 + timedelta(hours=1)
     assert issues.watch(notices).changes == []
     assert notices.sent == []
+
+
+def test_a_tracker_method_whose_parameters_cannot_be_read_takes_no_fields():
+    from heinzel_issues._service import takes
+
+    assert takes(FakeTracker().submit, "attachments")
+    assert not takes(FakeTracker().submit, "filing")
+    assert not takes(int, "filing")

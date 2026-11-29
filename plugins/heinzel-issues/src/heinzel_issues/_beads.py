@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from heinzel_issues._contract import Attachment, Task, TaskState, TrackerError
 from heinzel_issues._identity import access
+from heinzel_issues._schema import INCOMPLETE, Filing
 
 REFUSED = "The tracker refused"
 TIMEOUT = 30
@@ -51,6 +52,20 @@ def reporter() -> str:
         return getpass.getuser()
     except (OSError, KeyError):
         return "heinzel-issues"
+
+
+AUTHORS = ("human", "heinzel")
+"""Who files through Issues; Beads records the author as `<by>/<principal>` (bead schema, `created_by`)."""
+
+
+def author(by: str, actor: str) -> str:
+    """The author Beads records for `actor` filing as `by`: `human/<principal>`."""
+    return f"{by}/{actor}"
+
+
+def authored(created_by: str | None, actor: str) -> bool:
+    """Whether `actor` wrote an item: as recorded since the bead schema, or plainly before it."""
+    return created_by == actor or created_by in {author(by, actor) for by in AUTHORS}
 
 
 def flag(name: str, value: str) -> str:
@@ -193,8 +208,12 @@ class BeadsTracker:
             raise TrackerError(msg)
         return found
 
-    def submit(self, title: str, body: str, attachments: Sequence[Attachment] = ()) -> Task:
-        """Create an open item with the Issues label; attachments are copied next to the database.
+    def submit(
+        self, title: str, body: str, attachments: Sequence[Attachment] = (), filing: Filing | None = None
+    ) -> Task:
+        """Create an open item with the Issues label and `filing`'s schema fields in one `bd create`.
+
+        Attachments are copied next to the database.
 
         Raises:
             TrackerError: If `bd` fails.
@@ -202,34 +221,58 @@ class BeadsTracker:
         caller = access()
         if not caller.can_write:
             raise TrackerError("This credential cannot submit a report.")
-        row = self._one(self.run(self.create_args(title, self._settings.labels, caller.actor), stdin=body or title))
-        if row.created_by != caller.actor or self._settings.label not in row.labels:
+        labels = [*self._settings.labels, *(filing.labels if filing else ())]
+        actor = author(filing.by, caller.actor) if filing else caller.actor
+        row = self._one(self.run(self.create_args(title, labels, actor, filing), stdin=body or title))
+        if not authored(row.created_by, caller.actor) or self._settings.label not in row.labels:
             raise TrackerError("The tracker did not confirm the report owner.")
         if attachments:
             saved = [self.save_attachment(row.id, attachment) for attachment in attachments]
             note = "\n".join(f"{ATTACHMENT_NOTE}{path}" for path in saved)
             task_id = row.id
             row = self._one(
-                self.run(["update", task_id, flag("--append-notes", note), "--json", flag("--actor", caller.actor)])
+                self.run(["update", task_id, flag("--append-notes", note), "--json", flag("--actor", actor)])
             )
-            if row.id != task_id or row.created_by != caller.actor or self._settings.label not in row.labels:
+            mine = authored(row.created_by, caller.actor)
+            if row.id != task_id or not mine or self._settings.label not in row.labels:
                 raise TrackerError("The tracker did not confirm the report owner.")
         return _task(row)
 
     @staticmethod
-    def create_args(title: str, labels: Sequence[str], actor: str) -> builtins.list[str]:
-        """The `bd create` call for a report: the title and the actor only ever as the value of their own flag."""
-        return [
-            "create",
-            flag("--title", title),
-            "--body-file",
-            "-",
-            flag("--labels", ",".join(labels)),
-            "--type",
-            "task",
-            "--json",
-            flag("--actor", actor),
+    def create_args(title: str, labels: Sequence[str], actor: str, filing: Filing | None = None) -> builtins.list[str]:
+        """The `bd create` call for a report: the title and the actor only ever as the value of their own flag.
+
+        With `filing`, its type, priority, metadata and acceptance criteria go into the same call (bead schema 4.3).
+        """
+        head = ["create", flag("--title", title), "--body-file", "-", flag("--labels", ",".join(dict.fromkeys(labels)))]
+        return [*head, *create_flags(filing.fields() if filing else {}), "--json", flag("--actor", actor)]
+
+    def complete(self, task_id: str, actor: str, filing: Filing) -> Task:
+        """Write `filing` onto an item created without it: the fallback for a create that takes no fields.
+
+        If that fails the item stays, marked `inferred=incomplete` when that much can still be written, so the next
+        sweep completes it; the person who sent it still gets the receipt.
+
+        Raises:
+            TrackerError: If the item is not this person's.
+        """
+        recorded = author(filing.by, actor)
+        args = [
+            "update",
+            task_id,
+            flag("--type", filing.type),
+            flag("--priority", str(filing.priority)),
+            *(flag("--add-label", label) for label in filing.labels),
+            *(flag("--set-metadata", f"{key}={value}") for key, value in filing.metadata.items()),
+            *([flag("--acceptance", filing.acceptance)] if filing.acceptance else []),
         ]
+        for attempt in (args, ["update", task_id, flag("--set-metadata", f"inferred={INCOMPLETE}")]):
+            try:
+                self.run([*attempt, "--json", flag("--actor", recorded)])
+                break
+            except TrackerError:
+                continue
+        return self.created(task_id, actor)
 
     def mine(self, row: "_Row") -> bool:
         """Whether Issues may show the item: it carries the Issues label and this person sent it.
@@ -238,7 +281,7 @@ class BeadsTracker:
         """
         current = access()
         return self._settings.label in row.labels and (
-            row.created_by == current.actor or (current.legacy_owner and row.created_by == reporter())
+            authored(row.created_by, current.actor) or (current.legacy_owner and row.created_by == reporter())
         )
 
     def list(self) -> builtins.list[Task]:
@@ -273,7 +316,7 @@ class BeadsTracker:
     def created(self, task_id: str, actor: str) -> Task:
         """Confirm a newly created row belongs to this call's authenticated actor."""
         row = self.owned(task_id)
-        if row.created_by != actor:
+        if not authored(row.created_by, actor):
             raise TrackerError("The tracker did not confirm the report owner.")
         return _task(row)
 
@@ -295,14 +338,19 @@ class BeadsTracker:
         if not caller.can_write:
             raise TrackerError("This credential cannot close a report.")
         row = self.owned(task_id)
-        if row.created_by != actor:
+        if not authored(row.created_by, actor):
             raise TrackerError(f"There is no item {task_id}.")
         if row.status == "closed":
             return _task(row)
         closed = self._one(
             self.run(["close", task_id, "--reason=Closed by requester", "--json", flag("--actor", actor)])
         )
-        if closed.id != task_id or closed.created_by != actor or not self.mine(closed) or closed.status != "closed":
+        if (
+            closed.id != task_id
+            or not authored(closed.created_by, actor)
+            or not self.mine(closed)
+            or closed.status != "closed"
+        ):
             raise TrackerError("The tracker did not confirm the report was closed.")
         return _task(closed)
 
@@ -418,7 +466,7 @@ def _task(row: _Row) -> Task:
         body=row.description,
         state=state_of(row.status),
         status=row.status,
-        can_close=access().can_write and row.created_by == access().actor and row.status != "closed",
+        can_close=access().can_write and authored(row.created_by, access().actor) and row.status != "closed",
         created_at=row.created_at,
         updated_at=row.updated_at,
         closed_at=row.closed_at,
@@ -426,6 +474,16 @@ def _task(row: _Row) -> Task:
         attachments=tuple(Path(ref).name for ref in attachment_refs(row.notes)),
         references=references,
     )
+
+
+FIELDS = ("type", "priority", "metadata", "acceptance")
+"""The Beads fields a create takes besides title, body, labels and actor (ADR 0178)."""
+
+
+def create_flags(fields: Mapping[str, str]) -> builtins.list[str]:
+    """`bd create` flags for `fields`, each value only ever the value of its own flag; type `task` if none given."""
+    given = {"type": "task", **fields}
+    return [flag(f"--{name}", given[name]) for name in FIELDS if given.get(name)]
 
 
 ATTACHMENT_NOTE = "Attachment: "
@@ -467,14 +525,35 @@ class BeadsBoard:
         inside = [row for row in rows if window.since <= row.updated_at < window.until]
         return [self._issue(row) for row in sorted(inside, key=lambda row: row.updated_at)]
 
-    def create(self, project: str, title: str, body: str, reporter: str, labels: builtins.list[str]) -> Issue:
-        """Open an item labelled `project` and `labels`, created by `reporter`."""
+    def create(
+        self,
+        project: str,
+        title: str,
+        body: str,
+        reporter: str,
+        labels: builtins.list[str],
+        *,
+        fields: Mapping[str, str] | None = None,
+    ) -> Issue:
+        """Open an item labelled `project` and `labels`, created by `reporter`, with Beads `fields` in the same call.
+
+        `fields` are `type`, `priority`, `metadata` (a JSON object of text values) and `acceptance` (ADR 0178); a
+        field Beads has no flag for is refused, never dropped.
+
+        Raises:
+            HeinzelError: For a label or field Beads cannot take.
+        """
         tags = list(dict.fromkeys([project, *labels]))
         for label in tags:
             if not _LABEL.fullmatch(label):
                 msg = f"{label!r} cannot be a label."
                 raise HeinzelError(msg)
-        return self._issue(self._call(self._beads.row, self._beads.create_args(title, tags, reporter), body or title))
+        if unknown := sorted(set(fields or {}) - set(FIELDS)):
+            msg = f"Beads takes no field {', '.join(unknown)}; it takes {', '.join(FIELDS)}."
+            raise HeinzelError(msg)
+        head = ["create", flag("--title", title), "--body-file", "-", flag("--labels", ",".join(tags))]
+        args = [*head, *create_flags(fields or {}), "--json", flag("--actor", reporter)]
+        return self._issue(self._call(self._beads.row, args, body or title))
 
     def claim(self, key: str, actor: str) -> Issue:
         """Beads' atomic claim: assigned to `actor` and in progress, or refused if another actor holds it."""
