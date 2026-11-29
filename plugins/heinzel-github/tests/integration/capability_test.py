@@ -3,8 +3,10 @@
 import json
 import logging
 from datetime import datetime
+from typing import Annotated
 
 import pytest
+import typer
 from heinzel import CodeHost, Config, Issue, Kernel, Module, PullRequest, Tracker, Window
 from heinzel.heads.cli import build
 from typer.testing import CliRunner
@@ -44,11 +46,51 @@ def digest() -> Module:
 
 
 def hz(kernel: Kernel, *args: str) -> tuple[int, object]:
+    """Run `hz ... --json`: the exit code and the parsed result, or the text of a failure.
+
+    Core before 0.9.59 prints a failure as `Error: ...` text, from 0.9.59 as one `{"error", "code"}` JSON object;
+    both read as the same text here.
+    """
     result = CliRunner().invoke(build(kernel), [*args, "--json"])
     try:
-        return result.exit_code, json.loads(result.output)
+        output = json.loads(result.output)
     except json.JSONDecodeError:
         return result.exit_code, result.output
+    failed = result.exit_code != 0 and isinstance(output, dict) and isinstance(output.get("error"), str)
+    return result.exit_code, f"Error: {output['error']}" if failed else output
+
+
+@pytest.mark.parametrize(
+    ("printed", "code"),
+    [
+        ("Error: gh is missing", 1),  # Core 0.9.58
+        (json.dumps({"error": "gh is missing", "code": "not_supported"}), 1),  # Core 0.9.59
+    ],
+)
+def test_a_failure_reads_the_same_as_text_or_as_a_json_error_object(monkeypatch, printed, code):
+    app = typer.Typer()
+
+    @app.command()
+    def fail(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
+        assert as_json
+        typer.echo(printed, err=True)
+        raise typer.Exit(code)
+
+    monkeypatch.setitem(globals(), "build", lambda _kernel: app)
+    exit_code, output = hz(None)  # type: ignore[arg-type]  # the patched build ignores the kernel
+    assert (exit_code, str(output).strip()) == (1, "Error: gh is missing")
+
+
+def test_a_result_that_holds_an_error_field_stays_a_result(monkeypatch):
+    app = typer.Typer()
+
+    @app.command()
+    def answer(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
+        assert as_json
+        typer.echo(json.dumps({"error": "a field of a successful answer"}))
+
+    monkeypatch.setitem(globals(), "build", lambda _kernel: app)
+    assert hz(None) == (0, {"error": "a field of a successful answer"})  # type: ignore[arg-type]
 
 
 @pytest.fixture

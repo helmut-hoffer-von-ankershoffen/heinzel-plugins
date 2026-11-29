@@ -1,6 +1,5 @@
 Skip to content
 Heinzelmännchen
-Heinzelmännchen
 Contracts
 Team graph
 Weekly work review
@@ -55,7 +54,7 @@ All contracts
 Weekly work review
 me:weekly-work-review
 by hand only
-v0.9.56
+v0.9.58
 Updates, off
 0
 System health, error

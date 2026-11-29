@@ -1,0 +1,40 @@
+# The bead schema vocabulary Issues files against (bead schema round 2, 2026-11-29).
+# Derived from the schema design until `sm work schema --export` exists; replace it with that export, same layout.
+# A newer `bead-schema.toml` (higher `schema`) in the tracker folder wins over this copy.
+schema = 1
+
+# Kind tag -> bd type.
+[kinds]
+bug = "bug"
+feature = "feature"
+documentation = "task"
+test = "task"
+refactor = "task"
+chore = "chore"
+decision = "decision"
+spike = "spike"
+epic = "epic"
+
+# Description headings each kind needs at creation.
+[headings]
+bug = ["Steps to Reproduce", "Expected", "Actual"]
+decision = ["Alternatives Considered"]
+spike = ["Goal"]
+
+[labels]
+phase = ["phase:idea", "phase:clarified", "phase:ready", "phase:building", "phase:review", "phase:shipped"]
+size = ["size:xs", "size:s", "size:m", "size:l", "size:xl"]
+severity = ["sev:critical", "sev:major", "sev:minor", "sev:trivial"]
+repo = ["core", "plugin", "sm", "apple", "desktop", "site", "management"]
+area = [
+  "cli", "ui", "web", "ios", "macos", "electron", "widget", "player", "audio", "browser", "chat", "calendar",
+  "connectors", "settings", "onboarding", "notifications", "push", "mcp", "api", "updater", "daemon", "release",
+  "ci", "queue", "copy", "design", "architecture", "kernel", "install", "icloud", "auth", "plugin-api", "process",
+]
+trait = ["flaky", "confirmed", "regression", "security", "privacy", "a11y", "perf", "i18n", "breaking"]
+waiting = ["needs-owner", "needs-design", "needs-device", "needs-screenshot", "blocked"]
+
+[metadata]
+keys = ["by", "via", "source", "found_in", "confirmed_in", "target", "fixed_in", "verified_in", "inferred"]
+by = ["human", "claude", "codex", "heinzel", "script"]
+via = ["owner", "hz-issues", "work", "review", "sweep", "ci"]

@@ -692,3 +692,65 @@ def test_a_local_core_must_be_a_wheel_file(tmp_path, name):
     other.write_text("not a wheel")
     with pytest.raises(ValueError, match="built Heinzel core wheel"):
         cli.core_archive(str(other))
+
+
+def _recorded(project, version):
+    manifest = project.directory / "docs/assets/screenshots/capture.json"
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(json.dumps({"format": 2, "plugin": project.name, "core_version": version}))
+
+
+def _version_endpoint(monkeypatch, files, seen=None):
+    class Response(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+    def urlopen(url, **_):
+        if seen is not None:
+            seen.append(url)
+        return Response(json.dumps({"urls": files}).encode())
+
+    monkeypatch.setattr(cli.urllib.request, "urlopen", urlopen)
+
+
+def test_the_gallery_gate_installs_the_core_its_capture_recorded(project, monkeypatch):
+    _recorded(project, "0.9.3")
+    seen = []
+    files = [
+        {"filename": "heinzel-0.9.3.tar.gz", "url": "https://files.example/sdist", "yanked": False},
+        {"filename": "heinzel-0.9.3-py3-none-any.whl", "url": "https://files.example/0.9.3", "yanked": False},
+    ]
+    _version_endpoint(monkeypatch, files, seen)
+    assert cli.recorded_core(project) == "https://files.example/0.9.3"
+    assert seen == ["https://pypi.org/pypi/heinzel/0.9.3/json"]
+
+
+@pytest.mark.parametrize(
+    ("recorded", "files"),
+    [
+        (None, []),  # no capture yet
+        ("0.10.0", [{"filename": "heinzel-0.10.0-py3-none-any.whl", "url": "https://x/1", "yanked": False}]),
+        ("0.9.3rc1", [{"filename": "heinzel-0.9.3rc1-py3-none-any.whl", "url": "https://x/2", "yanked": False}]),
+        ("0.9.3", [{"filename": "heinzel-0.9.3-py3-none-any.whl", "url": "https://x/3", "yanked": True}]),
+        ("0.9.3", []),
+        ("not a version", []),
+    ],
+)
+def test_an_unavailable_or_incompatible_recorded_core_falls_back_to_the_newest(project, monkeypatch, recorded, files):
+    if recorded is not None:
+        _recorded(project, recorded)
+    _version_endpoint(monkeypatch, files)
+    assert cli.recorded_core(project) is None
+
+
+def test_an_offline_recorded_core_lookup_falls_back_to_the_newest(project, monkeypatch):
+    _recorded(project, "0.9.3")
+
+    def offline(*_, **__):
+        raise cli.urllib.error.URLError("no network")
+
+    monkeypatch.setattr(cli.urllib.request, "urlopen", offline)
+    assert cli.recorded_core(project) is None

@@ -20,6 +20,11 @@ def option(args: list[str], name: str) -> str | None:
     return args[args.index(name) + 1] if name in args else None
 
 
+def options(args: list[str], name: str) -> list[str]:
+    """Every value of a repeatable flag, written `--name=value`."""
+    return [arg.split("=", 1)[1] for arg in args if arg.startswith(f"{name}=")]
+
+
 def main(args: list[str]) -> int:
     rows = json.loads(STORE.read_text()) if STORE.exists() else []
     command, rest = args[0], args[1:]
@@ -33,6 +38,10 @@ def main(args: list[str]) -> int:
             "created_at": now(),
             "updated_at": now(),
             "created_by": option(rest, "--actor") or "Ada Example",
+            "issue_type": option(rest, "--type") or "task",
+            "priority": int(option(rest, "--priority") or 2),
+            "metadata": json.loads(option(rest, "--metadata") or "{}"),
+            "acceptance_criteria": option(rest, "--acceptance") or "",
         }
         rows.append(row)
         STORE.write_text(json.dumps(rows))
@@ -53,6 +62,16 @@ def main(args: list[str]) -> int:
                 row.update(assignee=actor, status="in_progress", started_at=now())
             if notes := option(rest, "--append-notes"):
                 row["notes"] = f"{row['notes']}\n{notes}" if row.get("notes") else notes
+            if kind := option(rest, "--type"):
+                row["issue_type"] = kind
+            if priority := option(rest, "--priority"):
+                row["priority"] = int(priority)
+            row["labels"] = list(dict.fromkeys([*row["labels"], *options(rest, "--add-label")]))
+            for pair in options(rest, "--set-metadata"):
+                key, _, value = pair.partition("=")
+                row.setdefault("metadata", {})[key] = value
+            if acceptance := option(rest, "--acceptance"):
+                row["acceptance_criteria"] = acceptance
             if status := option(rest, "--status"):
                 row["status"] = status
                 if status == "in_progress":
