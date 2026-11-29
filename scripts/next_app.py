@@ -22,6 +22,7 @@ MAX_METADATA = 2 * 1024 * 1024
 EXPLICIT_METADATA_ATTEMPTS = 4
 EXPLICIT_METADATA_WAIT = 10
 PLUGINS_REPOSITORY = f"{CORE_REPOSITORY}-plugins"
+MARKER = "acceptance.json"
 STABLE_VERSION = re.compile(r"\d+\.\d+\.\d+", re.ASCII)
 
 
@@ -41,9 +42,9 @@ def download(url, limit=MAX_METADATA):
     return content
 
 
-def package(version=""):
-    suffix = f"{version}/" if version else ""
-    url = f"https://pypi.org/pypi/heinzel/{suffix}json"
+def package(version, *, attempts=EXPLICIT_METADATA_ATTEMPTS):
+    """PyPI metadata of exactly this release: the version-specific endpoint, never the cached project-level JSON."""
+    url = f"https://pypi.org/pypi/heinzel/{version}/json"
     explicit = bool(STABLE_VERSION.fullmatch(version)) and str(Version(version)) == version
     attempt = 0
     while True:
@@ -51,12 +52,7 @@ def package(version=""):
         try:
             return json.loads(download(url))
         except HTTPError as error:
-            if (
-                not explicit
-                or error.code != HTTPStatus.NOT_FOUND
-                or error.url != url
-                or attempt >= EXPLICIT_METADATA_ATTEMPTS
-            ):
+            if not explicit or error.code != HTTPStatus.NOT_FOUND or error.url != url or attempt >= attempts:
                 raise
             error.close()
             print(
@@ -66,6 +62,49 @@ def package(version=""):
                 flush=True,
             )
             time.sleep(EXPLICIT_METADATA_WAIT)
+
+
+def published(version):
+    """PyPI metadata of a final Core release, or None while PyPI does not have it yet (the next tick retries)."""
+    try:
+        return package(version, attempts=1)
+    except HTTPError as error:
+        if error.code != HTTPStatus.NOT_FOUND:
+            raise
+        error.close()
+        return None
+
+
+def newest_final_core():
+    """The newest final Core release: published with its artifact manifest and wheel, and not rejected.
+
+    GitHub releases are the source (the tail writes the manifest at publication and the acceptance marker at the
+    verdict); an absent marker means acceptance is still running, a marker that does not accept skips the release.
+    """
+    candidates = []
+    for release in api(f"repos/{CORE_REPOSITORY}/releases?per_page=20"):
+        tag = release.get("tag_name", "")
+        version = tag.removeprefix("v")
+        if (
+            release.get("draft")
+            or release.get("prerelease")
+            or not tag.startswith("v")
+            or not STABLE_VERSION.fullmatch(version)
+            or str(Version(version)) != version
+        ):
+            continue
+        names = {asset.get("name") for asset in release.get("assets", [])}
+        if {"artifact-manifest.json", f"heinzel-{version}-py3-none-any.whl"} <= names:
+            candidates.append((Version(version), version, MARKER in names))
+    for _, version, marked in sorted(candidates, reverse=True):
+        if marked:
+            verdict = json.loads(
+                download(f"https://github.com/{CORE_REPOSITORY}/releases/download/v{version}/{MARKER}")
+            )
+            if verdict.get("version") != version or verdict.get("accepted") is not True:
+                continue
+        return version
+    return None
 
 
 def complete_app(repository, version, release, metadata):
@@ -134,8 +173,15 @@ def select(repository, *, version="", core_wheel=""):
     """Return a fully published candidate, or None when its composition already exists."""
     if bool(version) != bool(core_wheel):
         raise ValueError("An explicit composition needs both its SDK version and official wheel")
-    metadata = package(version)
-    version = version or metadata["info"]["version"]
+    if version:
+        metadata = package(version)
+    else:
+        version = newest_final_core()
+        if version is None:
+            return None
+        metadata = published(version)
+        if metadata is None:
+            return None
     parsed = Version(version)
     if (
         str(parsed) != version
@@ -217,10 +263,14 @@ def select_held(repository):
 
 def held_to_finalize(repository):
     """The held app whose core has since reached PyPI with the same bytes; only then can it become latest."""
-    metadata = package()
-    version = metadata["info"]["version"]
+    version = newest_final_core()
+    if version is None:
+        return None
     existing = find_release(repository, f"app-v{version}")
     if not existing or not existing.get("prerelease"):
+        return None
+    metadata = published(version)
+    if metadata is None:
         return None
     complete_app(repository, version, existing, metadata)
     return version
