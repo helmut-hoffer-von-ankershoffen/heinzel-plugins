@@ -25,7 +25,7 @@ export function sentAs(sender, labels) {
 }
 
 // The same words as `guessed_kind` in `_schema.py`: question 2 is preselected from what the person typed.
-const WRONG = /\b(bug|broken|break[s]?|crash\w*|error\w*|fail\w*|wrong|cannot|can't|can not|doesn't|does not|don't|won't|isn't|not work\w*|stuck|freez\w*|hang[s]?|missing|lose[s]?|lost|disappear\w*)\b/i;
+const WRONG = /\b(bug|broken|break[s]?|crash\w*|error\w*|fail\w*|wrong|cannot|can't|can not|doesn't|does not|don't|won't|isn't|not work\w*|stuck|free(?:ze|zes|zing)|frozen|hang[s]?|missing|lose[s]?|lost|disappear\w*)\b/i;
 
 /** Question 2 preselected from the text: `bug` when it sounds like something is wrong, else `feature`. */
 export function guessKind(text) {

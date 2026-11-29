@@ -43,7 +43,7 @@ SUGGESTED: Mapping[str, int] = {
 }
 _WRONG = re.compile(
     r"\b(bug|broken|break[s]?|crash\w*|error\w*|fail\w*|wrong|cannot|can't|can not|doesn't|does not|don't|"
-    r"won't|isn't|not work\w*|stuck|freez\w*|hang[s]?|missing|lose[s]?|lost|disappear\w*)\b",
+    r"won't|isn't|not work\w*|stuck|free(?:ze|zes|zing)|frozen|hang[s]?|missing|lose[s]?|lost|disappear\w*)\b",
     re.IGNORECASE,
 )
 _VERSION = re.compile(r"^(\d+\.\d+\.\d+)(?:\+(\d+))?$")

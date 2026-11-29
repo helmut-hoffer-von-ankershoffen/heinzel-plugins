@@ -64,6 +64,7 @@ def test_a_newer_vocabulary_in_the_tracker_folder_wins_and_anything_else_leaves_
         ("The app crashes when I save", "bug"),
         ("Saving doesn't work any more", "bug"),
         ("The footer shows the wrong time", "bug"),
+        ("The app freezes after waking up", "bug"),
         ("I would like a dark theme", "feature"),
         ("Please add an export to PDF", "feature"),
     ],
