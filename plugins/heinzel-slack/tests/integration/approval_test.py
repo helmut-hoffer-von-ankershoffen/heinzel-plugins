@@ -145,6 +145,16 @@ def test_settling_an_answered_request_updates_the_message_and_changes_no_decisio
     rig.channel.settle("unknown-reference", "approved")  # best effort: never raises
 
 
+@pytest.mark.parametrize(("action", "ending"), [("hz_approve", "*Approved*"), ("hz_decline", "*Declined*")])
+def test_a_decided_request_settled_as_superseded_keeps_its_decided_ending(rig, action, ending):
+    ref = posted(rig)
+    rig.service.handle(rig.click(ref, action=action))
+    rig.channel.settle(ref, "superseded")
+    text = rig.slack.updates[-1]["blocks"][-1]["elements"][0]["text"]
+    assert ending in text
+    assert "can no longer be approved" not in text
+
+
 @pytest.mark.parametrize("route", ["explicit", "expiry", "click"])
 @pytest.mark.parametrize("mismatch", ["workspace", "dm", "identity_unavailable", "dm_unavailable"])
 def test_updates_require_the_recorded_workspace_and_dm_on_every_path(rig, route, mismatch):

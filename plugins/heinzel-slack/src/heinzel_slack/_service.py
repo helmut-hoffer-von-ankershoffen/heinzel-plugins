@@ -250,8 +250,11 @@ class SlackService:
             return
         if outcome in {"expired", "superseded"}:
             self.store.mark(row.id, outcome, self.clock())
+        row = self.store.get(reference) or row
+        # A decided request keeps its own ending: an approved message replaced later still reads as approved.
+        shown = row.state if row.state in DECIDED else outcome
         try:
-            self._settle(self._transport.api(), self.store.get(reference) or row, outcome)
+            self._settle(self._transport.api(), row, shown)
         except HeinzelError:
             self.store.deny(row.id, "message_not_updated", self.clock())
 

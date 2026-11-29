@@ -3,6 +3,7 @@
 ## Unreleased
 
 A CLI delete waits, at most 3 seconds, for the Withdrawn edit before the process exits.
+An approved or declined message that is replaced later keeps its Approved or Declined ending.
 
 ## 0.3.2
 
