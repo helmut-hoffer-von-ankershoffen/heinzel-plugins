@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.7
+
+Requires Heinzelmännchen 0.9.59; its tests read a failed command with `heinzel.testing.cli_error_message`. Relocked.
+
 ## 0.9.6
 
 Requires Python 3.15; relocked.
