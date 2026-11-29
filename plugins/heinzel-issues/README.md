@@ -13,7 +13,8 @@ Everything after that happens in the app; no step needs a terminal.
 
 - **In the app:** open **Issues** in the sidebar. The list shows each report with its state as a word and a mark
   (○ Received, ◐ Being worked on, ✓ Done), never colour alone. Type what happened or what you would like and
-  press **Send**; the app shows what it will send and asks first. With Heinzel 0.9.45 or newer you can add a
+  press **Send**; the app shows what it will send and asks first. It also asks whether something is wrong or you
+  would like something (preselected from what you typed) and, for something wrong, whether you can still use it. With Heinzel 0.9.45 or newer you can add a
   screenshot or a text file (PNG, JPEG or text, up to 2 MiB). Filter by status or sort by date or title. Select a
   report to read what you sent, its dates and history: Sent, Being worked on, Done, Released in. You can close a new
   Beads report you created. Your open reports also appear on Today.
@@ -22,6 +23,7 @@ Everything after that happens in the app; no step needs a terminal.
   ```sh
   hz issues submit "The footer clock jumps by a pixel every minute"
   hz issues submit "Here is what I saw" --attachment shot.png
+  hz issues submit "Saving crashes" --kind bug --usable workaround
   hz issues list
   ```
 

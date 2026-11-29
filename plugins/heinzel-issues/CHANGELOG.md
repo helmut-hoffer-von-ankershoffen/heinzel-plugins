@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+- Every report becomes a bead the team's schema accepts: kind, priority, `phase:idea`, repo, area, severity for a
+  bug, and who sent it through which channel and on which version, in one `bd create`. The form asks whether
+  something is wrong or wanted (preselected from the text) and, for a bug, whether you can still use it; never size
+  or tags. What it cannot know is marked for the next sweep.
+- A Heinzel agent files its own finding with the whole schema (`--fields`); an incomplete one is refused.
+- The vocabulary comes from `bead-schema.toml`: a shipped copy, or a newer one in the tracker folder.
+
 ## 0.2.3
 
 - Filter and sort reports, see sent and updated dates, and close your own new Beads reports.

@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+import inspect
 import json
 import logging
 import mimetypes
@@ -12,12 +13,13 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from datetime import time as Time
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from heinzel import (
     Config,
     ConfigEditor,
     HeinzelError,
+    Issue,
     ModuleSettings,
     NoticeKind,
     Notifications,
@@ -40,6 +42,7 @@ from heinzel_issues._contract import (
 )
 from heinzel_issues._identity import access
 from heinzel_issues._releases import PullRequest, Release, ReleaseResolver, ReleaseSource, released_text
+from heinzel_issues._schema import Filing, Kind, ReportFields, Usable, for_agent, for_person, vocabulary
 
 NONE = "none"
 SECTION = "issues"
@@ -295,16 +298,23 @@ class IssuesService:
             raise TrackerError("Closing is not available for this tracker.")
         return self.report(tracker.close_own(task_id))
 
-    def submit(
+    def submit(  # noqa: PLR0913 - the person's three answers, the agent's fields and where it came from
         self,
         text: str,
         attachments: Sequence[Path] = (),
         board: Tracker | None = None,
         uploads: Sequence[Attachment] = (),
+        *,
+        kind: Kind | None = None,
+        usable: Usable | None = None,
+        fields: ReportFields | None = None,
+        surface: str | None = None,
     ) -> Report:
         """Send a report or request to the tracker; for Beads through `board`, which implements Heinzel's `Tracker`.
 
-        `uploads` are files that arrive as content, as the app sends them, and follow the same rules as paths.
+        `uploads` are files that arrive as content, as the app sends them, and follow the same rules as paths. A
+        person answers at most `kind` (something wrong, or wanted) and, for a bug, `usable`; a Heinzel agent gives
+        the whole schema as `fields` and is refused when any of it is missing. `surface` is how the caller signed in.
 
         Logs `issues.submit.start` and one `issues.submit.outcome` with the tracker, attachment count, outcome and
         duration; never the text.
@@ -316,20 +326,34 @@ class IssuesService:
         if self.settings.tracker == "beads" and not access().can_write:
             raise TrackerError("This credential cannot submit a report.")
         started = time.monotonic()
-        fields: dict[str, object] = {"operation": "submit", "tracker": self.settings.tracker}
-        log_event("issues.submit.start", **fields, attachments=len(attachments) + len(uploads))
+        logged: dict[str, object] = {"operation": "submit", "tracker": self.settings.tracker}
+        log_event("issues.submit.start", **logged, attachments=len(attachments) + len(uploads))
         try:
-            report = self._submit(text, [*map(read_attachment, attachments), *uploads], board)
+            files = [*map(read_attachment, attachments), *uploads]
+            report = self._submit(text, files, board, lambda body: self.filing(body, kind, usable, fields, surface))
         except TrackerError:
             # No message: a tracker's refusal may quote what was typed.
             duration = round((time.monotonic() - started) * 1000)
-            log_event("issues.submit.outcome", **fields, outcome="failed", duration_ms=duration)
+            log_event("issues.submit.outcome", **logged, outcome="failed", duration_ms=duration)
             raise
         duration = round((time.monotonic() - started) * 1000)
-        log_event("issues.submit.outcome", **fields, outcome="ok", duration_ms=duration, state=report.state.value)
+        log_event("issues.submit.outcome", **logged, outcome="ok", duration_ms=duration, state=report.state.value)
         return report
 
-    def _submit(self, text: str, files: Sequence[Attachment], board: Tracker | None) -> Report:
+    def filing(
+        self, body: str, kind: Kind | None, usable: Usable | None, fields: ReportFields | None, surface: str | None
+    ) -> Filing:
+        """What the bead carries besides the text, from the tracker folder's vocabulary or the one Issues ships.
+
+        Raises:
+            TrackerError: If an agent's `fields` are incomplete or outside the vocabulary.
+        """
+        words = vocabulary(self.settings.beads.path)
+        return for_agent(words, body, fields) if fields else for_person(words, body, kind, usable, surface)
+
+    def _submit(
+        self, text: str, files: Sequence[Attachment], board: Tracker | None, filed: Callable[[str], Filing]
+    ) -> Report:
         body = clean_text(text).strip()
         if not body:
             msg = "Say what happened or what you would like."
@@ -340,17 +364,31 @@ class IssuesService:
         if len(files) > MAX_ATTACHMENTS:
             msg = f"At most {MAX_ATTACHMENTS} attachments fit in one report."
             raise TrackerError(msg)
+        filing = filed(body)
         if board is None or self.settings.tracker != "beads":
-            return self.report(self.tracker().submit(title_of(body), body, files))
+            other = self.tracker()
+            if takes(other.submit, "filing"):
+                submit = cast("Callable[..., Task]", other.submit)
+                return self.report(submit(title_of(body), body, files, filing=filing))
+            return self.report(other.submit(title_of(body), body, files))
         tracker = self.tracker()  # checks the folder and program before anything is written
         actor = access().actor
+        labels = [*self.settings.beads.extra_labels, *filing.labels]
+        recorded = f"{filing.by}/{actor}"
         try:
-            issue = board.create(
-                self.settings.beads.label, title_of(body), body, actor, self.settings.beads.extra_labels
-            )
             if not isinstance(tracker, BeadsTracker):
                 raise TrackerError("The Beads tracker is unavailable.")
-            tracker.created(issue.key, actor)  # confirm the exact creator before writing attachments
+            create = board.create
+            if takes(create, "fields"):
+                # One call: the bead never exists without its fields (ADR 0178).
+                fielded = cast("Callable[..., Issue]", create)
+                issue = fielded(
+                    self.settings.beads.label, title_of(body), body, recorded, labels, fields=filing.fields()
+                )
+                tracker.created(issue.key, actor)  # confirm the exact creator before writing attachments
+            else:
+                issue = create(self.settings.beads.label, title_of(body), body, recorded, labels)
+                tracker.complete(issue.key, actor, filing)  # confirms the creator too
             for file in files:
                 media_type = mimetypes.guess_type(file.name)[0] or "text/plain"
                 board.attach(issue.key, file.name, file.content, media_type, actor)
@@ -506,6 +544,14 @@ def upload(name: str, data: str) -> Attachment:
         msg = f"{label} did not arrive whole; attach it again."
         raise TrackerError(msg) from None
     return checked_attachment(label, content)
+
+
+def takes(method: Callable[..., object], keyword: str) -> bool:
+    """Whether `method` takes `keyword`: a tracker written before the bead schema takes no fields."""
+    try:
+        return keyword in inspect.signature(method).parameters
+    except (TypeError, ValueError):
+        return False
 
 
 def title_of(text: str) -> str:

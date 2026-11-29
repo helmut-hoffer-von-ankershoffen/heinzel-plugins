@@ -59,3 +59,20 @@ def test_the_tracker_contract_records_actors_and_refuses_a_held_claim_with_real_
     closed = tracker.close(issue.key, "builder", "Fixed in #7")
     assert (closed.state, [a.size for a in closed.attachments]) == ("closed", [8])
     assert closed.assignee == "builder"
+
+
+def test_a_report_lands_in_real_beads_with_its_schema_fields_in_one_create(issues_kernel, real_bd, bd_run, tmp_path):
+    folder = tmp_path / "board"
+    folder.mkdir()
+    bd_run(["git", "init", "-q"], folder)
+    bd_run([real_bd, "init", "--prefix", "demo", "--stealth", "--skip-agents"], folder)
+    cli = build(issues_kernel(folder, real_bd))
+    sent = CliRunner().invoke(cli, ["issues", "submit", "The app crashes on save", "--kind", "bug", "--usable", "no"])
+    assert sent.exit_code == 0, sent.output
+    (row,) = json.loads(bd_run([real_bd, "list", "--all", "--json"], folder))
+    assert (row["issue_type"], row["priority"]) == ("bug", 1)
+    assert set(row["labels"]) == {"heinzel-issues", "bug", "phase:idea", "core", "cli", "sev:critical"}
+    assert row["metadata"]["by"] == "human"
+    assert row["metadata"]["via"] == "hz-issues"
+    assert row["metadata"]["inferred"] == "incomplete"
+    assert row["created_by"].startswith("human/")
