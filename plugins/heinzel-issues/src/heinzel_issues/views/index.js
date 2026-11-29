@@ -24,6 +24,23 @@ export function sentAs(sender, labels) {
   return `Sent to the tracker under ${identity}${tags ? `, with the labels ${tags}` : ""}.`;
 }
 
+// The same words as `guessed_kind` in `_schema.py`: question 2 is preselected from what the person typed.
+const WRONG = /\b(bug|broken|break[s]?|crash\w*|error\w*|fail\w*|wrong|cannot|can't|can not|doesn't|does not|don't|won't|isn't|not work\w*|stuck|freez\w*|hang[s]?|missing|lose[s]?|lost|disappear\w*)\b/i;
+
+/** Question 2 preselected from the text: `bug` when it sounds like something is wrong, else `feature`. */
+export function guessKind(text) {
+  return WRONG.test(text || "") ? "bug" : "feature";
+}
+
+/** Question 3 for a bug, "Can you still use it?", as the `usable` the server takes. */
+export const USABLE = [["no", "Not at all"], ["workaround", "With a workaround"], ["looks", "It only looks wrong"]];
+
+/** What the `send` action sends: the text, the kind (chosen or preselected) and, for a bug, the answer to question 3. */
+export function sendValues(text, chosen, usable) {
+  const kind = chosen || guessKind(text);
+  return { text, kind, ...(kind === "bug" && usable ? { usable } : {}) };
+}
+
 /** `7 Nov 2026`, or nothing while the moment is not known. */
 export function day(value) {
   const date = value ? new Date(value) : null;
@@ -115,14 +132,20 @@ export default function createView(sdk) {
     const [text, setText] = useState("");
     const [file, setFile] = useState(null);
     const [state, setState] = useState(idle);
+    const [chosen, setChosen] = useState(null);
+    const [usable, setUsable] = useState(null);
+    const kind = chosen || guessKind(text);
     const send = async (event) => {
       event.preventDefault();
       if (!text.trim()) return;
       setState({ busy: true, message: "Sending…", failed: false });
       try {
-        await submit("send", file ? { text, ...(await encodeFile(file)) } : { text });
+        const values = sendValues(text, chosen, usable);
+        await submit("send", file ? { ...values, ...(await encodeFile(file)) } : values);
         setText("");
         setFile(null);
+        setChosen(null);
+        setUsable(null);
         setState({ busy: false, message: "Received. You will see here when someone is on it.", failed: false });
       } catch (error) {
         // Cancelling the confirmation rejects too; the text stays, so nothing typed is lost.
@@ -135,6 +158,24 @@ export default function createView(sdk) {
         id: `${id}-text`, className: "hzi-text", rows: 3, maxLength: 20000, value: text, required: true,
         placeholder: "What happened, or what would you like?", onChange: (event) => setText(event.target.value),
       }),
+      h("fieldset", { className: "hzi-choice" },
+        h("legend", { className: "hzi-label" }, "Is something wrong, or would you like something?"),
+        [["bug", "Something is wrong"], ["feature", "I would like something"]].map(([value, label]) =>
+          h("label", { key: value, className: "hzi-option" },
+            h("input", { type: "radio", name: `${id}-kind`, value, checked: kind === value, onChange: () => setChosen(value) }),
+            label,
+          ),
+        ),
+      ),
+      kind === "bug" && h("fieldset", { className: "hzi-choice" },
+        h("legend", { className: "hzi-label" }, "Can you still use it? (optional)"),
+        USABLE.map(([value, label]) =>
+          h("label", { key: value, className: "hzi-option" },
+            h("input", { type: "radio", name: `${id}-usable`, value, checked: usable === value, onChange: () => setUsable(value) }),
+            label,
+          ),
+        ),
+      ),
       takesFiles(sdk) && h("div", { className: "hzi-field" },
         h("label", { htmlFor: `${id}-file`, className: "hzi-label" }, "Screenshot or file (optional)"),
         h("input", {

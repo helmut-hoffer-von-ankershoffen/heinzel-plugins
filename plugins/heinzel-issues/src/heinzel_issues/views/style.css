@@ -30,8 +30,12 @@
 .hzi-muted { color: var(--color-muted-foreground); }
 .hzi-bad { color: var(--color-bad, #b42318); }
 .hzi-form { display: flex; flex-direction: column; gap: 0.5rem; }
+.hzi-choice { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0; padding: 0; border: 0; min-width: 0; }
+.hzi-choice legend { width: 100%; padding: 0; margin-bottom: 0.25rem; }
+.hzi-option { display: inline-flex; align-items: center; gap: 0.375rem; cursor: pointer; }
+.hzi-option input:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }
 .hzi-label { font-weight: 600; }
 .hzi-text { box-sizing: border-box; width: 100%; resize: vertical; min-height: 4.5rem; padding: 0.5rem; border: 1px solid var(--color-border); border-radius: 0.375rem; background: var(--color-input); color: var(--color-foreground); font: inherit; }
 .hzi-text:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }
 .hzi-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--color-border); }
-@media (pointer: coarse) { .hzi-actions button, .hzi-row, .hzi-input, .hzi-select { min-height: 44px; } }
+@media (pointer: coarse) { .hzi-actions button, .hzi-row, .hzi-input, .hzi-select, .hzi-option { min-height: 44px; } }

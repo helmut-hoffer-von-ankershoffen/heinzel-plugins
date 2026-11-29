@@ -76,7 +76,11 @@ class TaskTracker(Protocol):
     """The connector's name in `issues.tracker`, e.g. `beads`."""
 
     def submit(self, title: str, body: str, attachments: Sequence[Attachment] = ()) -> Task:
-        """Create a new item from a person's report or request; it starts as received."""
+        """Create a new item from a person's report or request; it starts as received.
+
+        A connector may also take the keyword `filing` (`heinzel_issues._schema.Filing`): the bead schema's kind,
+        priority, labels and metadata for the same create. Issues passes it only to a connector that takes it.
+        """
         ...
 
     def list(self) -> builtins.list[Task]:

@@ -43,6 +43,9 @@ Weather shows yesterday's rain after waking up
 Sent 4 Nov 2026
 ✓ Released in 0.9.27 on 7 Nov 2026
 Report or request
+Is something wrong, or would you like something?
+Something is wrong
+I would like something
 Screenshot or file (optional)
 
 A PNG or JPEG image or a text file, up to 2 MiB.

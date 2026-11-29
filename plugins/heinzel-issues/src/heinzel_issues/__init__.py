@@ -8,6 +8,7 @@ a tracker the person can reach, such as the team's management repository, is set
 """
 
 from pathlib import Path
+from typing import Literal
 
 from heinzel import (
     Check,
@@ -32,6 +33,7 @@ from heinzel_issues._beads import BeadsBoard, BeadsSettings, BeadsTracker, state
 from heinzel_issues._contract import ENTRY_POINTS, STATE_LABELS, Attachment, Task, TaskState, TaskTracker, TrackerError
 from heinzel_issues._identity import authenticated
 from heinzel_issues._releases import Release, ReleaseResolver, ReleaseSource, released_text
+from heinzel_issues._schema import ReportFields, Vocabulary, report_fields, vocabulary
 from heinzel_issues._service import (
     NONE,
     NOT_SET_UP,
@@ -62,7 +64,7 @@ module.view(
     refresh=60,
     actions={
         "connect": RunOperation(operation="connect", inputs=("path", "labels", "releases")),
-        "send": RunOperation(operation="submit", inputs=("text", "file_name", "file_data")),
+        "send": RunOperation(operation="submit", inputs=("text", "file_name", "file_data", "kind", "usable")),
         "close": RunOperation(operation="close", inputs=("id",)),
     },
 )
@@ -103,11 +105,17 @@ def submit(
     attachment: list[Path] | None = None,
     file_name: str = "",
     file_data: str = "",
+    kind: Literal["", "bug", "feature"] = "",
+    usable: Literal["", "no", "workaround", "looks"] = "",
+    fields: str = "",
 ) -> Report:
     """Report a problem or request something; optional attachments are PNG, JPEG or text files.
 
     The app sends one attached file as its name and base64 content (`file_name`, `file_data`); in a terminal,
-    name files with `--attachment`.
+    name files with `--attachment`. `kind` says whether something is wrong (`bug`) or wanted (`feature`); left out,
+    it is read from the text. For a bug, `usable` says whether you can still use it: `no`, with a `workaround`, or
+    it only `looks` wrong. A Heinzel agent filing its own finding passes the whole bead schema as `fields`, a JSON
+    object with kind, priority, labels, metadata and acceptance; it is refused when anything is missing.
 
     Raises:
         HeinzelError: If it cannot be sent; the message says why.
@@ -116,8 +124,19 @@ def submit(
         service.refresh()
         uploads = [upload(file_name, file_data)] if file_data else []
         board = BeadsBoard(service.settings.beads) if service.settings.tracker == "beads" else None
+        given = report_fields(fields) if fields else None
         with authenticated(current):
-            return service.submit(text, attachment or [], board=board, uploads=uploads)
+            surface = current.context().authentication
+            return service.submit(
+                text,
+                attachment or [],
+                board=board,
+                uploads=uploads,
+                kind=kind or None,
+                usable=usable or None,
+                fields=given,
+                surface=surface,
+            )
     except TrackerError as error:
         raise _fail(error) from None
 
@@ -252,14 +271,17 @@ __all__ = [
     "ReleaseResolver",
     "ReleaseSource",
     "Report",
+    "ReportFields",
     "Reports",
     "Step",
     "Task",
     "TaskState",
     "TaskTracker",
     "TrackerError",
+    "Vocabulary",
     "Watched",
     "module",
     "released_text",
     "state_of",
+    "vocabulary",
 ]
