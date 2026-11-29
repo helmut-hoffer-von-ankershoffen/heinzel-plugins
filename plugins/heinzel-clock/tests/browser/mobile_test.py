@@ -17,22 +17,13 @@ ROOT = Path(__file__).resolve().parents[2]
 @pytest.mark.timeout(600)
 @pytest.mark.parametrize("script", ["mobile.mjs", "globe.mjs", "contrast.mjs"])
 def test_installed_clock_browser_contract(tmp_path, script):
-    environment = {key: value for key, value in os.environ.items() if key in {"PATH", "LANG", "LC_ALL", "TMPDIR"}}
+    kept = {"PATH", "LANG", "LC_ALL", "TMPDIR"}
+    environment = {key: value for key, value in os.environ.items() if key in kept}
     # An isolated profile of its own, never the runner's: HOME, XDG and every HZ directory live under tmp_path.
-    paths = {"HOME": ".", "XDG_CONFIG_HOME": "xdg-config", "HZ_SYSTEM_DAEMON__UNIT_DIR": "units"}
-    paths.update(
-        {
-            f"HZ_{key}": folder
-            for key, folder in (
-                ("CONFIG_HOME", "config"),
-                ("DATA_DIR", "data"),
-                ("CACHE_DIR", "cache"),
-                ("STATE_DIR", "state"),
-                ("LOG_DIR", "log"),
-            )
-        }
-    )
-    environment.update({key: str(tmp_path / folder) for key, folder in paths.items()})
+    environment["HOME"] = str(tmp_path)
+    for key in ("XDG_CONFIG_HOME", "HZ_CONFIG_HOME", "HZ_DATA_DIR", "HZ_CACHE_DIR", "HZ_STATE_DIR", "HZ_LOG_DIR"):
+        environment[key] = str(tmp_path / key.lower())
+    environment["HZ_SYSTEM_DAEMON__UNIT_DIR"] = str(tmp_path / "units")
     environment["HZ_SYSTEM_CREDENTIAL__BACKEND"] = "environment"
     environment["HZ_PLUGINS_ENABLED"] = "true"
     # A known person: Core 0.9.59 lets setup close only once the profile's required step is answered.

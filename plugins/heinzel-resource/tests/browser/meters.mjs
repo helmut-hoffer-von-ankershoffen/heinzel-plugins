@@ -2,13 +2,17 @@ import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 const require = createRequire(new URL("../../web/package.json", import.meta.url));
 const {chromium} = require("playwright-core");
-import {openAppWithSetupClosed} from "./app-ready.mjs";
 const [url] = process.argv.slice(2);
 const browser = await chromium.launch().catch(() => chromium.launch({channel:"chrome"}));
 try {
   const page = await browser.newPage({viewport:{width:1280,height:900}});
   await page.addInitScript(() => localStorage.setItem("hz.onboarding", JSON.stringify({step:"you", visited:[], closed:true})));
-  await openAppWithSetupClosed(page, url);
+  // Core 0.9.59 holds setup open until the profile is answered: meters_test.py starts a known person.
+  const profile = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/org/show" && r.ok());
+  await page.goto(url);
+  await page.locator("#splash").waitFor({state:"hidden"});
+  assert.equal((await (await profile).json()).complete, true, "the backend must start as a known person");
+  await page.waitForFunction(() => !document.getElementById("root")?.hasAttribute("inert"));
   // Not scoped to the footer: when the meter doesn't fit, "More status items" shows it in a popover outside it.
   const control = page.locator('[data-footer-content="resource:machine"] button').first();
   for (const width of [1280,360,390]) {
