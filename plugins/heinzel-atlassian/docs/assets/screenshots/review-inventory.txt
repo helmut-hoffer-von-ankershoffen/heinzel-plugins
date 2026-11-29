@@ -54,10 +54,10 @@ All contracts
 Weekly work review
 me:weekly-work-review
 by hand only
-v0.9.58
+v0.9.59
 Updates, off
 0
 System health, error
 ?
-Daemon not installed, off
+Background service not installed, off
 Audio
