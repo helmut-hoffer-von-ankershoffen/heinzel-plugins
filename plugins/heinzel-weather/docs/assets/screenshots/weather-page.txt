@@ -171,11 +171,11 @@ Saturday
 
 Updated 12:00
 
-v0.9.58
+v0.9.59
 Updates, off
 0
 System health, warning
 ?
 22°C Berlin, DE, off
-Daemon not installed, off
+Background service not installed, off
 Audio
