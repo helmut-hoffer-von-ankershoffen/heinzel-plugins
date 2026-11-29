@@ -99,10 +99,6 @@ with MonkeyPatch.context() as patches:
         "HZ_DATA_DIR": str(root / "data"),
         "HZ_CACHE_DIR": str(root / "cache"),
         "HZ_LOG_DIR": str(root / "logs"),
-        # A known person: Core 0.9.59 lets setup close only once the profile's required step is answered.
-        "HZ_ORG__HANDLE": "mira",
-        "HZ_ORG__ROLE": "engineer",
-        "HZ_ORG__TIMEZONE": "Europe/Berlin",
         "HZ_TEST_ROOT": str(root),
         "HZ_TEST_SCRIPT": str(path),
         "HZ_TEST_FUNCTION": function,
