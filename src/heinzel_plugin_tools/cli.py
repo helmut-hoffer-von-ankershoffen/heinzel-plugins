@@ -287,6 +287,37 @@ def released_core(project: Project) -> str:
     raise ValueError("No compatible released core is available. Pass CORE=<candidate-core-wheel>.")
 
 
+def recorded_core(project: Project) -> str | None:
+    """The registry wheel of the Core the committed gallery was captured with, if still installable and allowed.
+
+    A gallery comparison against this Core proves the plugin's own change; drift caused by a newer Core is the
+    recapture workflow's job (gallery-refresh.yml), so a Core release cannot turn an unrelated plugin PR red.
+    None means: no usable record, fall back to the newest released Core.
+    """
+    try:
+        version = json.loads((project.directory / "docs/assets/screenshots/capture.json").read_text())["core_version"]
+        parsed = Version(version)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if str(parsed) != version or parsed.is_prerelease or parsed.is_devrelease or not supports_core(project, version):
+        return None
+    try:
+        with urllib.request.urlopen(f"https://pypi.org/pypi/heinzel/{version}/json", timeout=30) as response:  # noqa: S310
+            files = json.loads(response.read(16 * 1024 * 1024))["urls"]
+    except (OSError, ValueError, KeyError):
+        return None
+    return next(
+        (
+            item["url"]
+            for item in files
+            if item["filename"] == f"heinzel-{version}-py3-none-any.whl"
+            and not item.get("yanked", False)
+            and item["url"].startswith("https://")
+        ),
+        None,
+    )
+
+
 def lock(project: Project, core: str | None = None) -> None:
     """Resolve one portable dependency lock against a compatible candidate, keeping its wheel path out of the lock."""
     core = core or released_core(project)
@@ -964,6 +995,10 @@ def capture_plugin(
     render_check: bool = False,
 ) -> int:
     """Record the owning gallery with on-demand pinned browser tooling and clean machine output."""
+    if not core and (verify or render_check):
+        core = recorded_core(project)
+        if core:
+            print(f"Comparing against the recorded Core {core.rsplit('/', 1)[-1]}", file=sys.stderr, flush=True)
     command = [
         "uv",
         "run",

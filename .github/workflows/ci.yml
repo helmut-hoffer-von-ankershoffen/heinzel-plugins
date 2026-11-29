@@ -314,8 +314,9 @@ jobs:
           fi
           python3 -I "$RUNNER_TEMP/gate_guard.py"
   gallery:
-    # The local digest covers only UI inputs; this re-capture against the newest compatible released Core catches text
-    # that comes from plugin Python, metadata or Core. Deterministic (Playwright, fixtures), no agent.
+    # The local digest covers only UI inputs; this re-capture against the Core recorded in its capture.json (else the
+    # newest compatible released Core) catches text that comes from plugin Python or metadata. Drift from a newer Core
+    # is gallery-refresh.yml's job, so a Core release cannot turn this PR gate red. Deterministic, no agent.
     # Required rendering proof uses no private terms; trusted private scanning is a separate admission step.
     name: Screenshot gallery rendering
     permissions:
