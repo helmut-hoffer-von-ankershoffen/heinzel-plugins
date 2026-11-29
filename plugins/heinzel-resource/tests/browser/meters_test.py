@@ -30,7 +30,9 @@ def backend_environment(directory):
         }
     )
     environment.update({key: str(directory / folder) for key, folder in paths.items()})
-    return environment | {"HZ_SYSTEM_CREDENTIAL__BACKEND": "environment", "HZ_PLUGINS_ENABLED": "true"}
+    # A known person: Core 0.9.59 lets setup close only once the profile's required step is answered.
+    person = {"HZ_ORG__HANDLE": "mira", "HZ_ORG__ROLE": "engineer", "HZ_ORG__TIMEZONE": "Europe/Berlin"}
+    return environment | person | {"HZ_SYSTEM_CREDENTIAL__BACKEND": "environment", "HZ_PLUGINS_ENABLED": "true"}
 
 
 def ready_url(backend):

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(new URL("../../web/package.json", import.meta.url));
 const { chromium } = require("playwright-core");
+import { openAppWithSetupClosed } from "./app-ready.mjs";
 
 const [url] = process.argv.slice(2);
 assert.ok(url);
@@ -13,7 +14,7 @@ await page.addInitScript(() =>
 );
 await page.clock.install({ time: new Date("2026-10-26T17:00:00Z") });
 try {
-  await page.goto(url);
+  await openAppWithSetupClosed(page, url);
   await page.getByRole("button", { name: /^World clock(?: \(\d+\))?$/ }).click();
   const panel = page.getByRole("region", { name: "World clock", exact: true });
   await panel.waitFor();
