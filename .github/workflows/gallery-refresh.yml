@@ -1,0 +1,156 @@
+name: Gallery refresh
+run-name: Gallery refresh ${{ inputs.core_version || github.event.client_payload.version || 'newest Core' }}
+# After a Core release, recapture every plugin gallery recorded with another Core and open one PR per plugin.
+# PR gates compare against the Core recorded in each capture.json, so this is the only place Core drift lands.
+# Variable GALLERY_REFRESH: off (nothing), pr (open, never merge; default), merge (also arm auto-merge, which
+# still waits for CI OK). Decline a recapture by closing its PR; retry by dispatching this workflow again.
+# The daily schedule only checks (no PR). Deterministic capture (pinned container, fixtures); no agent, no secrets.
+on:
+  repository_dispatch:
+    types: [core-released]
+  workflow_dispatch:
+    inputs:
+      core_version:
+        description: Final Core version to recapture against; empty selects the newest final Core release
+        required: false
+        type: string
+      plugins:
+        description: Comma-separated plugin names, or all
+        required: false
+        default: all
+        type: string
+      mode:
+        description: check (recapture only) or pr (open recapture PRs)
+        required: false
+        default: pr
+        type: choice
+        options: [check, pr]
+  schedule:
+    - cron: '41 5 * * *'
+permissions: {}
+concurrency:
+  group: gallery-refresh-${{ github.repository }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.event_name != 'schedule' || github.repository == 'helmut-hoffer-von-ankershoffen/heinzel-plugins'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      core_wheel: ${{ steps.plan.outputs.core_wheel }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      publish: ${{ steps.plan.outputs.publish }}
+      automerge: ${{ steps.plan.outputs.automerge }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          python-version: "3.15"
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GALLERY_REFRESH: ${{ vars.GALLERY_REFRESH || 'pr' }}
+          CORE_VERSION: ${{ inputs.core_version || github.event.client_payload.version }}
+          PLUGINS: ${{ inputs.plugins || 'all' }}
+          REQUESTED_MODE: ${{ inputs.mode || 'pr' }}
+        run: uv run --frozen --no-build --group tooling python scripts/gallery_refresh.py plan
+  recapture:
+    needs: plan
+    if: needs.plan.outputs.matrix != '' && fromJSON(needs.plan.outputs.matrix).name[0] != null
+    name: Recapture ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          python-version: "3.15"
+          enable-cache: true
+      - name: Recapture against the released Core
+        env:
+          PLUGIN: ${{ matrix.name }}
+          CORE_WHEEL: ${{ needs.plan.outputs.core_wheel }}
+        run: |
+          make screenshots NAME="$PLUGIN" CORE="$CORE_WHEEL"
+          git add -A "plugins/$PLUGIN/docs/assets/screenshots"
+          mkdir -p "$RUNNER_TEMP/recapture"
+          if git diff --cached --quiet; then
+            echo "$PLUGIN: gallery unchanged against Core" >> "$GITHUB_STEP_SUMMARY"
+          else
+            git diff --cached --stat >> "$GITHUB_STEP_SUMMARY"
+            git diff --cached --binary > "$RUNNER_TEMP/recapture/$PLUGIN.patch"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recapture-${{ matrix.name }}
+          path: ${{ runner.temp }}/recapture
+          if-no-files-found: ignore
+          retention-days: 7
+  propose:
+    needs: [plan, recapture]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    # A PR opened with the default token starts no CI, so merge mode would never merge. Owner's choice: the optional
+    # secret GALLERY_REFRESH_TOKEN (contents and pull requests write on this repository), or the repository setting
+    # "Allow GitHub Actions to create and approve pull requests" plus a manual CI run per recapture PR.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          python-version: "3.15"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: recapture-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/recapture
+      - name: Open one recapture PR per changed plugin
+        env:
+          GH_TOKEN: ${{ secrets.GALLERY_REFRESH_TOKEN || github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          AUTOMERGE: ${{ needs.plan.outputs.automerge }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          git config user.name helmut-hoffer-von-ankershoffen
+          git config user.email 1826050+helmut-hoffer-von-ankershoffen@users.noreply.github.com
+          remote="https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          shopt -s nullglob
+          for patch in "$RUNNER_TEMP"/recapture/*.patch; do
+            plugin="$(basename "$patch" .patch)"
+            branch="gallery/core-$VERSION-$plugin"
+            if gh pr list --head "$branch" --state open --json number --jq '.[0].number' | grep -q .; then
+              echo "$plugin: recapture PR for Core $VERSION is already open" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            if git ls-remote --exit-code "$remote" "refs/heads/$branch" > /dev/null; then
+              echo "$plugin: branch $branch exists (declined or pending); delete it to retry" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            git checkout -q -B "$branch" "$GITHUB_SHA"
+            git apply --index "$patch"
+            uv run --frozen --no-build --group tooling python scripts/gallery_refresh.py paths "$plugin"
+            git commit -q -m "chore(gallery): recapture $plugin for Core $VERSION"
+            git push "$remote" "HEAD:refs/heads/$branch"
+            url="$(gh pr create --base main --head "$branch" \
+              --title "chore(gallery): recapture $plugin for Core $VERSION" \
+              --body "Recaptured the $plugin gallery against Core $VERSION (run $RUN_URL). Gallery files only; no version bump, no plugin release. Close this PR to decline.")"
+            echo "$plugin: $url" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$AUTOMERGE" = true ]; then gh pr merge "$url" --auto --squash; fi
+          done

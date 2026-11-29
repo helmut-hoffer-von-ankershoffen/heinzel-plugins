@@ -44,11 +44,14 @@ const submit = async (action, values) => {
 const out = {};
 if (scenario.name === "send") {
   const file = scenario.file ? new File([scenario.file], "shot.txt", { type: "text/plain" }) : null;
-  preset.push("all", "newest", "Dark mode loses the focus ring", file, idle);
+  const typed = scenario.text ?? "Dark mode loses the focus ring";
+  preset.push("all", "newest", typed, file, idle, scenario.chosen ?? null, scenario.usable ?? null);
   const data = { ready: true, reports: [], sender: "mira", labels: ["heinzel-issues"] };
   const tree = expand(Issues({ data, submit }));
   out.text = text(tree);
   out.chooser = all(tree, (node) => node.props.type === "file").length;
+  out.questions = all(tree, (node) => node.type === "legend").map(text);
+  out.checked = all(tree, (node) => node.props.type === "radio" && node.props.checked).map((node) => node.props.value);
   await all(tree, (node) => node.type === "form")[0].props.onSubmit({ preventDefault() {} });
 } else if (scenario.name === "setup") {
   preset.push(scenario.values, idle);
@@ -104,7 +107,7 @@ def render(tmp_path: Path, name: str, **scenario: object) -> dict:
 
 def test_the_form_sends_the_text_through_the_send_action(tmp_path):
     result = render(tmp_path, "send")
-    assert result["calls"] == [["send", {"text": "Dark mode loses the focus ring"}]]
+    assert result["calls"] == [["send", {"text": "Dark mode loses the focus ring", "kind": "bug"}]]
     assert "under your login name mira, with the labels heinzel-issues." in result["text"]  # said before sending
     assert "" in result["set"]  # the text is cleared
     assert result["set"][-1]["failed"] is False
@@ -114,9 +117,28 @@ def test_the_form_sends_the_text_through_the_send_action(tmp_path):
 def test_a_chosen_file_goes_with_the_text_as_name_and_base64(tmp_path):
     result = render(tmp_path, "send", file="hello", features=["form-long-values"])
     assert result["chooser"] == 1
-    sent = {"text": "Dark mode loses the focus ring", "file_name": "shot.txt", "file_data": "aGVsbG8="}
+    sent = {"text": "Dark mode loses the focus ring", "kind": "bug", "file_name": "shot.txt", "file_data": "aGVsbG8="}
     assert result["calls"] == [["send", sent]]
     assert None in result["set"]  # the chosen file is cleared with the text
+
+
+def test_question_2_is_preselected_from_the_text_and_question_3_shows_only_for_a_bug(tmp_path):
+    bug = render(tmp_path, "send")
+    assert bug["questions"] == ["Is something wrong, or would you like something?", "Can you still use it? (optional)"]
+    assert bug["checked"] == ["bug"]
+    wish = render(tmp_path, "send", text="I would like a dark theme")
+    assert wish["questions"] == ["Is something wrong, or would you like something?"]
+    assert wish["checked"] == ["feature"]
+    assert wish["calls"] == [["send", {"text": "I would like a dark theme", "kind": "feature"}]]
+
+
+def test_the_persons_answers_win_over_the_preselection_and_question_3_goes_only_with_a_bug(tmp_path):
+    answered = render(tmp_path, "send", chosen="bug", usable="workaround", text="I would like a dark theme")
+    assert answered["checked"] == ["bug", "workaround"]
+    assert answered["calls"] == [["send", {"text": "I would like a dark theme", "kind": "bug", "usable": "workaround"}]]
+    assert answered["set"][-3:-1] == [None, None]  # both answers are cleared with the text
+    switched = render(tmp_path, "send", chosen="feature", usable="no")
+    assert switched["calls"] == [["send", {"text": "Dark mode loses the focus ring", "kind": "feature"}]]
 
 
 def test_a_heinzel_that_cannot_confirm_a_file_offers_no_chooser(tmp_path):
@@ -126,7 +148,7 @@ def test_a_heinzel_that_cannot_confirm_a_file_offers_no_chooser(tmp_path):
 
 def test_a_cancelled_or_failed_send_keeps_the_text_and_says_so(tmp_path):
     result = render(tmp_path, "send", fail="Cancelled")
-    assert result["calls"] == [["send", {"text": "Dark mode loses the focus ring"}]]
+    assert result["calls"] == [["send", {"text": "Dark mode loses the focus ring", "kind": "bug"}]]
     assert "" not in result["set"]
     assert result["set"][-1] == {"busy": False, "message": "Cancelled", "failed": True}
 

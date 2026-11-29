@@ -1,18 +1,18 @@
 {
   "format": 2,
   "plugin": "heinzel-issues",
-  "core_version": "0.9.56",
-  "inputs_sha256": "c93416362d8788ba163d6c6e1d763ada24c8da3e31f552fe8d17dccb2aaef61e",
+  "core_version": "0.9.58",
+  "inputs_sha256": "3172b4ff405d3c710df9d42dd10ca5d87801af80adaa9d199b56247b5247bf0e",
   "images": {
-    "docs/assets/screenshots/issues-page.png": "e0f60a398b2697bbf268efab565c213206e14043062b6b95db0d60fb8258b622",
-    "docs/assets/screenshots/report-history.png": "82cab34c77e55c7e41c5706d5285ca50db77d1b6b327f54dbf964eafef1a569d",
-    "docs/assets/screenshots/today-open-reports.png": "6df556afbd4d64c828c199f54c2df37b208959f54a5d28454d682d512ecc242e",
+    "docs/assets/screenshots/issues-page.png": "a67615bd3dbedec98b76b641abe4e0ef5206f05db46670e900924949d8cff3d3",
+    "docs/assets/screenshots/report-history.png": "cace24420a41e60a41069cefdc1c41d972f557d4b78c0835566ebb6a57e887b8",
+    "docs/assets/screenshots/today-open-reports.png": "7d312487460e6026a29d38df1a48faf6111c23e74832eff7aada7778f6e99dfa",
     "docs/assets/screenshots/cli-list.png": "34bd143280f7079c738a40fc3be6500bd7dd2819774a19893e12cd214e55cf87"
   },
   "transcripts": {
-    "issues-page.txt": "6bf850f2e87ef860fb5544dd57ebb59a07b29801819fa7e561ce1b11e2ef3063",
-    "report-history.txt": "ab6d06dc26ccc1768aeb365a169199909f041ad6cd74bf363826ece10f014334",
-    "today-open-reports.txt": "7763cd66b3af2b6e67d85a6c289c52b90d1937bfe7b1d52bdc0199a24fb78a63",
+    "issues-page.txt": "4541f77d03142d23f1b3c2523ea9d9b4a4ab0b6e78c731033dd65c51c4cd547c",
+    "report-history.txt": "7047c2c1d3574414413a8287a26427c4cbe6172e2c57991ef9d917246747401e",
+    "today-open-reports.txt": "f290472366f074f61db7be30396473b82574793118420c86283632695e0a37dd",
     "cli-list.txt": "d0eac2c0b1b435cac45b7f7052b732fe1e8f619035e7778e11b8f6e6101ff08f"
   }
 }

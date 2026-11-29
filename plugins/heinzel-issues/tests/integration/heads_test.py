@@ -92,7 +92,7 @@ def test_health_today_and_the_view_follow_the_tracker(issues_kernel, board, fake
     assert "hz " not in view["fallback"]
     send = view["actions"]["send"]
     assert (send["kind"], send["operation"]) == ("operation", "submit")
-    assert send["inputs"] == ["text", "file_name", "file_data"]
+    assert send["inputs"] == ["text", "file_name", "file_data", "kind", "usable"]
     assert send["call"] is not None  # system.ui accepted the typed input of a private mutation
     connect = view["actions"]["connect"]
     assert (connect["operation"], connect["inputs"]) == ("connect", ["path", "labels", "releases"])
@@ -140,12 +140,14 @@ def test_the_app_sets_it_up_sends_a_file_and_shows_the_history_without_a_termina
     sent = ui.post(
         "/api/issues/submit",
         headers=auth,
-        json={"text": text, "file_name": "shot.png", "file_data": "iVBORw0KGgpmYWtl"},
+        json={"text": text, "file_name": "shot.png", "file_data": "iVBORw0KGgpmYWtl", "kind": "bug", "usable": "looks"},
     )
     assert sent.status_code == 200, sent.text
     task_id = sent.json()["details"]["id"]
     row = json.loads((board / ".beads" / "fake.json").read_text())[0]
-    assert row["labels"] == ["heinzel-issues", "owner-ask"]  # the team's intake queue sees it
+    # The team's intake queue sees it; the schema labels follow: a bug, sent from the web app, about hz itself.
+    assert row["labels"] == ["heinzel-issues", "owner-ask", "bug", "phase:idea", "core", "web", "sev:trivial"]
+    assert (row["issue_type"], row["priority"]) == ("bug", 3)  # it only looks wrong: the severity suggests P3
     assert (board / ".beads" / "attachments" / task_id / "shot.png").read_bytes().startswith(b"\x89PNG")
 
     bd_run([fake_bd, "update", task_id, "--status", "in_progress"], board)

@@ -1,6 +1,7 @@
 """A new SDK must not leave the versionless app installer without a verified composition."""
 
 import hashlib
+import io
 import json
 import runpy
 from pathlib import Path
@@ -56,6 +57,21 @@ def test_recovery_selects_only_the_exact_held_sdk(case, monkeypatch):
     }
 
 
+CORE_RELEASES = "repos/helmut-hoffer-von-ankershoffen/heinzel/releases?per_page=20"
+
+
+def core_release(version, *, prerelease=False, draft=False, manifest=True, marker=False):
+    names = (
+        [f"heinzel-{version}-py3-none-any.whl"] + ["artifact-manifest.json"] * manifest + ["acceptance.json"] * marker
+    )
+    return {
+        "tag_name": f"v{version}",
+        "prerelease": prerelease,
+        "draft": draft,
+        "assets": [{"name": name} for name in names],
+    }
+
+
 @pytest.fixture
 def releases(monkeypatch):
     metadata = {
@@ -67,8 +83,14 @@ def releases(monkeypatch):
         "app": None,
         "repos/example/plugins/git/ref/tags/app-v1.2.3": None,
         "repos/helmut-hoffer-von-ankershoffen/heinzel/releases/tags/v1.2.3": sdk,
+        CORE_RELEASES: [core_release("1.2.3")],
     }
-    monkeypatch.setitem(SELECT.__globals__, "package", lambda _version: metadata)
+
+    def package(version, **_):
+        assert version, "the project-level PyPI JSON must never pick a version"
+        return metadata
+
+    monkeypatch.setitem(SELECT.__globals__, "package", package)
     monkeypatch.setitem(SELECT.__globals__, "api", lambda path, **_: responses[path])
     monkeypatch.setitem(SELECT.__globals__, "find_release", lambda *_: responses["app"])
     return metadata, sdk, responses
@@ -166,7 +188,7 @@ def test_an_existing_identity_never_recomposes_at_a_new_main_revision(releases, 
 def test_nonstable_or_noncanonical_sdk_versions_are_not_app_releases(releases, version):
     releases[0]["info"]["version"] = version
     with pytest.raises(ValueError, match="canonical stable"):
-        SELECT("example/plugins")
+        SELECT("example/plugins", version=version, core_wheel="https://github.com/any.whl")
 
 
 def test_explicit_sdk_metadata_must_match_the_selected_version(releases):
@@ -266,11 +288,117 @@ def test_only_a_complete_held_final_is_composed(monkeypatch, release):
 
 
 def test_a_held_app_finalizes_only_after_its_core_matches_pypi(monkeypatch):
-    monkeypatch.setitem(SELECT.__globals__, "package", lambda *_args: {"info": {"version": "1.2.3"}})
+    monkeypatch.setitem(SELECT.__globals__, "newest_final_core", lambda: "1.2.3")
+    monkeypatch.setitem(SELECT.__globals__, "package", lambda version, **_: {"info": {"version": version}})
     monkeypatch.setitem(SELECT.__globals__, "find_release", lambda *_args: {"prerelease": True})
     checked = []
     monkeypatch.setitem(SELECT.__globals__, "complete_app", lambda *args: checked.append(args))
     assert SELECT.__globals__["held_to_finalize"]("owner/repo") == "1.2.3"
     assert checked
     monkeypatch.setitem(SELECT.__globals__, "find_release", lambda *_args: {"prerelease": False})
+    assert SELECT.__globals__["held_to_finalize"]("owner/repo") is None
+
+
+def test_held_finalization_waits_for_a_final_core_release(monkeypatch):
+    monkeypatch.setitem(SELECT.__globals__, "newest_final_core", lambda: None)
+    monkeypatch.setitem(SELECT.__globals__, "package", lambda *_: pytest.fail("no version, no PyPI lookup"))
+    assert SELECT.__globals__["held_to_finalize"]("owner/repo") is None
+
+
+def _newest(monkeypatch, listed, markers=None):
+    monkeypatch.setitem(SELECT.__globals__, "api", lambda path, **_: {CORE_RELEASES: listed}[path])
+    fetched = []
+
+    def download(url, *_):
+        fetched.append(url)
+        return json.dumps(markers[url.split("/download/v")[1].split("/")[0]]).encode()
+
+    monkeypatch.setitem(SELECT.__globals__, "download", download)
+    return SELECT.__globals__["newest_final_core"](), fetched
+
+
+def test_the_newest_final_core_with_its_manifest_is_selected_from_github_releases(monkeypatch):
+    listed = [
+        core_release("1.3.0", prerelease=True),  # held, not final
+        core_release("1.2.9", draft=True),
+        core_release("1.2.8", manifest=False),  # not fully published
+        core_release("1.2.7", marker=True),  # rejected by acceptance
+        core_release("1.2.6", marker=True),
+        core_release("1.2.5"),
+        core_release("1.2.10rc1"),
+    ]
+    markers = {"1.2.7": {"version": "1.2.7", "accepted": False}, "1.2.6": {"version": "1.2.6", "accepted": True}}
+    version, fetched = _newest(monkeypatch, listed, markers)
+    assert version == "1.2.6"
+    assert fetched == [
+        "https://github.com/helmut-hoffer-von-ankershoffen/heinzel/releases/download/v1.2.7/acceptance.json",
+        "https://github.com/helmut-hoffer-von-ankershoffen/heinzel/releases/download/v1.2.6/acceptance.json",
+    ]
+
+
+def test_the_newest_final_core_is_ordered_by_version_not_by_listing(monkeypatch):
+    version, _ = _newest(monkeypatch, [core_release("1.2.9"), core_release("1.2.10")])
+    assert version == "1.2.10"
+
+
+def test_a_marker_for_another_version_does_not_count_as_accepted(monkeypatch):
+    version, _ = _newest(
+        monkeypatch, [core_release("1.2.3", marker=True)], {"1.2.3": {"version": "1.2.4", "accepted": True}}
+    )
+    assert version is None
+
+
+def test_the_schedule_reads_the_version_specific_pypi_endpoint(releases, monkeypatch):
+    asked = []
+    metadata = releases[0]
+    monkeypatch.setitem(
+        SELECT.__globals__, "package", lambda version, **options: asked.append((version, options)) or metadata
+    )
+    assert SELECT("example/plugins")["version"] == "1.2.3"
+    assert asked == [("1.2.3", {"attempts": 1})]
+
+
+def test_a_final_core_not_yet_on_pypi_is_not_composed(releases, monkeypatch):
+    from urllib.error import HTTPError
+
+    def missing(version, **_):
+        raise HTTPError(f"https://pypi.org/pypi/heinzel/{version}/json", 404, "Not Found", {}, io.BytesIO())
+
+    monkeypatch.setitem(SELECT.__globals__, "package", missing)
+    assert SELECT("example/plugins") is None
+
+
+def test_no_final_core_release_composes_nothing(releases):
+    releases[2][CORE_RELEASES] = [core_release("1.2.3", prerelease=True)]
+    assert SELECT("example/plugins") is None
+
+
+def test_explicit_version_metadata_still_waits_for_pypi(monkeypatch):
+    package = SELECT.__globals__["package"]
+    calls = []
+
+    def download(url, *_):
+        calls.append(url)
+        from urllib.error import HTTPError
+
+        raise HTTPError(url, 404, "Not Found", {}, None)
+
+    monkeypatch.setitem(package.__globals__, "download", download)
+    monkeypatch.setitem(package.__globals__, "EXPLICIT_METADATA_WAIT", 0)
+    with pytest.raises(Exception, match="404") as raised:
+        package("1.2.3", attempts=1)
+    raised.value.close()
+    assert calls == ["https://pypi.org/pypi/heinzel/1.2.3/json"]
+
+
+def test_a_held_app_whose_final_core_is_not_on_pypi_yet_waits(monkeypatch):
+    from urllib.error import HTTPError
+
+    def missing(version, **_):
+        raise HTTPError(f"https://pypi.org/pypi/heinzel/{version}/json", 404, "Not Found", {}, io.BytesIO())
+
+    monkeypatch.setitem(SELECT.__globals__, "newest_final_core", lambda: "1.2.3")
+    monkeypatch.setitem(SELECT.__globals__, "find_release", lambda *_args: {"prerelease": True})
+    monkeypatch.setitem(SELECT.__globals__, "package", missing)
+    monkeypatch.setitem(SELECT.__globals__, "complete_app", lambda *_: pytest.fail("nothing to verify yet"))
     assert SELECT.__globals__["held_to_finalize"]("owner/repo") is None

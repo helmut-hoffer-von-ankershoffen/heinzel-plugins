@@ -1,22 +1,22 @@
 {
   "format": 2,
   "plugin": "heinzel-resource",
-  "core_version": "0.9.56",
+  "core_version": "0.9.58",
   "inputs_sha256": "379a83172162eb01317f0949f3dcf2b63cd08b39244e9629f0fadae805ef3d72",
   "images": {
     "docs/assets/screenshots/resources-pane.png": "01fae1b4b0c065ba9847e31407c05c9a9b6747f32c1f2e7a9300648b4b03fef7",
-    "docs/assets/screenshots/today-resources.png": "e945b3845be843dae62789b58fa1d840a864e597033861304c6c7d1a9f033166",
-    "docs/assets/screenshots/phone-resources.png": "48c77f55a402c013f7855503912ff91ea6866cf1de111d90d8ccf60e508cb9dc",
+    "docs/assets/screenshots/today-resources.png": "a5ec26fd49004cd3e02b7aae1a5ff2b0e411ed9cf365294afc6c7550778a86dc",
+    "docs/assets/screenshots/phone-resources.png": "6e1b5ab1f2462c7b8ead311d192fe11acd3128af4a19c2594186632828faef31",
     "docs/assets/screenshots/cli-resources.png": "60b65752e5e124ec2dc2e1a9f06d4030c95477f2e44a11f7e587b393a2809262",
-    "docs/assets/screenshots/terminal-resources.png": "ca8fad9613de080e516c24c92d3afd096d65e7bf1799a7ba3cfc006ecf6b6503",
-    "docs/assets/screenshots/terminal-resources-json.png": "e72d0773dc1e14d73e25fb5812f33e2a52bb08d423ff8c48ab4816cd6dd0aba3"
+    "docs/assets/screenshots/terminal-resources.png": "78f8a46ec310382884c2a71f47c0b5ddaf67eb0c4a5ffb903833f005e555d366",
+    "docs/assets/screenshots/terminal-resources-json.png": "b7af5b29f2bad921d14a1caa9f54a43b21afa06910dae22daffe7df32182c7d5"
   },
   "transcripts": {
-    "resources-pane.txt": "33c840175569e1254a8f4ab8eec25e803ca77291516779781edac71bb4f57e46",
-    "today-resources.txt": "0f3d0a96467e718f1e2d16b1e4d162c0eb1f783924d3608e263d201a0ffb79be",
-    "phone-resources.txt": "37797d86ad07e4600397bda007635d4ca8f39ba9a0d4a83d4847955a26a9783e",
+    "resources-pane.txt": "5ccfff9dbcb05ad48db3f85e60789d60b509fe97db3e22d20b10779cc5b5176e",
+    "today-resources.txt": "de52681b98d83824320c2b2eaa2efc6d9e3bc0149f2f8dced6f8ce079e07bca1",
+    "phone-resources.txt": "358f724bfff72b702ed05875ecdc7122c06a0f22bd38f5dfb3ea63d99755a8a9",
     "cli-resources.txt": "ddef8a589eb34e18d3fd06ab545c884ebcc82923f5270bb88a6fcfc2ae8272a7",
-    "terminal-resources.txt": "a3eaab861932f6091ff8cc0b0fdc16a00d509ee8add1c32c01195e6ce483ec6b",
-    "terminal-resources-json.txt": "e44b877b64162107b994960ef6acefab1182d938971b27359f3ed99cf893b5e3"
+    "terminal-resources.txt": "a8295da95932afb97c91d4b18fb95dd83dd162990b003df9ae0dfcced5740543",
+    "terminal-resources-json.txt": "8e4fda96522604595de8cc76989aea1561e18a847e10cb3e3a1807eebdc9af96"
   }
 }

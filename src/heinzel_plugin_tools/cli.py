@@ -131,12 +131,52 @@ def plan(
     }
 
 
+def child_environment(env: dict | None = None) -> dict[str, str]:
+    """The environment of a child command: ENV (default: this process's) without the GIT_* of a git hook.
+
+    A check's tests run git in their own fixture repositories; an inherited GIT_DIR or GIT_INDEX_FILE would make
+    them write to the committing or pushing worktree's index instead.
+    """
+    source = os.environ if env is None else env
+    return {str(key): str(value) for key, value in source.items() if not str(key).startswith("GIT_")}
+
+
+def command_arguments(command: list[str] | tuple[str, ...]) -> tuple[str, ...]:
+    """The argument vector as a tuple of plain strings, refusing an empty command and control characters.
+
+    Raises:
+        ValueError: The command is empty or an argument is not a string or carries a NUL or line break.
+    """
+    if not command:
+        raise ValueError("a command needs an executable")
+    for argument in command:
+        if not isinstance(argument, str) or any(character in argument for character in "\0\n\r"):
+            raise ValueError("command arguments must be single-line strings")
+    return tuple(command)
+
+
+def resolve_executable(name: str, env: dict[str, str]) -> str:
+    """The absolute executable for NAME on the child's PATH; an option-like or missing name stops the check."""
+    if name.startswith("-"):
+        raise SystemExit(f"refused to run an option as a command: {name}")
+    resolved = shutil.which(name, path=env.get("PATH"))
+    if resolved is None:
+        raise SystemExit(f"{name}: not found on PATH; install it or run `make setup`")
+    return str(Path(resolved).absolute())
+
+
 def run(command: list[str], *, cwd: Path = ROOT, env: dict | None = None, timeout: int | None = 600) -> None:
     """Print bounded, useful progress and stop at the failing owning command."""
     started = time.monotonic()
-    print("→ " + " ".join(command), flush=True)
-    result = subprocess.run(command, cwd=cwd, env=env, check=False, timeout=timeout)
-    print(f"{'✓' if result.returncode == 0 else '✗'} {command[0]}: {time.monotonic() - started:.2f}s", flush=True)
+    arguments = command_arguments(command)
+    environment = child_environment(env)
+    executable = resolve_executable(arguments[0], environment)
+    print("→ " + " ".join(arguments), flush=True)
+    # A resolved executable and a validated argument vector, without a shell.
+    result = subprocess.run(  # noqa: S603
+        arguments, executable=executable, cwd=cwd, env=environment, check=False, timeout=timeout
+    )
+    print(f"{'✓' if result.returncode == 0 else '✗'} {arguments[0]}: {time.monotonic() - started:.2f}s", flush=True)
     if result.returncode:
         raise SystemExit(result.returncode)
 
@@ -245,6 +285,37 @@ def released_core(project: Project) -> str:
             if artifact["filename"].endswith("-py3-none-any.whl") and not artifact.get("yanked", False):
                 return artifact["url"]
     raise ValueError("No compatible released core is available. Pass CORE=<candidate-core-wheel>.")
+
+
+def recorded_core(project: Project) -> str | None:
+    """The registry wheel of the Core the committed gallery was captured with, if still installable and allowed.
+
+    A gallery comparison against this Core proves the plugin's own change; drift caused by a newer Core is the
+    recapture workflow's job (gallery-refresh.yml), so a Core release cannot turn an unrelated plugin PR red.
+    None means: no usable record, fall back to the newest released Core.
+    """
+    try:
+        version = json.loads((project.directory / "docs/assets/screenshots/capture.json").read_text())["core_version"]
+        parsed = Version(version)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if str(parsed) != version or parsed.is_prerelease or parsed.is_devrelease or not supports_core(project, version):
+        return None
+    try:
+        with urllib.request.urlopen(f"https://pypi.org/pypi/heinzel/{version}/json", timeout=30) as response:  # noqa: S310
+            files = json.loads(response.read(16 * 1024 * 1024))["urls"]
+    except (OSError, ValueError, KeyError):
+        return None
+    return next(
+        (
+            item["url"]
+            for item in files
+            if item["filename"] == f"heinzel-{version}-py3-none-any.whl"
+            and not item.get("yanked", False)
+            and item["url"].startswith("https://")
+        ),
+        None,
+    )
 
 
 def lock(project: Project, core: str | None = None) -> None:
@@ -924,6 +995,10 @@ def capture_plugin(
     render_check: bool = False,
 ) -> int:
     """Record the owning gallery with on-demand pinned browser tooling and clean machine output."""
+    if not core and (verify or render_check):
+        core = recorded_core(project)
+        if core:
+            print(f"Comparing against the recorded Core {core.rsplit('/', 1)[-1]}", file=sys.stderr, flush=True)
     command = [
         "uv",
         "run",
@@ -968,6 +1043,23 @@ def capture_plugin(
     return result.returncode or (0 if report.get("ok") else 1)
 
 
+SCAFFOLD_PRESETS = {"minimal": "minimal", "contributions": "contributions"}
+SCAFFOLD_VALUE = re.compile(r"[A-Za-z0-9_.~+@:/=<>,!*^%#?&\[\] -]{1,512}")
+
+
+def scaffold_value(label: str, value: str | None) -> str | None:
+    """A core, template or ref operand: one token that cannot be read as an option of uv or hz.
+
+    Raises:
+        ValueError: The value starts with '-' or holds characters outside a package, path, URL or ref spelling.
+    """
+    if value is None:
+        return None
+    if value.startswith("-") or not SCAFFOLD_VALUE.fullmatch(value):
+        raise ValueError(f"--{label} must be a package spec, path, URL or ref, not an option: {value!r}")
+    return value
+
+
 def scaffold(
     name: str, core: str | None, template: str | None, ref: str | None, preset: str, *, screenshots: bool = True
 ) -> None:
@@ -978,6 +1070,12 @@ def scaffold(
     destination = ROOT / "plugins" / f"heinzel-{short}"
     if destination.exists():
         raise ValueError(f"{destination} already exists; choose a new plugin name.")
+    if preset not in SCAFFOLD_PRESETS:
+        raise ValueError(f"Choose a preset from {', '.join(SCAFFOLD_PRESETS)}.")
+    preset = SCAFFOLD_PRESETS[preset]  # the reviewed literal, never the caller's string
+    core, template, ref = (
+        scaffold_value(label, value) for label, value in (("core", core), ("template", template), ("ref", ref))
+    )
     command = [
         "uv",
         "tool",
@@ -1415,7 +1513,7 @@ def main() -> int:
     parser.add_argument("--template", default=os.environ.get("PLUGIN_TEMPLATE") or None)
     parser.add_argument("--ref", default=os.environ.get("PLUGIN_TEMPLATE_REF") or None)
     parser.add_argument(
-        "--preset", choices=["minimal", "contributions"], default=os.environ.get("PLUGIN_PRESET") or "minimal"
+        "--preset", choices=list(SCAFFOLD_PRESETS), default=os.environ.get("PLUGIN_PRESET") or "minimal"
     )
     parser.add_argument("--registry", choices=["github", "pypi"], default=os.environ.get("PLUGIN_REGISTRY") or None)
     parser.add_argument("--json", action="store_true", help="Screenshot result as JSON; progress goes to stderr")

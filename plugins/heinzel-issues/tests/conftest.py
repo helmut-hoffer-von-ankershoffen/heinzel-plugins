@@ -175,7 +175,8 @@ def _probes(kernel, folder, bd):
     rows = json.loads(run([bd, "list", "--all", "--json"], folder))
     assert len(rows) == 2 * len(HOSTILE)  # one item each, nothing else was created or read in
     assert {row["title"] for row in rows} == {text.splitlines()[0] for text in HOSTILE}
-    assert all(row["labels"] == ["heinzel-issues"] for row in rows)
+    schema = {"heinzel-issues", "feature", "phase:idea", "core", "cli"}  # a person's report from the terminal
+    assert all("heinzel-issues" in row["labels"] and set(row["labels"]) <= schema for row in rows)
 
     def created(*args):
         data = json.loads(run([bd, "create", *args, "--json"], folder))
