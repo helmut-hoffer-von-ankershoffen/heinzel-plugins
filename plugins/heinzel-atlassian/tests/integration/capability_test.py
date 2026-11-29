@@ -6,6 +6,7 @@ from datetime import datetime
 import pytest
 from heinzel import Config, Document, Documents, Issue, Kernel, Module, Tracker, Window
 from heinzel.heads.cli import build
+from heinzel.testing import cli_error_message
 from typer.testing import CliRunner
 
 pytestmark = pytest.mark.integration
@@ -38,7 +39,10 @@ def digest() -> Module:
 
 
 def hz(kernel: Kernel, *args: str) -> tuple[int, object]:
+    """Run `hz ... --json`: the exit code and the parsed result; a failure reads as its message, without `Error:`."""
     result = CliRunner().invoke(build(kernel), [*args, "--json"])
+    if result.exit_code:
+        return result.exit_code, cli_error_message(result)
     try:
         return result.exit_code, json.loads(result.output)
     except json.JSONDecodeError:

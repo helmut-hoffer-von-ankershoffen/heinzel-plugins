@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.12
+
+Requires Heinzelmännchen 0.9.59; its tests read a failed command with `heinzel.testing.cli_error_message`. Relocked.
+
 ## 0.9.11
 
 In Heinzelmännchen 0.9.56, the weekly Calendar can show your readable Google calendars together, including shared calendars such as Family. All calendars are selected initially and you can choose which ones to show.
