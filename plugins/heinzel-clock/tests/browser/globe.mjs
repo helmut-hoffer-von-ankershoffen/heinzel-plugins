@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(new URL("../../web/package.json", import.meta.url));
 const { chromium } = require("playwright-core");
+import { openAppWithSetupClosed } from "./app-ready.mjs";
 
 const [sessionUrl] = process.argv.slice(2);
 assert.ok(sessionUrl, "usage: node e2e/world-clock.mjs SESSION_URL");
@@ -22,14 +23,9 @@ await page.addInitScript(() =>
 try {
   const target = new URL(sessionUrl);
   target.searchParams.set("panel", "clock:world-clock");
-  await page.goto(target.href, { waitUntil: "domcontentloaded" });
+  await openAppWithSetupClosed(page, target.href, { waitUntil: "domcontentloaded" });
   const panel = page.getByRole("region", { name: "World clock" });
   await panel.waitFor();
-  const setup = page.getByRole("dialog");
-  if (await setup.isVisible()) {
-    await setup.getByRole("button", { name: "Close setup" }).click();
-    await setup.waitFor({ state: "hidden" });
-  }
   assert.ok(
     await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--color-switch").trim()),
     "loading the clock stylesheet must preserve host switch colors",
