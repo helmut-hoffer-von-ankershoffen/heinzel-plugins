@@ -30,6 +30,39 @@ CORE_WHEEL_LIMIT = 128 * 1024 * 1024
 WHEEL_FILENAME = re.compile(r"[\w.+-]+\.whl", re.ASCII)
 
 
+# Runs in the composed environment: the probe needs a `with` block, so it is a script file, never a multi-line `-c`
+# argument (`run` refuses line breaks in an argument vector). argv[1] is the JSON list of the expected distributions.
+DISCOVERY_PROBE = """\
+import json
+import sys
+
+from heinzel import Config, CurrentUser, Kernel, Settings
+from heinzel.kernel import OperationLet, discover
+
+registry, errors = discover()
+assert not errors, errors
+expected = set(json.loads(sys.argv[1]))
+actual = {module.origin.distribution for module in registry if not module.origin.builtin}
+assert actual == expected, (actual, expected)
+config = Config.empty()
+kernel = Kernel(config.settings(Settings, "hz"), registry, config=config)
+operation = next(
+    let for owner, let in kernel.lets(OperationLet) if owner.qualname == "system.ui" and let.name == "views"
+)
+with kernel.resolve(CurrentUser).local("cli"):
+    views = kernel.invoke(operation)
+assert all(not view.problem and view.bundle for view in views)
+print(sorted(actual))
+"""
+
+
+def discovery_probe(interpreter: Path, destination: Path, expected: list[str]) -> list[str]:
+    """Write the discovery probe next to the composition and return its single-line argument vector."""
+    script = destination / "discovery-probe.py"
+    script.write_text(DISCOVERY_PROBE)
+    return [str(interpreter), "-I", str(script), json.dumps(expected)]
+
+
 def release_absent(repository: str, tag: str) -> bool:
     """Only classify a known accessible repository with neither release object nor ref."""
     if find_release(repository, tag) is not None:
@@ -222,23 +255,12 @@ def compose(
         env=isolated,
     )
     # Discovery is provider-neutral. Default plugin health must not start sharing, playback or authorization.
-    run(
-        [
-            str(interpreter),
-            "-I",
-            "-c",
-            "from heinzel.kernel import discover; r,e=discover(); assert not e,e; "
-            f"expected={set(p.name for p in inventory if 'standard' in p.options.get('profiles', []))!r}; "
-            "actual={m.origin.distribution for m in r if not m.origin.builtin}; "
-            "assert actual==expected,(actual,expected); "
-            "from heinzel import Config,CurrentUser,Kernel,Settings; from heinzel.kernel import OperationLet; "
-            "c=Config.empty(); k=Kernel(c.settings(Settings,'hz'),r,config=c); "
-            "op=next(let for owner,let in k.lets(OperationLet) if owner.qualname=='system.ui' and let.name=='views'); "
-            "\nwith k.resolve(CurrentUser).local('cli'):\n views=k.invoke(op)\n"
-            "assert all(not v.problem and v.bundle for v in views); print(sorted(actual))",
-        ],
-        env=isolated,
-    )
+    expected = sorted(p.name for p in inventory if "standard" in p.options.get("profiles", []))
+    command = discovery_probe(interpreter, destination, expected)
+    try:
+        run(command, env=isolated)
+    finally:
+        Path(command[2]).unlink()
     verify_managed_profile(interpreter, destination / "local.json")
     verify_unchanged(verified)
     write_accepted_profile(
