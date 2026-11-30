@@ -99,6 +99,10 @@ with MonkeyPatch.context() as patches:
         "HZ_DATA_DIR": str(root / "data"),
         "HZ_CACHE_DIR": str(root / "cache"),
         "HZ_LOG_DIR": str(root / "logs"),
+        # Core 0.9.59 keeps setup open until the profile is answered: start as a known person.
+        "HZ_ORG__HANDLE": "mira",
+        "HZ_ORG__ROLE": "engineer",
+        "HZ_ORG__TIMEZONE": "Europe/Berlin",
         "HZ_TEST_ROOT": str(root),
         "HZ_TEST_SCRIPT": str(path),
         "HZ_TEST_FUNCTION": function,

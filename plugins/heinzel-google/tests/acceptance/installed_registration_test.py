@@ -9,7 +9,7 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 _SCRIPT = r"""
-import inspect, json, subprocess, sys
+import json, subprocess, sys
 from importlib.metadata import distribution
 from pathlib import Path
 for site in reversed(sys.argv[1:]):
@@ -53,18 +53,10 @@ if hasattr(heinzel, 'captured_source_active'):
             if contract is CapturedWriteService:
                 assert service.supported_operations == frozenset({"insert-draft"})
             assert binding.capture.approved_runtime == frozenset({'heinzel', 'pydantic'})
-        from heinzel.kernel import OperationLet
-        operation = next(let for owner, let in kernel.lets(OperationLet)
-                         if owner.qualname == 'heinzel' and let.name == 'propose-captured-write')
-        assert operation.private and not operation.read_only
-        execute = next(let for owner, let in kernel.lets(OperationLet)
-                       if owner.qualname == 'heinzel' and let.name == 'execute-captured-write')
-        assert execute.private and not execute.read_only
-        contract = inspect.signature(operation.func, eval_str=True).parameters['selected'].annotation
-        selected = kernel.resolve(contract)
-        assert selected.record is record
-        selected.check_available()
-    result.update(source_bound=True, captured_service='registered', captured_host='available')
+        # Core 0.9.59 deleted the captured-write host (ADR 0121, rejected and not built): the private
+        # `propose-captured-write` and `execute-captured-write` operations and the `captured_writes` feature are
+        # gone, so only the source-bound service registration remains to prove here.
+    result.update(source_bound=True, captured_service='registered')
 assert not calls
 print(json.dumps(result, sort_keys=True))
 """
@@ -80,7 +72,6 @@ def test_installed_discovery_and_source_bound_registration(tmp_path):
         "HZ_CACHE_DIR": str(tmp_path / "cache"),
         "HZ_LOG_DIR": str(tmp_path / "logs"),
         "HZ_CAPABILITIES__DOCUMENTS": "google",
-        "HZ_FEATURES": "captured_writes",
     }
     # An owning acceptance environment has the wheel installed. Local proof can additionally provide
     # an isolated wheel installation directory; it must retain real distribution metadata and RECORD.
