@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  closeSetup,
+  openAppWithSetupClosed,
   openChat,
   openDetails,
   openJourney,
@@ -13,8 +13,7 @@ import {
 
 const { axe, browser, context, page, token, url } = await openJourney(process.argv[2], process.argv[3], process.argv[6]);
 try {
-  await page.goto(url.href);
-  await closeSetup(page);
+  await openAppWithSetupClosed(page, url.href);
   await startConversation(page);
   await sendMessage(page, "Read my selected source.");
   await page.getByText("Source inspected.").waitFor({ timeout: 30000 });
@@ -29,7 +28,12 @@ try {
     await panel.getByRole("checkbox", { name: /Use a rolling window/ }).check();
     await panel.getByLabel("Lookback seconds").fill("60");
     await panel.getByLabel("Lookahead seconds").fill("600");
-    await panel.getByLabel("Display timezone (IANA)").fill("Europe/Berlin");
+    // Core 0.9.59 made the display time zone a picker: open it, search, take the match, as a person does.
+    await panel.getByRole("button", { name: /^Display time zone:/ }).click();
+    const zones = page.getByRole("combobox", { name: "Search time zones" });
+    await zones.fill("Europe/Berlin");
+    await zones.press("Enter");
+    await panel.getByRole("button", { name: /^Display time zone: Berlin · Europe\/Berlin/ }).waitFor();
     await panel.getByLabel("Fixed arguments (JSON)").fill("{}");
   } else {
     await panel

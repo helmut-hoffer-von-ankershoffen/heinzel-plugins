@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
-import { closeSetup } from "./personal_conversation.mjs";
+import { openAppWithSetupClosed } from "./personal_conversation.mjs";
 
 const [url, engine, corePackage, executable] = process.argv.slice(2);
 const require = createRequire(corePackage);
@@ -11,8 +11,7 @@ const browser = await (engine === "webkit" ? webkit : chromium).launch({ headles
 const context = await browser.newContext({ serviceWorkers: "block", viewport: { width: 390, height: 844 } });
 const page = await context.newPage();
 try {
-  await page.goto(url);
-  await closeSetup(page);
+  await openAppWithSetupClosed(page, url);
   await page.getByRole("button", { name: "Google source review" }).click();
   const panel = page.getByRole("region", { name: "Google source review", exact: true });
   await panel.waitFor();

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {
-  closeSetup,
+  openAppWithSetupClosed,
   openChat,
   openDetails,
   openJourney,
@@ -11,8 +11,7 @@ import {
 
 const { axe, browser, context, page, token, url } = await openJourney(process.argv[2], process.argv[3], process.argv[4]);
 try {
-  await page.goto(url.href);
-  await closeSetup(page);
+  await openAppWithSetupClosed(page, url.href);
   await startConversation(page);
   await sendMessage(page, "Inspect my selected source.");
   await page.getByText("Source inspected.").waitFor({ timeout: 30000 });
