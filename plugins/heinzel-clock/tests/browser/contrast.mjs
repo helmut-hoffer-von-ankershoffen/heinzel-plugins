@@ -4,13 +4,14 @@ import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
 const require = createRequire(new URL("../../web/package.json", import.meta.url));
 const { chromium } = require("playwright-core");
+import { openAppWithSetupClosed } from "./app-ready.mjs";
 const [url] = process.argv.slice(2);
 assert.ok(url);
 const browser = await chromium.launch().catch(() => chromium.launch({ channel: "chrome" }));
 const page = await browser.newPage({ viewport: { width: 320, height: 844 }, isMobile: true, hasTouch: true });
 await page.addInitScript(() => localStorage.setItem("hz.onboarding", JSON.stringify({ step: "you", visited: [], closed: true })));
 try {
-  await page.goto(url);
+  await openAppWithSetupClosed(page, url);
   const open = page.getByRole("button", { name: /^World clock(?: \(\d+\))?$/ });
   await open.waitFor();
   await page.evaluate(() => {

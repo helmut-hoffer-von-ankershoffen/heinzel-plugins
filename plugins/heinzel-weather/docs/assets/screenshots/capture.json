@@ -1,21 +1,21 @@
 {
   "format": 2,
   "plugin": "heinzel-weather",
-  "core_version": "0.9.58",
-  "inputs_sha256": "8abde57cb19d7703acefefb8fca98e43fdad3fb250a9dc9f9efbabeb65191b77",
+  "core_version": "0.9.59",
+  "inputs_sha256": "1bf88b1a49f60ed612081b39a72cd8f3923b8e28bb3069dbf8292b9079914237",
   "images": {
-    "docs/assets/screenshots/today-weather.png": "0b1637fdc51b91c793949ad52473f2f75cbf0fb9c421830dbf0bb3654bb37724",
+    "docs/assets/screenshots/today-weather.png": "cfa4cefdb9644055616eae540105e03dd1ddb2c154bb50255d5a1d2c4c594f81",
     "docs/assets/screenshots/weather-detail.png": "ab3826e3b8455191073655df664280bf128326cd92f75b240e5cecd9c1b420ad",
-    "docs/assets/screenshots/weather-page.png": "d9c4cde317151d5bc97bcf2680e18ff07c80e861b9996d96dbecc4303db4e328",
-    "docs/assets/screenshots/phone-weather.png": "a743075d086460eeb3c75c1b7f976420861625b9e01f98306ac1bca219ba7e51",
+    "docs/assets/screenshots/weather-page.png": "1f20c3dca252af9f1b2c8d9e92d3d885511d2361eb520b5883b2078bc35da51a",
+    "docs/assets/screenshots/phone-weather.png": "1652e4578478fbeb44b9e04c0f3c33d43ba373e5074509bdb32e66d23a8ffcca",
     "docs/assets/screenshots/cli-weather.png": "71b3f9d23c8b638b2d5f1dd167624092d6c80ef6151303da19c7676a38b3b15c",
     "docs/assets/screenshots/cli-forecast.png": "a7bbaca71180265eafddbfb8c79c7e4afa148f6d41f9bd48d2e175530e75a18a"
   },
   "transcripts": {
-    "today-weather.txt": "463bc09992b3e2534ce1e28b2ce81588f91bcf98f054fe1cc1716f763dc157e0",
-    "weather-detail.txt": "acbb3d8fd84f96068c0c57c1cb7591d01aecc5db08a0527580d9f1fc74064aee",
-    "weather-page.txt": "1445347aba8386341ed785a91cced866477687076c1853c3f03157f603dfb845",
-    "phone-weather.txt": "e87daa4e356daf573f3159363652f4837259a568573f977f79d54b29fac1b1aa",
+    "today-weather.txt": "7b664659955c460b973b499dc8b8ea101986bf83b5c670b835515e6e86bdc5f6",
+    "weather-detail.txt": "e75d3aeb05a84903632415c3a792bb9be368188399959da0b989f24251e8e790",
+    "weather-page.txt": "e8cba45596f82efef3d175d3497ac2e5bbd8d532954daee155ac7ee08f720163",
+    "phone-weather.txt": "3383770fda41392211560d5137fec6bfa3909cf8314a2fc94ad9eba2ae4da760",
     "cli-weather.txt": "6a2fba007fcf1e2fc362a66bd59844d8aad7228ce5ef8352cab3c08edd3e6ee3",
     "cli-forecast.txt": "2fc2ea8b6b92c9139b6d004e94a367066f8ed7e19ed9b41fd8fab01b13c3b647"
   }

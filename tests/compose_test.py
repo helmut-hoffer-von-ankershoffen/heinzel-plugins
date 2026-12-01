@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from heinzel_plugin_tools.cli import Project
+from heinzel_plugin_tools.cli import Project, command_arguments
 
 pytestmark = pytest.mark.unit
 
@@ -62,7 +62,11 @@ def test_composition_never_rebuilds_an_independently_released_plugin(tmp_path, m
         return {"artifacts": [str(wheel)], "artifact_hashes": {str(wheel): digest}}
 
     def run(command, **kwargs):
+        command_arguments(command)  # the real `run` refuses a line break in any argument
         calls.append(command)
+        if len(command) > 3 and str(command[2]).endswith("discovery-probe.py"):
+            compile(Path(command[2]).read_text(), command[2], "exec")
+            assert json.loads(command[3]) == [project.name]
         assert "PYTHONPATH" not in kwargs["env"]
         assert "PYTHONHOME" not in kwargs["env"]
         if str(command[0]).endswith("/bin/python"):
@@ -123,6 +127,8 @@ def test_composition_never_rebuilds_an_independently_released_plugin(tmp_path, m
     assert plugin["sha256"] == hashlib.sha256(released[0]).hexdigest()
     assert not (destination / ".verified").exists()
     assert not any("build" in command or "pytest" in command for command in calls)
+    assert any(len(command) > 3 and str(command[2]).endswith("discovery-probe.py") for command in calls)
+    assert not (destination / "discovery-probe.py").exists()
     assert json.loads((destination / "standard.json").read_text())["format"] == 2
     assert len(managed) == 1
     assert managed[0]["artifacts"][1]["sha256"] == plugin["sha256"]

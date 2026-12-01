@@ -9,6 +9,7 @@ import pytest
 import typer
 from heinzel import CodeHost, Config, Issue, Kernel, Module, PullRequest, Tracker, Window
 from heinzel.heads.cli import build
+from heinzel.testing import cli_error_message
 from typer.testing import CliRunner
 
 from heinzel_github import _gh
@@ -46,18 +47,14 @@ def digest() -> Module:
 
 
 def hz(kernel: Kernel, *args: str) -> tuple[int, object]:
-    """Run `hz ... --json`: the exit code and the parsed result, or the text of a failure.
-
-    Core before 0.9.59 prints a failure as `Error: ...` text, from 0.9.59 as one `{"error", "code"}` JSON object;
-    both read as the same text here.
-    """
+    """Run `hz ... --json`: the exit code and the parsed result; a failure reads as its message, without `Error:`."""
     result = CliRunner().invoke(build(kernel), [*args, "--json"])
+    if result.exit_code:
+        return result.exit_code, cli_error_message(result)
     try:
-        output = json.loads(result.output)
+        return result.exit_code, json.loads(result.output)
     except json.JSONDecodeError:
         return result.exit_code, result.output
-    failed = result.exit_code != 0 and isinstance(output, dict) and isinstance(output.get("error"), str)
-    return result.exit_code, f"Error: {output['error']}" if failed else output
 
 
 @pytest.mark.parametrize(
@@ -78,7 +75,7 @@ def test_a_failure_reads_the_same_as_text_or_as_a_json_error_object(monkeypatch,
 
     monkeypatch.setitem(globals(), "build", lambda _kernel: app)
     exit_code, output = hz(None)  # type: ignore[arg-type]  # the patched build ignores the kernel
-    assert (exit_code, str(output).strip()) == (1, "Error: gh is missing")
+    assert (exit_code, output) == (1, "gh is missing")
 
 
 def test_a_result_that_holds_an_error_field_stays_a_result(monkeypatch):
@@ -158,7 +155,6 @@ def test_without_gh_the_command_and_doctor_say_how_to_install_it(github_kernel, 
     code, output = hz(kernel, "digest", "merged", "acme/widgets", SINCE, UNTIL)
     assert code != 0
     assert str(output).split() == [
-        "Error:",
         *INSTALL_GH.split(),
         "then",
         "run",

@@ -5,6 +5,7 @@ import json
 import pytest
 from heinzel import Config
 from heinzel.heads.cli import build
+from heinzel.testing import cli_error_message
 from typer.testing import CliRunner
 
 from tests.conftest import live
@@ -16,7 +17,10 @@ BOUND = Config(files=(), data={"atlassian": {"site_url": SITE}})
 
 
 def hz(kernel, *args: str):
+    """Run `hz ... --json`: the exit code and the parsed result; a failure reads as its message, without `Error:`."""
     result = CliRunner().invoke(build(kernel), [*args, "--json"])
+    if result.exit_code:
+        return result.exit_code, cli_error_message(result)
     try:
         return result.exit_code, json.loads(result.output)
     except json.JSONDecodeError:
