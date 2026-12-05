@@ -220,7 +220,7 @@ def test_the_badge_counts_the_zones_at_work_and_the_widget_shows_them_now(monkey
     moment = datetime(2026, 10, 26, 15, 30, tzinfo=UTC)
     monkeypatch.setattr(heinzel_clock, "_now", lambda: moment)
     assert at_work(TIMES) == heinzel_clock.timezones(TIMES, moment)
-    assert at_work(TIMES).title == "Timezones"
+    assert at_work(TIMES).label == "Timezones"
 
 
 def test_the_web_app_gets_the_clock_in_the_footer_not_the_sidebar_until_asked(hz, monkeypatch):
@@ -244,7 +244,7 @@ def test_the_header_action_opens_the_existing_world_clock_panel(hz):
     assert action["effect"] == {"kind": "navigate", "path": "/?panel=clock:world-clock"}
     assert isinstance(action["badge"], int)
     (widget,) = hz("system", "ui", "widgets", "--item", "clock:at-work").json
-    assert (widget["widget"]["kind"], widget["widget"]["title"]) == ("list", "Timezones")
+    assert (widget["widget"]["kind"], widget["widget"]["label"]) == ("graphic", "Timezones")
 
 
 def test_an_unknown_zone_is_a_problem_of_the_item_not_of_the_bar(hz, monkeypatch):

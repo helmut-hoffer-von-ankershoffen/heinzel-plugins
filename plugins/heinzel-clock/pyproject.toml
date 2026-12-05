@@ -1,12 +1,12 @@
 [project]
 name = "heinzel-clock"
-version = "0.9.13"
+version = "0.9.14"
 description = "What time it is for everyone on the team: a Heinzelmännchen plugin."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.15"
-dependencies = ["heinzel>=0.9.16,<0.10"]
+dependencies = ["heinzel>=0.9.59,<0.10"]
 
 [project.urls]
 Source = "https://github.com/helmut-hoffer-von-ankershoffen/heinzel-plugins/tree/main/plugins/heinzel-clock"
@@ -153,7 +153,7 @@ caption = "Find overlap across Berlin, New York and Los Angeles with the World C
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/team-overview.png"
 surface = "ui"
-caption = "Fictional team working hours at a glance: the Today timezones with their common hours and the primary footer clock"
+caption = "Fictional team working hours at a glance: your time, the common hours and each zone's day on Today"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/footer-detail.png"
@@ -168,7 +168,7 @@ caption = "The globe and three fictional team clocks on a phone — fixed demons
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/phone-today.png"
 surface = "ui"
-caption = "The Timezones card on a phone: who works now, the common hours and each fictional team zone"
+caption = "The Timezones card on a phone: your time, the common hours and each fictional team zone's day"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/terminal-current.png"

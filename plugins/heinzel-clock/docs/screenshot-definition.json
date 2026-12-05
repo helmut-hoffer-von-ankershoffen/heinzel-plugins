@@ -17,7 +17,7 @@
         },
         {
           "action": "wait",
-          "text": "2 of 3 working"
+          "text": "Berlin · you · Overlap 17:00–18:00 today"
         },
         {
           "action": "click",
@@ -40,11 +40,11 @@
       "surface": "ui",
       "route": "/",
       "appearance": "dark",
-      "caption": "Fictional team working hours at a glance: the Today timezones with their common hours and the primary footer clock",
+      "caption": "Fictional team working hours at a glance: your time, the common hours and each zone's day on Today",
       "steps": [
         {
           "action": "wait",
-          "text": "2 of 3 working"
+          "text": "Berlin · you · Overlap 17:00–18:00 today"
         },
         {
           "action": "click",
@@ -67,7 +67,7 @@
       "steps": [
         {
           "action": "wait",
-          "text": "2 of 3 working"
+          "text": "Berlin · you · Overlap 17:00–18:00 today"
         },
         {
           "action": "click",
@@ -100,7 +100,7 @@
       "steps": [
         {
           "action": "wait",
-          "text": "2 of 3 working"
+          "text": "Berlin · you · Overlap 17:00–18:00 today"
         },
         {
           "action": "click",
@@ -131,15 +131,15 @@
       "name": "phone-today",
       "surface": "ui",
       "route": "/",
-      "caption": "The Timezones card on a phone: who works now, the common hours and each fictional team zone",
+      "caption": "The Timezones card on a phone: your time, the common hours and each fictional team zone's day",
       "steps": [
         {
           "action": "wait",
-          "text": "2 of 3 working"
+          "text": "Berlin · you · Overlap 17:00–18:00 today"
         },
         {
           "action": "wait",
-          "text": "Overlap 17–18 today"
+          "text": "Los Angeles"
         },
         {
           "action": "click",

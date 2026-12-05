@@ -18,23 +18,35 @@ Today
 2
 Today
 Timezones
-2 of 3 working
-Overlap 17–18 today
-Los Angeles 08:30 · −8 h
+
+16:30
+
+Berlin · you · Overlap 17:00–18:00 today
+
+Los Angeles
+Day
+08:30
+−8 h
 Off · starts in 30 m
-New York 11:30 · −5 h
+New York
+Day
+11:30
+−5 h
 Working · ends in 6 h 30 m
-Berlin 16:30 · you
+Berlin
+Day
+16:30
+you
 Working · ends in 1 h 30 m
 
 Nothing needs you right now. Ask anything below.
 
-v0.9.58
+v0.9.67
 Updates, off
 0
 System health, warning
 ?
-Daemon not installed, off
+Background service not installed, off
 16:30:00
 World clock
 
