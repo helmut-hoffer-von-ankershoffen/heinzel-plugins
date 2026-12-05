@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.14
+
+Make the Today widget "Timezones" pleasant to read: your own time large with your city and the common hours, then each zone with a Day or Night icon, its time, its offset and a 24-hour strip of working, free and night hours across your day, with where now is. When a zone's work starts or ends is in its tooltip. The card holds five zones and counts the rest; it no longer opens the World clock on click (the sidebar and the footer clock still do). Requires Heinzel 0.9.59.
+
 ## 0.9.13
 
 Rename the Today widget "Zones at work now" to "Timezones" and make it useful: a headline with how many zones work now and when everyone overlaps next (or which zone starts next), then one row per zone sorted by UTC offset with its local time, the weekday when it differs from yours, its offset from you and a Working, Off or Night state in words. Weekends, daylight saving time and the date line are taken into account. Every line fits the narrowest Today card.
