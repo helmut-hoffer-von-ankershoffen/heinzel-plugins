@@ -107,6 +107,7 @@ CONSENT = re.compile(r"https://accounts\.google\.com/[!-~]+")
 """Google's consent page, as `gws auth login` prints it: printable ASCII only, so no control, bidirectional or
 invisible character ever reaches the page that shows it."""
 NO_CLIENT = f"gws has no OAuth client yet, so it can't sign in. Give it one first: {CLIENT}."
+REFUSED = "Google no longer accepts this sign-in. Sign in to Google again."
 LIVE = 15.0
 """Seconds the live status's one read may take."""
 CHOSEN = frozenset({"configured", "default"})
@@ -192,6 +193,8 @@ class GoogleSignIn:
             signed_in, detail = self._session.signed_in()
         except HeinzelError as exc:
             return SignInStatus(signed_in=None, grants=grants, tool="unsupported", install=INSTALL, problem=str(exc))
+        if signed_in and self._session.refused():
+            return SignInStatus(signed_in=False, grants=grants, problem=REFUSED)
         problem = NO_CLIENT if not signed_in and "OAuth client" in detail else ""
         return SignInStatus(signed_in=signed_in, grants=grants, problem=problem)
 
@@ -202,8 +205,7 @@ class GoogleSignIn:
                 "Google Drive", ("drive", "about", "get"), {"fields": "user(emailAddress)"}, "your account", LIVE
             )
         except GwsSignInError:
-            problem = "Google no longer accepts this sign-in. Sign in to Google again."
-            return SignInStatus(signed_in=False, grants=grants, problem=problem, live=True)
+            return SignInStatus(signed_in=False, grants=grants, problem=REFUSED, live=True)
         except HeinzelError as exc:
             return SignInStatus(signed_in=True, grants=grants, problem=str(exc), live=True)
         user: object = about.get("user")

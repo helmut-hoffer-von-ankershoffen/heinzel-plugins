@@ -68,8 +68,9 @@ class GoogleService:
     def checks(self, bindings: Bindings) -> list[Check]:
         """`gws` and its sign-in, and which capabilities this adapter serves; never a request to Google.
 
-        Degraded when `gws` is missing or has no credentials, and when the plugin is installed but serves no
-        capability. Whether Google still accepts the sign-in shows on the first read.
+        Degraded when `gws` is missing or has no credentials, when Google refused the sign-in on an earlier read of
+        this process, and when the plugin is installed but serves no capability. Before the first read, whether Google
+        still accepts the sign-in is unknown.
         """
         try:
             signed_in, detail = self._session.signed_in()
@@ -77,8 +78,12 @@ class GoogleService:
             login = Login(signed_in=False, command=SETUP)
             checks = [Check(name="gws", status=Status.DEGRADED, detail=str(exc), fix=SETUP, login=login)]
         else:
-            login = Login(signed_in=signed_in, command=SETUP)
-            if signed_in:
+            refused = signed_in and self._session.refused()
+            login = Login(signed_in=signed_in and not refused, command=SETUP)
+            if refused:
+                detail = "Google no longer accepts this sign-in: it expired or was revoked. Sign in to Google again"
+                checks = [Check(name="gws", status=Status.DEGRADED, detail=detail, fix=SETUP, login=login)]
+            elif signed_in:
                 checks = [
                     Check(
                         name="gws",
