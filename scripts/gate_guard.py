@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 NAME = "Gate guard"
 LABEL = "gate-change-approved"
 WORKFLOW = ".github/workflows/ci.yml"
-GUARDED_JOBS = ("coverage", "coverage-floor", "sonar-ratings", "gate-guard", "ok")
+GUARDED_JOBS = ("coverage", "coverage-badge", "coverage-floor", "sonar-ratings", "gate-guard", "ok")
 GUARDED_FILES = ("scripts/coverage_floor.py", "scripts/sonar_ratings.py", "scripts/gate_guard.py")
 GUARDED_SECTIONS = ("coverage", "pytest")  # [tool.coverage*] and [tool.pytest*] of pyproject.toml
 MAX_PAGES = 10

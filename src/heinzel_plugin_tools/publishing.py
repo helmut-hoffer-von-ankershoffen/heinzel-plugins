@@ -35,6 +35,28 @@ DEFAULT_NOTES = "Independently checked artifacts from the exact tagged source co
 NOTES_LIMIT = 125_000
 
 
+def _allowlisted(url: str, hosts: Collection[str]) -> None:
+    """Refuse anything but a plain HTTPS URL on an allowlisted host: no credentials, no fragment."""
+    parsed = urlsplit(url)
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname not in hosts
+        or parsed.username
+        or parsed.password
+        or parsed.fragment
+    ):
+        raise ValueError("Fetch only from the official HTTPS release endpoints")
+
+
+def _retryable(error: Exception, attempt: int) -> bool:
+    """Whether a failed try may be repeated: a 429/5xx or a transport error, never a certificate failure or the last."""
+    if attempt >= FETCH_ATTEMPTS:
+        return False
+    if isinstance(error, HTTPError):
+        return error.code in TRANSIENT_HTTP
+    return not isinstance(getattr(error, "reason", error), ssl.SSLCertVerificationError)
+
+
 def fetch_bytes(
     url: str,
     *,
@@ -48,15 +70,7 @@ def fetch_bytes(
     Up to three jittered tries on 429/5xx and transport errors; a 404 or a certificate failure is raised at once.
     The caller still checks every byte it uses (digest, attestation, size).
     """
-    parsed = urlsplit(url)
-    if (
-        parsed.scheme != "https"
-        or parsed.hostname not in hosts
-        or parsed.username
-        or parsed.password
-        or parsed.fragment
-    ):
-        raise ValueError("Fetch only from the official HTTPS release endpoints")
+    _allowlisted(url, hosts)
     attempt = 1
     while True:
         try:
@@ -64,13 +78,10 @@ def fetch_bytes(
                 if not response.url.startswith("https://"):
                     raise ValueError("The release download redirected away from HTTPS")
                 return response.url, response.read(limit + 1)
-        except HTTPError as error:
-            error.close()
-            if error.code not in TRANSIENT_HTTP or attempt == FETCH_ATTEMPTS:
-                raise
         except (OSError, http.client.HTTPException) as error:
-            reason = getattr(error, "reason", error)
-            if attempt == FETCH_ATTEMPTS or isinstance(reason, ssl.SSLCertVerificationError):
+            if isinstance(error, HTTPError):
+                error.close()
+            if not _retryable(error, attempt):
                 raise
         sleep(2 ** (attempt - 1) * (0.5 + secrets.randbelow(1001) / 1000))  # jitter spreads the retries
         attempt += 1
