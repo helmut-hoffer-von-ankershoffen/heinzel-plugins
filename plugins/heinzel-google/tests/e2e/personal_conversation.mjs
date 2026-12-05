@@ -20,12 +20,28 @@ export async function appTakesInput(page) {
   );
 }
 
-/** Close the first-run setup when it opens, and wait until the app takes input. */
-export async function closeSetup(page) {
+/**
+ * Open the app the way Core 0.9.59's own e2e drivers do (web/e2e/chat-ready.mjs): setup closes only once the profile's
+ * required step is answered, so the backend must start as a known person (HZ_ORG__HANDLE, HZ_ORG__ROLE,
+ * HZ_ORG__TIMEZONE; see tests/support/installed_browser_support.py). Go to `url`, require a complete profile, close
+ * setup when it shows, and wait until the app takes input.
+ */
+export async function openAppWithSetupClosed(page, url) {
+  const profileShown = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/org/show" && response.ok(),
+    { timeout: 30000 },
+  );
+  await page.goto(url);
   await page.locator("#splash").waitFor({ state: "hidden", timeout: 30000 });
+  const { complete, missing } = await (await profileShown).json();
+  if (complete === false)
+    throw new Error(
+      `The profile is incomplete (missing ${missing?.join(", ")}), so setup can't be closed: start the backend as a ` +
+        "known person (HZ_ORG__HANDLE, HZ_ORG__ROLE, HZ_ORG__TIMEZONE)",
+    );
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   const setup = page.getByRole("dialog", { name: "Set up hz" });
-  await setup.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
-  if (await setup.isVisible().catch(() => false)) {
+  if (await setup.isVisible()) {
     await setup.getByRole("button", { name: "Close setup" }).click();
     await setup.waitFor({ state: "hidden", timeout: 15000 });
   }
