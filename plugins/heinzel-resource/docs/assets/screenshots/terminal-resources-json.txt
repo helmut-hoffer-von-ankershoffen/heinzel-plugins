@@ -11,19 +11,30 @@ Today
 Today
 Doctor: 5 checks need attention
 
-ai.access ai access, system.doctor installation, system.prerequisite system: gh…
+ai access, installation, system: gh…
 
 Open
 Computer resources
 
 CPU 36%
 
-v0.9.58
+demo-workstation
+
+Memory used
+9.9 GB
+of 16 GB
+Disk free
+212 GB
+of 500 GB
+Load (1 min)
+0.65
+8 cores
+v0.9.67
 Updates, off
 0
 System health, warning
 ?
-Daemon not installed, off
+Background service not installed, off
 Demo complete
 $ hz resource --json; printf '\033]0;Demo complete\007'
 {
@@ -31,6 +42,10 @@ $ hz resource --json; printf '\033]0;Demo complete\007'
   "sampled_at": "2026-10-31T10:00:00Z",
   "cpu_percent": 36.0,
   "memory_percent": 62.0,
+  "memory_used_bytes": 10630044057,
+  "memory_total_bytes": 17179869184,
+  "disk_free_bytes": 212000000000,
+  "disk_total_bytes": 500000000000,
   "load_1m": 0.65,
   "logical_cores": 8,
   "problems": []

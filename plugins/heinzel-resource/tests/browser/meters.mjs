@@ -36,11 +36,11 @@ try {
     }
     await control.waitFor({state:"visible"});
     assert.match(await control.getAttribute("aria-label"), /CPU.*Memory.*Load/);
-    assert.equal(await control.locator('span[aria-hidden] > span').count(),3);
+    assert.equal(await control.locator('span[aria-hidden] > span').count(),4);
     await control.click();
     const detail = page.getByRole("region",{name:/^Computer resources/});
     await detail.waitFor();
-    assert.match(await detail.innerText(),/Host:.*CPU:.*Memory:.*Load \(1 min\):/s);
+    assert.match(await detail.innerText(),/Host:.*CPU:.*Memory:.*Disk free:.*Load \(1 min\):/s);
     const box = await detail.boundingBox();
     assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1);
     await page.keyboard.press("Escape");

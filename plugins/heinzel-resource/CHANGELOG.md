@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.8
+
+The Today card shows the machine's name, CPU, memory used, disk free and load with core count, coloured by the worst
+of them. Disk free space also appears in the footer, the command and its JSON, together with memory used and total.
+Requires Heinzel 0.9.59.
+
 ## 0.1.7
 
 Requires Python 3.15; relocked.
