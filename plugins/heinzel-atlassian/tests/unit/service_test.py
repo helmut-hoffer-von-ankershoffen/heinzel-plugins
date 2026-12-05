@@ -91,10 +91,34 @@ def test_an_acli_that_names_no_version_is_up_and_says_so(fake_acli):
     assert "of a version it doesn't name" in acli.detail
 
 
-def test_without_a_site_the_check_names_the_command(fake_acli):
+SET_SITE = "hz system config set atlassian.site_url https://acme.atlassian.net"
+
+
+def test_without_a_site_the_check_names_the_sign_in_state_and_both_commands(fake_acli):
+    fake_acli.fail("auth status", fake_acli.UNAUTHORIZED)
+    fake_acli.fail("jira auth status", fake_acli.UNAUTHORIZED)
     site = check(fake_acli, "site")
     assert site.status is Status.DEGRADED
-    assert site.fix == "hz system config set atlassian.site_url https://acme.atlassian.net"
+    assert site.detail == (
+        "Not signed in to acli. atlassian.site_url is not set, so the Atlassian hosts show as unknown"
+    )
+    assert site.fix == f"acli jira auth login --web; or {SET_SITE}"
+
+
+def test_without_a_site_and_without_acli_the_check_says_acli_is_not_installed(fake_acli):
+    fake_acli.location = None
+    site = check(fake_acli, "site")
+    assert site.detail.startswith("acli is not installed.")
+    assert site.fix == f"brew install acli; or {SET_SITE}"
+
+
+def test_signed_in_without_a_named_site_says_so_and_names_only_the_setting(fake_acli):
+    fake_acli.answer("jira auth status", "✓ Authenticated\n")
+    site = check(fake_acli, "site")
+    assert site.detail == (
+        "Signed in. acli names no site. atlassian.site_url is not set, so the Atlassian hosts show as unknown"
+    )
+    assert site.fix == SET_SITE
 
 
 def test_checks_name_other_adapters_and_the_binding_to_write(fake_acli):

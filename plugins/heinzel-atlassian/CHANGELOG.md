@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.10
+
+When neither the settings nor acli name your site, System health now says why in acli's sign-in state (not installed, not signed in, or signed in without a site) and names the command that fixes it, next to setting `atlassian.site_url`.
+
 ## 0.9.9
 
 Requires Heinzelmännchen 0.9.59; its tests read a failed command with `heinzel.testing.cli_error_message`. Relocked.

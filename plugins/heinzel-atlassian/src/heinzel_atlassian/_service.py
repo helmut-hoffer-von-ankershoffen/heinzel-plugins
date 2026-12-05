@@ -141,6 +141,19 @@ class AtlassianService:
             ),
         )
 
+    def _no_site_check(self, bindings: Bindings) -> Check:
+        """Why there is no site, in acli's sign-in state: without one System health shows the hosts as unknown."""
+        sign_in = self.status(bindings)
+        signed_in = sign_in.state == "connected"
+        why = f"{sign_in.cause} acli names no site" if signed_in else sign_in.cause
+        command = sign_in.command
+        return Check(
+            name="site",
+            status=Status.DEGRADED,
+            detail=f"{why.rstrip('.')}. atlassian.site_url is not set, so the Atlassian hosts show as unknown",
+            fix=f"{command}; or {SITE_FIX}" if command else SITE_FIX,
+        )
+
     def checks(self, bindings: Bindings) -> list[Check]:
         """Acli on PATH and recent enough, the site, and which capabilities this adapter serves.
 
@@ -151,12 +164,7 @@ class AtlassianService:
         """
         acli = self._acli_check(bindings)
         if self._acli.site(self._settings) is None:
-            site = Check(
-                name="site",
-                status=Status.DEGRADED,
-                detail="atlassian.site_url is not set: the site acli is logged in to, for links",
-                fix=SITE_FIX,
-            )
+            site = self._no_site_check(bindings)
         else:
             site = Check(
                 name="site",
