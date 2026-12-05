@@ -1,12 +1,12 @@
 [project]
 name = "heinzel-resource"
-version = "0.1.7"
-description = "See machine CPU, memory and load on Today and in the Heinzel footer."
+version = "0.1.8"
+description = "See machine CPU, memory, disk and load on Today and in the Heinzel footer."
 license = "MIT"
 license-files = ["LICENSE"]
 readme = "README.md"
 requires-python = ">=3.15"
-dependencies = ["heinzel>=0.9.16,<0.10", "psutil==7.2.2"]
+dependencies = ["heinzel>=0.9.59,<0.10", "psutil==7.2.2"]
 
 [project.entry-points."heinzel.modules"]
 resource = "heinzel_resource"
@@ -132,7 +132,7 @@ exclude = [".venv", ".acceptance", ".preview", "dist", "web/node_modules", "**/_
 title = "System Resources"
 category = "utilities"
 highlights = [
-    "Live CPU, memory and system load",
+    "Live CPU, memory, disk space and system load",
     "Resource visualizer and Today widget",
     "Independently installed and tested utility",
 ]
@@ -140,27 +140,27 @@ highlights = [
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/resources-pane.png"
 surface = "ui"
-caption = "Host, CPU, memory and one-minute load in the expanded monitor — fictional demo workstation"
+caption = "Host, CPU, memory, disk and one-minute load in the expanded monitor — fictional demo workstation"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/today-resources.png"
 surface = "ui"
-caption = "A quick CPU summary on Today — demonstration values"
+caption = "CPU, memory, disk and load on Today — demonstration values"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/phone-resources.png"
 surface = "ui"
-caption = "Read host, CPU, memory and load on a phone — fictional demo workstation"
+caption = "Read host, CPU, memory, disk and load on a phone — fictional demo workstation"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/cli-resources.png"
 surface = "cli"
-caption = "The same fictional CPU, memory and raw load measurements in the CLI"
+caption = "The same fictional CPU, memory, disk and raw load measurements in the CLI"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/terminal-resources.png"
 surface = "ui"
-caption = "Check CPU, memory, raw load and core count in the app terminal — fictional demo-workstation values"
+caption = "Check CPU, memory, disk, load and core count in the app terminal — fictional demo-workstation values"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/terminal-resources-json.png"
