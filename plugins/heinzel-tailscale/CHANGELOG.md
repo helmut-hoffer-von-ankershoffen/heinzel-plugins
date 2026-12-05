@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.11
+
+Works with Heinzelmännchen 0.9.69, which shows the share link with its access token masked; Copy still gives the
+whole link.
+
 ## 0.9.10
 
 Turn sharing on after reinstall to adopt an existing private Tailscale Serve route that already points to the
