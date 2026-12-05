@@ -118,3 +118,17 @@ def test_the_floor_is_a_ci_job_that_ci_ok_requires_and_no_merge_gate_workflow_is
     assert 'test "$FLOOR" = success' in jobs["ok"]["steps"][0]["run"]
     assert not (ROOT / ".github/workflows/merge-gate.yml").exists()
     assert not (ROOT / "scripts/merge_gate.py").exists()
+
+
+def test_badge_publication_is_its_own_job_so_a_github_outage_cannot_fail_the_measurement():
+    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    comment = "py-cov-action/python-coverage-comment-action@"
+    assert not any(step.get("uses", "").startswith(comment) for step in jobs["coverage"]["steps"])
+    assert jobs["coverage"]["permissions"] == {"contents": "read"}
+    badge = jobs["coverage-badge"]
+    assert badge["needs"] == ["coverage"]
+    assert [step["uses"].split("@")[0] for step in badge["steps"] if step.get("uses", "").startswith(comment)]
+    assert not any("pytest" in step.get("run", "") for step in badge["steps"])  # no second measurement
+    assert "coverage-badge" not in jobs["ok"]["needs"]
+    with_threshold = [name for name, job in jobs.items() if "MINIMUM_ORANGE" in str(job)]
+    assert with_threshold == ["coverage-badge"]  # the floor's source, so the gate guard must guard it

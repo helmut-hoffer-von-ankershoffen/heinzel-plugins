@@ -13,16 +13,29 @@ Computer resources
 
 CPU 36%
 
+demo-workstation
+
+Memory used
+9.9 GB
+of 16 GB
+Disk free
+212 GB
+of 500 GB
+Load (1 min)
+0.65
+8 cores
+
 Nothing needs you right now. Ask anything below.
 
-v0.9.58
+v0.9.67
 Updates, off
 0
 System health, warning
 ?
-Daemon not installed, off
+Background service not installed, off
 Audio
 Host: demo-workstation
 CPU: 36%
 Memory: 62%
+Disk free: 212 GB of 500 GB
 Load (1 min): 0.65; 8 logical cores

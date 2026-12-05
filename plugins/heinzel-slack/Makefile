@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-TOOLING ?= heinzel-plugin-tools @ https://github.com/helmut-hoffer-von-ankershoffen/heinzel-plugins/releases/download/tools-v0.3.7/heinzel_plugin_tools-0.3.7-py3-none-any.whl\#sha256=ac959c164e3726f86311c86fa9d3b4a3cbc82a6b4f81fae8bf462ee8103bd359
+TOOLING ?= heinzel-plugin-tools @ https://github.com/helmut-hoffer-von-ankershoffen/heinzel-plugins/releases/download/tools-v0.4.2/heinzel_plugin_tools-0.4.2-py3-none-any.whl\#sha256=5e7649b5b9dd4546d11793c6e76ace8743bad5967ad37479fcdfe762f83e604a
 unexport TOOLING CORE TAG REGISTRY
 export HZ_PLUGIN_TOOLING := $(value TOOLING)
 export PLUGIN_CORE := $(value CORE)

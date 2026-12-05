@@ -36,9 +36,9 @@ license notices are packaged alongside the built view.
 
 Find overlap across Berlin, New York and Los Angeles with the World Clock — fictional demonstration time
 
-<img src="docs/assets/screenshots/team-overview.png" alt="Fictional team working hours at a glance: the Today timezones with their common hours and the primary footer clock" width="960">
+<img src="docs/assets/screenshots/team-overview.png" alt="Fictional team working hours at a glance: your time, the common hours and each zone&#x27;s day on Today" width="960">
 
-Fictional team working hours at a glance: the Today timezones with their common hours and the primary footer clock
+Fictional team working hours at a glance: your time, the common hours and each zone&#x27;s day on Today
 
 <img src="docs/assets/screenshots/footer-detail.png" alt="Inspect all configured time zones from the primary footer clock — fictional demonstration data" width="960">
 
@@ -48,9 +48,9 @@ Inspect all configured time zones from the primary footer clock — fictional de
 
 The globe and three fictional team clocks on a phone — fixed demonstration time
 
-<img src="docs/assets/screenshots/phone-today.png" alt="The Timezones card on a phone: who works now, the common hours and each fictional team zone" width="960">
+<img src="docs/assets/screenshots/phone-today.png" alt="The Timezones card on a phone: your time, the common hours and each fictional team zone&#x27;s day" width="960">
 
-The Timezones card on a phone: who works now, the common hours and each fictional team zone
+The Timezones card on a phone: your time, the common hours and each fictional team zone&#x27;s day
 
 <details>
 <summary>Command line</summary>

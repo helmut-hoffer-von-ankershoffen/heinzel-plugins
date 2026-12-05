@@ -8,7 +8,7 @@
       "surface": "ui",
       "route": "/",
       "appearance": "light",
-      "caption": "Host, CPU, memory and one-minute load in the expanded monitor — fictional demo workstation",
+      "caption": "Host, CPU, memory, disk and one-minute load in the expanded monitor — fictional demo workstation",
       "steps": [
         {
           "action": "wait",
@@ -40,7 +40,7 @@
       "surface": "ui",
       "route": "/",
       "appearance": "dark",
-      "caption": "A quick CPU summary on Today — demonstration values",
+      "caption": "CPU, memory, disk and load on Today — demonstration values",
       "steps": [
         {
           "action": "wait",
@@ -58,7 +58,7 @@
       "name": "phone-resources",
       "surface": "ui",
       "route": "/",
-      "caption": "Read host, CPU, memory and load on a phone — fictional demo workstation",
+      "caption": "Read host, CPU, memory, disk and load on a phone — fictional demo workstation",
       "steps": [
         {
           "action": "wait",
@@ -94,7 +94,7 @@
     {
       "name": "cli-resources",
       "surface": "cli",
-      "caption": "The same fictional CPU, memory and raw load measurements in the CLI",
+      "caption": "The same fictional CPU, memory, disk and raw load measurements in the CLI",
       "command": [
         "resource"
       ]
@@ -103,7 +103,7 @@
       "name": "terminal-resources",
       "surface": "ui",
       "route": "/",
-      "caption": "Check CPU, memory, raw load and core count in the app terminal — fictional demo-workstation values",
+      "caption": "Check CPU, memory, disk, load and core count in the app terminal — fictional demo-workstation values",
       "viewport": {
         "width": 1280,
         "height": 900

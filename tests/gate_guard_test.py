@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("gate_guard", ROOT / "scripts" / "gate_guard.py")
@@ -168,3 +169,10 @@ def test_ci_ok_requires_the_guard_and_the_sonar_ratings_on_pull_requests():
     assert 'BASE_SHA="$(git rev-parse HEAD^1)"' in run
     assert 'pr_only "$SONAR" && pr_only "$GUARD"' in jobs["ok"]["steps"][0]["run"]
     assert set(guard.GUARDED_JOBS) <= set(jobs)
+
+
+def test_every_job_that_sets_the_floor_threshold_is_guarded():
+    jobs = yaml.safe_load((ROOT / guard.WORKFLOW).read_text(encoding="utf-8"))["jobs"]
+    setting = [name for name, job in jobs.items() if "MINIMUM_ORANGE" in str(job)]
+    assert setting  # positive control: the floor's threshold is found at all
+    assert set(setting) <= set(guard.GUARDED_JOBS)

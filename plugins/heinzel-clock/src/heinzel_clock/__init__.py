@@ -9,16 +9,16 @@ import warnings
 from contextlib import suppress
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Annotated, Any, Self, cast
+from typing import Annotated, Any, Literal, Self, cast
 from zoneinfo import ZoneInfo, available_timezones
 
 from heinzel import (
     Check,
     ConfigEditor,
     DetailLine,
+    GraphicRow,
+    GraphicWidget,
     HeinzelError,
-    ListEntry,
-    ListWidget,
     LiveClock,
     Module,
     ModuleSettings,
@@ -27,6 +27,8 @@ from heinzel import (
     Prompter,
     Status,
     StatusItem,
+    Timeline,
+    TimelineSegment,
 )
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from rich.table import Table
@@ -280,11 +282,18 @@ NIGHT = (22, 6)
 """Local hours outside work that count as night: from 22:00 to 06:00."""
 WEEK = 8
 """How many days ahead the next common working window is looked for."""
-MAX_ROWS = 7
-"""Zone rows under the headline; more zones show six and a count of the rest."""
-PANEL = Navigate(path="/?panel=clock:world-clock")
-LINE_BUDGET = 30
-"""Characters per line that fit the narrowest Today card, beside an open side panel, without clipping."""
+MAX_ROWS = 5
+"""Zone rows a graphic widget holds; more zones show five and a count of the rest."""
+VALUE_BUDGET = 16
+"""Characters of a graphic widget's value and of a row's label."""
+CAPTION_BUDGET = 80
+"""Characters of the caption under the value."""
+DAY_MINUTES = 1440
+"""Minutes of the day a timeline strip covers."""
+STEP_MINUTES = 15
+"""How finely a strip is read: time zone offsets and clock changes fall on quarter hours."""
+Stretch = Literal["work", "off", "night"]
+"""What a stretch of a timeline strip is."""
 
 
 def _wall(zone: ZoneInfo, day: date, hour: int, *, fold: int) -> datetime:
@@ -309,14 +318,18 @@ def _intersect(left: list[Window], right: list[Window]) -> list[Window]:
     return [(max(a, c), min(b, d)) for a, b in left for c, d in right if max(a, c) < min(b, d)]
 
 
+def _common_windows(zones: list[ZoneTime], moment: datetime) -> list[Window]:
+    windows = working_windows(zones[0], moment)
+    for zone in zones[1:]:
+        windows = _intersect(windows, working_windows(zone, moment))
+    return sorted(windows)
+
+
 def common_hours(zones: list[ZoneTime], moment: datetime) -> Window | None:
     """The current or next window in which every zone works, within a week; None if there is none."""
     if not zones:
         return None
-    windows = working_windows(zones[0], moment)
-    for zone in zones[1:]:
-        windows = _intersect(windows, working_windows(zone, moment))
-    return next((window for window in sorted(windows) if window[1] > moment), None)
+    return next((window for window in _common_windows(zones, moment) if window[1] > moment), None)
 
 
 def _span(start: datetime, end: datetime) -> str:
@@ -345,91 +358,145 @@ def _when(moment: datetime, at: datetime, you: ZoneInfo) -> str:
     return at.astimezone(you).strftime("%a %H:%M")
 
 
-def _hour(moment: datetime) -> str:
-    """`17` on the hour, `17:30` otherwise."""
-    return f"{moment:%H}" if moment.minute == 0 else f"{moment:%H:%M}"
-
-
-def _fit(name: str, rest: str) -> str:
-    """`name` and `rest` within the line budget, shortening only the name: `Ust-Nera Tue 03:00` stays whole."""
-    room = LINE_BUDGET - len(rest)
+def _fit(name: str, rest: str, budget: int) -> str:
+    """`name` and `rest` within `budget` characters, shortening only the name."""
+    room = budget - len(rest)
     return (name if len(name) <= room else f"{name[: room - 1]}\u2026") + rest
 
 
-def _row(zone: ZoneTime, moment: datetime, you: ZoneInfo, *, primary: bool) -> ListEntry:
+def _overlap(zones: list[ZoneTime], moment: datetime, you: ZoneInfo) -> str:
+    """The common working hours in your time, now or next; without any within a week, who starts next."""
+    window = common_hours(zones, moment)
+    if window is None:
+        starts = [(start, zone) for zone in zones for start, _ in working_windows(zone, moment) if start > moment]
+        start, first = min(starts, key=lambda pair: pair[0])
+        upcoming = _fit(city(first.zone), f" starts {_when(moment, start, you)}", 32)
+        return f"No overlap this week · {upcoming}"
+    alone = len(zones) == 1
+    start, end = (edge.astimezone(you) for edge in window)
+    if start <= moment:
+        return f"{'Working' if alone else 'Overlap'} now until {end:%H:%M}"
+    hours = f"{start:%H:%M}\u2013{end:%H:%M}"
+    today = moment.astimezone(you).date()
+    if start.date() == today:
+        return f"{'Works' if alone else 'Overlap'} {hours} today"
+    over = any(a.astimezone(you).date() == today for a, _ in _common_windows(zones, moment))
+    lead = "Next" if over else f"No {'work' if alone else 'overlap'} today · next"
+    return f"{lead} {start:%a} {hours}"
+
+
+def _is_night(local: datetime) -> bool:
+    return local.hour >= NIGHT[0] or local.hour < NIGHT[1]
+
+
+def _kind(zone: ZoneTime, instant: datetime) -> Stretch:
+    """What the zone is doing at `instant`: working (Monday to Friday), asleep or off."""
+    local = instant.astimezone(ZoneInfo(zone.zone))
+    if local.weekday() < SATURDAY and zone.hours[0] <= local.hour < zone.hours[1]:
+        return "work"
+    return "night" if _is_night(local) else "off"
+
+
+def _clock_minute(minute: int) -> str:
+    return f"{minute // 60:02d}:{minute % 60:02d}"
+
+
+def day_timeline(zone: ZoneTime, moment: datetime, you: ZoneInfo) -> Timeline:
+    """The zone's work, off and night stretches over your own local day, with where now is.
+
+    The strip's axis is your wall clock, so every zone's strip compares directly. A wall minute your daylight saving
+    time skips counts as the instant before it, so time never runs backwards along the strip.
+    """
+    here = moment.astimezone(you)
+    midnight = datetime(here.year, here.month, here.day, tzinfo=you)
+    latest = midnight.astimezone(UTC)
+    first, kind = 0, _kind(zone, latest)
+    segments: list[TimelineSegment] = []
+    for minute in range(STEP_MINUTES, DAY_MINUTES, STEP_MINUTES):
+        latest = max(latest, (midnight + timedelta(minutes=minute)).astimezone(UTC))
+        if (following := _kind(zone, latest)) != kind:
+            segments.append(TimelineSegment(start_minute=first, end_minute=minute, kind=kind))
+            first, kind = minute, following
+    segments.append(TimelineSegment(start_minute=first, end_minute=DAY_MINUTES, kind=kind))
+    works = ", ".join(
+        f"{_clock_minute(part.start_minute)}\u2013{_clock_minute(part.end_minute)}"
+        for part in segments
+        if part.kind == "work"
+    )
+    return Timeline(
+        summary=f"Works {works} of your day" if works else "No working hours in your day",
+        segments=segments,
+        now_minute=here.hour * 60 + here.minute,
+    )
+
+
+def _row(zone: ZoneTime, moment: datetime, you: ZoneInfo, *, label: str, primary: bool) -> GraphicRow:
     info = ZoneInfo(zone.zone)
     local = moment.astimezone(info)
     windows = working_windows(zone, moment)
     active = next((window for window in windows if window[0] <= moment < window[1]), None)
+    night = _is_night(local)
     if active:
-        state, plan = "Working", f"ends {_when(moment, active[1], you)}"
+        hint = f"Working · ends {_when(moment, active[1], you)}"
     else:
-        night = local.hour >= NIGHT[0] or local.hour < NIGHT[1]
         upcoming = next(start for start, _ in windows if start > moment)
-        state, plan = "Night" if night else "Off", f"starts {_when(moment, upcoming, you)}"
+        hint = f"{'Night' if night else 'Off'} · starts {_when(moment, upcoming, you)}"
     same_day = local.date() == moment.astimezone(you).date()
-    clock = local.strftime("%H:%M" if same_day else "%a %H:%M")
-    relation = "you" if primary else _offset(info, you, moment)
-    return ListEntry(
-        text=_fit(city(zone.zone), f" {clock} · {relation}"),
-        detail=f"{state} · {plan}",
+    return GraphicRow(
+        label=label,
+        value=local.strftime("%H:%M" if same_day else "%a %H:%M"),
+        icon="moon" if night else "sun",
+        icon_label="Night" if night else "Day",
+        detail="you" if primary else _offset(info, you, moment),
+        hint=hint,
         tone="ok" if active else "neutral",
-        effect=PANEL,
+        timeline=day_timeline(zone, moment, you),
     )
 
 
-def _overlap(zones: list[ZoneTime], moment: datetime, you: ZoneInfo) -> str | None:
-    """The next common working hours in your time, or None when there are none within a week."""
-    window = common_hours(zones, moment)
-    if window is None:
-        return None
-    start, end = (edge.astimezone(you) for edge in window)
-    if start <= moment:
-        return f"Overlap until {end:%H:%M}"
-    hours = f"{_hour(start)}\u2013{_hour(end)}"
-    return (
-        f"Overlap {hours} today"
-        if start.date() == moment.astimezone(you).date()
-        else f"Next overlap {start:%a} {hours}"
-    )
+def _labels(zones: list[ZoneTime]) -> list[str]:
+    """Each zone's city within the label budget, numbered where two would read the same."""
+    labels: list[str] = []
+    for zone in zones:
+        name = city(zone.zone)
+        label, number = _fit(name, "", VALUE_BUDGET), 1
+        while label in labels:
+            number += 1
+            label = _fit(name, f" {number}", VALUE_BUDGET)
+        labels.append(label)
+    return labels
 
 
-def _headline(zones: list[ZoneTime], moment: datetime, you: ZoneInfo) -> ListEntry:
-    count = sum(any(a <= moment < b for a, b in working_windows(zone, moment)) for zone in zones)
-    text = f"{count} of {len(zones)} working"
-    detail = _overlap(zones, moment, you)
-    if len(zones) == 1:
-        detail = detail and detail.replace("Next overlap", "Works").replace("Overlap", "Works")
-    elif detail is None:
-        text += " · no overlap"
-    if detail is None:
-        starts = [(start, zone) for zone in zones for start, _ in working_windows(zone, moment) if start > moment]
-        start, first = min(starts, key=lambda pair: pair[0])
-        detail = _fit(city(first.zone), f" starts {_when(moment, start, you)}")
-    return ListEntry(text=text, detail=detail, tone="ok" if count else "neutral", effect=PANEL)
+def timezones(times: list[ZoneTime], moment: datetime) -> GraphicWidget:
+    """Your time large, when everyone overlaps, and one row per zone sorted by its UTC offset.
 
-
-def timezones(times: list[ZoneTime], moment: datetime) -> ListWidget:
-    """Who works now, when everyone overlaps, and one row per zone sorted by its UTC offset."""
+    The first zone is yours. A graphic holds five rows: yours and the next four configured, with a count of the rest.
+    """
     zones = list({zone.zone: zone for zone in reversed(times)}.values())[::-1]
     if not zones:
-        empty = ListEntry(text="No time zones yet", detail="Add them in the World clock", effect=PANEL)
-        return ListWidget(title="Timezones", items=[empty])
+        return GraphicWidget(
+            label="Timezones", value="No zones", caption="Add your time zones in the World clock", icon="globe"
+        )
     you = ZoneInfo(zones[0].zone)
-    order = sorted(
-        range(len(zones)),
-        key=lambda index: (moment.astimezone(ZoneInfo(zones[index].zone)).utcoffset() or timedelta(), index),
+    shown = sorted(zones[:MAX_ROWS], key=lambda zone: moment.astimezone(ZoneInfo(zone.zone)).utcoffset() or timedelta())
+    rest = len(zones) - len(shown)
+    everyone = all(_kind(zone, moment) == "work" for zone in zones)
+    return GraphicWidget(
+        label="Timezones",
+        value=moment.astimezone(you).strftime("%H:%M"),
+        caption=_fit(city(zones[0].zone), f" · you · {_overlap(zones, moment, you)}", CAPTION_BUDGET),
+        detail=f"+{rest} more in the World clock" if rest else None,
+        rows=[
+            _row(zone, moment, you, label=label, primary=zone == zones[0])
+            for zone, label in zip(shown, _labels(shown), strict=True)
+        ],
+        tone="ok" if everyone else "neutral",
     )
-    rows = [_row(zones[index], moment, you, primary=index == 0) for index in order]
-    if len(rows) > MAX_ROWS:
-        rest = len(rows) - MAX_ROWS + 1
-        rows = [*rows[: MAX_ROWS - 1], ListEntry(text=f"+{rest} more in the World clock", effect=PANEL)]
-    return ListWidget(title="Timezones", items=[_headline(zones, moment, you), *rows])
 
 
 @module.widget(source="clock")
-def at_work(times: list[ZoneTime]) -> ListWidget:
-    """The Today widget "Timezones": who works now, the next common hours and every zone's time."""
+def at_work(times: list[ZoneTime]) -> GraphicWidget:
+    """The Today widget "Timezones": your time, the common hours and every zone's day."""
     return timezones(times, _now())
 
 

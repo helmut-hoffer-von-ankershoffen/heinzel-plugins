@@ -18,7 +18,10 @@ def test_resource_sample_is_shared_by_all_heads(make_kernel, monkeypatch):
     # Exercise several transports and a real MCP session without racing the production one-second cache window.
     monkeypatch.setattr("heinzel_resource.CACHE_SECONDS", 60.0)
     monkeypatch.setattr("heinzel_resource.psutil.cpu_percent", lambda **_: 12.5)
-    monkeypatch.setattr("heinzel_resource.psutil.virtual_memory", lambda: SimpleNamespace(percent=40))
+    monkeypatch.setattr(
+        "heinzel_resource.psutil.virtual_memory", lambda: SimpleNamespace(percent=40, total=1000, available=600)
+    )
+    monkeypatch.setattr("heinzel_resource.disk_usage", lambda _: SimpleNamespace(total=2000, free=500))
     monkeypatch.setattr("heinzel_resource.psutil.getloadavg", lambda: (21.0, 19.0, 18.0))
     monkeypatch.setattr("heinzel_resource.psutil.cpu_count", lambda: 10)
     monkeypatch.setattr("heinzel_resource.gethostname", lambda: "workshop")
@@ -27,6 +30,8 @@ def test_resource_sample_is_shared_by_all_heads(make_kernel, monkeypatch):
     assert result.exit_code == 0, result.output
     expected = json.loads(result.stdout)
     assert expected["hostname"] == "workshop"
+    assert (expected["memory_used_bytes"], expected["memory_total_bytes"]) == (400, 1000)
+    assert (expected["disk_free_bytes"], expected["disk_total_bytes"]) == (500, 2000)
     client = TestClient(api.build(kernel), base_url="http://localhost")
     assert client.get("/resource").json() == expected
     token = "t" * 43
