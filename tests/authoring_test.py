@@ -108,7 +108,8 @@ def test_registry_default_selects_only_compatible_stable_non_yanked_core(project
             "0.10.0": files("0.10.0"),
         }
     }
-    monkeypatch.setattr(cli.urllib.request, "urlopen", lambda *_, **__: io.BytesIO(json.dumps(payload).encode()))
+    answer = lambda url, **_: ("https://pypi.org/pypi/heinzel/json", json.dumps(payload).encode())  # noqa: E731
+    monkeypatch.setattr(cli.publishing, "fetch_bytes", answer)
     assert cli.released_core(project) == "https://example.test/0.9.1.whl"
 
 

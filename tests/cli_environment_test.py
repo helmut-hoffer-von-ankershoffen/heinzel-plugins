@@ -5,6 +5,7 @@ import io
 import json
 import zipfile
 from pathlib import Path
+from urllib.error import URLError
 
 import pytest
 from packaging.requirements import Requirement
@@ -150,6 +151,42 @@ def test_an_oversized_core_artifact_is_refused(tmp_path, monkeypatch):
         cli.core_metadata("https://example.org/core.whl")
 
 
+class _Answer(io.BytesIO):
+    def __init__(self, url, body):
+        super().__init__(body)
+        self.url = url
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+
+def _registry(monkeypatch, answer, failures=()):
+    """PyPI's JSON endpoint: raise each of `failures` once, then answer `answer(url)`."""
+    pending = list(failures)
+
+    def urlopen(url, timeout):
+        if pending:
+            raise pending.pop(0)
+        return _Answer(url, json.dumps(answer(url)).encode())
+
+    monkeypatch.setattr(cli.publishing, "urlopen", urlopen)
+
+
+def _offline_registry(monkeypatch):
+    asked = []
+
+    def offline(url, timeout):
+        asked.append(url)
+        raise URLError("no network")
+
+    monkeypatch.setattr(cli.publishing, "urlopen", offline)
+    monkeypatch.setattr(cli.time, "sleep", lambda _: None)
+    return asked
+
+
 def test_the_newest_compatible_stable_non_yanked_wheel_is_selected(project, monkeypatch):
     def release(version, *, yanked=False, kind="py3-none-any.whl"):
         return [{"filename": f"heinzel-{version}-{kind}", "url": f"https://files.example/{version}", "yanked": yanked}]
@@ -164,37 +201,33 @@ def test_the_newest_compatible_stable_non_yanked_wheel_is_selected(project, monk
         }
     }
 
-    class Response(io.BytesIO):
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_):
-            return False
-
-    monkeypatch.setattr(cli.urllib.request, "urlopen", lambda *a, **k: Response(json.dumps(payload).encode()))
+    _registry(monkeypatch, lambda url: payload)
     assert cli.released_core(project) == "https://files.example/0.9.4"
 
 
 def test_an_offline_lookup_of_the_newest_core_asks_for_an_explicit_candidate(project, monkeypatch):
-    def offline(*_, **__):
-        raise cli.urllib.error.URLError("no network")
-
-    monkeypatch.setattr(cli.urllib.request, "urlopen", offline)
+    asked = _offline_registry(monkeypatch)
     with pytest.raises(ValueError, match=r"Offline, pass CORE=<compatible-core-wheel>"):
         cli.released_core(project)
+    assert len(asked) == cli.publishing.FETCH_ATTEMPTS
+
+
+def test_a_tls_handshake_timeout_is_retried_and_the_newest_core_is_still_resolved(project, monkeypatch):
+    payload = {
+        "releases": {"0.9.4": [{"filename": "heinzel-0.9.4-py3-none-any.whl", "url": "https://files.example/0.9.4"}]}
+    }
+    failures = [URLError("_ssl.c:1129: The handshake operation timed out"), TimeoutError()]
+    waits = []
+    _registry(monkeypatch, lambda url: payload, failures)
+    monkeypatch.setattr(cli.time, "sleep", waits.append)
+
+    assert cli.released_core(project) == "https://files.example/0.9.4"
+    assert len(waits) == 2
+    assert waits[0] < waits[1]
 
 
 def test_no_compatible_release_asks_for_an_explicit_candidate(project, monkeypatch):
-    class Response(io.BytesIO):
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_):
-            return False
-
-    monkeypatch.setattr(
-        cli.urllib.request, "urlopen", lambda *a, **k: Response(json.dumps({"releases": {"0.10.0": []}}).encode())
-    )
+    _registry(monkeypatch, lambda url: {"releases": {"0.10.0": []}})
     with pytest.raises(ValueError, match="CORE=<candidate-core-wheel>"):
         cli.released_core(project)
 
@@ -701,19 +734,12 @@ def _recorded(project, version):
 
 
 def _version_endpoint(monkeypatch, files, seen=None):
-    class Response(io.BytesIO):
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_):
-            return False
-
-    def urlopen(url, **_):
+    def answer(url):
         if seen is not None:
             seen.append(url)
-        return Response(json.dumps({"urls": files}).encode())
+        return {"urls": files}
 
-    monkeypatch.setattr(cli.urllib.request, "urlopen", urlopen)
+    _registry(monkeypatch, answer)
 
 
 def test_the_gallery_gate_installs_the_core_its_capture_recorded(project, monkeypatch):
@@ -749,8 +775,5 @@ def test_an_unavailable_or_incompatible_recorded_core_falls_back_to_the_newest(p
 def test_an_offline_recorded_core_lookup_falls_back_to_the_newest(project, monkeypatch):
     _recorded(project, "0.9.3")
 
-    def offline(*_, **__):
-        raise cli.urllib.error.URLError("no network")
-
-    monkeypatch.setattr(cli.urllib.request, "urlopen", offline)
+    _offline_registry(monkeypatch)
     assert cli.recorded_core(project) is None

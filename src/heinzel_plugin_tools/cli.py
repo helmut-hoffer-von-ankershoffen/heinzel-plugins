@@ -8,6 +8,7 @@ import argparse
 import ast
 import functools
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -31,10 +32,11 @@ from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 if __package__:
-    from heinzel_plugin_tools import vendor
+    from heinzel_plugin_tools import publishing, vendor
 else:
     # Boundary checks also execute this trusted file with the owning interpreter,
     # which need not have the developer toolkit installed as a distribution.
+    import publishing
     import vendor
 
 TOOLING_SCRIPT = Path(__file__).resolve()
@@ -266,12 +268,17 @@ def supports_core(project: Project, version: str) -> bool:
     return bool(matches) and all(Version(version) in item.specifier for item in matches)
 
 
+def registry_json(url: str) -> dict:
+    """A PyPI JSON document; a transient transport failure (such as a TLS handshake timeout) is tried again."""
+    _, body = publishing.fetch_bytes(url, hosts={"pypi.org"}, timeout=30, limit=16 * 1024 * 1024, sleep=time.sleep)
+    return json.loads(body)
+
+
 def released_core(project: Project) -> str:
     """Find a compatible stable registry wheel so authors need no manual artifact download."""
     try:
-        with urllib.request.urlopen("https://pypi.org/pypi/heinzel/json", timeout=30) as response:  # noqa: S310
-            payload = json.loads(response.read(16 * 1024 * 1024))
-    except OSError as error:
+        payload = registry_json("https://pypi.org/pypi/heinzel/json")
+    except (OSError, http.client.HTTPException) as error:
         raise ValueError(
             f"Cannot resolve the newest released core ({error}). Offline, pass CORE=<compatible-core-wheel>."
         ) from error
@@ -302,9 +309,8 @@ def recorded_core(project: Project) -> str | None:
     if str(parsed) != version or parsed.is_prerelease or parsed.is_devrelease or not supports_core(project, version):
         return None
     try:
-        with urllib.request.urlopen(f"https://pypi.org/pypi/heinzel/{version}/json", timeout=30) as response:  # noqa: S310
-            files = json.loads(response.read(16 * 1024 * 1024))["urls"]
-    except (OSError, ValueError, KeyError):
+        files = registry_json(f"https://pypi.org/pypi/heinzel/{version}/json")["urls"]
+    except (OSError, http.client.HTTPException, ValueError, KeyError):
         return None
     return next(
         (
