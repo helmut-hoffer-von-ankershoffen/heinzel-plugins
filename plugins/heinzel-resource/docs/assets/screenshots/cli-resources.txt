@@ -4,6 +4,8 @@
 │ Hostname      │ demo-workstation │
 │ CPU           │ 36%              │
 │ Memory        │ 62%              │
+│ Memory used   │ 9.9 GB of 16 GB  │
+│ Disk free     │ 212 GB of 500 GB │
 │ Load (1 min)  │ 0.65             │
 │ Logical cores │ 8                │
 └───────────────┴──────────────────┘
