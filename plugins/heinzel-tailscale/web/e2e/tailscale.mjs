@@ -70,6 +70,7 @@ const { url, shots, core } = JSON.parse(input);
 // Core 0.9.33 (links standard) renamed the pane copy; the plugin supports older cores, so assert the exact copy of the core under test.
 const [major, minor, patch] = core.split(".").map(Number);
 const linksStandard = major > 0 || minor > 9 || (minor === 9 && patch >= 33);
+const masksToken = major > 0 || minor > 9 || (minor === 9 && patch >= 69);
 const COPY = linksStandard ? "Copy link" : "Copy URL";
 const SHARE_FAILED = linksStandard
   ? "Could not share the link; copy it instead."
@@ -154,10 +155,11 @@ try {
   assert.equal(shared[0].url, copied);
   assert.equal(new URL(copied).origin, "https://workstation.tail-example.ts.net");
   assert.equal(new URL(copied).hash, new URL(url).hash);
-  assert.ok(
-    (await panel.textContent()).includes(new URL(copied).hash),
-    "The displayed authenticated URL includes the token a person needs to share it.",
-  );
+  // Core 0.9.69 masks the token in the shown link (older cores print it); Copy keeps the whole link either way.
+  const shownText = await panel.textContent();
+  const masked = shownText.includes("#token=••••••••");
+  if (masksToken) assert.ok(masked, "The shown link masks its token.");
+  assert.equal(shownText.includes(new URL(copied).hash), !masked);
   const layouts = [];
   let shareAttempts = 1;
   for (const [width, height] of [
