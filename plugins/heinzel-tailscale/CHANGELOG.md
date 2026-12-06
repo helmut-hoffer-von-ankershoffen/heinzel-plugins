@@ -1,10 +1,15 @@
 # Changelog
 
-## 0.9.11
+## 0.9.12
 
 `hz tailscale status` and the assistant's status tool report sharing as ready once the web app has verified it,
 instead of staying on "Turning on…". They check that the Tailscale route matches what the web app verified and that
 the web app still answers on this computer.
+
+## 0.9.11
+
+Works with Heinzelmännchen 0.9.69, which shows the share link with its access token masked; Copy still gives the
+whole link.
 
 ## 0.9.10
 
