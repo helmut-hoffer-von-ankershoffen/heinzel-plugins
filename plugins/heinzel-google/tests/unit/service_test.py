@@ -1,6 +1,7 @@
 """What the plugin says about itself, its doctor checks, which never reach Google, and its live test."""
 
 import json
+import os
 
 import pytest
 from heinzel import Login, Status
@@ -134,3 +135,36 @@ def test_a_live_answer_without_a_user_names_no_account(session, fake_gws):
     (check,) = service(session).live()
     assert check.status is Status.UP
     assert check.login.account == ""
+
+
+def _gws_check(session):
+    return {c.name: c for c in service(session).checks(Bound(documents="google"))}["gws"]
+
+
+def test_after_google_refuses_a_read_doctor_says_the_sign_in_expired(session, fake_gws, gws_config):
+    _answer(fake_gws, {"error": {"code": 401, "message": "invalid_grant"}}, exit_code=1)
+    service(session).live()
+    check = _gws_check(session)
+    assert check.status == Status.DEGRADED
+    assert "expired or was revoked" in check.detail
+    assert check.fix == "hz setup google"
+    assert check.login == Login(signed_in=False, command="hz setup google")
+    saved = gws_config / "credentials.enc"
+    os.utime(saved, ns=(saved.stat().st_atime_ns, saved.stat().st_mtime_ns + 1_000_000_000))  # signed in again
+    assert _gws_check(session).status == Status.UP
+
+
+def test_a_read_that_works_ends_the_refusal(session, fake_gws):
+    _answer(fake_gws, {"error": {"code": 401, "message": "invalid_grant"}}, exit_code=1)
+    service(session).live()
+    assert session.refused()
+    fake_gws.routes.clear()
+    _answer(fake_gws, {})
+    service(session).live()
+    assert _gws_check(session).status == Status.UP
+
+
+def test_another_failure_is_not_a_refused_sign_in(session, fake_gws):
+    _answer(fake_gws, {"error": {"code": 500, "message": "Backend Error"}}, exit_code=1)
+    service(session).live()
+    assert _gws_check(session).status == Status.UP
