@@ -88,7 +88,10 @@ def test_a_requester_reads_events_through_the_bound_adapter(google_kernel, works
         "81234567890",
         "https://zoom.us/j/81234567890",
     )
-    assert event["attendees"] == [{"name": "Ada", "email": "ada@example.com"}]
+    # Core 0.9.73 adds `response` and `optional` to every attendee; the name and address are what this adapter sets.
+    assert [{key: guest[key] for key in ("name", "email")} for guest in event["attendees"]] == [
+        {"name": "Ada", "email": "ada@example.com"}
+    ]
 
 
 def test_not_signed_in_fails_with_the_short_sign_in(google_kernel, fake_gws):
