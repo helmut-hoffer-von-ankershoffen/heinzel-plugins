@@ -5,6 +5,7 @@ operation for the web app: a status item, a header action and a Today widget (AD
 CLI command, MCP tool, REST endpoint, configuration, validation, health reporting, the setup wizard and the web app.
 """
 
+import inspect
 import warnings
 from contextlib import suppress
 from datetime import UTC, date, datetime, timedelta
@@ -19,6 +20,8 @@ from heinzel import (
     GraphicRow,
     GraphicWidget,
     HeinzelError,
+    ListEntry,
+    ListWidget,
     LiveClock,
     Module,
     ModuleSettings,
@@ -498,6 +501,41 @@ def timezones(times: list[ZoneTime], moment: datetime) -> GraphicWidget:
 def at_work(times: list[ZoneTime]) -> GraphicWidget:
     """The Today widget "Timezones": your time, the common hours and every zone's day."""
     return timezones(times, _now())
+
+
+def _menu_bar_options() -> dict[str, Any]:
+    """The menu bar options of `Module.widget`, or none on a core that does not know them yet (before 0.9.73)."""
+    known = inspect.signature(Module.widget).parameters
+    return {key: value for key, value in {"menu_bar": "medium", "today": False}.items() if key in known}
+
+
+MAX_ZONE_ROWS = 8
+"""Rows of the world clock list; a list widget holds eight."""
+
+
+def _zone_entry(zone: ZoneTime, moment: datetime) -> ListEntry:
+    local = moment.astimezone(ZoneInfo(zone.zone))
+    working_now = local.weekday() < SATURDAY and zone.hours[0] <= local.hour < zone.hours[1]
+    values: dict[str, Any] = {
+        "text": city(zone.zone),
+        "detail": _work_status(zone, moment),
+        "tone": "ok" if working_now else "neutral",
+        "effect": Navigate(path="/?panel=clock:world-clock"),
+    }
+    if "live" in ListEntry.model_fields:  # a core before 0.9.73 has no ticking time on a list line
+        values["live"] = LiveClock(zone=zone.zone)
+    else:
+        values["text"] = f"{values['text']} {local:%H:%M}"
+    return ListEntry.model_validate(values)
+
+
+@module.widget(source="clock", name="zones", refresh="5m", order=300, **_menu_bar_options())
+def zones_list(times: list[ZoneTime]) -> ListWidget | None:
+    """The menu bar window's "World clock": one line per zone, primary first, each with its ticking time."""
+    if not times:
+        return None
+    moment = _now()
+    return ListWidget(title="World clock", items=[_zone_entry(zone, moment) for zone in times[:MAX_ZONE_ROWS]])
 
 
 @module.health
