@@ -1,22 +1,22 @@
 {
   "format": 2,
   "plugin": "heinzel-resource",
-  "core_version": "0.9.58",
-  "inputs_sha256": "379a83172162eb01317f0949f3dcf2b63cd08b39244e9629f0fadae805ef3d72",
+  "core_version": "0.9.67",
+  "inputs_sha256": "2e907ab06d94581102eb3acb245ed66c4ef343103303f77e87c079ca519c5aed",
   "images": {
-    "docs/assets/screenshots/resources-pane.png": "01fae1b4b0c065ba9847e31407c05c9a9b6747f32c1f2e7a9300648b4b03fef7",
-    "docs/assets/screenshots/today-resources.png": "a5ec26fd49004cd3e02b7aae1a5ff2b0e411ed9cf365294afc6c7550778a86dc",
-    "docs/assets/screenshots/phone-resources.png": "6e1b5ab1f2462c7b8ead311d192fe11acd3128af4a19c2594186632828faef31",
-    "docs/assets/screenshots/cli-resources.png": "60b65752e5e124ec2dc2e1a9f06d4030c95477f2e44a11f7e587b393a2809262",
-    "docs/assets/screenshots/terminal-resources.png": "78f8a46ec310382884c2a71f47c0b5ddaf67eb0c4a5ffb903833f005e555d366",
-    "docs/assets/screenshots/terminal-resources-json.png": "b7af5b29f2bad921d14a1caa9f54a43b21afa06910dae22daffe7df32182c7d5"
+    "docs/assets/screenshots/resources-pane.png": "7ec5b00d749418ef54029bdeb16a80aa229cfae506309cde1549f2362ad6640b",
+    "docs/assets/screenshots/today-resources.png": "838531f0563f5447560711541faf7f1a75212fa16d954443cd4db92368ece0fd",
+    "docs/assets/screenshots/phone-resources.png": "8e41dc325d26d83e3b1121634fdf84533c2175af13a1aece44567482b67dab5d",
+    "docs/assets/screenshots/cli-resources.png": "3f6d0b6f1491ba99ca6bdfe42e33eb1f486b8f8bfa5f377e1aec89003e1bd3e3",
+    "docs/assets/screenshots/terminal-resources.png": "e611134e9afc13362cae1e4fd6715376e79784e137fdba0a40cb4bfe34fa9e20",
+    "docs/assets/screenshots/terminal-resources-json.png": "bf71ddf97830f61e6ed24e0a056fb6877d4a31d21761b12b2d4bca51f5f5afef"
   },
   "transcripts": {
-    "resources-pane.txt": "5ccfff9dbcb05ad48db3f85e60789d60b509fe97db3e22d20b10779cc5b5176e",
-    "today-resources.txt": "de52681b98d83824320c2b2eaa2efc6d9e3bc0149f2f8dced6f8ce079e07bca1",
-    "phone-resources.txt": "358f724bfff72b702ed05875ecdc7122c06a0f22bd38f5dfb3ea63d99755a8a9",
-    "cli-resources.txt": "ddef8a589eb34e18d3fd06ab545c884ebcc82923f5270bb88a6fcfc2ae8272a7",
-    "terminal-resources.txt": "a8295da95932afb97c91d4b18fb95dd83dd162990b003df9ae0dfcced5740543",
-    "terminal-resources-json.txt": "8e4fda96522604595de8cc76989aea1561e18a847e10cb3e3a1807eebdc9af96"
+    "resources-pane.txt": "94e6b7767314e332363af91a33a5ad89e3bd0b0dfaa4d7ea4c5da8ef43d85acb",
+    "today-resources.txt": "78747f2224e32ccc2cbee078b2bd3bbd8475f279add4ba2ab564dbcd58608f86",
+    "phone-resources.txt": "bdd4e81f8ed86f840996638f4718f38a685aa363c38ba6bcbbd98f6e5a62d923",
+    "cli-resources.txt": "e50f58080000008845e08149da0ede8c47f82b8ccfada17647478e7a568cdaf2",
+    "terminal-resources.txt": "7c564d7074bd0ea1ef1fdfb7983887759ac63783414beff15b2ade6d3706903a",
+    "terminal-resources-json.txt": "49844ed0d491d13bc704bb5ee4759519664d9ed1cea17ea2ad0c5fe1bedd23cf"
   }
 }

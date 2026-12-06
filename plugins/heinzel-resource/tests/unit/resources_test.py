@@ -22,7 +22,12 @@ def probe(monkeypatch):
     monkeypatch.setattr(resources, "gethostname", lambda: "workshop.local")
     calls = []
     monkeypatch.setattr(resources.psutil, "cpu_percent", lambda *, interval: calls.append(interval) or 12.5)
-    monkeypatch.setattr(resources.psutil, "virtual_memory", lambda: SimpleNamespace(percent=40.0))
+    monkeypatch.setattr(
+        resources.psutil,
+        "virtual_memory",
+        lambda: SimpleNamespace(percent=40.0, total=16 * 1024**3, available=6 * 1024**3),
+    )
+    monkeypatch.setattr(resources, "disk_usage", lambda _: SimpleNamespace(total=500 * 1000**3, free=212 * 1000**3))
     monkeypatch.setattr(resources.psutil, "getloadavg", lambda: (3.0, 2.0, 1.0))
     monkeypatch.setattr(resources.psutil, "cpu_count", lambda: 10)
     monkeypatch.setattr(resources, "monotonic", lambda: 10.0)
@@ -66,9 +71,12 @@ def test_unavailable_measurements_are_not_zeros(probe, monkeypatch, cores_raise)
     monkeypatch.setattr("heinzel_resource.psutil.virtual_memory", unavailable)
     monkeypatch.setattr("heinzel_resource.psutil.getloadavg", unavailable)
     monkeypatch.setattr("heinzel_resource.psutil.cpu_count", unavailable if cores_raise else lambda: None)
+    monkeypatch.setattr("heinzel_resource.disk_usage", unavailable)
     sample = ResourceService().sample()
     assert (sample.cpu_percent, sample.memory_percent, sample.load_1m, sample.logical_cores) == (None, None, None, None)
-    assert len(sample.problems) == 4
+    assert (sample.memory_used_bytes, sample.memory_total_bytes) == (None, None)
+    assert (sample.disk_free_bytes, sample.disk_total_bytes) == (None, None)
+    assert len(sample.problems) == 6
     assert sample.model_dump(mode="json")["cpu_percent"] is None
     console = Console(record=True)
     console.print(render(sample))
@@ -78,7 +86,9 @@ def test_unavailable_measurements_are_not_zeros(probe, monkeypatch, cores_raise)
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), -1.0, 101.0])
 def test_invalid_percentages_are_unavailable_without_losing_other_metrics(probe, monkeypatch, bad):
     monkeypatch.setattr("heinzel_resource.psutil.cpu_percent", lambda **_: bad)
-    monkeypatch.setattr("heinzel_resource.psutil.virtual_memory", lambda: SimpleNamespace(percent=bad))
+    monkeypatch.setattr(
+        "heinzel_resource.psutil.virtual_memory", lambda: SimpleNamespace(percent=bad, total=8, available=2)
+    )
     sample = ResourceService().sample()
     assert sample.cpu_percent is sample.memory_percent is None
     assert (sample.load_1m, sample.logical_cores) == (3.0, 10)
@@ -128,6 +138,10 @@ def test_resource_model_rejects_nonfinite_json_values():
             sampled_at=datetime(2026, 10, 25, tzinfo=UTC),
             cpu_percent=float("nan"),
             memory_percent=1,
+            memory_used_bytes=1,
+            memory_total_bytes=2,
+            disk_free_bytes=1,
+            disk_total_bytes=2,
             load_1m=1,
             logical_cores=1,
             problems=[],
@@ -143,13 +157,19 @@ def test_visualizer_keeps_percentages_and_load_capacity_distinct(probe, cpu, loa
     sample = ResourceService().sample().model_copy(update={"cpu_percent": cpu, "load_1m": load})
     status = machine(sample)
     assert status.tone == tone
-    assert [meter.label for meter in status.meters] == ["CPU", "Memory", "Load (scaled)"]
-    assert [meter.value for meter in status.meters] == pytest.approx([cpu, 40, min(100, load * 5)])
-    assert status.meters[2].tone == load_tone
+    assert [meter.label for meter in status.meters] == ["CPU", "Memory", "Disk", "Load (scaled)"]
+    assert [meter.value for meter in status.meters] == pytest.approx([cpu, 40, 57.6, min(100, load * 5)])
+    assert status.meters[3].tone == load_tone
     assert "workshop.local" in status.detail[0].text
-    assert len(status.detail) == 4  # four facts, no explanatory tail
+    assert len(status.detail) == 5  # five facts, no explanatory tail
     assert not any("queued work" in line.text or "twice the" in line.text for line in status.detail)
-    assert overview(sample).value == f"CPU {cpu}%"
+    card = overview(sample)
+    assert (card.value, card.caption, card.detail, card.tone) == (f"CPU {cpu}%", "workshop.local", None, tone)
+    assert [(row.label, row.value, row.detail) for row in card.rows] == [
+        ("Memory used", "10 GB", "of 16 GB"),
+        ("Disk free", "212 GB", "of 500 GB"),
+        ("Load (1 min)", f"{load:.2f}", "10 cores"),
+    ]
     assert sampling(ResourceService())[0].status.value == "up"
 
 
@@ -162,7 +182,67 @@ def test_partial_resources_keep_unavailable_meters_and_health_explanations(probe
     )
     service._sample = partial
     assert machine(partial).meters[0].value is None
-    assert machine(partial).meters[2].tone == "neutral"
+    assert machine(partial).meters[3].tone == "neutral"
     assert machine(partial).tone == "warn"
     assert overview(partial).value == "CPU Unavailable"
     assert sampling(service)[0].status.value == "degraded"
+
+
+@pytest.mark.parametrize(
+    ("update", "tone"),
+    [
+        ({}, "ok"),
+        ({"memory_percent": 92.0}, "bad"),
+        ({"disk_free_bytes": 50}, "warn"),
+        ({"disk_free_bytes": 5}, "bad"),
+        ({"load_1m": 11.0}, "warn"),
+    ],
+)
+def test_card_and_footer_take_the_worst_tone(probe, update, tone):
+    from heinzel_resource import machine, overview
+
+    sample = ResourceService().sample().model_copy(update={"cpu_percent": 10.0, "disk_total_bytes": 400, **update})
+    sample = sample.model_copy(update={"disk_free_bytes": update.get("disk_free_bytes", 300)})
+    assert overview(sample).tone == machine(sample).tone == tone
+
+
+def test_card_says_what_is_missing(probe, monkeypatch):
+    from heinzel_resource import machine, overview
+
+    def unavailable(*args):
+        raise OSError
+
+    monkeypatch.setattr("heinzel_resource.disk_usage", unavailable)
+    monkeypatch.setattr("heinzel_resource.psutil.cpu_count", lambda: None)
+    sample = ResourceService().sample()
+    card = overview(sample)
+    assert (card.rows[1].value, card.rows[1].detail, card.rows[1].tone) == ("Unavailable", None, "neutral")
+    assert card.rows[2].detail == "Cores unknown"
+    assert card.detail == "Disk space is unavailable. Core count is unavailable."
+    assert card.tone == "warn"
+    assert "Disk free: Unavailable" in [line.text for line in machine(sample).detail]
+
+
+@pytest.mark.parametrize(("total", "available"), [(0, 0), (8, 9), (8, -1)])
+def test_inconsistent_memory_and_disk_sizes_are_unavailable(probe, monkeypatch, total, available):
+    monkeypatch.setattr(
+        "heinzel_resource.psutil.virtual_memory",
+        lambda: SimpleNamespace(percent=40.0, total=total, available=available),
+    )
+    monkeypatch.setattr("heinzel_resource.disk_usage", lambda _: SimpleNamespace(total=total, free=available))
+    sample = ResourceService().sample()
+    assert sample.memory_percent == 40
+    assert sample.memory_used_bytes is sample.memory_total_bytes is None
+    assert sample.disk_free_bytes is sample.disk_total_bytes is None
+    assert sample.problems == ["Memory size is unavailable.", "Disk space is unavailable."]
+
+
+def test_large_disks_read_in_terabytes_and_the_table_shows_both_sizes(probe, monkeypatch):
+    monkeypatch.setattr(
+        "heinzel_resource.disk_usage", lambda _: SimpleNamespace(total=4 * 1000**4, free=1500 * 1000**3)
+    )
+    console = Console(record=True, width=100)
+    console.print(render(ResourceService().sample()))
+    output = console.export_text()
+    assert "1.5 TB of 4.0 TB" in output
+    assert "10 GB of 16 GB" in output
