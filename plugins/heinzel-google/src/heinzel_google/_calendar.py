@@ -477,7 +477,7 @@ class GoogleCalendar:
                     asked = {**params, "tasklist": list_id}
                     for items, _ in self._session.pages(TASKS_API, TASKS, asked, "your tasks in that window", "items"):
                         found += [t for item in items if (t := _task(item, zone)) is not None]
-        except HeinzelError as exc:
+        except (HeinzelError, OSError, ValueError) as exc:  # tasks never break the calendar
             if not self._tasks_logged:
                 self._tasks_logged = True
                 _LOG.info("Google Tasks are not shown in the calendar: %s", exc)
