@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.15
+
+The World clock is a section of the menu bar window: a new list widget "World clock" with one line per zone (eight at most, primary first), its time ticking, whether it is a working time there, and a click that opens the World clock. It is not on Today. Cores before 0.9.73 show the time without ticking and keep the list off the menu bar window.
+
 ## 0.9.14
 
 Make the Today widget "Timezones" pleasant to read: your own time large with your city and the common hours, then each zone with a Day or Night icon, its time, its offset and a 24-hour strip of working, free and night hours across your day, with where now is. When a zone's work starts or ends is in its tooltip. The card holds five zones and counts the rest; it no longer opens the World clock on click (the sidebar and the footer clock still do). Requires Heinzel 0.9.59.

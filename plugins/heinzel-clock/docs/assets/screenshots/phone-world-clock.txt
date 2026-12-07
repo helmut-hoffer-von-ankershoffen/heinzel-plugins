@@ -3,6 +3,7 @@ M
 Today
 2
 Today
+1
 Timezones
 
 16:30
@@ -44,9 +45,10 @@ Los Angeles
 Starts in 30m · 2d 14h 30m since end
 08:30:00
 Edit time zones
-v0.9.67
+v0.9.75
 Updates, off
+0
 System health, warning
 ?
+Background service not installed, off
 16:30:00
-Audio

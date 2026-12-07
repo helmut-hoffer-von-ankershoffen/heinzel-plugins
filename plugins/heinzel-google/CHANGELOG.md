@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.14
+
+Calendar events now carry what the Heinzel menu bar window shows on a meeting card (calendar contract 2): each guest's answer (accepted, declined, maybe, no answer) and whether they are optional, the booked rooms, the invitation's notes as plain text (cut at 2000 characters), and whether the event is private. A private or confidential event passes no notes and says so. The adapter also gives the Google Calendar web addresses of the day and week. Cores before 0.9.73 get the events as before.
+
 ## 0.9.13
 
 With Heinzelmännchen 0.9.75, Calendar events say what they are: a regular meeting, focus time, out of office, a working location (with its place), a birthday or an event from Gmail. Google Tasks due in the shown days appear as all-day tasks when your Google sign-in allows reading tasks. With older Heinzelmännchen versions the Calendar stays as it was.
