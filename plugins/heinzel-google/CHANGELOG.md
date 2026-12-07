@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.13
+
+Calendar events now carry what the Heinzel menu bar window shows on a meeting card (calendar contract 2): each guest's answer (accepted, declined, maybe, no answer) and whether they are optional, the booked rooms, the invitation's notes as plain text (cut at 2000 characters), and whether the event is private. A private or confidential event passes no notes and says so. The adapter also gives the Google Calendar web addresses of the day and week. Cores before 0.9.73 get the events as before.
+
 ## 0.9.12
 
 System health (Doctor) now says the Google sign-in expired when Google refused a read, instead of reporting Google as up; it stays that way until a newer sign-in or a working read.

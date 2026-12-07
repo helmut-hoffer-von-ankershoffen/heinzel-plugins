@@ -16,6 +16,7 @@ is moved or cancelled only when the user organizes it (or its guests may change 
 setting the user's own attendee entry. Event ids are checked before they reach `gws`, so none can name another path.
 """
 
+import html
 import re
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
@@ -74,6 +75,17 @@ _ANSWERS: dict[str, Literal["accepted", "declined", "tentative", "pending"]] = {
 }
 """Google's `responseStatus` in the protocol's words; anything else is `pending`."""
 
+MAX_DESCRIPTION = 2000
+"""Characters of an invitation's notes kept on an `Event` (calendar contract 2)."""
+MAX_ROOMS = 8
+_PRIVATE = frozenset({"private", "confidential"})
+"""Google's `visibility` values that mark an event private; its notes are never passed on."""
+_BREAKS = re.compile(r"<\s*(?:br\s*/?|/p|/div|/ul|/ol|/h[1-6]|/tr)\s*>", re.IGNORECASE)
+_BULLET = re.compile(r"<\s*li\b[^>]*>", re.IGNORECASE)
+_TAG = re.compile(r"<[^>]*>")
+_OPEN_DAY = "https://calendar.google.com/calendar/r"
+"""The Google Calendar web app; `/r/day/Y/M/D` and `/r/week/Y/M/D` open that day or the week around it."""
+
 type Json = dict[str, Any]
 
 
@@ -130,6 +142,44 @@ def _person(value: Json) -> Participant:
     )
 
 
+def _invitee(value: Json) -> Participant:
+    """A guest with the answer Google reports; a plain `Participant` on a core before calendar contract 2."""
+    person = _person(value)
+    invitee = getattr(heinzel, "Invitee", None)
+    if invitee is None:
+        return person
+    answer = value.get("responseStatus")
+    return cast(
+        "Participant",
+        invitee(
+            name=person.name,
+            email=person.email,
+            response=_ANSWERS.get(str(answer)) if answer is not None else None,
+            optional=value.get("optional") is True,
+        ),
+    )
+
+
+def _rooms(item: Json) -> list[str]:
+    """The rooms and other resources of the event by display name, those that declined left out."""
+    names: list[str] = []
+    for guest in _objects(item.get("attendees")):
+        name = " ".join(clean_text(str(guest.get("displayName") or "")).split())
+        if guest.get("resource") is True and name and guest.get("responseStatus") != "declined" and name not in names:
+            names.append(name)
+    return names[:MAX_ROOMS]
+
+
+def _plain(text: object) -> str | None:
+    """An invitation's notes as plain text: Google sends HTML; tags go, line breaks and list items stay."""
+    if not isinstance(text, str):
+        return None
+    marked = _BULLET.sub("\n- ", _BREAKS.sub("\n", text.replace("\r\n", "\n")))
+    lines = [" ".join(clean_text(line).split()) for line in html.unescape(_TAG.sub("", marked)).split("\n")]
+    body = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    return body[:MAX_DESCRIPTION].rstrip() or None
+
+
 def _link(url: object) -> str | None:
     """A conferencing link without query or fragment (where passcodes live), or None.
 
@@ -182,13 +232,14 @@ def _event(item: Json, zone: ZoneInfo | None) -> Event | None:
     end = _when(item.get("end"), zone)
     # A cancelled occurrence may carry only its original start: it then lasts no time at all.
     finish = end[0] if end is not None else start[0]
-    attendees = [_person(a) for a in _objects(item.get("attendees")) if a.get("resource") is not True]
+    attendees = [_invitee(a) for a in _objects(item.get("attendees")) if a.get("resource") is not True]
     organizer = _object(item.get("organizer"))
     conference_id, conference_url = _conference(item)
     link = item.get("htmlLink")
     you = next((a for a in _objects(item.get("attendees")) if a.get("self") is True), None)
     location = " ".join(clean_text(str(item.get("location") or "")).split())[:MAX_LOCATION]
     return Event(
+        **_contract_two(item),
         id=clean_text(event_id),
         title=" ".join(clean_text(str(item.get("summary") or "(no title)")).split()),
         start=start[0],
@@ -208,6 +259,29 @@ def _event(item: Json, zone: ZoneInfo | None) -> Event | None:
     )
 
 
+def _ymd(day: date) -> str:
+    return f"{day.year}/{day.month}/{day.day}"
+
+
+def _contract_two(item: Json) -> dict[str, Any]:
+    """The optional fields of calendar contract 2, only those the installed core's `Event` knows.
+
+    A private or confidential event passes no notes and says so in `withheld`.
+    """
+    known = heinzel.Event.model_fields
+    private = item.get("visibility") in _PRIVATE
+    fields: dict[str, Any] = {}
+    if "rooms" in known:
+        fields["rooms"] = _rooms(item)
+    if "description" in known and not private:
+        fields["description"] = _plain(item.get("description"))
+    if "private" in known:
+        fields["private"] = private
+    if "withheld" in known and private:
+        fields["withheld"] = ["description"]
+    return fields
+
+
 class GoogleCalendar:
     """Reads the signed-in user's Google calendars and writes to their primary calendar."""
 
@@ -223,6 +297,17 @@ class GoogleCalendar:
                 than the adapter reads at once (narrow it).
         """
         return self.events_for("primary", window)
+
+    def web(self, days: list[date]) -> Any:  # noqa: ANN401 - `CalendarWeb` exists from core 0.9.73
+        """The web app's day views for `days` and the week view of the first one; none on a core before contract 2."""
+        made = getattr(heinzel, "CalendarWeb", None)
+        if made is None or not days:
+            return None
+        return made(
+            label=API,
+            week=f"{_OPEN_DAY}/week/{_ymd(days[0])}",
+            days={day: f"{_OPEN_DAY}/day/{_ymd(day)}" for day in days},
+        )
 
     def calendars(self) -> list[heinzel.CalendarSource]:
         """List calendars for which Google allows reading events.
