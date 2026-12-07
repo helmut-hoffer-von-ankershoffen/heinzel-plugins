@@ -350,7 +350,11 @@ def test_the_world_clock_list_has_a_line_per_zone_with_a_ticking_time(monkeypatc
     assert heinzel_clock.zones_list([]) is None
     widget = heinzel_clock.zones_list(_zone_times(3))
     assert widget.title == "World clock"
-    assert [entry.detail for entry in widget.items] == ["Ends in 8h 30m", "Starts in 4h 30m", "Ends in 1h 30m"]
+    assert [entry.detail for entry in widget.items] == [
+        "8 h 30 min of work left",
+        "Work starts in 4 h 30 min",
+        "1 h 30 min of work left",
+    ]
     assert [entry.tone for entry in widget.items] == ["ok", "neutral", "ok"]
     assert all(entry.effect == Navigate(path="/?panel=clock:world-clock") for entry in widget.items)
     if "live" in ListEntry.model_fields:
@@ -381,3 +385,14 @@ def test_the_zone_list_is_a_menu_bar_section_and_not_on_today_where_the_core_kno
         assert lets["zones"].slots["today"] is False
     else:
         assert "menu_bar" not in inspect.signature(module.widget).parameters
+
+
+def test_the_world_clock_list_says_after_work_and_weekend(monkeypatch):
+    from datetime import UTC, datetime
+
+    import heinzel_clock
+
+    monkeypatch.setattr(heinzel_clock, "_now", lambda: datetime(2026, 10, 30, 20, 0, tzinfo=UTC))
+    details = [entry.detail for entry in heinzel_clock.zones_list(_zone_times(3)).items]
+    # Friday 30 October 2026, 20:00 UTC: 21:00 in Berlin, 16:00 in New York, Saturday 04:00 in Singapore.
+    assert details == ["After work", "2 h of work left", "Weekend"]

@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo, available_timezones
 import pytest
 from heinzel import GraphicWidget
 
-from heinzel_clock import ZoneTime, common_hours, day_timeline, timezones, working_windows
+from heinzel_clock import ZoneTime, common_hours, day_timeline, timezones, work_left, working_windows
 
 pytestmark = pytest.mark.unit
 
@@ -43,13 +43,38 @@ def test_the_widget_shows_your_time_large_with_the_overlap_and_a_row_per_zone():
     assert widget.caption == "Berlin · you · Overlap 17:00\u201318:00 today"
     assert widget.detail is None
     assert rows(widget) == [
-        ("Los Angeles", "08:30", "\u22128 h", "Day", "Off · starts in 30 m"),
-        ("New York", "11:30", "\u22125 h", "Day", "Working · ends in 6 h 30 m"),
-        ("Berlin", "16:30", "you", "Day", "Working · ends in 1 h 30 m"),
+        ("Berlin", "16:30", "1:30 h work left", "Day", "Working · ends in 1 h 30 m"),
+        ("Los Angeles", "08:30", "Work in 30 min", "Day", "\u22128 h · Off · starts in 30 m"),
+        ("New York", "11:30", "6:30 h work left", "Day", "\u22125 h · Working · ends in 6 h 30 m"),
     ]
     assert [row.icon for row in widget.rows] == ["sun", "sun", "sun"]
-    assert [row.tone for row in widget.rows] == ["neutral", "ok", "ok"]
+    assert [row.tone for row in widget.rows] == ["ok", "neutral", "ok"]
     assert widget.tone == "neutral"
+
+
+@pytest.mark.parametrize(
+    ("hours", "moment", "short", "long"),
+    [
+        ((9, 18), "2026-10-26T13:40:00Z", "3:20 h work left", "3 h 20 min of work left"),
+        ((9, 18), "2026-10-26T14:00:00Z", "3 h work left", "3 h of work left"),
+        ((9, 18), "2026-10-26T16:15:00Z", "45 min work left", "45 min of work left"),
+        ((9, 18), "2026-10-26T06:50:00Z", "Work in 1:10 h", "Work starts in 1 h 10 min"),
+        ((9, 18), "2026-10-26T17:00:00Z", "After work", "After work"),
+        ((9, 18), "2026-10-31T10:00:00Z", "Weekend", "Weekend"),
+        ((0, 24), "2026-10-25T23:01:00Z", "23:59 h left", "23 h 59 min of work left"),
+    ],
+)
+def test_each_zone_says_how_much_of_its_working_day_is_left(hours, moment, short, long):
+    # Berlin is on UTC+1 on 26 October 2026; the last case is one minute into a 24-hour day.
+    assert work_left(zone("Europe/Berlin", hours), at(moment)) == short
+    assert work_left(zone("Europe/Berlin", hours), at(moment), short=False) == long
+
+
+def test_the_primary_zone_comes_first_and_shows_its_work_left_not_you():
+    widget = timezones([zone("America/Los_Angeles"), TEAM[0], TEAM[1]], at("2026-10-26T15:30:00Z"))
+    assert [row.label for row in widget.rows] == ["Los Angeles", "New York", "Berlin"]
+    assert "you" not in [row.detail for row in widget.rows]
+    assert widget.rows[0].hint == "Off · starts in 30 m"
 
 
 def test_each_zones_strip_is_drawn_over_your_own_day():
@@ -123,10 +148,10 @@ def test_now_is_marked_at_your_local_minute_on_every_strip():
 def test_day_and_night_icons_follow_each_zones_clock():
     widget = timezones([TEAM[0], zone("Asia/Kolkata", (10, 19))], at("2026-10-26T19:00:00Z"))
     assert [(row.label, row.value, row.detail, row.icon, row.icon_label) for row in widget.rows] == [
-        ("Berlin", "20:00", "you", "sun", "Day"),
-        ("Kolkata", "Tue 00:30", "+4:30 h", "moon", "Night"),
+        ("Berlin", "20:00", "After work", "sun", "Day"),
+        ("Kolkata", "Tue 00:30", "Work in 9:30 h", "moon", "Night"),
     ]
-    assert widget.rows[1].hint == "Night · starts in 9 h 30 m"
+    assert widget.rows[1].hint == "+4:30 h · Night · starts in 9 h 30 m"
 
 
 def test_while_everyone_works_the_caption_says_until_when():
@@ -152,7 +177,8 @@ def test_a_working_day_that_starts_in_a_skipped_hour_starts_after_the_gap():
 def test_on_the_weekend_the_caption_names_the_next_overlap():
     widget = timezones(TEAM[:2], at("2026-10-31T12:00:00Z"))
     assert sentence(widget) == "No overlap today · next Mon 15:00\u201318:00"
-    assert [row.hint for row in widget.rows] == ["Off · starts Mon 15:00", "Off · starts Mon 09:00"]
+    assert [row.hint for row in widget.rows] == ["Off · starts Mon 09:00", "\u22125 h · Off · starts Mon 15:00"]
+    assert [row.detail for row in widget.rows] == ["Weekend", "Weekend"]
 
 
 def test_after_todays_overlap_the_caption_does_not_say_there_was_none():
@@ -169,8 +195,8 @@ def test_across_the_date_line_the_weekday_differs_and_the_weekend_comes_first():
     widget = timezones(pair, at("2026-10-30T10:00:00-10:00"))
     assert sentence(widget) == "No overlap today · next Mon 09:00\u201318:00"
     assert [(row.label, row.value, row.detail) for row in widget.rows] == [
-        ("Honolulu", "10:00", "you"),
-        ("Kiritimati", "Sat 10:00", "+24 h"),
+        ("Honolulu", "10:00", "8 h work left"),
+        ("Kiritimati", "Sat 10:00", "Weekend"),
     ]
 
 
@@ -185,7 +211,7 @@ def test_more_zones_than_rows_keep_yours_and_count_the_rest(size):
     names = ["Asia/Tokyo", "Asia/Dubai", "Europe/Paris", "Europe/Lisbon", "America/Chicago", "Asia/Seoul", "UTC"]
     team = [TEAM[0], *(zone(name) for name in names)][:size]
     widget = timezones(team, at("2026-10-26T10:00:00Z"))
-    assert [row.label for row in widget.rows] == ["Lisbon", "Berlin", "Paris", "Dubai", "Tokyo"]
+    assert [row.label for row in widget.rows] == ["Berlin", "Lisbon", "Paris", "Dubai", "Tokyo"]
     assert widget.detail == f"+{size - 5} more in the World clock"
 
 
