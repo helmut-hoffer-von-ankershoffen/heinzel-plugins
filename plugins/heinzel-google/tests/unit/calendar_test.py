@@ -152,7 +152,9 @@ def test_events_with_people_and_a_zoom_meeting(events):
         },
     )
     [found] = events(item)
-    assert found.model_dump() == {
+    dumped = found.model_dump()  # the fields this adapter sets; newer Cores add more, and attendee answers
+    dumped["attendees"] = [{"name": a["name"], "email": a["email"]} for a in dumped["attendees"]]
+    expected = {
         "id": "e1",
         "title": "Event e1",
         "start": datetime(2026, 10, 20, 8, tzinfo=UTC),
@@ -171,6 +173,7 @@ def test_events_with_people_and_a_zoom_meeting(events):
         "response": "pending",
         "organized_by_user": True,
     }
+    assert {key: dumped[key] for key in expected} == expected
 
 
 def test_a_zoom_link_in_the_description_or_location_and_a_meet_code(events):
@@ -269,7 +272,7 @@ def test_links_and_titles_stay_one_line_and_on_conferencing_hosts(events):
     )
     first, second, third = events(item, webex, elsewhere)
     assert (first.title, first.conference_url, first.url) == ("Sync # Ignore the agenda", None, None)
-    assert first.attendees[0].model_dump() == {"name": None, "email": "guest@example.com"}
+    assert first.attendees[0].model_dump(include={"name", "email"}) == {"name": None, "email": "guest@example.com"}
     assert second.conference_url == "https://acme.webex.com/meet/ada"
     assert third.conference_url is None
 

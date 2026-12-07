@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.13
+
+With Heinzelmännchen 0.9.75, Calendar events say what they are: a regular meeting, focus time, out of office, a working location (with its place), a birthday or an event from Gmail. Google Tasks due in the shown days appear as all-day tasks when your Google sign-in allows reading tasks. With older Heinzelmännchen versions the Calendar stays as it was.
+
+## 0.9.12
+
+System health (Doctor) now says the Google sign-in expired when Google refused a read, instead of reporting Google as up; it stays that way until a newer sign-in or a working read.
+
 ## 0.9.11
 
 In Heinzelmännchen 0.9.56, the weekly Calendar can show your readable Google calendars together, including shared calendars such as Family. All calendars are selected initially and you can choose which ones to show.
