@@ -24,6 +24,38 @@ Day
 16:30
 you
 Working · ends in 1 h 30 m
+python web, over 5 minutes
+
+18%
+
+of one core
+
+python web uses 18% of one core over 5 minutes, mostly hz heads.web; warming up, 52 of 300 seconds seen.
+
+hz heads.web
+internal
+20%
+system
+operation
+15%
+system.ui
+operation
+13%
+threading
+library
+11%
+22 others
+42%
+Process activity
+python web, pid 401
+0 children, 7 threads, 203 MB memory
+python web uses 18% of one core over 5 minutes, mostly hz heads.web; warming up…
+hz heads.web
+core, 3.6% of one core
+system
+core, 2.6% of one core
+system.ui
+core, 2.3% of one core
 
 Nothing needs you right now. Ask anything below.
 
@@ -44,9 +76,10 @@ Los Angeles
 Starts in 30m · 2d 14h 30m since end
 08:30:00
 Edit time zones
-v0.9.67
+v0.9.74
 Updates, off
+0
 System health, warning
 ?
+Background service not installed, off
 16:30:00
-Audio
