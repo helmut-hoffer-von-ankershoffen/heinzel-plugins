@@ -21,21 +21,21 @@ Timezones
 
 Berlin · you · Overlap 17:00–18:00 today
 
-Los Angeles
-Day
-08:30
-−8 h
-Off · starts in 30 m
-New York
-Day
-11:30
-−5 h
-Working · ends in 6 h 30 m
 Berlin
 Day
 16:30
-you
+1:30 h work left
 Working · ends in 1 h 30 m
+Los Angeles
+Day
+08:30
+Work in 30 min
+−8 h · Off · starts in 30 m
+New York
+Day
+11:30
+6:30 h work left
+−5 h · Working · ends in 6 h 30 m
 
 Nothing needs you right now. Ask anything below.
 

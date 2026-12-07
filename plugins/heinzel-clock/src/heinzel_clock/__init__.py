@@ -354,6 +354,37 @@ def _offset(zone: ZoneInfo, you: ZoneInfo, moment: datetime) -> str:
     return f"{sign}{hours}:{rest:02d} h" if rest else f"{sign}{hours} h"
 
 
+def _duration(minutes: int, *, short: bool) -> str:
+    """`3:20 h`, `3 h` or `45 min`; in words `3 h 20 min`."""
+    hours, rest = divmod(minutes, 60)
+    if not hours:
+        return f"{rest} min"
+    if not rest:
+        return f"{hours} h"
+    return f"{hours}:{rest:02d} h" if short else f"{hours} h {rest} min"
+
+
+def work_left(zone: ZoneTime, moment: datetime, *, short: bool = True) -> str:
+    """How much of the zone's working day is left: `3:20 h work left`, `Work in 1:10 h`, `After work` or `Weekend`.
+
+    `short` fits a graphic row's 16 characters; otherwise the words read `3 h 20 min of work left`.
+    """
+    local = moment.astimezone(ZoneInfo(zone.zone))
+    windows = working_windows(zone, moment)
+    active = next((window for window in windows if window[0] <= moment < window[1]), None)
+    if active:
+        duration = _duration(-((moment - active[1]) // timedelta(minutes=1)), short=short)
+        if not short:
+            return f"{duration} of work left"
+        text = f"{duration} work left"
+        return text if len(text) <= VALUE_BUDGET else f"{duration} left"
+    upcoming = next((start for start, _ in windows if start > moment), None)
+    if upcoming is not None and upcoming.astimezone(local.tzinfo).date() == local.date():
+        duration = _duration(-((moment - upcoming) // timedelta(minutes=1)), short=short)
+        return f"Work in {duration}" if short else f"Work starts in {duration}"
+    return "Weekend" if local.weekday() >= SATURDAY else "After work"
+
+
 def _when(moment: datetime, at: datetime, you: ZoneInfo) -> str:
     """`in 2 h` within a day, otherwise the weekday and your local time: `Mon 09:00`."""
     if at - moment < timedelta(days=1):
@@ -450,8 +481,8 @@ def _row(zone: ZoneTime, moment: datetime, you: ZoneInfo, *, label: str, primary
         value=local.strftime("%H:%M" if same_day else "%a %H:%M"),
         icon="moon" if night else "sun",
         icon_label="Night" if night else "Day",
-        detail="you" if primary else _offset(info, you, moment),
-        hint=hint,
+        detail=work_left(zone, moment),
+        hint=hint if primary else f"{_offset(info, you, moment)} · {hint}",
         tone="ok" if active else "neutral",
         timeline=day_timeline(zone, moment, you),
     )
@@ -471,7 +502,7 @@ def _labels(zones: list[ZoneTime]) -> list[str]:
 
 
 def timezones(times: list[ZoneTime], moment: datetime) -> GraphicWidget:
-    """Your time large, when everyone overlaps, and one row per zone sorted by its UTC offset.
+    """Your time large, when everyone overlaps, and one row per zone: yours first, the rest by UTC offset.
 
     The first zone is yours. A graphic holds five rows: yours and the next four configured, with a count of the rest.
     """
@@ -481,7 +512,10 @@ def timezones(times: list[ZoneTime], moment: datetime) -> GraphicWidget:
             label="Timezones", value="No zones", caption="Add your time zones in the World clock", icon="globe"
         )
     you = ZoneInfo(zones[0].zone)
-    shown = sorted(zones[:MAX_ROWS], key=lambda zone: moment.astimezone(ZoneInfo(zone.zone)).utcoffset() or timedelta())
+    others = sorted(
+        zones[1:MAX_ROWS], key=lambda zone: moment.astimezone(ZoneInfo(zone.zone)).utcoffset() or timedelta()
+    )
+    shown = [zones[0], *others]
     rest = len(zones) - len(shown)
     everyone = all(_kind(zone, moment) == "work" for zone in zones)
     return GraphicWidget(
@@ -518,7 +552,7 @@ def _zone_entry(zone: ZoneTime, moment: datetime) -> ListEntry:
     working_now = local.weekday() < SATURDAY and zone.hours[0] <= local.hour < zone.hours[1]
     values: dict[str, Any] = {
         "text": city(zone.zone),
-        "detail": _work_status(zone, moment),
+        "detail": work_left(zone, moment, short=False),
         "tone": "ok" if working_now else "neutral",
         "effect": Navigate(path="/?panel=clock:world-clock"),
     }
