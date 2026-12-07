@@ -14,6 +14,7 @@ Mira
 Today
 2
 Today
+1
 Timezones
 
 16:30
@@ -35,42 +36,10 @@ Day
 16:30
 you
 Working · ends in 1 h 30 m
-python web, over 5 minutes
-
-19%
-
-of one core
-
-python web uses 19% of one core over 5 minutes, mostly hz heads.web; warming up, 28 of 300 seconds seen.
-
-hz heads.web
-internal
-19%
-system
-operation
-14%
-system.ui
-operation
-13%
-system.doctor
-operation
-9%
-17 others
-45%
-Process activity
-python web, pid 401
-0 children, 8 threads, 202 MB memory
-python web uses 19% of one core over 5 minutes, mostly hz heads.web; warming up…
-hz heads.web
-core, 3.6% of one core
-system
-core, 2.6% of one core
-system.ui
-core, 2.5% of one core
 
 Nothing needs you right now. Ask anything below.
 
-v0.9.74
+v0.9.75
 Updates, off
 0
 System health, warning
