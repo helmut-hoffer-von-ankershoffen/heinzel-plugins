@@ -551,11 +551,15 @@ def hz(interpreter: Path, args: list[str], env: dict, cwd: Path) -> str:
 
 
 def hide_live_core_widgets(interpreter: Path, env: dict, cwd: Path) -> None:
-    """Hide Core's live machine-state widgets from Today, where the installed Core offers them."""
-    offered = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", " ", hz(interpreter, ["system", "ui", "list"], env, cwd)).split()
+    """Hide Core's live machine-state widgets from Today, where the installed Core offers them.
+
+    Runs the installed Core's own `hz`, never the plan's bootstrap: a gallery fixture may accept only its own commands.
+    """
+    core = {key: value for key, value in env.items() if key != "HZ_PLUGIN_CAPTURE_BOOTSTRAP"}
+    offered = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", " ", hz(interpreter, ["system", "ui", "list"], core, cwd)).split()
     for widget in LIVE_CORE_WIDGETS:
         if widget in offered:
-            hz(interpreter, ["system", "ui", "hide", widget, "--slot", "today"], env, cwd)
+            hz(interpreter, ["system", "ui", "hide", widget, "--slot", "today"], core, cwd)
 
 
 def backend(interpreter: Path, env: dict, home: Path) -> tuple[subprocess.Popen, str]:

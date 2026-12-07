@@ -924,7 +924,7 @@ def test_normal_capture_imports_leave_owned_vendor_source_inventory_unchanged(ha
         "with audit.open('a') as stream:\n"
         " stream.write(json.dumps({'args':sys.argv[1:], 'isolated':sys.flags.isolated, "
         "'no_bytecode':sys.dont_write_bytecode}) + '\\n')\n"
-        "if sys.argv[1:2] == ['ui']:\n"
+        "if 'ui' in sys.argv:\n"
         " print('Serving on http://127.0.0.1:8123/#token=demo_session_token', flush=True)\n"
         " time.sleep(120)\n"
         "else:\n print(fictional_vendor.VALUE)\n"
@@ -960,13 +960,9 @@ def test_normal_capture_imports_leave_owned_vendor_source_inventory_unchanged(ha
     monkeypatch.setattr(FakePage, "__init__", page)
     assert record(harness, draft_only=True)["ok"] is True
     children = [json.loads(line) for line in audit.read_text().splitlines()]
-    assert len(children) == 4  # live Core widget listing, backend, native terminal command, CLI scene
+    assert len(children) == 3  # backend, native terminal command, CLI scene: the Core widget listing skips the fixture
     assert all(child["isolated"] == 1 and child["no_bytecode"] for child in children)
-    assert {tuple(child["args"]) for child in children} == {
-        ("system", "ui", "list"),
-        ("ui", "--no-browser", "--port", "0"),
-        ("tides", "--help"),
-    }
+    assert {tuple(child["args"]) for child in children} == {("ui", "--no-browser", "--port", "0"), ("tides", "--help")}
     assert {path.relative_to(vendor): path.read_bytes() for path in vendor.rglob("*") if path.is_file()} == before
     assert not list(vendor.rglob("__pycache__"))
 
@@ -1182,6 +1178,9 @@ def test_live_core_widgets_are_hidden_from_today_only_where_core_offers_them(tmp
         f"print({listing!r} if sys.argv[1:] == ['system', 'ui', 'list'] else 'hidden')\n"
     )
     env = capture.demo_environment(tmp_path / "demo", interpreter)
+    fixture = tmp_path / "fixture.py"
+    fixture.write_text("raise SystemExit('the gallery fixture accepts only its own commands')\n")
+    env["HZ_PLUGIN_CAPTURE_BOOTSTRAP"] = str(fixture)
     capture.hide_live_core_widgets(interpreter, env, tmp_path)
     made = [json.loads(line) for line in calls.read_text().splitlines()]
     hidden = [["system", "ui", "hide", "system.doctor:process-activity", "--slot", "today"]] if offered else []
