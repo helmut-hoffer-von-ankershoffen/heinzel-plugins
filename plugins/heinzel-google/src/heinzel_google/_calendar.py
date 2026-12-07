@@ -14,9 +14,15 @@ Free and busy times come from `gws calendar freebusy query`. Writes go to the pr
 insert`, `patch` and `delete` (ADR 0042), invitations and updates sent when the draft says so (`sendUpdates`). An event
 is moved or cancelled only when the user organizes it (or its guests may change it); an invitation is answered by
 setting the user's own attendee entry. Event ids are checked before they reach `gws`, so none can name another path.
+
+Each event carries its `kind` from Google's `eventType` (focus time, out of office, working location, birthday, from
+Gmail, else a regular one); a working location keeps its place in `location`. Google Tasks due in the window come
+from Tasks API v1 as all-day events of kind `task`, when the sign-in allows reading tasks; else they are skipped and
+that is logged once. A Core whose `Event` has no `kind` gets neither the kind nor the tasks.
 """
 
 import html
+import logging
 import re
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
@@ -44,6 +50,9 @@ from heinzel_google._gws import GoogleSession
 
 CALENDARS = ("calendar", "calendarList", "list")
 EVENTS = ("calendar", "events", "list")
+TASKLISTS = ("tasks", "tasklists", "list")
+TASKS = ("tasks", "tasks", "list")
+TASKS_API = "Google Tasks"
 GET = ("calendar", "events", "get")
 INSERT = ("calendar", "events", "insert")
 PATCH = ("calendar", "events", "patch")
@@ -85,8 +94,36 @@ _BULLET = re.compile(r"<\s*li\b[^>]*>", re.IGNORECASE)
 _TAG = re.compile(r"<[^>]*>")
 _OPEN_DAY = "https://calendar.google.com/calendar/r"
 """The Google Calendar web app; `/r/day/Y/M/D` and `/r/week/Y/M/D` open that day or the week around it."""
+_KINDS = {
+    "outOfOffice": "out_of_office",
+    "focusTime": "focus_time",
+    "workingLocation": "working_location",
+    "birthday": "birthday",
+    "fromGmail": "from_gmail",
+}
+"""Google's `eventType` in the protocol's `kind`; anything else (`default`, a new type) is `default`."""
+_TASK_LINK = ("https://tasks.google.com/",)
+_TASK_KIND: dict[str, Any] = {"kind": "task"}
+_LOG = logging.getLogger(__name__)
 
 type Json = dict[str, Any]
+
+
+def _kinds() -> bool:
+    """Whether Core's `Event` has `kind` (Core 0.9.75 on); older Cores get neither kinds nor tasks."""
+    return "kind" in Event.model_fields
+
+
+def _place(item: Json) -> str:
+    """Where a working-location event says the user works: at home, an office's label or a custom label."""
+    where = _object(item.get("workingLocationProperties"))
+    if "homeOffice" in where:
+        return "Home"
+    for key in ("officeLocation", "customLocation"):
+        label = _object(where.get(key)).get("label")
+        if isinstance(label, str) and label.strip():
+            return label
+    return ""
 
 
 def _object(value: object) -> Json:
@@ -237,7 +274,10 @@ def _event(item: Json, zone: ZoneInfo | None) -> Event | None:
     conference_id, conference_url = _conference(item)
     link = item.get("htmlLink")
     you = next((a for a in _objects(item.get("attendees")) if a.get("self") is True), None)
-    location = " ".join(clean_text(str(item.get("location") or "")).split())[:MAX_LOCATION]
+    kind = _KINDS.get(str(item.get("eventType") or "default"), "default")
+    place = str(item.get("location") or "") or (_place(item) if kind == "working_location" else "")
+    location = " ".join(clean_text(place).split())[:MAX_LOCATION]
+    extra: dict[str, Any] = {"kind": kind} if _kinds() else {}
     return Event(
         **_contract_two(item),
         id=clean_text(event_id),
@@ -256,6 +296,38 @@ def _event(item: Json, zone: ZoneInfo | None) -> Event | None:
         location=location or None,
         response=_ANSWERS.get(str(you.get("responseStatus")), "pending") if you is not None else None,
         organized_by_user=organizer.get("self") is True,
+        **extra,
+    )
+
+
+def _task(item: Json, zone: ZoneInfo | None) -> Event | None:
+    """One open task with a due date, as an all-day event of kind `task` on that date; None otherwise.
+
+    Google keeps only the date of a task's due time (as midnight UTC), so the date is the day in the calendar's zone.
+    """
+    task_id = item.get("id")
+    due = item.get("due")
+    if not isinstance(task_id, str) or not task_id or not isinstance(due, str) or item.get("status") == "completed":
+        return None
+    if item.get("deleted") is True or item.get("hidden") is True:
+        return None
+    try:
+        day = datetime.fromisoformat(due).date()
+    except ValueError:
+        return None
+    start = datetime.combine(day, time(), tzinfo=zone or UTC)
+    link = item.get("webViewLink")
+    return Event(
+        id=f"task:{clean_text(task_id)}",  # no Calendar event id: writes refuse it
+        title=" ".join(clean_text(str(item.get("title") or "(no title)")).split()),
+        start=start,
+        end=start + timedelta(days=1),
+        all_day=True,
+        url=link
+        if isinstance(link, str) and link.startswith(_TASK_LINK) and link.isprintable() and " " not in link
+        else None,
+        organized_by_user=True,
+        **_TASK_KIND,  # only asked for when Core's Event has `kind`
     )
 
 
@@ -288,6 +360,7 @@ class GoogleCalendar:
     def __init__(self, session: GoogleSession) -> None:
         """Build the adapter; the kernel injects the session."""
         self._session = session
+        self._tasks_logged = False
 
     def events(self, window: Window) -> list[Event]:
         """The user's events that overlap `window`, recurrences expanded, cancelled ones included, by start.
@@ -366,13 +439,50 @@ class GoogleCalendar:
         }
         found: dict[str, Event] = {}  # by id: an edit between two pages may shift an occurrence
         pages = self._session.pages("Google Calendar", EVENTS, params, "the calendar in that window", "items")
+        zone: ZoneInfo | None = None
         for items, page in pages:
-            zone = _zone(page.get("timeZone"))  # the calendar's zone, for all-day events
+            zone = _zone(page.get("timeZone")) or zone  # the calendar's zone, for all-day events
             for item in items:
                 event = _event(item, zone)
                 if event is not None and event.start < until and (event.end > since or event.start >= since):
                     found.setdefault(event.id, event)
+        if _kinds() and calendar == "primary":  # tasks belong to the user, not to each calendar
+            for event in self._tasks(since, until, zone):
+                if event.start < until and event.end > since:
+                    found.setdefault(event.id, event)
         return sorted(found.values(), key=lambda e: (e.start, e.end, e.id))
+
+    def _tasks(self, since: datetime, until: datetime, zone: ZoneInfo | None) -> list[Event]:
+        """Open Google Tasks due within the window, from every task list; none if the sign-in can't read tasks.
+
+        The plugin's sign-in doesn't ask for Tasks' scope; one that has it (or a later one that adds it) shows tasks.
+        Any refusal skips them, logged once per adapter, so tasks never break the calendar.
+        """
+        # Due dates are midnight UTC: start the question at the first day's midnight, a day early for zones east.
+        params: dict[str, object] = {
+            "dueMin": _stamp(datetime.combine(since.date() - timedelta(days=1), time(), tzinfo=UTC)),
+            "dueMax": _stamp(until + timedelta(days=1)),
+            "showCompleted": False,
+            "showDeleted": False,
+            "showHidden": False,
+            "maxResults": 100,
+        }
+        found: list[Event] = []
+        try:
+            for lists, _ in self._session.pages(TASKS_API, TASKLISTS, {"maxResults": 100}, "your task lists", "items"):
+                for tasklist in lists:
+                    list_id = tasklist.get("id")
+                    if not isinstance(list_id, str) or not list_id:
+                        continue
+                    asked = {**params, "tasklist": list_id}
+                    for items, _ in self._session.pages(TASKS_API, TASKS, asked, "your tasks in that window", "items"):
+                        found += [t for item in items if (t := _task(item, zone)) is not None]
+        except HeinzelError as exc:
+            if not self._tasks_logged:
+                self._tasks_logged = True
+                _LOG.info("Google Tasks are not shown in the calendar: %s", exc)
+            return []
+        return found
 
     def free_busy(self, people: str, window: Window) -> list[FreeBusy]:
         """When the user and `people` (comma-separated addresses) are busy within `window`; the user first.

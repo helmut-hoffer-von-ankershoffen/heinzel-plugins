@@ -165,7 +165,9 @@ def test_events_with_people_and_a_zoom_meeting(events):
         },
     )
     [found] = events(item)
-    assert contract_one(found.model_dump()) == {
+    dumped = found.model_dump()  # the fields this adapter sets; newer Cores add more, and attendee answers
+    dumped["attendees"] = [{"name": a["name"], "email": a["email"]} for a in dumped["attendees"]]
+    expected = {
         "id": "e1",
         "title": "Event e1",
         "start": datetime(2026, 10, 20, 8, tzinfo=UTC),
@@ -184,6 +186,7 @@ def test_events_with_people_and_a_zoom_meeting(events):
         "response": "pending",
         "organized_by_user": True,
     }
+    assert {key: dumped[key] for key in expected} == expected
 
 
 def test_a_zoom_link_in_the_description_or_location_and_a_meet_code(events):
