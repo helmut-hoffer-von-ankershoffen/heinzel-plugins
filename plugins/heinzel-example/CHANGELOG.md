@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.4
+
+The Today widget opens the Example pane from an Open button in its corner (`detail`, Heinzel 0.9.77 and later; older cores show no button). The README and the widget's docstring show plugin authors how a widget declares its detail page.
+
 ## 0.5.3
 
 Requires Python 3.15; relocked.
