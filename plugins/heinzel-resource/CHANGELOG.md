@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.9
+
+The Computer resources card opens the Doctor from an Open button in its corner (Heinzel 0.9.77 and later; older cores show no button).
+
 ## 0.1.8
 
 The Today card shows the machine's name, CPU, memory used, disk free and load with core count, coloured by the worst
