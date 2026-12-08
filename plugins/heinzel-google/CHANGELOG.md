@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.15
+
+With Heinzelmännchen 0.9.77, your Google Calendar working location shows as a marker on its day (home, an office or a place you named) instead of an all-day event, and you can change a day's working location from the calendar when Heinzel may write your calendar. Events you colored in Google Calendar, with one of its classic colors or your own custom colors, show their color. With older Heinzelmännchen versions the Calendar stays as it was.
+
 ## 0.9.14
 
 Calendar events now carry what the Heinzel menu bar window shows on a meeting card (calendar contract 2): each guest's answer (accepted, declined, maybe, no answer) and whether they are optional, the booked rooms, the invitation's notes as plain text (cut at 2000 characters), and whether the event is private. A private or confidential event passes no notes and says so. The adapter also gives the Google Calendar web addresses of the day and week. Cores before 0.9.73 get the events as before.
