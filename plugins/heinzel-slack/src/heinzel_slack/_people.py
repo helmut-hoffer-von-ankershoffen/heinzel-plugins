@@ -1,8 +1,8 @@
 """`Chat.message_person` over Slack (Core ADR 0185): one line Core composed, to one workspace member found by email.
 
 Core calls it itself, never an operation or an agent: after the person extends a meeting, it tells whoever runs the
-next one. The member is found with `users.lookupByEmail`, which needs the bot scope `users:read.email`; an app
-installed from an earlier manifest lacks it and gets an error that says to reinstall. The message goes to the direct
+next one. The member is found with `users.lookupByEmail`, which needs the bot scope `users:read.email` (the sign-in's
+grant `people-email`); a token without it gets an error that says how to add it. The message goes to the direct
 message between the app and that member, from the person's own Heinzelmännchen app, with every mention neutralised.
 """
 
@@ -16,8 +16,8 @@ from heinzel_slack._mrkdwn import MAX_TEXT, neutralise
 from heinzel_slack._web import RateLimited, Web, obj, text_of
 
 REINSTALL = (
-    "needs Slack app reinstall (scope users:read.email): install the app again from the manifest in "
-    "`hz slack manifest` and store the new bot token"
+    "needs Slack app reinstall (scope users:read.email): grant Find people by email address under Settings, "
+    "Connectors, Slack (`hz system connector connect slack`), or reinstall the app from `hz slack manifest`"
 )
 _EMAIL = re.compile(r"[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+")
 _MEMBER = re.compile(r"[UW][A-Z0-9]{6,20}")
