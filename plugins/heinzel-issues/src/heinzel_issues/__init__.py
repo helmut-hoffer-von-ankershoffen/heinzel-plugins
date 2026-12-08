@@ -7,8 +7,9 @@ workflow stay behind the three plain states; the release that shipped a fix is r
 a tracker the person can reach, such as the team's management repository, is set up.
 """
 
+import inspect
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from heinzel import (
     Check,
@@ -195,7 +196,12 @@ def watch(service: IssuesService, kernel: Kernel, current: CurrentUser) -> JsonV
         raise _fail(error) from None
 
 
-@module.widget(source="list", order=650)
+def _detail_options() -> dict[str, Any]:
+    """The Issues page as the widget's detail page (`detail`); a core before 0.9.77 shows no Open button."""
+    return {"detail": ROUTE} if "detail" in inspect.signature(Module.widget).parameters else {}
+
+
+@module.widget(source="list", order=650, **_detail_options())
 def today(result: Reports) -> ListWidget | None:
     """Your open reports and requests on Today; nothing while issue tracking is off or all is done."""
     if not result.ready:
