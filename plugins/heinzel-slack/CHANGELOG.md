@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.4
+
+`message_person` for Core ADR 0185: Core sends one line it composed, such as "I'm stuck in X, will be N min late for
+Y." when you extend a meeting, to the workspace member found by email, in a direct message from your app. The manifest
+adds the bot scope `users:read.email`; reinstall the app from `hz slack manifest` and store the new bot token, or the
+send reports that a reinstall is needed. Older Cores never call it.
+
 ## 0.3.3
 
 The plugin-local `make` targets use the current plugin tools (0.4.2).
