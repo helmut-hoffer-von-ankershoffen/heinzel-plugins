@@ -49,6 +49,7 @@ class SlackSettings(ModuleSettings):
         "Needed to sign in to Slack from Heinzel; its Client Secret is stored with "
         "`hz system credential set client-secret --service slack`.",
         examples=["1234567890.1234567890"],
+        json_schema_extra={"x-expert": True},
     )
     redirect_port: int = Field(
         default=8749,

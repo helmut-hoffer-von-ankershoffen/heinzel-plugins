@@ -7,6 +7,7 @@ one thing as an answer: the owner pressing a button on the message that carries 
 what an answer is worth; see the README.
 """
 
+import importlib
 import secrets
 from datetime import timedelta
 from pathlib import Path
@@ -38,7 +39,7 @@ module.service(SlackService)
 module.service(SlackChannel)
 module.provides("chat", modes={"read", "write"}, hosts=HOSTS)(SlackChatAdapter)
 if hasattr(module, "sign_in"):  # a Core with connector sign-ins (ADR 0136): sign in to Slack from the app
-    import heinzel_slack._sign_in  # noqa: F401 - registers the sign-in on import
+    importlib.import_module("heinzel_slack._sign_in")  # registers the sign-in on import
 
 
 @module.operation(private=True)

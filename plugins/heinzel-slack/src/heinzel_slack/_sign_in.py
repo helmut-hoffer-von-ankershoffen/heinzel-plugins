@@ -352,7 +352,7 @@ class SlackSignIn:
         """What the person must give Heinzel before it can sign in; empty when nothing."""
         lacks = []
         if not self._settings.client_id:
-            lacks.append("set slack.client_id (Slack settings here)")
+            lacks.append("set slack.client_id (Settings, Slack, advanced settings)")
         if not self._credentials.has(CLIENT_SECRET):
             lacks.append(f"store the Client Secret: {SECRET_HINT}")
         if not lacks:
@@ -395,27 +395,26 @@ class SlackSignIn:
         configure = self._configure()
         fields = SignInStatus.model_fields
         if "configure" in fields and "configure_url" in fields:
-            extra = {
+            extra: dict[str, str] = {
                 "configure": configure,
                 "configure_url": self.settings_page() if configure else "",
             }
         else:  # a Core before 0.9.78 has no field for it: say it as the problem
             extra = {}
             problem = problem or configure
-        if setup := self._missing_setup():
-            return SignInStatus(
-                signed_in=signed_in, account=account, grants=grants, tool="missing", install=setup,
-                problem=problem or "Heinzel needs your Slack app's Client ID and Client Secret to sign in.",
-                live=bool(token) and live, **extra,
-            )  # fmt: skip
-        return SignInStatus(
+        setup = self._missing_setup()
+        status = SignInStatus(
             signed_in=signed_in,
             account=account,
             grants=grants,
-            problem=problem,
+            tool="missing" if setup else "ready",
+            install=setup,
+            problem=problem
+            or ("Heinzel needs your Slack app's Client ID and Client Secret to sign in." if setup else ""),
             live=bool(token) and live,
-            **extra,
         )
+        # Validated like every field: the words cleaned, the page one https address.
+        return SignInStatus.model_validate({**status.model_dump(), **extra}) if extra else status
 
     # --- signing in ----------------------------------------------------------
 
