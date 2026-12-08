@@ -284,8 +284,13 @@ def observe(service: WeatherService) -> Observation:
 
 
 def _menu_bar_options() -> dict[str, Any]:
-    """Show a widget in the menu bar window, on a core that knows `menu_bar` (0.9.73); older cores get nothing."""
-    return {"menu_bar": "medium"} if "menu_bar" in inspect.signature(module.widget).parameters else {}
+    """Show a widget in the menu bar window, on a core that knows `menu_bar` (0.9.73); older cores get nothing.
+
+    The same core check gives each card the weather page as its detail page (`detail`, 0.9.77): the card's Open button
+    goes there. Older cores show no Open button.
+    """
+    known = inspect.signature(module.widget).parameters
+    return {key: value for key, value in {"menu_bar": "medium", "detail": ROUTE}.items() if key in known}
 
 
 @module.status(source="ui", name="weather-now", refresh="15m", slots={"footer": True, "sidebar": True})
