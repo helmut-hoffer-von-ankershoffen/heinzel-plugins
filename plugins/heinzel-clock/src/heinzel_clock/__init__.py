@@ -531,7 +531,16 @@ def timezones(times: list[ZoneTime], moment: datetime) -> GraphicWidget:
     )
 
 
-@module.widget(source="clock")
+WORLD_CLOCK = "/?panel=clock:world-clock"
+"""The clock in the sidebar: every zone's time; the Today widget "Timezones" opens it (its detail page)."""
+
+
+def _detail_options() -> dict[str, Any]:
+    """The widget's detail page (`detail`), on a core that knows it (0.9.77); older cores show no Open button."""
+    return {"detail": WORLD_CLOCK} if "detail" in inspect.signature(Module.widget).parameters else {}
+
+
+@module.widget(source="clock", **_detail_options())
 def at_work(times: list[ZoneTime]) -> GraphicWidget:
     """The Today widget "Timezones": your time, the common hours and every zone's day."""
     return timezones(times, _now())
@@ -540,7 +549,8 @@ def at_work(times: list[ZoneTime]) -> GraphicWidget:
 def _menu_bar_options() -> dict[str, Any]:
     """The menu bar options of `Module.widget`, or none on a core that does not know them yet (before 0.9.73)."""
     known = inspect.signature(Module.widget).parameters
-    return {key: value for key, value in {"menu_bar": "medium", "today": False}.items() if key in known}
+    options = {"menu_bar": "medium", "today": False, "detail": WORLD_CLOCK}
+    return {key: value for key, value in options.items() if key in known}
 
 
 MAX_ZONE_ROWS = 8
