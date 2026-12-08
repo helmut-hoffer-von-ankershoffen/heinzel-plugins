@@ -62,7 +62,7 @@ def status(value: int) -> StatusItem:
 
 
 def _detail_options() -> dict[str, Any]:
-    """`detail=PAGE` for `module.widget`, on a core that knows it (Heinzel 0.9.77 and later).
+    """`detail=PAGE` for `module.widget`, on a core that knows it (Heinzel 0.9.78 and later).
 
     `detail` names the page a Today card opens: the card shows an Open button (an arrow) in its top-right corner, left
     of Hide, and a click or Enter goes there. Any in-app path works: a panel (`/?panel=<module>:<view>`), a plugin page

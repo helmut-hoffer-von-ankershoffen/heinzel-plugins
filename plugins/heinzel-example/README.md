@@ -60,7 +60,7 @@ top-right corner, left of Hide, in the same place on every card; it is named "Op
 tap or Enter. A widget without a page leaves `detail` out and shows no Open button. A card with several views may give
 one view its own page with `WidgetView(..., detail=Navigate(path=...))`; the view showing wins.
 
-`detail` needs Heinzel 0.9.77 or later; an older core refuses the argument. The plugin therefore passes it only when
+`detail` needs Heinzel 0.9.78 or later; an older core refuses the argument. The plugin therefore passes it only when
 the core knows it (`_detail_options()` in `src/heinzel_example/__init__.py`), and `tests/contributions_test.py`
 asserts the page on a core that has it.
 

@@ -197,7 +197,7 @@ def watch(service: IssuesService, kernel: Kernel, current: CurrentUser) -> JsonV
 
 
 def _detail_options() -> dict[str, Any]:
-    """The Issues page as the widget's detail page (`detail`); a core before 0.9.77 shows no Open button."""
+    """The Issues page as the widget's detail page (`detail`); a core before 0.9.78 shows no Open button."""
     return {"detail": ROUTE} if "detail" in inspect.signature(Module.widget).parameters else {}
 
 

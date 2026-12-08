@@ -2,7 +2,7 @@
 
 ## 0.1.9
 
-The Computer resources card opens the Doctor from an Open button in its corner (Heinzel 0.9.77 and later; older cores show no button).
+The Computer resources card opens the Doctor from an Open button in its corner (Heinzel 0.9.78 and later; older cores show no button).
 
 ## 0.1.8
 

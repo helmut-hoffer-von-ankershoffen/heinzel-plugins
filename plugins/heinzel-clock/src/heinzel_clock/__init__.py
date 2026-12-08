@@ -536,7 +536,7 @@ WORLD_CLOCK = "/?panel=clock:world-clock"
 
 
 def _detail_options() -> dict[str, Any]:
-    """The widget's detail page (`detail`), on a core that knows it (0.9.77); older cores show no Open button."""
+    """The widget's detail page (`detail`), on a core that knows it (0.9.78); older cores show no Open button."""
     return {"detail": WORLD_CLOCK} if "detail" in inspect.signature(Module.widget).parameters else {}
 
 

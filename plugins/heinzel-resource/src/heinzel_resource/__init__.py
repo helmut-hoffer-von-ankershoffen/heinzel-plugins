@@ -256,7 +256,7 @@ DOCTOR = "/doctor"
 
 
 def _detail_options() -> dict[str, Any]:
-    """The Doctor as the widget's detail page (`detail`); a core before 0.9.77 shows no Open button."""
+    """The Doctor as the widget's detail page (`detail`); a core before 0.9.78 shows no Open button."""
     return {"detail": DOCTOR} if "detail" in inspect.signature(Module.widget).parameters else {}
 
 

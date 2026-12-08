@@ -9,7 +9,7 @@ from heinzel_resource import module
 
 pytestmark = pytest.mark.unit
 KNOWN = "detail" in inspect.signature(Module.widget).parameters
-"""Whether this core knows detail pages (Heinzel 0.9.77 and later)."""
+"""Whether this core knows detail pages (Heinzel 0.9.78 and later)."""
 
 
 def test_the_machine_card_opens_the_doctor():

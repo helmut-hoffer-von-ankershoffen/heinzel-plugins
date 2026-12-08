@@ -2,7 +2,7 @@
 
 ## 0.9.17
 
-The Today widget "Timezones" and the menu bar's World clock open the world clock in the sidebar from an Open button in their corner (Heinzel 0.9.77 and later; older cores show no button).
+The Today widget "Timezones" and the menu bar's World clock open the world clock in the sidebar from an Open button in their corner (Heinzel 0.9.78 and later; older cores show no button).
 
 ## 0.9.16
 

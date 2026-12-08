@@ -46,5 +46,5 @@ def test_the_today_widget_opens_the_example_pane_where_the_core_knows_detail_pag
     if "detail" in inspect.signature(Module.widget).parameters:
         assert let.detail is not None
         assert let.detail.path == PAGE == status(sample()).effect.path
-    else:  # a core before 0.9.77: no detail page, and the widget still loads
+    else:  # a core before 0.9.78: no detail page, and the widget still loads
         assert not hasattr(let, "detail")
