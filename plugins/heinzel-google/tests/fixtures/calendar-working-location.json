@@ -1,0 +1,74 @@
+{
+  "about": "Calendar API v3 answers with a working location of each type, the same office entry twice (two calendars' copies are merged by Core), and events with a classic color, a custom label color and none. Fictional data.",
+  "events": {
+    "timeZone": "UTC",
+    "items": [
+      {
+        "id": "wlhome",
+        "summary": "Home",
+        "eventType": "workingLocation",
+        "start": {"date": "2026-11-16"},
+        "end": {"date": "2026-11-17"},
+        "workingLocationProperties": {"type": "homeOffice", "homeOffice": {}}
+      },
+      {
+        "id": "wloffice",
+        "summary": "Harbor Office",
+        "eventType": "workingLocation",
+        "start": {"date": "2026-11-17"},
+        "end": {"date": "2026-11-18"},
+        "workingLocationProperties": {
+          "type": "officeLocation",
+          "officeLocation": {"buildingId": "harbor-1", "floorId": "3", "label": "Harbor Office"}
+        }
+      },
+      {
+        "id": "wlcustom",
+        "summary": "City library",
+        "eventType": "workingLocation",
+        "start": {"date": "2026-11-18"},
+        "end": {"date": "2026-11-19"},
+        "workingLocationProperties": {"type": "customLocation", "customLocation": {"label": "City library"}}
+      },
+      {
+        "id": "sage",
+        "summary": "Planning",
+        "colorId": "2",
+        "start": {"dateTime": "2026-11-16T09:00:00Z"},
+        "end": {"dateTime": "2026-11-16T10:00:00Z"}
+      },
+      {
+        "id": "customers",
+        "summary": "Customer call",
+        "colorId": "2",
+        "eventLabelId": "0b5c8e3e-2a7f-4c1e-9d2a-5f7a1c3e9b10",
+        "start": {"dateTime": "2026-11-16T14:00:00Z"},
+        "end": {"dateTime": "2026-11-16T14:30:00Z"}
+      },
+      {
+        "id": "plain",
+        "summary": "Lunch",
+        "start": {"dateTime": "2026-11-16T12:00:00Z"},
+        "end": {"dateTime": "2026-11-16T12:45:00Z"}
+      }
+    ]
+  },
+  "colors": {
+    "kind": "calendar#colors",
+    "event": {
+      "1": {"background": "#a4bdfc", "foreground": "#1d1d1d"},
+      "2": {"background": "#7ae7bf", "foreground": "#1d1d1d"},
+      "11": {"background": "#dc2127", "foreground": "#1d1d1d"}
+    }
+  },
+  "calendar": {
+    "id": "primary",
+    "summary": "Mira Example",
+    "labelProperties": {
+      "eventLabels": [
+        {"id": "0b5c8e3e-2a7f-4c1e-9d2a-5f7a1c3e9b10", "backgroundColor": "#7A1FA2", "name": "Customers"},
+        {"id": "broken", "backgroundColor": "purple", "name": "Broken"}
+      ]
+    }
+  }
+}
