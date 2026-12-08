@@ -37,6 +37,8 @@ module.service(Transport)
 module.service(SlackService)
 module.service(SlackChannel)
 module.provides("chat", modes={"read", "write"}, hosts=HOSTS)(SlackChatAdapter)
+if hasattr(module, "sign_in"):  # a Core with connector sign-ins (ADR 0136): sign in to Slack from the app
+    import heinzel_slack._sign_in  # noqa: F401 - registers the sign-in on import
 
 
 @module.operation(private=True)
@@ -160,6 +162,9 @@ def setup(settings: SlackSettings, prompter: Prompter, editor: ConfigEditor) -> 
     prompter.say(f"Saved to {path}. Create the app with `hz slack manifest`, then store its two tokens:")
     prompter.say("  hz system credential set bot-token --service slack   (xoxb-..., from Install App)")
     prompter.say("  hz system credential set app-token --service slack   (xapp-..., scope connections:write)")
+    prompter.say("Or sign in from Heinzel instead of copying the bot token: set slack.client_id and store the secret,")
+    prompter.say("  hz system credential set client-secret --service slack   (Basic Information, App Credentials)")
+    prompter.say("  then: hz system connector connect slack")
 
 
 __all__ = [

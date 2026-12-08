@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+Sign in to Slack from Heinzel (Settings, Connectors, Slack, or `hz system connector connect slack`) through Slack's
+OAuth consent page, and add a missing permission with one click: the sign-in declares three grants (message you, read
+replies and invited channels, find people by email address with `users:read.email`), reports which the bot token
+holds (Slack's `x-oauth-scopes`) and which a feature needs, and asks Slack for exactly the missing scopes; the new bot
+token replaces the stored one. New settings `slack.client_id` and `slack.redirect_port`, and the optional credential
+`client-secret`. The manifest adds the Redirect URL `http://localhost:8749/auth/slack`.
+
 ## 0.3.3
 
 The plugin-local `make` targets use the current plugin tools (0.4.2).

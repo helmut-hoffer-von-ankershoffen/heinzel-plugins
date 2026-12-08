@@ -41,6 +41,24 @@ class SlackSettings(ModuleSettings):
         title="Workspace ID",
         description="Required before posting: workspace ID the app must belong to (like T01ABCDEF).",
     )
+    client_id: str = Field(
+        default="",
+        pattern=r"^([0-9]{3,20}\.[0-9]{3,20})?$",
+        title="App Client ID",
+        description="Client ID of your Slack app (Basic Information, App Credentials), like 1234567890.1234567890. "
+        "Needed to sign in to Slack from Heinzel; its Client Secret is stored with "
+        "`hz system credential set client-secret --service slack`.",
+        examples=["1234567890.1234567890"],
+    )
+    redirect_port: int = Field(
+        default=8749,
+        ge=1024,
+        le=65535,
+        title="Sign-in return port",
+        description="Port on this computer that Slack's sign-in returns to, as http://localhost:PORT/auth/slack. "
+        "The same address must be a Redirect URL of your Slack app.",
+        json_schema_extra={"x-expert": True},
+    )
     approval_minutes: int = Field(
         default=240,
         ge=1,
@@ -68,5 +86,16 @@ class SlackSettings(ModuleSettings):
     )
 
     ignored_in_project: ClassVar[frozenset[str]] = frozenset(
-        {"owner", "team", "approval_minutes", "timeout", "cli_path", "cli_profile", "bot_enabled", "poll_seconds"}
+        {
+            "owner",
+            "team",
+            "approval_minutes",
+            "timeout",
+            "cli_path",
+            "cli_profile",
+            "bot_enabled",
+            "poll_seconds",
+            "client_id",
+            "redirect_port",
+        }
     )

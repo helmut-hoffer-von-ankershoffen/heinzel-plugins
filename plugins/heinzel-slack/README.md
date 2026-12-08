@@ -62,6 +62,26 @@ hz system config set slack.team T01ABCDEF
 hz system doctor                                   # then: hz system connector test slack
 ```
 
+### Or sign in from Heinzel
+
+Instead of copying the bot token, sign in through Slack's own consent page, from Settings, Connectors, Slack, or
+`hz system connector connect slack`. Once per app: copy the Client ID and Client Secret from Basic Information, App
+Credentials, and add the Redirect URL `http://localhost:8749/auth/slack` under OAuth & Permissions (the manifest
+already lists it; another port: `slack.redirect_port`).
+
+```bash
+hz system config set slack.client_id '"1234567890.1234567890"'   # quoted: it is text, not a number
+hz system credential set client-secret --service slack
+hz system connector connect slack                  # opens Slack's consent page on this computer
+```
+
+The first sign-in fills in `slack.team` and `slack.owner` when they are empty. When a feature needs a permission the
+app does not hold yet (finding people by email address, `users:read.email`, to message a meeting's guests), the
+connector's settings list it with the reason, and one button asks Slack for it: Slack adds the scope to the same bot
+token, which replaces the stored one. Slack does not allow PKCE for bot scopes, so the Client Secret stays in the
+keychain; it is sent to Slack only in the body of the code exchange, never in an address or a log. The app-level
+token for button clicks can't come from OAuth: create it on Basic Information as above.
+
 The adapter registers notification and approval ports for the core channel consumer. Registration
 alone does not route notices or grant consent. In the installed offline acceptance flow, the source-bound host
 reviews each exact posting target and message through its normal human confirmation surface before sending.
