@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.17
+
+With Heinzelmännchen 0.9.79, a meeting that is in several of your Google calendars (your own, a team calendar, a colleague's you can see) shows once, and a colleague's working location no longer shows as yours. With older Heinzelmännchen versions the Calendar stays as it was.
+
 ## 0.9.16
 
 With Heinzelmännchen 0.9.79, each calendar event carries its own time zone, so a colleague's day off set from 00:00 to 00:00 in their zone shows as an all-day entry on its date instead of hours, and never counts as a meeting. Events marked as free in Google Calendar say so, and Heinzel no longer counts them as meetings. With older Heinzelmännchen versions the Calendar stays as it was.

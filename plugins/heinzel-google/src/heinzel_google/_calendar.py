@@ -26,6 +26,9 @@ An event's color, on a Core with `color` (0.9.77), is its label's color (`eventL
 `labelProperties`, Google's custom colors) or its classic color (`colorId`, the `colors` endpoint), as `#rrggbb` with
 the label's or the color's name. Both definitions are read only when an event has a color, cached per sign-in for an
 hour, and need no scope beyond reading; a failed read leaves events uncolored, logged once.
+
+On a Core with `ical_uid` (0.9.79), each event also carries Google's `iCalUID` and, for an occurrence of a recurring
+event, its `originalStartTime`, so that Core shows a meeting several of the user's calendars hold once.
 """
 
 import html
@@ -372,6 +375,7 @@ def _event(item: Json, zone: ZoneInfo | None, colors: Colors | None = None) -> E
         extra["timezone"] = None if own is None else own.key
     if _knows("free"):
         extra["free"] = item.get("transparency") == "transparent"
+    extra |= _identity(item, zone)
     return Event(
         **_contract_two(item),
         id=clean_text(event_id),
@@ -392,6 +396,21 @@ def _event(item: Json, zone: ZoneInfo | None, colors: Colors | None = None) -> E
         organized_by_user=organizer.get("self") is True,
         **extra,
     )
+
+
+def _identity(item: Json, zone: ZoneInfo | None) -> dict[str, Any]:
+    """What names the event in every calendar that holds it, for a Core that shows it once (Core 0.9.79 on).
+
+    `iCalUID` is the same in each copy; an occurrence of a recurring event adds its `originalStartTime`.
+    """
+    fields: dict[str, Any] = {}
+    uid = item.get("iCalUID")
+    if _knows("ical_uid") and isinstance(uid, str) and uid:
+        fields["ical_uid"] = uid
+    original = _when(item.get("originalStartTime"), zone)
+    if _knows("original_start") and original is not None:
+        fields["original_start"] = original[0]
+    return fields
 
 
 def _task(item: Json, zone: ZoneInfo | None) -> Event | None:
