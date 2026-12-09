@@ -155,7 +155,7 @@ def tools(settings: SmSettings) -> list[Check]:
     command = executable(settings)
     if command is None:
         problem = missing(settings)
-        return [Check(name="sm", status=Status.DEGRADED, detail=problem.message, fix=problem.fix)]
+        return [Check(name="sm", status=Status.DEGRADED, detail=problem.message, fix=problem.fix or "")]
     return [Check(name="sm", status=Status.UP, detail=" ".join(command))]
 
 

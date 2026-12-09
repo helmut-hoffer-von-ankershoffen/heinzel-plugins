@@ -30,7 +30,7 @@ def _dict(value: object) -> dict[str, Any]:
 
 
 def _list(value: object) -> list[Any]:
-    return cast("list[Any]", value) if isinstance(value, list) else []
+    return list(value) if isinstance(value, list) else []  # pyright: ignore[reportUnknownArgumentType]
 
 
 def _strings(value: object) -> list[str]:
@@ -75,10 +75,14 @@ def releases(client: SmClient) -> Releases:
     blockers = _strings(flight.get("blockers"))
     known = tails(release.data)
     accepted = max((v for v, state in known.items() if state.startswith("ACCEPTED")), key=_key, default=None)
-    candidates = sorted({*known, *([version] if version and VERSION.fullmatch(version) else [])}, key=_key)
+    versions: set[str] = set(known)
+    if version and VERSION.fullmatch(version):
+        versions.add(version)
+    candidates: list[str] = sorted(versions, key=_key)
     answers = [why, release]
     newest_stages: list[Stage] = []
-    published = live = None
+    published: str | None = None
+    live: str | None = None
     for candidate in reversed(candidates[-2:]):  # the newest, else the one before it
         answer = client.read("why", candidate)
         answers.append(answer)
