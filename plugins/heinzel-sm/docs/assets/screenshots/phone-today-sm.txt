@@ -1,0 +1,51 @@
+Skip to content
+M
+Today
+Today
+1
+Heinzel releases
+
+v1.4.3
+
+v1.4.3: candidate CI
+
+Next: sm why 1.4.3
+
+Published
+v1.4.2
+Accepted
+v1.4.1
+Live
+v1.4.2
+Merge queue · 3 in it
+Main CI red
+End-to-end web-3 (ubuntu-24.04), CI OK
+Main-red advice
+no override: main's failing job End-to-end web-3 (ubuntu-24.04) is not infrastr…
+2041 · queued · green 22 min
+not armed: main's latest run is not green; only a PR that fixes it is armed
+plugins #87 · queued · green 81 min
+not armed: checks not settled
+sm #12 · needs work
+behind main: update it, then ship the new head
+CI runners
+
+2 of 3 online
+
+1 busy · 1 job on mini-pro now
+
+Last 24 h
+41 jobs
+3 failed
+macOS wait
+6 min
+max 19 min
+
+Nothing needs you right now. Ask anything below.
+
+v0.9.78
+Updates, off
+0
+System health, warning
+?
+Background service not installed, off

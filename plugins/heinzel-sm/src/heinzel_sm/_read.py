@@ -1,0 +1,209 @@
+"""Turn sm's JSON answers into the three subjects; no GitHub logic of its own."""
+
+import re
+from datetime import datetime
+from typing import Any, Literal, cast
+
+from pydantic import ValidationError
+
+from heinzel_sm._models import Job, MainCi, Problem, Queue, QueueItem, Releases, Runner, Runners, Stage
+from heinzel_sm._sm import VERSION, Answer, SmClient
+
+TAIL = re.compile(r"^(?P<version>[0-9]+\.[0-9]+\.[0-9]+) tail: (?P<state>[^,]+)")
+"""A line of `sm release`'s `tails`, e.g. `0.9.78 tail: ACCEPTED, acceptance run 48228068951`."""
+ITEM = re.compile(r"^item (?P<key>.+?): (?P<reason>.+)$")
+"""A line of `sm why`'s queue `stalls`, e.g. `item 1148: green checks and unmerged for 22 min: not armed`."""
+ADVICE = "advice: "
+OVERRIDE = "OVERRIDE main-red"
+PUBLISHED = "tag and release"
+LIVE = "Mini follow"
+IN_QUEUE = ("queued", "needs work")
+"""Queue-list states still in the queue; the list also keeps every merged entry."""
+
+
+def _key(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def _dict(value: object) -> dict[str, Any]:
+    return cast("dict[str, Any]", value) if isinstance(value, dict) else {}
+
+
+def _list(value: object) -> list[Any]:
+    return list(value) if isinstance(value, list) else []  # pyright: ignore[reportUnknownArgumentType]
+
+
+def _strings(value: object) -> list[str]:
+    return [str(item) for item in _list(value) if str(item).strip()]
+
+
+def read_at(*answers: Answer) -> datetime:
+    """When the oldest of the answers was read."""
+    return min(answer.read_at for answer in answers)
+
+
+def tails(data: dict[str, Any]) -> dict[str, str]:
+    """Version to tail state (`ACCEPTED`, `NOT ACCEPTED (absorbed by 0.9.35)`, `tail running`)."""
+    found: dict[str, str] = {}
+    for line in _strings(data.get("tails")):
+        if match := TAIL.match(line):
+            found[match["version"]] = match["state"].strip()
+    return found
+
+
+def stages(data: dict[str, Any]) -> list[Stage]:
+    """The stages of `sm why VERSION`."""
+    return [
+        Stage(name=str(stage.get("name", "")), result=str(stage.get("result") or ""), end=str(stage.get("end") or ""))
+        for stage in map(_dict, _list(data.get("stages")))
+        if stage.get("name")
+    ]
+
+
+def _result(found: list[Stage], name: str) -> str:
+    return next((stage.result for stage in found if stage.name == name), "")
+
+
+def releases(client: SmClient) -> Releases:
+    """The release in flight (`sm why`), the tails (`sm release`) and the newest version's stages (`sm why X.Y.Z`)."""
+    why, release = client.read("why"), client.read("release")
+    problem = why.problem or release.problem
+    if problem is not None or why.data is None or release.data is None:
+        return Releases(problem=problem, read_at=read_at(why, release))
+    flight = _dict(why.data.get("release"))
+    version = str(flight.get("version") or "") or None
+    blockers = _strings(flight.get("blockers"))
+    known = tails(release.data)
+    accepted = max((v for v, state in known.items() if state.startswith("ACCEPTED")), key=_key, default=None)
+    versions: set[str] = set(known)
+    if version and VERSION.fullmatch(version):
+        versions.add(version)
+    candidates: list[str] = sorted(versions, key=_key)
+    answers = [why, release]
+    newest_stages: list[Stage] = []
+    published: str | None = None
+    live: str | None = None
+    for candidate in reversed(candidates[-2:]):  # the newest, else the one before it
+        answer = client.read("why", candidate)
+        answers.append(answer)
+        found = stages(answer.data or {})
+        if candidate == candidates[-1]:
+            newest_stages = found
+        if published is None and _result(found, PUBLISHED) == "published":
+            published = candidate
+        if live is None and _result(found, LIVE).startswith("LIVE-OK"):
+            live = candidate
+        if published and live:
+            break
+    return Releases(
+        read_at=read_at(*answers),
+        active=bool(flight.get("active")),
+        version=version,
+        phase=str(flight.get("phase") or ""),
+        next=str(flight.get("next") or "") or (blockers[0] if blockers else None),
+        blockers=blockers,
+        notes=_strings(flight.get("lines")),
+        newest=candidates[-1] if candidates else None,
+        stages=newest_stages,
+        published=published,
+        accepted=accepted,
+        live=live,
+    )
+
+
+def main_ci(data: dict[str, Any]) -> MainCi:
+    """Main's latest run from `sm why main`, and how the latest completed one ended."""
+    runs = [_dict(run) for run in _list(data.get("runs"))]
+    if not runs:
+        return MainCi(state="unknown")
+    latest = runs[0]
+    completed = next((run for run in runs if run.get("status") == "completed"), None)
+    last: Literal["green", "red", "unknown"] = "unknown"
+    if completed is not None:
+        last = "green" if completed.get("conclusion") == "success" else "red"
+    state: Literal["green", "red", "running", "unknown"] = "running" if latest.get("status") != "completed" else last
+    run = latest.get("run")
+    return MainCi(
+        state=state,
+        run=run if isinstance(run, int) else None,
+        head=str(latest.get("head") or "")[:12],
+        failing=_strings(latest.get("failing")),
+        last_completed=last,
+    )
+
+
+def queue(client: SmClient) -> Queue:
+    """The queue and its reasons (`sm why`), each entry's state (`sm queue list`) and main's CI (`sm why main`)."""
+    why, listed, main = client.read("why"), client.read("queue", "list"), client.read("why", "main")
+    problem = why.problem or listed.problem or main.problem
+    if problem is not None or why.data is None or listed.data is None or main.data is None:
+        return Queue(problem=problem, read_at=read_at(why, listed, main))
+    state = _dict(why.data.get("queue"))
+    reasons: dict[str, str] = {}
+    advice: list[str] = []
+    for line in _strings(state.get("stalls")):
+        match = ITEM.match(line)
+        reason = match["reason"] if match else line
+        if reason.startswith(ADVICE):
+            advice.append(reason.removeprefix(ADVICE))
+        elif reason.startswith(OVERRIDE):
+            advice.append(reason)
+        elif match:
+            reasons.setdefault(match["key"], reason)
+    entries = {str(entry.get("key")): entry for entry in map(_dict, _list(listed.data.get("entries")))}
+    keys = _strings(state.get("queued"))
+    keys += [key for key, entry in entries.items() if entry.get("status") in IN_QUEUE and key not in keys]
+    items = [
+        QueueItem(
+            key=key,
+            state=str(entries.get(key, {}).get("status") or "queued"),
+            reason=reasons.get(key)
+            or str(entries.get(key, {}).get("wait_reason") or "")
+            or str(entries.get(key, {}).get("detail") or ""),
+        )
+        for key in keys
+    ]
+    return Queue(
+        read_at=read_at(why, listed, main),
+        items=items,
+        main=main_ci(main.data),
+        freeze=bool(state.get("merge_freeze")),
+        verdict=str(state.get("verdict") or ""),
+        advice=advice,
+    )
+
+
+def _number(value: object) -> float | None:
+    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+
+def runners(client: SmClient, label: str) -> Runners:
+    """Self-hosted runners, jobs and the hosted macOS wait from `sm status --runners`."""
+    answer = client.read("status", "--runners")
+    if answer.problem is not None or answer.data is None:
+        return Runners(problem=answer.problem, label=label, read_at=answer.read_at)
+    data = answer.data
+    try:
+        machines = [Runner.model_validate(runner) for runner in _list(data.get("runners"))]
+        now = [Job.model_validate(job) for job in _list(data.get("jobs_now"))]
+        day = _dict(data.get("jobs_24h"))
+        recent = [Job.model_validate(job) for job in _list(day.get("jobs"))]
+    except ValidationError as error:
+        problem = Problem(kind="failed", message=f"sm status --runners answered in an unknown shape: {error.title}.")
+        return Runners(problem=problem, label=label, read_at=answer.read_at)
+    hosted = _dict(data.get("hosted_macos"))
+    queued = _number(hosted.get("queued"))
+    return Runners(
+        read_at=answer.read_at,
+        label=label,
+        runners=machines,
+        jobs_now=[job for job in now if job.label == label],
+        jobs_total=int(_number(day.get("total")) or len(recent)),
+        jobs_succeeded=int(_number(day.get("succeeded")) or 0),
+        jobs_failed=int(_number(day.get("failed")) or 0),
+        jobs_cancelled=int(_number(day.get("cancelled")) or 0),
+        recent=sorted(recent, key=lambda job: job.started, reverse=True),
+        macos_queued=int(queued) if queued is not None else None,
+        macos_wait_median=_number(hosted.get("wait_minutes_median")),
+        macos_wait_max=_number(hosted.get("wait_minutes_max")),
+    )

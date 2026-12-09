@@ -1,0 +1,240 @@
+"""Run sm, read only, and reuse each answer for a minute.
+
+Only the commands in `READ_ONLY` ever run: the plugin never asks sm to change anything. Every command gets
+`--format json`, sm's own machine output. A failure becomes a `Problem` a person can act on: sm or gh missing, gh
+signed out, sm busy or too slow, or an sm too old for a command.
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from time import monotonic
+from typing import Any
+
+from heinzel_sm._models import Problem, SmSettings
+
+VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+READ_ONLY: frozenset[tuple[str, ...]] = frozenset(
+    {
+        ("release",),
+        ("why",),
+        ("why", "main"),
+        ("queue", "list"),
+        ("status", "--runners"),
+    }
+)
+"""Every sm command this plugin runs; each one is documented by sm as `Changes: nothing`."""
+TIMEOUT_SECONDS = 180
+BUSY = 75
+"""sm's exit code for "wait and run the same command again"."""
+EXTRA_PATH = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin")
+"""Where uv tools and Homebrew put sm, uvx and gh; a launchd service's PATH often lacks them."""
+SIGNED_OUT = re.compile(r"gh auth login|not logged in|authentication required|bad credentials|HTTP 401", re.IGNORECASE)
+RUNNERS_MISSING = re.compile(r"no such option:? '?--runners", re.IGNORECASE)
+GH_MISSING = re.compile(r"gh: (command )?not found|no such file or directory: '?gh\b|gh is not installed", re.I)  # noqa: FURB167
+
+type Runner = Callable[..., subprocess.CompletedProcess[str]]
+
+
+def allowed(args: Sequence[str]) -> bool:
+    """Whether `args` is one of the read-only sm commands, or `why VERSION`."""
+    key = tuple(args)
+    return key in READ_ONLY or (len(key) == 2 and key[0] == "why" and bool(VERSION.fullmatch(key[1])))  # noqa: PLR2004
+
+
+@dataclass(frozen=True)
+class Answer:
+    """One sm answer: its JSON document, or why there is none, and when it was read."""
+
+    data: dict[str, Any] | None
+    problem: Problem | None
+    read_at: datetime
+
+
+def search_path() -> str:
+    """PATH with the usual tool folders added, so sm, uvx and gh resolve under launchd too."""
+    parts = [part for part in os.environ.get("PATH", "").split(os.pathsep) if part]
+    for extra in EXTRA_PATH:
+        folder = str(Path(extra).expanduser())
+        if folder not in parts:
+            parts.append(folder)
+    return os.pathsep.join(parts)
+
+
+def executable(settings: SmSettings) -> list[str] | None:
+    """The command that runs sm: the setting, else `sm` on PATH, else `uvx --from steuermaschine sm`; None if none."""
+    path = search_path()
+    if settings.executable:
+        configured = shutil.which(str(Path(settings.executable).expanduser()), path=path)
+        return [configured] if configured else None
+    if found := shutil.which("sm", path=path):
+        return [found]
+    if uvx := shutil.which("uvx", path=path):
+        return [uvx, "--from", "steuermaschine", "sm"]
+    return None
+
+
+def missing(settings: SmSettings) -> Problem:
+    """The problem of an sm that cannot be found."""
+    where = f"at {settings.executable}" if settings.executable else "on PATH, and uvx is not installed either"
+    return Problem(
+        kind="missing",
+        message=f"sm is not found {where}.",
+        fix="Install it with `uv tool install steuermaschine`, or set the sm path in Settings.",
+    )
+
+
+class SmClient:
+    """Runs read-only sm commands with a cache; a stale answer is served while one refresh runs."""
+
+    def __init__(
+        self,
+        settings: SmSettings,
+        *,
+        run: Runner = subprocess.run,
+        clock: Callable[[], float] = monotonic,
+        background: bool = True,
+    ) -> None:
+        """Nothing runs until a command is asked for."""
+        self._settings = settings
+        self._run = run
+        self._clock = clock
+        self._background = background
+        self._lock = threading.Lock()
+        self._answers: dict[tuple[str, ...], tuple[float, Answer]] = {}
+        self._running: dict[tuple[str, ...], threading.Lock] = {}
+
+    def read(self, *args: str) -> Answer:
+        """Sm's JSON answer to `args`, at most `cache_seconds` old, or a stale one while it refreshes.
+
+        Raises:
+            ValueError: If `args` is not a read-only command.
+        """
+        if not allowed(args):
+            msg = f"sm {' '.join(args)} is not a read-only command this plugin may run"
+            raise ValueError(msg)
+        with self._lock:
+            cached = self._answers.get(args)
+            gate = self._running.setdefault(args, threading.Lock())
+        if cached is not None and self._clock() - cached[0] < self._settings.cache_seconds:
+            return cached[1]
+        if cached is not None and self._background:
+            if gate.acquire(blocking=False):
+                threading.Thread(target=self._refresh, args=(args, gate), daemon=True).start()
+            return cached[1]
+        with gate:
+            with self._lock:  # another caller may have refreshed it while this one waited
+                cached = self._answers.get(args)
+            if cached is not None and self._clock() - cached[0] < self._settings.cache_seconds:
+                return cached[1]
+            return self._store(args)
+
+    def _refresh(self, args: tuple[str, ...], gate: threading.Lock) -> None:
+        try:
+            self._store(args)
+        finally:
+            gate.release()
+
+    def _store(self, args: tuple[str, ...]) -> Answer:
+        answer = self._ask(args)
+        with self._lock:
+            self._answers[args] = (self._clock(), answer)
+        return answer
+
+    def _ask(self, args: tuple[str, ...]) -> Answer:
+        now = datetime.now(UTC)
+        command = executable(self._settings)
+        if command is None:
+            return Answer(None, missing(self._settings), now)
+        environment = dict(os.environ) | {"PATH": search_path(), "NO_COLOR": "1"}
+        try:
+            done = self._run(
+                [*command, "--format", "json", *args],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=TIMEOUT_SECONDS,
+                env=environment,
+                cwd=Path.home(),
+                stdin=subprocess.DEVNULL,
+            )
+        except subprocess.TimeoutExpired:
+            problem = Problem(
+                kind="timeout",
+                message=f"sm {' '.join(args)} gave no answer within {TIMEOUT_SECONDS} s.",
+                fix="It is tried again at the next refresh.",
+            )
+            return Answer(None, problem, now)
+        except OSError as error:
+            problem = Problem(kind="failed", message=f"sm could not start: {error.strerror or error}.")
+            return Answer(None, problem, now)
+        data = _document(done.stdout)
+        if done.returncode == 0 and data is not None and "error" not in data:
+            return Answer(data, None, now)
+        return Answer(None, self._problem(args, done, data), now)
+
+    def _problem(
+        self, args: tuple[str, ...], done: subprocess.CompletedProcess[str], data: dict[str, Any] | None
+    ) -> Problem:
+        said = str((data or {}).get("error") or "").strip() or _last_line(done.stderr) or _last_line(done.stdout)
+        if RUNNERS_MISSING.search(said):
+            return Problem(
+                kind="outdated",
+                message="Needs sm ≥ the version with --runners.",
+                fix="Update sm: `uv tool upgrade steuermaschine`.",
+            )
+        if done.returncode == BUSY:
+            return Problem(kind="busy", message="sm is busy.", fix="It is tried again at the next refresh.")
+        if GH_MISSING.search(said) or not shutil.which("gh", path=search_path()):
+            return Problem(
+                kind="gh-missing",
+                message="The GitHub CLI (gh) is not installed on this Mac.",
+                fix="Install it with `brew install gh`, then sign in with `gh auth login`.",
+            )
+        if SIGNED_OUT.search(said) or not self._signed_in():
+            return Problem(
+                kind="signed-out",
+                message="The GitHub CLI (gh) is signed out on this Mac.",
+                fix="Sign in on this Mac with `gh auth login`.",
+            )
+        detail = said[:200] or f"exit code {done.returncode}"
+        return Problem(kind="failed", message=f"sm {' '.join(args)} failed: {detail}")
+
+    def _signed_in(self) -> bool:
+        """Ask gh itself (read only) whether it is signed in, to tell a signed-out gh from any other sm failure."""
+        gh = shutil.which("gh", path=search_path())
+        if gh is None:
+            return False
+        try:
+            done = self._run(
+                [gh, "auth", "status"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=30,
+                env=dict(os.environ) | {"PATH": search_path()},
+                stdin=subprocess.DEVNULL,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return True  # unknown: report sm's own error rather than guess
+        return done.returncode == 0
+
+
+def _document(text: str) -> dict[str, Any] | None:
+    try:
+        value: object = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    return value if isinstance(value, dict) else None  # pyright: ignore[reportUnknownVariableType]
+
+
+def _last_line(text: str) -> str:
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return lines[-1] if lines else ""

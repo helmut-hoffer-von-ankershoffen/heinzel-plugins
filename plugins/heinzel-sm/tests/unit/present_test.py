@@ -1,0 +1,179 @@
+"""Widgets and detail pages read well on a phone: key facts whole, problems in words, every card opens its page."""
+
+import pytest
+from heinzel import CardWidget, GraphicWidget, ListWidget, ViewLet, WidgetLet
+from sm_fakes import FakeRun
+
+from heinzel_sm import ROUTES, module, render
+from heinzel_sm._models import MainCi, Problem, Queue, QueueItem, Releases, Runners, SmSettings
+from heinzel_sm._present import (
+    clip,
+    queue_page,
+    queue_widget,
+    releases_page,
+    releases_widget,
+    runners_page,
+    runners_widget,
+)
+from heinzel_sm._read import queue, releases, runners
+from heinzel_sm._sm import SmClient
+
+pytestmark = pytest.mark.unit
+
+
+@pytest.fixture
+def client(fake_sm):
+    return SmClient(SmSettings(executable=str(fake_sm)), run=FakeRun(), background=False)
+
+
+def test_clip_keeps_short_text_and_marks_a_cut():
+    assert clip("  a  b ", 5) == "a b"
+    assert clip("abcdefgh", 5) == "abcd…"
+
+
+def test_the_releases_card_shows_the_flight_the_next_step_and_three_versions(client):
+    card = releases_widget(releases(client))
+    assert isinstance(card, GraphicWidget)
+    assert (card.value, card.caption, card.detail) == ("v1.4.3", "v1.4.3: candidate CI", "Next: sm why 1.4.3")
+    assert [(row.label, row.value) for row in card.rows] == [
+        ("Published", "v1.4.2"),
+        ("Accepted", "v1.4.1"),
+        ("Live", "v1.4.2"),
+    ]
+    assert card.tone == "warn"
+
+
+def test_an_idle_release_shows_the_published_version():
+    card = releases_widget(Releases(published="1.4.2", accepted="1.4.2", live="1.4.2"))
+    assert (card.value, card.caption, card.tone) == ("v1.4.2", "No release in flight", "ok")
+    assert releases_widget(Releases(blockers=["x"], active=True, version="1.4.3")).tone == "bad"
+
+
+def test_the_releases_page_lists_flight_versions_stages_and_notes(client):
+    page = releases_page(releases(client))
+    assert page.headline == "v1.4.3: candidate CI"
+    assert [section.title for section in page.sections] == [
+        "Release in flight",
+        "Versions",
+        "Stages of v1.4.3",
+        "From sm",
+    ]
+    assert page.commands == ["sm why", "sm release", "sm why 1.4.3"]
+    flight = page.sections[0].rows
+    assert [(row.label, row.value) for row in flight] == [
+        ("Version", "v1.4.3"),
+        ("Phase", "candidate CI"),
+        ("Next", "sm why 1.4.3"),
+    ]
+    blocked = releases_page(Releases(active=True, version="1.4.3", blockers=["Lint failed"], next="Lint failed"))
+    assert [(row.label, row.tone) for row in blocked.sections[0].rows][-1] == ("Blocker", "bad")
+
+
+def test_the_queue_card_puts_main_and_the_advice_before_the_pull_requests(client):
+    card = queue_widget(queue(client))
+    assert isinstance(card, ListWidget)
+    assert card.title == "Merge queue · 3 in it"
+    assert [entry.text for entry in card.items] == [
+        "Main CI red",
+        "Main-red advice",
+        "2041 · queued · green 22 min",
+        "plugins #87 · queued · green 81 min",
+        "sm #12 · needs work",
+    ]
+    assert card.items[2].detail == "not armed: main's latest run is not green; only a PR that fixes it is armed"
+    assert card.items[4].detail == "behind main: update it, then ship the new head"
+    assert card.items[0].tone == "bad"
+    assert all(len(entry.detail or "") <= 80 for entry in card.items)
+
+
+def test_an_empty_queue_with_a_freeze_says_both():
+    card = queue_widget(Queue(freeze=True, main=MainCi(state="green")))
+    assert [entry.text for entry in card.items] == ["Main CI green", "Merge freeze is on", "Nothing queued"]
+
+
+def test_the_queue_page_keeps_every_reason_whole(client):
+    value = queue(client)
+    long = QueueItem(key="2099", state="queued", reason="x " * 200)
+    page = queue_page(value.model_copy(update={"items": [*value.items, long]}))
+    rows = page.sections[2].rows
+    assert rows[-1].detail == long.reason
+    assert page.headline == "4 in the queue · main CI red"
+    assert page.tone == "bad"
+    assert [row.label for row in page.sections[0].rows] == ["CI", "Run", "Failing", "Failing", "Merge freeze"]
+
+
+def test_queue_tones():
+    assert queue_page(Queue(main=MainCi(state="green"))).tone == "ok"
+    assert queue_page(Queue(main=MainCi(state="green"), freeze=True)).tone == "warn"
+    assert queue_page(Queue(main=MainCi(state="running", last_completed="green"))).headline.endswith(
+        "main CI running (last green)"
+    )
+    assert queue_page(Queue()).headline == "0 in the queue · main CI unknown"
+
+
+def test_the_runners_card_and_page(client):
+    value = runners(client, "mini-pro")
+    card = runners_widget(value)
+    assert isinstance(card, GraphicWidget)
+    assert (card.value, card.caption) == ("2 of 3 online", "1 busy · 1 job on mini-pro now")
+    assert [(row.label, row.value, row.detail) for row in card.rows] == [
+        ("Last 24 h", "41 jobs", "3 failed"),
+        ("macOS wait", "6 min", "max 19 min"),
+    ]
+    page = runners_page(value)
+    assert [section.title for section in page.sections] == [
+        "Self-hosted runners",
+        "Running now on mini-pro",
+        "Hosted macOS queue",
+        "Last 24 hours",
+    ]
+    assert page.sections[0].rows[0].value == "busy"
+    assert page.sections[3].rows[1].detail == "example-org/steuermaschine · mini-pro · 2026-01-15T09:30:00Z · 3 min"
+    assert runners_widget(Runners()).tone == "bad"
+
+
+def test_an_old_sm_shows_only_that_it_needs_a_newer_one():
+    problem = Problem(kind="outdated", message="Needs sm ≥ the version with --runners.", fix="Update sm.")
+    card = runners_widget(Runners(problem=problem))
+    assert isinstance(card, CardWidget)
+    assert card.body == "Needs sm ≥ the version with --runners."
+    page = runners_page(Runners(problem=problem))
+    assert (page.headline, page.sections, page.problem) == ("Needs sm ≥ the version with --runners.", [], None)
+
+
+@pytest.mark.parametrize(
+    ("widget", "page", "value"),
+    [
+        (releases_widget, releases_page, Releases),
+        (queue_widget, queue_page, Queue),
+        (runners_widget, runners_page, Runners),
+    ],
+)
+def test_a_signed_out_gh_is_a_readable_card_and_page(widget, page, value):
+    problem = Problem(
+        kind="signed-out", message="The GitHub CLI (gh) is signed out on this Mac.", fix="Run gh auth login."
+    )
+    card = widget(value(problem=problem))
+    assert isinstance(card, CardWidget)
+    assert card.body == "The GitHub CLI (gh) is signed out on this Mac. Run gh auth login."
+    assert page(value(problem=problem)).problem == problem
+
+
+def test_every_card_opens_its_page_and_offers_the_menu_bar():
+    widgets = {let.name: let for let in module.lets if isinstance(let, WidgetLet)}
+    views = {let.route: let for let in module.lets if isinstance(let, ViewLet)}
+    assert {name: let.detail.path for name, let in widgets.items()} == {
+        "releases": ROUTES["releases"],
+        "merge-queue": ROUTES["queue"],
+        "runners": ROUTES["runners"],
+    }
+    assert set(views) == set(ROUTES.values())
+    assert all(let.menu_bar == "medium" for let in widgets.values())
+    assert all(view.slot == "page" for view in views.values())
+
+
+def test_the_terminal_render_shows_fix_sections_and_details(client):
+    table = render(runners_page(runners(client, "mini-pro")))
+    assert table.row_count > 10
+    problem = Problem(kind="busy", message="sm is busy.", fix="Later.")
+    assert render(releases_page(Releases(problem=problem))).row_count == 1

@@ -1,0 +1,78 @@
+{
+  "runners": [
+    {
+      "name": "runner-a",
+      "labels": [
+        "self-hosted",
+        "macOS",
+        "mini-pro"
+      ],
+      "status": "online",
+      "busy": true
+    },
+    {
+      "name": "runner-b",
+      "labels": [
+        "self-hosted",
+        "macOS",
+        "mini-pro"
+      ],
+      "status": "online",
+      "busy": false
+    },
+    {
+      "name": "runner-c",
+      "labels": [
+        "self-hosted",
+        "linux"
+      ],
+      "status": "offline",
+      "busy": false
+    }
+  ],
+  "jobs_now": [
+    {
+      "run": 9100000301,
+      "job": "macOS-specific tests",
+      "repo": "example-org/heinzel",
+      "label": "mini-pro",
+      "started": "2026-01-15T10:02:00Z"
+    },
+    {
+      "run": 9100000302,
+      "job": "Lint",
+      "repo": "example-org/heinzel",
+      "label": "ubuntu-latest",
+      "started": "2026-01-15T10:03:00Z"
+    }
+  ],
+  "jobs_24h": {
+    "total": 41,
+    "succeeded": 37,
+    "failed": 3,
+    "cancelled": 1,
+    "jobs": [
+      {
+        "job": "End-to-end web-1",
+        "repo": "example-org/heinzel",
+        "label": "mini-pro",
+        "conclusion": "failure",
+        "started": "2026-01-15T09:00:00Z",
+        "minutes": 14.5
+      },
+      {
+        "job": "Unit",
+        "repo": "example-org/steuermaschine",
+        "label": "mini-pro",
+        "conclusion": "success",
+        "started": "2026-01-15T09:30:00Z",
+        "minutes": 3
+      }
+    ]
+  },
+  "hosted_macos": {
+    "queued": 2,
+    "wait_minutes_median": 6,
+    "wait_minutes_max": 19
+  }
+}

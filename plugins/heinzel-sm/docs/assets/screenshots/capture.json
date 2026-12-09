@@ -1,0 +1,22 @@
+{
+  "format": 2,
+  "plugin": "heinzel-sm",
+  "core_version": "0.9.78",
+  "inputs_sha256": "c7fb2338c9b056e34d2682532204e9d701531d7d3c9bfda834120b1aa13f6c64",
+  "images": {
+    "docs/assets/screenshots/today-sm.png": "82861f67634d9ec3fd852c6bda62a2e33addd138fa4274a35c35c725b694e232",
+    "docs/assets/screenshots/phone-today-sm.png": "2f8f40c442be321c0e9cead8ede52f1a2184e23171bd28b6afc8f6ae75eaf065",
+    "docs/assets/screenshots/releases-page.png": "37f0c02f68fae05753aca925bcd604b480b810a94955d88cba6a80c42dacd309",
+    "docs/assets/screenshots/phone-queue-page.png": "19f7ffcdb08487335b019aa7a9e0c663fa18a4a6576dd2f0b51cd57eebbf39c1",
+    "docs/assets/screenshots/runners-page.png": "52c83d77a098eba7bebc8f06008669ba77d560fa5937e05a05c60d853e91a36d",
+    "docs/assets/screenshots/cli-queue.png": "d60c5cbaf8a0d4d47a87cb244e5ac2620b005b339ba48bf78cd756840122c0cd"
+  },
+  "transcripts": {
+    "today-sm.txt": "9507522fcdb7552c15abe4538c41bbfb1f88175256d52134db1e5d3de53743e4",
+    "phone-today-sm.txt": "8e249520c764a01df5e020e1a7d9058893f0383867f51c6a59fa1e76d463ef8f",
+    "releases-page.txt": "b817a00193951f1e5c680108d2ae91c7bc7e7e9edc8abf78dc833dc65ad7f4ef",
+    "phone-queue-page.txt": "a157704cd36e72bab8b72f002029b129e211b11664febebbcb50d5e22e03780c",
+    "runners-page.txt": "301bc342f508dd9124f0f46f1a4c4cb4a216a6a4df8d0ad8d3211d9584e49432",
+    "cli-queue.txt": "b1dd92e90517ba8e766a6e329ced5d3ad579de756e889631d130c8dc5e7a6a80"
+  }
+}
