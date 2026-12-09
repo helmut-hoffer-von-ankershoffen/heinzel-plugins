@@ -6,7 +6,9 @@ from heinzel import ModuleSettings
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 type Tone = Literal["neutral", "ok", "warn", "bad"]
-type ProblemKind = Literal["missing", "gh-missing", "signed-out", "busy", "timeout", "failed", "outdated"]
+type ProblemKind = Literal[
+    "missing", "gh-missing", "signed-out", "busy", "timeout", "failed", "outdated", "unconfigured"
+]
 
 
 class SmSettings(ModuleSettings):
@@ -14,7 +16,7 @@ class SmSettings(ModuleSettings):
 
     executable: str | None = Field(
         default=None,
-        description="Path to the sm program; empty: `sm` on PATH, else `uvx --from steuermaschine sm`.",
+        description="Path to the sm program; empty: `sm` on PATH, else uvx with steuermaschine and its Heinzel plugin.",
     )
     runner_label: str = Field(
         default="mini-pro",
@@ -24,6 +26,12 @@ class SmSettings(ModuleSettings):
     )
     cache_seconds: int = Field(
         default=60, ge=15, le=3600, description="How long one sm answer is reused before sm runs again."
+    )
+    stats_cache_seconds: int = Field(
+        default=600,
+        ge=60,
+        le=7200,
+        description="How long the activity statistics are reused; sm searches GitHub across repositories for them.",
     )
 
 

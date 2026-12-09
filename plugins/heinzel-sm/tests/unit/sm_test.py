@@ -98,7 +98,7 @@ def test_the_setting_wins_then_sm_on_path_then_uvx(tmp_path, monkeypatch, fake_s
     uvx.chmod(0o755)
     monkeypatch.setenv("PATH", str(bin_dir))
     monkeypatch.setattr("heinzel_sm._sm.EXTRA_PATH", ())
-    assert executable(SmSettings()) == [str(uvx), "--from", "steuermaschine", "sm"]
+    assert executable(SmSettings()) == [str(uvx), "--from", "steuermaschine", "--with", "steuermaschine-heinzel", "sm"]
     (bin_dir / "sm").write_text("#!/bin/sh\n")
     (bin_dir / "sm").chmod(0o755)
     assert executable(SmSettings()) == [str(bin_dir / "sm")]

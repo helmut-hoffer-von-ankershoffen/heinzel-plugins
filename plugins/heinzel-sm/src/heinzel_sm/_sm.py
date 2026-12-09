@@ -1,8 +1,10 @@
-"""Run sm, read only, and reuse each answer for a minute.
+"""Run sm and reuse each read for a minute; write only through four bead commands the person confirms.
 
-Only the commands in `READ_ONLY` ever run: the plugin never asks sm to change anything. Every command gets
-`--format json`, sm's own machine output. A failure becomes a `Problem` a person can act on: sm or gh missing, gh
-signed out, sm busy or too slow, or an sm too old for a command.
+Reads: only the commands in `READ_ONLY` (and `why X.Y.Z`). Writes: only the four shapes `write_allowed` accepts,
+built by `bead_add`, `bead_note`, `bead_priority` and `bead_close`; each runs once, uncached, after the app's own
+confirmation, and drops the cached bead reads so the tab shows the change at once. Every command gets `--format json`,
+sm's own machine output. A failure becomes a `Problem` a person can act on: sm or gh missing, gh signed out, sm without
+a Heinzel project, sm busy or too slow, or an sm too old for a command.
 """
 
 import json
@@ -28,16 +30,34 @@ READ_ONLY: frozenset[tuple[str, ...]] = frozenset(
         ("why", "main"),
         ("queue", "list"),
         ("status", "--runners"),
+        ("status", "--runners", "--host"),
+        ("status", "--activity"),
+        ("work", "list", "all"),
     }
 )
-"""Every sm command this plugin runs; each one is documented by sm as `Changes: nothing`."""
+"""Every read-only sm command this plugin runs; each one is documented by sm as `Changes: nothing`."""
+SLOW: frozenset[tuple[str, ...]] = frozenset({("status", "--activity")})
+"""Reads that cost sm GitHub searches across repositories: reused for `stats_cache_seconds`."""
+BEADS: frozenset[tuple[str, ...]] = frozenset({("work", "list", "all"), ("status", "--activity")})
+"""Reads a bead write changes; a write drops them so the next read is fresh."""
+KINDS = ("bug", "feature", "documentation", "test", "refactor", "chore")
+"""Bead kinds the form creates; decisions, spikes and epics need fields a phone form does not ask for."""
+SIZES = ("xs", "s", "m", "l")
+REPOS = ("core", "plugin", "sm", "apple", "desktop", "site", "management")
+SEVERITIES = ("critical", "major", "minor", "trivial")
+BEAD_ID = re.compile(r"[a-z0-9][a-z0-9.-]{1,63}")
+AREA = re.compile(r"[a-z][a-z0-9-]*(,[a-z][a-z0-9-]*){0,5}")
+TITLE_LENGTH = (12, 110)
+TEXT_LENGTH = 2000
+BODY_LENGTH = 20000
 TIMEOUT_SECONDS = 180
 BUSY = 75
 """sm's exit code for "wait and run the same command again"."""
 EXTRA_PATH = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin")
 """Where uv tools and Homebrew put sm, uvx and gh; a launchd service's PATH often lacks them."""
 SIGNED_OUT = re.compile(r"gh auth login|not logged in|authentication required|bad credentials|HTTP 401", re.IGNORECASE)
-RUNNERS_MISSING = re.compile(r"no such option:? '?--runners", re.IGNORECASE)
+MISSING_OPTION = re.compile(r"no such option:? '?(--runners|--host|--activity)", re.IGNORECASE)
+NO_PROJECT = re.compile(r"no such command '?(status|why|queue|work|release)\b|plugin: none|not loaded", re.IGNORECASE)
 GH_MISSING = re.compile(r"gh: (command )?not found|no such file or directory: '?gh\b|gh is not installed", re.I)  # noqa: FURB167
 
 type Runner = Callable[..., subprocess.CompletedProcess[str]]
@@ -47,6 +67,74 @@ def allowed(args: Sequence[str]) -> bool:
     """Whether `args` is one of the read-only sm commands, or `why VERSION`."""
     key = tuple(args)
     return key in READ_ONLY or (len(key) == 2 and key[0] == "why" and bool(VERSION.fullmatch(key[1])))  # noqa: PLR2004
+
+
+def _text(value: str, limit: int = TEXT_LENGTH) -> bool:
+    return bool(value.strip()) and len(value) <= limit and "\x00" not in value
+
+
+def _bead(value: str) -> bool:
+    return bool(BEAD_ID.fullmatch(value))
+
+
+def write_allowed(args: Sequence[str]) -> bool:  # noqa: PLR0911 - one shape check per write command
+    """Whether `args` is exactly one of the four bead writes, with every value checked.
+
+    A person's text is always after `--`, so it can never be read as an option.
+    """
+    a = list(args)
+    match a:
+        case ["work", "note", "--", bead, text]:
+            return _bead(bead) and _text(text)
+        case ["work", "done", "--", bead, evidence]:
+            return _bead(bead) and _text(evidence)
+        case ["work", "set", "--by", "human", "--", bead, change, reason]:
+            return _bead(bead) and change in {f"priority={n}" for n in range(4)} and _text(reason)
+        case ["work", "add", "-k", kind, "-p", priority, "--size", size, "--repo", repo, "--area", area, *rest]:
+            if kind not in KINDS or priority not in {"0", "1", "2", "3"} or size not in SIZES:
+                return False
+            if not set(repo.split(",")) <= set(REPOS) or not AREA.fullmatch(area):
+                return False
+            if kind == "bug":
+                if rest[:1] != ["--sev"] or len(rest) < 2 or rest[1] not in SEVERITIES:  # noqa: PLR2004
+                    return False
+                rest = rest[2:]
+            match rest:
+                case ["--body-file", "-", "--via", "owner", "--source", source, "--by", "human", "--", title]:
+                    return bool(re.fullmatch(r"owner \d{4}-\d{2}-\d{2} \d{2}:\d{2}", source)) and (
+                        TITLE_LENGTH[0] <= len(title.strip()) <= TITLE_LENGTH[1] and "\n" not in title
+                    )
+                case _:
+                    return False
+        case _:
+            return False
+
+
+def bead_add(  # noqa: PLR0913 - the fields `sm work add` requires
+    *, title: str, kind: str, priority: int, size: str, repo: str, area: str, severity: str | None, now: datetime
+) -> list[str]:
+    """`sm work add` for a person's own bead: via=owner, by=human; the description goes on stdin."""
+    sev = ["--sev", severity] if kind == "bug" and severity else []
+    return [
+        "work", "add", "-k", kind, "-p", str(priority), "--size", size, "--repo", repo, "--area", area, *sev,
+        "--body-file", "-", "--via", "owner", "--source", f"owner {now:%Y-%m-%d %H:%M}", "--by", "human",
+        "--", " ".join(title.split()),
+    ]  # fmt: skip
+
+
+def bead_note(bead: str, text: str) -> list[str]:
+    """`sm work note`: append one dated note."""
+    return ["work", "note", "--", bead, " ".join(text.split())]
+
+
+def bead_priority(bead: str, priority: int, reason: str) -> list[str]:
+    """`sm work set ID priority=N WHY`: the reason is recorded as a `Triage` comment."""
+    return ["work", "set", "--by", "human", "--", bead, f"priority={priority}", " ".join(reason.split())]
+
+
+def bead_close(bead: str, reason: str) -> list[str]:
+    """`sm work done ID EVIDENCE`: close with the reason as its evidence."""
+    return ["work", "done", "--", bead, " ".join(reason.split())]
 
 
 @dataclass(frozen=True)
@@ -69,7 +157,10 @@ def search_path() -> str:
 
 
 def executable(settings: SmSettings) -> list[str] | None:
-    """The command that runs sm: the setting, else `sm` on PATH, else `uvx --from steuermaschine sm`; None if none."""
+    """The command that runs sm: the setting, else `sm` on PATH, else uvx with the Heinzel plugin; None if none.
+
+    `status` and the other Heinzel commands live in the `steuermaschine-heinzel` plugin package, so uvx adds it.
+    """
     path = search_path()
     if settings.executable:
         configured = shutil.which(str(Path(settings.executable).expanduser()), path=path)
@@ -77,7 +168,7 @@ def executable(settings: SmSettings) -> list[str] | None:
     if found := shutil.which("sm", path=path):
         return [found]
     if uvx := shutil.which("uvx", path=path):
-        return [uvx, "--from", "steuermaschine", "sm"]
+        return [uvx, "--from", "steuermaschine", "--with", "steuermaschine-heinzel", "sm"]
     return None
 
 
@@ -123,7 +214,7 @@ class SmClient:
         with self._lock:
             cached = self._answers.get(args)
             gate = self._running.setdefault(args, threading.Lock())
-        if cached is not None and self._clock() - cached[0] < self._settings.cache_seconds:
+        if cached is not None and self._clock() - cached[0] < self._ttl(args):
             return cached[1]
         if cached is not None and self._background:
             if gate.acquire(blocking=False):
@@ -132,9 +223,29 @@ class SmClient:
         with gate:
             with self._lock:  # another caller may have refreshed it while this one waited
                 cached = self._answers.get(args)
-            if cached is not None and self._clock() - cached[0] < self._settings.cache_seconds:
+            if cached is not None and self._clock() - cached[0] < self._ttl(args):
                 return cached[1]
             return self._store(args)
+
+    def _ttl(self, args: tuple[str, ...]) -> int:
+        return self._settings.stats_cache_seconds if args in SLOW else self._settings.cache_seconds
+
+    def write(self, args: Sequence[str], stdin: str | None = None) -> Answer:
+        """Run one allowed bead write, uncached, then drop the bead reads it changes.
+
+        Raises:
+            ValueError: If `args` is not one of the allowed writes.
+        """
+        key = tuple(args)
+        if not write_allowed(key) or (stdin is not None and (key[1] != "add" or not _text(stdin, BODY_LENGTH))):
+            msg = f"sm {' '.join(key[:2])} is not a write this plugin may run"
+            raise ValueError(msg)
+        try:
+            return self._ask(key, stdin=stdin)
+        finally:
+            with self._lock:
+                for read in BEADS:
+                    self._answers.pop(read, None)
 
     def _refresh(self, args: tuple[str, ...], gate: threading.Lock) -> None:
         try:
@@ -148,7 +259,7 @@ class SmClient:
             self._answers[args] = (self._clock(), answer)
         return answer
 
-    def _ask(self, args: tuple[str, ...]) -> Answer:
+    def _ask(self, args: tuple[str, ...], *, stdin: str | None = None) -> Answer:
         now = datetime.now(UTC)
         command = executable(self._settings)
         if command is None:
@@ -163,7 +274,7 @@ class SmClient:
                 timeout=TIMEOUT_SECONDS,
                 env=environment,
                 cwd=Path.home(),
-                stdin=subprocess.DEVNULL,
+                **({"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}),
             )
         except subprocess.TimeoutExpired:
             problem = Problem(
@@ -184,11 +295,18 @@ class SmClient:
         self, args: tuple[str, ...], done: subprocess.CompletedProcess[str], data: dict[str, Any] | None
     ) -> Problem:
         said = str((data or {}).get("error") or "").strip() or _last_line(done.stderr) or _last_line(done.stdout)
-        if RUNNERS_MISSING.search(said):
+        if found := MISSING_OPTION.search(said):
             return Problem(
                 kind="outdated",
-                message="Needs sm ≥ the version with --runners.",
+                message=f"Needs sm ≥ the version with {found[1]}.",
                 fix="Update sm: `uv tool upgrade steuermaschine`.",
+            )
+        if NO_PROJECT.search(said):
+            return Problem(
+                kind="unconfigured",
+                message="sm has no Heinzel project on this Mac.",
+                fix="Install steuermaschine-heinzel and name the project in ~/.config/steuermaschine/config.toml "
+                "(check with `sm self config`).",
             )
         if done.returncode == BUSY:
             return Problem(kind="busy", message="sm is busy.", fix="It is tried again at the next refresh.")
