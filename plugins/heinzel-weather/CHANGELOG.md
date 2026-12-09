@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1
+
+"Weather today" and "Temperature today" open the weather page from an Open button in their corner (Heinzel 0.9.78 and later; older cores show no button).
+
 ## 0.7.0
 
 The two weather widgets, "Weather today" and "Temperature today", can be shown as sections of the menu bar window (Heinzel 0.9.73 and later; older cores ignore this).

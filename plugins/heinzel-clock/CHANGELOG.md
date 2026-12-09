@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.17
+
+The Today widget "Timezones" and the menu bar's World clock open the world clock in the sidebar from an Open button in their corner (Heinzel 0.9.78 and later; older cores show no button).
+
 ## 0.9.16
 
 Every zone in the Today widget "Timezones" and in the World clock list now says how much of its working day is left, your own included, instead of "you": `3:20 h work left`, `Work in 1:10 h`, `After work` or `Weekend` on the card, `3 h 20 min of work left` or `Work starts in 1 h 10 min` in the list. Your own zone is the first row on the card, the others follow by offset; a zone's offset to yours moved into its tooltip.

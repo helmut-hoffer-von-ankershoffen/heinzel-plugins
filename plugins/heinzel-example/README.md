@@ -44,6 +44,26 @@ The example is also the teaching example for a footer icon that opens a pane. Th
   divider and a bottom action row only when it has actions; this one has none.
 - `tests/contributions_test.py` asserts the slots, icon, tooltip, target and view.
 
+## Today widget and its detail page
+
+The example is also the reference for a Today card that opens its page. One argument does it:
+
+```python
+@module.widget(source="sample", order=700, detail="/?panel=example:inspector")
+def today(value: int) -> MetricWidget:
+    return MetricWidget(label="Example value", value=str(value))
+```
+
+`detail` is the in-app path of the page with the whole story: a panel (`/?panel=<module>:<view>`), a plugin page
+(`/plugins/<module>/<view>`) or a core page such as `/doctor`. The card then shows an Open button (an arrow) in its
+top-right corner, left of Hide, in the same place on every card; it is named "Open Example value" and works by click,
+tap or Enter. A widget without a page leaves `detail` out and shows no Open button. A card with several views may give
+one view its own page with `WidgetView(..., detail=Navigate(path=...))`; the view showing wins.
+
+`detail` needs Heinzel 0.9.78 or later; an older core refuses the argument. The plugin therefore passes it only when
+the core knows it (`_detail_options()` in `src/heinzel_example/__init__.py`), and `tests/contributions_test.py`
+asserts the page on a core that has it.
+
 Development and release commands: [repository guide](../../README.md).
 
 

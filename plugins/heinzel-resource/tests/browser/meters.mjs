@@ -43,6 +43,8 @@ try {
     assert.match(await detail.innerText(),/Host:.*CPU:.*Memory:.*Disk free:.*Load \(1 min\):/s);
     const box = await detail.boundingBox();
     assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1);
+    // The click leaves the pointer on the meter, whose hover preview would hold the pane open after Escape.
+    await page.mouse.move(0, 0);
     await page.keyboard.press("Escape");
     await detail.waitFor({state:"hidden"});
     const popup = page.getByRole("region",{name:"More status items",exact:true});
