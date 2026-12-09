@@ -18,10 +18,18 @@
           "text": "Example: 42"
         },
         {
+          "action": "wait",
+          "text": "· EM"
+        },
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "System health, warning"
+        },
+        {
           "action": "click",
           "role": "button",
-          "name_regex": "^Dismiss Doctor",
-          "optional": true
+          "name_regex": "^Dismiss Doctor"
         }
       ]
     },
@@ -42,10 +50,18 @@
           "text": "42"
         },
         {
+          "action": "wait",
+          "text": "· EM"
+        },
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "System health, warning"
+        },
+        {
           "action": "click",
           "role": "button",
-          "name_regex": "^Dismiss Doctor",
-          "optional": true
+          "name_regex": "^Dismiss Doctor"
         }
       ]
     },
@@ -55,6 +71,23 @@
       "route": "/",
       "caption": "Demo data: greet fictional Mira with structured JSON in the app's native terminal.",
       "steps": [
+        {
+          "action": "wait",
+          "text": "Example value"
+        },
+        {
+          "action": "wait",
+          "text": "· EM"
+        },
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "System health, warning"
+        },
+        {
+          "action": "wait",
+          "text": "Doctor: 5 checks need attention"
+        },
         {
           "action": "terminal",
           "command": [
@@ -78,10 +111,18 @@
           "text": "Example value"
         },
         {
+          "action": "wait",
+          "text": "· EM"
+        },
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "System health, warning"
+        },
+        {
           "action": "click",
           "role": "button",
-          "name_regex": "^Dismiss Doctor",
-          "optional": true
+          "name_regex": "^Dismiss Doctor"
         },
         {
           "action": "click",
