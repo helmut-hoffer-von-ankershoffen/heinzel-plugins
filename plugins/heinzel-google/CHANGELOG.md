@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.16
+
+With Heinzelmännchen 0.9.79, each calendar event carries its own time zone, so a colleague's day off set from 00:00 to 00:00 in their zone shows as an all-day entry on its date instead of hours, and never counts as a meeting. Events marked as free in Google Calendar say so, and Heinzel no longer counts them as meetings. With older Heinzelmännchen versions the Calendar stays as it was.
+
 ## 0.9.15
 
 With Heinzelmännchen 0.9.77, your Google Calendar working location shows as a marker on its day (home, an office or a place you named) instead of an all-day event, and you can change a day's working location from the calendar when Heinzel may write your calendar. Events you colored in Google Calendar, with one of its classic colors or your own custom colors, show their color. With older Heinzelmännchen versions the Calendar stays as it was.

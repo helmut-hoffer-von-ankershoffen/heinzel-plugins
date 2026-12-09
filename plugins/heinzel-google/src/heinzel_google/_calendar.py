@@ -366,6 +366,12 @@ def _event(item: Json, zone: ZoneInfo | None, colors: Colors | None = None) -> E
         extra["working_location"] = _working_location(item)
     if colors and _knows("color"):
         extra |= _color(item, colors)
+    if _knows("timezone") and not start[1]:
+        # Its own zone decides whether 00:00 to 00:00 is a whole day: the event's, else the calendar's.
+        own = _zone(_object(item.get("start")).get("timeZone")) or zone
+        extra["timezone"] = None if own is None else own.key
+    if _knows("free"):
+        extra["free"] = item.get("transparency") == "transparent"
     return Event(
         **_contract_two(item),
         id=clean_text(event_id),
