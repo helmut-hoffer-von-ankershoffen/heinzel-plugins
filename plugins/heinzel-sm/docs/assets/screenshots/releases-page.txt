@@ -1,0 +1,65 @@
+Skip to content
+Heinzelmännchen
+Contracts
+Team graph
+Organisation
+Team roster
+Steuermaschine
+M
+Mira
+· EM
+Releases
+
+Releases
+
+▲ Attention v1.4.3: candidate CI
+
+Next: sm why 1.4.3
+
+Release in flight
+Version
+v1.4.3
+Phase
+candidate CI
+Next
+sm why 1.4.3
+Versions
+Published
+v1.4.2
+Tagged and released
+Accepted
+v1.4.1
+Release tail accepted
+Live
+● v1.4.2
+Running on the Mini
+Stages of v1.4.3
+candidate CI
+success
+2026-01-15T09:10:00Z
+merge
+merged
+2026-01-15T09:11:00Z
+tag and release
+—
+PyPI
+—
+acceptance
+—
+Mini follow
+—
+From sm
+Note
+release 1.4.3 in flight: candidate CI running
+Note
+merge freeze on until acceptance
+
+Read 1/15/2026, 11:05:00 AM · From sm why, sm release, sm why 1.4.3 (read only)
+
+v0.9.78
+Updates, off
+0
+System health, warning
+?
+Background service not installed, off
+Audio

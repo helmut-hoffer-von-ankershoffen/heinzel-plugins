@@ -1,0 +1,115 @@
+{
+  "format": 1,
+  "bootstrap": "docs/screenshot_fixture.py",
+  "browser_time": "2026-01-15T10:05:00Z",
+  "scenes": [
+    {
+      "name": "today-sm",
+      "surface": "ui",
+      "route": "/",
+      "appearance": "dark",
+      "caption": "Releases, merge queue and CI runners on Today — fictional sm answers",
+      "steps": [
+        {
+          "action": "wait",
+          "text": "Heinzel releases"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "phone-today-sm",
+      "surface": "ui",
+      "route": "/",
+      "caption": "The three cards on a phone, each with its Open button — fictional sm answers",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "steps": [
+        {
+          "action": "wait",
+          "text": "Heinzel releases"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "releases-page",
+      "surface": "ui",
+      "route": "/plugins/sm/releases",
+      "caption": "The release in flight, the three versions and the stages of the newest — fictional sm answers",
+      "steps": [
+        {
+          "action": "wait",
+          "text": "Stages of v1.4.3"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "phone-queue-page",
+      "surface": "ui",
+      "route": "/plugins/sm/queue",
+      "caption": "Every queued pull request with its reason, main's CI and the advice on a phone — fictional sm answers",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "steps": [
+        {
+          "action": "wait",
+          "text": "Pull requests"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "runners-page",
+      "surface": "ui",
+      "route": "/plugins/sm/runners",
+      "caption": "Self-hosted runners, jobs now, the last 24 hours and the macOS queue wait — fictional sm answers",
+      "steps": [
+        {
+          "action": "wait",
+          "text": "Hosted macOS queue"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "cli-queue",
+      "surface": "cli",
+      "caption": "The merge queue in the terminal, read only from sm's JSON — fictional sm answers",
+      "command": [
+        "sm",
+        "queue"
+      ]
+    }
+  ]
+}

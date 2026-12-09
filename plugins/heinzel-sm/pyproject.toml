@@ -140,3 +140,33 @@ highlights = [
     "Merge queue with each pull request's reason and main's CI",
     "Self-hosted runners, current jobs and the hosted macOS queue wait",
 ]
+
+[[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/today-sm.png"
+surface = "ui"
+caption = "Releases, merge queue and CI runners on Today — fictional sm answers"
+
+[[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/phone-today-sm.png"
+surface = "ui"
+caption = "The three cards on a phone, each with its Open button — fictional sm answers"
+
+[[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/releases-page.png"
+surface = "ui"
+caption = "The release in flight, the three versions and the stages of the newest — fictional sm answers"
+
+[[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/phone-queue-page.png"
+surface = "ui"
+caption = "Every queued pull request with its reason, main's CI and the advice on a phone — fictional sm answers"
+
+[[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/runners-page.png"
+surface = "ui"
+caption = "Self-hosted runners, jobs now, the last 24 hours and the macOS queue wait — fictional sm answers"
+
+[[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/cli-queue.png"
+surface = "cli"
+caption = "The merge queue in the terminal, read only from sm's JSON — fictional sm answers"

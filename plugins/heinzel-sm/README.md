@@ -49,3 +49,38 @@ When something is missing, the card says so in words instead of failing: `sm` no
 | `sm.cache_seconds` | `60` | How long one `sm` answer is reused |
 
 `hz system doctor` reports which `sm` the plugin found.
+
+<!-- screenshots:start -->
+## Screenshots
+
+<img src="docs/assets/screenshots/today-sm.png" alt="Releases, merge queue and CI runners on Today — fictional sm answers" width="960">
+
+Releases, merge queue and CI runners on Today — fictional sm answers
+
+<img src="docs/assets/screenshots/phone-today-sm.png" alt="The three cards on a phone, each with its Open button — fictional sm answers" width="960">
+
+The three cards on a phone, each with its Open button — fictional sm answers
+
+<img src="docs/assets/screenshots/releases-page.png" alt="The release in flight, the three versions and the stages of the newest — fictional sm answers" width="960">
+
+The release in flight, the three versions and the stages of the newest — fictional sm answers
+
+<img src="docs/assets/screenshots/phone-queue-page.png" alt="Every queued pull request with its reason, main&#x27;s CI and the advice on a phone — fictional sm answers" width="960">
+
+Every queued pull request with its reason, main&#x27;s CI and the advice on a phone — fictional sm answers
+
+<img src="docs/assets/screenshots/runners-page.png" alt="Self-hosted runners, jobs now, the last 24 hours and the macOS queue wait — fictional sm answers" width="960">
+
+Self-hosted runners, jobs now, the last 24 hours and the macOS queue wait — fictional sm answers
+
+<details>
+<summary>Command line</summary>
+
+<img src="docs/assets/screenshots/cli-queue.png" alt="The merge queue in the terminal, read only from sm&#x27;s JSON — fictional sm answers" width="960">
+
+The merge queue in the terminal, read only from sm&#x27;s JSON — fictional sm answers
+
+</details>
+
+[Open the screenshot gallery](docs/assets/screenshots/index.html).
+<!-- screenshots:end -->
