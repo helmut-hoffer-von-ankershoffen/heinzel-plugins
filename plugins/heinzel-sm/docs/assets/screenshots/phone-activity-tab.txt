@@ -1,0 +1,94 @@
+Skip to content
+M
+Activity
+
+Steuermaschine
+
+Releases
+Queue
+Activity
+Runners
+Beads
+Chat
+
+● OK 4 merged and 6 opened today
+
+Oldest P1: Widgets flicker after waking from sleep · 6 d
+
+Last 14 days
+
+Merged pull requests 48, closed beads 45 over 14 days
+
+Merged PRs
+48 in 14 days
+01-02
+01-15
+Closed beads
+45 in 14 days
+01-02
+01-15
+Pull requests
+Merged
+4 today
+21 this week
+Opened
+6 today
+25 this week
+Ready
+● 3
+Needs work
+▲ 2
+Held
+1
+Beads
+Opened
+5 today
+19 this week
+Closed
+4 today
+22 this week
+Open P0
+0
+Open P1
+3
+Open P2
+14
+Open P3
+9
+Open by type
+11 feature, 8 bug, 4 chore, 3 documentation
+Oldest P1
+▲ Widgets flicker after waking from sleep ›
+ex-7q2 · 6 days open
+Per repository
+example-org/heinzel
+3 merged today, 15 this week
+PRs: 4 opened today, 2 ready, 1 need work, 1 held · beads: 19 open, +4 -3 today
+example-org/heinzel-plugins
+1 merged today, 4 this week
+PRs: 1 opened today, 1 ready, 1 need work, 0 held · beads: 7 open, +1 -1 today
+example-org/steuermaschine
+0 merged today, 2 this week
+PRs: 1 opened today, 0 ready, 0 need work, 0 held · beads: 0 open, +0 -0 today
+Open pull requests
+example-org/heinzel #412
+● ready ›
+Show the forecast as a chart
+example-org/heinzel #409
+▲ needs work ›
+Keep the menu bar width on narrow screens · CI red: web tests
+example-org/heinzel-plugins #88
+▲ needs work ›
+Add a tides plugin · Sonar: 2 new issues
+example-org/heinzel #405
+held ›
+Rework the settings search · held for the release
+
+Read 1/15/2026, 11:05:00 AM · From sm status --activity (read only)
+
+v0.9.78
+Updates, off
+0
+System health, warning
+?
+Background service not installed, off

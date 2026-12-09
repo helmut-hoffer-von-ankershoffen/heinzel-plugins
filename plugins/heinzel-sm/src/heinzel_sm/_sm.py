@@ -10,6 +10,7 @@ a Heinzel project, sm busy or too slow, or an sm too old for a command.
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import threading
@@ -30,7 +31,6 @@ READ_ONLY: frozenset[tuple[str, ...]] = frozenset(
         ("why", "main"),
         ("queue", "list"),
         ("status", "--runners"),
-        ("status", "--runners", "--host"),
         ("status", "--activity"),
         ("work", "list", "all"),
     }
@@ -63,10 +63,33 @@ GH_MISSING = re.compile(r"gh: (command )?not found|no such file or directory: '?
 type Runner = Callable[..., subprocess.CompletedProcess[str]]
 
 
+HOST = re.compile(r"[a-z0-9][a-z0-9.-]{0,62}")
+"""A VM host name as sm's `--host NAME` takes it, e.g. `build-mac`."""
+MAX_HOSTS = 4
+
+
+def runners_command(hosts: Sequence[str]) -> tuple[str, ...]:
+    """`status --runners`, with `--host NAME` once per host."""
+    return ("status", "--runners", *(word for host in hosts for word in ("--host", host)))
+
+
+def _runners_with_hosts(key: tuple[str, ...]) -> bool:
+    names = key[3::2]
+    return (
+        key[:2] == ("status", "--runners")
+        and 0 < len(names) <= MAX_HOSTS
+        and len(key) == 2 + 2 * len(names)
+        and all(flag == "--host" for flag in key[2::2])
+        and all(HOST.fullmatch(name) for name in names)
+    )
+
+
 def allowed(args: Sequence[str]) -> bool:
-    """Whether `args` is one of the read-only sm commands, or `why VERSION`."""
+    """Whether `args` is one of the read-only sm commands, `why VERSION` or `status --runners --host NAME...`."""
     key = tuple(args)
-    return key in READ_ONLY or (len(key) == 2 and key[0] == "why" and bool(VERSION.fullmatch(key[1])))  # noqa: PLR2004
+    if key in READ_ONLY or _runners_with_hosts(key):
+        return True
+    return len(key) == 2 and key[0] == "why" and bool(VERSION.fullmatch(key[1]))  # noqa: PLR2004
 
 
 def _text(value: str, limit: int = TEXT_LENGTH) -> bool:
@@ -108,6 +131,11 @@ def write_allowed(args: Sequence[str]) -> bool:  # noqa: PLR0911 - one shape che
                     return False
         case _:
             return False
+
+
+def _named(args: Sequence[str]) -> str:
+    """A command as shown in a message: a write by its first two words, never the person's text."""
+    return " ".join(args[:2]) if write_allowed(args) else " ".join(args)
 
 
 def bead_add(  # noqa: PLR0913 - the fields `sm work add` requires
@@ -170,6 +198,50 @@ def executable(settings: SmSettings) -> list[str] | None:
     if uvx := shutil.which("uvx", path=path):
         return [uvx, "--from", "steuermaschine", "--with", "steuermaschine-heinzel", "sm"]
     return None
+
+
+SSH_FAILED = 255
+"""ssh's own exit code when it could not run the command on the other Mac."""
+SSH_KEY = re.compile(
+    r"permission denied|host key verification failed|no matching host key|too many authentication", re.IGNORECASE
+)
+SSH_TIMEOUT_SECONDS = 10
+REMOTE_PATH = "$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+UVX_SM = "uvx --from steuermaschine --with steuermaschine-heinzel sm"
+
+
+def remote_command(settings: SmSettings, args: Sequence[str]) -> list[str] | None:
+    """`ssh -o BatchMode=yes HOST '...sm --format json ARGS'` for `sm.remote`, or None to run sm on this Mac.
+
+    BatchMode never asks for a password: a Mac without a key fails at once, as a readable state. On the other Mac sm
+    is found on its PATH or the usual tool folders, else run through uvx. Every word is quoted for its shell.
+    """
+    if not settings.remote:
+        return None
+    ssh = shutil.which("ssh", path=search_path()) or "/usr/bin/ssh"
+    words = " ".join(shlex.quote(word) for word in ("--format", "json", *args))
+    script = (
+        f'PATH="{REMOTE_PATH}"; if command -v sm >/dev/null 2>&1; then exec sm {words}; else exec {UVX_SM} {words}; fi'
+    )
+    return [
+        ssh, "-o", "BatchMode=yes", "-o", f"ConnectTimeout={SSH_TIMEOUT_SECONDS}", "-T", "--", settings.remote, script,
+    ]  # fmt: skip
+
+
+def ssh_problem(settings: SmSettings, said: str) -> Problem:
+    """Why ssh to `sm.remote` failed: no key it accepts, or the Mac does not answer."""
+    if SSH_KEY.search(said):
+        return Problem(
+            kind="ssh-key",
+            message=f"ssh to {settings.remote} needs a key: it refused this Mac.",
+            fix=f"Add this Mac's key on {settings.remote} (`ssh-copy-id {settings.remote}`), then check "
+            f"`ssh -o BatchMode=yes {settings.remote} true`.",
+        )
+    return Problem(
+        kind="unreachable",
+        message=f"{settings.remote} does not answer over ssh.",
+        fix=f"Check that {settings.remote} is awake and on the network: `ssh -o BatchMode=yes {settings.remote} true`.",
+    )
 
 
 def missing(settings: SmSettings) -> Problem:
@@ -261,13 +333,16 @@ class SmClient:
 
     def _ask(self, args: tuple[str, ...], *, stdin: str | None = None) -> Answer:
         now = datetime.now(UTC)
-        command = executable(self._settings)
-        if command is None:
-            return Answer(None, missing(self._settings), now)
+        line = remote_command(self._settings, args)
+        if line is None:
+            command = executable(self._settings)
+            if command is None:
+                return Answer(None, missing(self._settings), now)
+            line = [*command, "--format", "json", *args]
         environment = dict(os.environ) | {"PATH": search_path(), "NO_COLOR": "1"}
         try:
             done = self._run(
-                [*command, "--format", "json", *args],
+                line,
                 capture_output=True,
                 text=True,
                 check=False,
@@ -279,7 +354,7 @@ class SmClient:
         except subprocess.TimeoutExpired:
             problem = Problem(
                 kind="timeout",
-                message=f"sm {' '.join(args)} gave no answer within {TIMEOUT_SECONDS} s.",
+                message=f"sm {_named(args)} gave no answer within {TIMEOUT_SECONDS} s.",
                 fix="It is tried again at the next refresh.",
             )
             return Answer(None, problem, now)
@@ -291,10 +366,13 @@ class SmClient:
             return Answer(data, None, now)
         return Answer(None, self._problem(args, done, data), now)
 
-    def _problem(
+    def _problem(  # noqa: PLR0911 - one return per kind of problem
         self, args: tuple[str, ...], done: subprocess.CompletedProcess[str], data: dict[str, Any] | None
     ) -> Problem:
         said = str((data or {}).get("error") or "").strip() or _last_line(done.stderr) or _last_line(done.stdout)
+        remote = self._settings.remote
+        if remote and done.returncode == SSH_FAILED and data is None:
+            return ssh_problem(self._settings, said)
         if found := MISSING_OPTION.search(said):
             return Problem(
                 kind="outdated",
@@ -304,26 +382,28 @@ class SmClient:
         if NO_PROJECT.search(said):
             return Problem(
                 kind="unconfigured",
-                message="sm has no Heinzel project on this Mac.",
+                message=f"sm has no Heinzel project on {remote or 'this Mac'}.",
                 fix="Install steuermaschine-heinzel and name the project in ~/.config/steuermaschine/config.toml "
                 "(check with `sm self config`).",
             )
         if done.returncode == BUSY:
             return Problem(kind="busy", message="sm is busy.", fix="It is tried again at the next refresh.")
-        if GH_MISSING.search(said) or not shutil.which("gh", path=search_path()):
+        where = remote or "this Mac"
+        # On another Mac only sm's own words count: gh there may keep its token in the login keychain ssh can't open.
+        if GH_MISSING.search(said) or (not remote and not shutil.which("gh", path=search_path())):
             return Problem(
                 kind="gh-missing",
-                message="The GitHub CLI (gh) is not installed on this Mac.",
+                message=f"The GitHub CLI (gh) is not installed on {where}.",
                 fix="Install it with `brew install gh`, then sign in with `gh auth login`.",
             )
-        if SIGNED_OUT.search(said) or not self._signed_in():
+        if SIGNED_OUT.search(said) or (not remote and not self._signed_in()):
             return Problem(
                 kind="signed-out",
-                message="The GitHub CLI (gh) is signed out on this Mac.",
-                fix="Sign in on this Mac with `gh auth login`.",
+                message=f"The GitHub CLI (gh) is signed out on {where}.",
+                fix=f"Sign in on {where} with `gh auth login`.",
             )
         detail = said[:200] or f"exit code {done.returncode}"
-        return Problem(kind="failed", message=f"sm {' '.join(args)} failed: {detail}")
+        return Problem(kind="failed", message=f"sm {_named(args)} failed: {detail}")
 
     def _signed_in(self) -> bool:
         """Ask gh itself (read only) whether it is signed in, to tell a signed-out gh from any other sm failure."""

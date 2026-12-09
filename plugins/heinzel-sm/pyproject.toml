@@ -1,6 +1,6 @@
 [project]
 name = "heinzel-sm"
-version = "0.1.0"
+version = "0.2.0"
 description = "Watch Heinzel releases, the merge queue and CI runners through steuermaschine (sm), read only."
 readme = "README.md"
 license = "MIT"
@@ -144,27 +144,37 @@ highlights = [
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/today-sm.png"
 surface = "ui"
-caption = "Releases, merge queue and CI runners on Today — fictional sm answers"
+caption = "Releases, merge queue, CI runners and activity on Today — fictional sm answers"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/phone-today-sm.png"
 surface = "ui"
-caption = "The three cards on a phone, each with its Open button — fictional sm answers"
+caption = "The cards on a phone, each opening its own tab — fictional sm answers"
 
 [[tool.heinzel.catalog.screenshots]]
-path = "docs/assets/screenshots/releases-page.png"
+path = "docs/assets/screenshots/phone-activity-tab.png"
 surface = "ui"
-caption = "The release in flight, the three versions and the stages of the newest — fictional sm answers"
+caption = "The Activity tab: today, this week and 14 days of merges and closed beads — fictional sm answers"
+
+[[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/runners-tab.png"
+surface = "ui"
+caption = "The Runners tab: speed gain, VM hosts, waits and job history — fictional sm answers"
+
+[[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/phone-beads-tab.png"
+surface = "ui"
+caption = "The Beads tab: search, filters and the list — fictional sm answers"
+
+[[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/phone-bead-detail.png"
+surface = "ui"
+caption = "One bead with its comment, priority and close actions — fictional sm answers"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/phone-queue-page.png"
 surface = "ui"
 caption = "Every queued pull request with its reason, main's CI and the advice on a phone — fictional sm answers"
-
-[[tool.heinzel.catalog.screenshots]]
-path = "docs/assets/screenshots/runners-page.png"
-surface = "ui"
-caption = "Self-hosted runners, jobs now, the last 24 hours and the macOS queue wait — fictional sm answers"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/cli-queue.png"

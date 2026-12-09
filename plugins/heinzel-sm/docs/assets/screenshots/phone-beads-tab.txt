@@ -1,0 +1,69 @@
+Skip to content
+M
+Beads
+
+Steuermaschine
+
+Releases
+Queue
+Activity
+Runners
+Beads
+Chat
+New bead
+Search
+Type
+Any
+Bug
+Feature
+Documentation
+Test
+Refactor
+Chore
+▾
+Priority
+Any
+P0
+P1
+P2
+P3
+▾
+Repo
+Any
+core
+plugin
+sm
+apple
+desktop
+site
+management
+▾
+State
+Any
+Not closed
+In progress
+Blocked
+Closed
+▾
+4 of 5 beads
+P1 · Widgets flicker after waking from sleep
+▲ bug · open · core ›
+ex-7q2
+P2 · Show the forecast as a chart on the phone
+feature · in_progress · core ›
+ex-3k9 · @builder
+P3 · Explain the tides plugin settings in the README
+documentation · open · plugin ›
+ex-5m1 · due 2026-01-20
+P1 · Queue shows a stale reason after a rerun
+▲ bug · open · sm ›
+ex-8d4
+
+Read 1/15/2026, 11:05:00 AM · From sm work list all; changes only after you confirm
+
+v0.9.78
+Updates, off
+0
+System health, warning
+?
+Background service not installed, off
