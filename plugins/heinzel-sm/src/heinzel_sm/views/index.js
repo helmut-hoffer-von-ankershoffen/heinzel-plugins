@@ -61,7 +61,7 @@ export default function createView(sdk) {
           "From ", page.commands.join(", "), " (read only)"));
     return h("section", {"aria-label": page ? page.title : "Steuermaschine",
       style: flowing ? {} : {display: "flex", flexDirection: "column", height: "100%", minHeight: 0}},
-      h(sdk.PaneTitle, null, page ? page.title : "Steuermaschine"),
+      h("div", {style: {padding: "0.75rem 0.75rem 0"}}, h(sdk.PaneTitle, null, page ? page.title : "Steuermaschine")),
       h("div", {style: {display: "flex", flexDirection: "column", gap: "0.75rem", padding: "0.75rem",
         paddingBottom: "calc(0.75rem + var(--hz-viewport-safe-bottom, 0px))", minHeight: 0, minWidth: 0,
         ...(flowing ? {} : {flex: "1 1 auto", overflowY: "auto"})}}, body));

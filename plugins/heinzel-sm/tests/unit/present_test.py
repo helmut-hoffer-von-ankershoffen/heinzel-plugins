@@ -76,10 +76,12 @@ def test_the_queue_card_puts_main_and_the_advice_before_the_pull_requests(client
     assert [entry.text for entry in card.items] == [
         "Main CI red",
         "Main-red advice",
-        "2041 · queued",
-        "plugins #87 · queued",
+        "2041 · queued · green 22 min",
+        "plugins #87 · queued · green 81 min",
         "sm #12 · needs work",
     ]
+    assert card.items[2].detail == "not armed: main's latest run is not green; only a PR that fixes it is armed"
+    assert card.items[4].detail == "behind main: update it, then ship the new head"
     assert card.items[0].tone == "bad"
     assert all(len(entry.detail or "") <= 80 for entry in card.items)
 

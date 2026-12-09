@@ -1,8 +1,10 @@
 """The three subjects as Today widgets and as detail pages: pure functions of what sm answered."""
 
+import re
+
 from heinzel import CardWidget, GraphicRow, GraphicWidget, ListEntry, ListWidget
 
-from heinzel_sm._models import Page, PageRow, PageSection, Problem, Queue, Releases, Runners, Tone
+from heinzel_sm._models import Page, PageRow, PageSection, Problem, Queue, QueueItem, Releases, Runners, Tone
 
 TEXT = 80
 VALUE = 16
@@ -143,6 +145,21 @@ def _queue_tone(value: Queue) -> Tone:
     return "warn" if any(item.state != "queued" for item in value.items) else main
 
 
+GREEN_FOR = re.compile(r"^green checks and unmerged for (?P<age>[^:]+): (?P<why>.+)$")
+"""sm's usual reason opens with how long a green PR waits; a card puts that beside the PR so the cause stays visible."""
+
+
+def _entry(item: QueueItem) -> ListEntry:
+    text, reason = f"{item.key} · {item.state}", item.reason
+    if match := GREEN_FOR.match(reason):
+        text, reason = f"{text} · green {match['age']}", match["why"]
+    return ListEntry(
+        text=clip(text, TEXT),
+        detail=clip(reason, TEXT) if reason else None,
+        tone="neutral" if item.state == "queued" else "warn",
+    )
+
+
 def queue_widget(value: Queue) -> ListWidget | CardWidget:
     """Main's CI, the main-red advice and each queued pull request with its one-line reason."""
     if value.problem is not None:
@@ -158,14 +175,7 @@ def queue_widget(value: Queue) -> ListWidget | CardWidget:
         entries.append(ListEntry(text="Merge freeze is on", tone="warn"))
     if value.advice:
         entries.append(ListEntry(text="Main-red advice", detail=clip(value.advice[0], TEXT), tone="warn"))
-    entries += [
-        ListEntry(
-            text=clip(f"{item.key} · {item.state}", TEXT),
-            detail=clip(item.reason, TEXT) if item.reason else None,
-            tone="neutral" if item.state == "queued" else "warn",
-        )
-        for item in value.items[: LIST_ITEMS - len(entries)]
-    ]
+    entries += [_entry(item) for item in value.items[: LIST_ITEMS - len(entries)]]
     if not value.items:
         entries.append(ListEntry(text="Nothing queued", tone="ok"))
     return ListWidget(title=clip(f"{QUEUE} · {len(value.items)} in it", TEXT), items=entries[:LIST_ITEMS])
