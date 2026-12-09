@@ -1,7 +1,8 @@
 """The `chat` capability adapter (ADR 0028) with the self channel (ADR 0160), over the person's own Slack app.
 
 `messages` and `post` serve public channels the app's bot user was invited to; `notify_self` and `ask_self` reach the
-person in their own direct message with the app (`slack.owner`). Reviewed helper notices and draft approvals stay on
+person in their own direct message with the app (`slack.owner`); `message_person` sends one line Core composed to one
+member found by email (Core ADR 0185). Reviewed helper notices and draft approvals stay on
 `SlackChannel` (ADR 0120); this adapter neither replaces nor uses them.
 """
 
@@ -12,6 +13,7 @@ from heinzel import Message, PostedMessage, Window
 
 from heinzel_slack._chat import SlackChat
 from heinzel_slack._compat import SelfAnswer, SelfMessage
+from heinzel_slack._people import SlackPeople
 from heinzel_slack._self import POLL_REQUEST, SlackSelf
 from heinzel_slack._service import SlackService
 from heinzel_slack._settings import SlackSettings
@@ -39,6 +41,7 @@ class SlackChatAdapter:
 
         self.chat = SlackChat(web, settings.team)
         self.self_channel = SlackSelf(service, web, self.chat, listener, settings.poll_seconds, poll_web=poll_web)
+        self.people = SlackPeople(web, self.chat)
 
     def messages(self, channel: str, window: Window) -> list[Message]:
         """Messages posted in `channel` within `window`, top-level or reply, oldest first. Mode: read.
@@ -84,3 +87,13 @@ class SlackChatAdapter:
         return self.self_channel.ask_self(
             question, options=options, timeout=timeout, thread=thread, context=context, cancel=cancel
         )
+
+    def message_person(self, email: str, text: str) -> PostedMessage | None:
+        """Send `text` to the workspace member with address `email`; None when nobody has it. Mode: write.
+
+        Core only (ADR 0185). Needs the bot scope `users:read.email`.
+
+        Raises:
+            HeinzelError: If the app lacks the scope (reinstall it), or Slack refuses.
+        """
+        return self.people.message_person(email, text)

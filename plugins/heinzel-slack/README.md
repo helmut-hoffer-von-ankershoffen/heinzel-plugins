@@ -44,8 +44,8 @@ it does not grant reviewed-link delivery or remove its independent safeguards.
    **workspace ID** (like `T01ABCDEF`), configured as `slack.owner` and `slack.team`. Both are required.
 4. **Two tokens from your app**, kept in the OS keychain by `hz`, never in a file or a repository:
    - the **bot token** (`xoxb-...`, on *Install App*), scopes `channels:history`, `channels:read`, `chat:write`,
-     `im:history`, `im:write`, `users:read` (see [Scopes](#scopes)); an app installed from an earlier manifest
-     needs the new manifest and a reinstall for the chat capability;
+     `im:history`, `im:write`, `users:read`, `users:read.email` (see [Scopes](#scopes)); an app installed from an
+     earlier manifest needs the new manifest and a reinstall for the chat capability and for messaging people;
    - an **app-level token** (`xapp-...`, on *Basic Information*, scope `connections:write`) for Socket Mode.
 5. **Python 3.12+** (supplied by uv) and an internet connection to `slack.com`. No public address, no port to open.
 
@@ -129,7 +129,7 @@ your Slack account or the machine controls your approvals.
 | --- | --- |
 | **Browser session tokens** (community CLIs such as `slackcli` with `xoxc`/`xoxd`) | Acts as you, nothing to install, but it is an unofficial use of your login that Slack can break or forbid at any time, tokens die when you sign out, and it cannot receive button clicks. Approval would be a reaction or a typed reply, which cannot be bound to the exact bytes. Not a dependency for a product. |
 | **The official Slack CLI** (`slack`) | Builds and runs apps on Slack's platform and manages manifests; it has no way to post a message or receive a click for another tool. Useful for creating and installing the app during development. |
-| **A private Slack app** (this plugin): bot token for the Web API, Socket Mode for clicks, official `slack-sdk` | Supported by Slack, least privilege (six bot scopes, no user scope, no event subscriptions), signed identity of the clicker in every click, and no inbound address, so nothing is hosted. **Chosen.** |
+| **A private Slack app** (this plugin): bot token for the Web API, Socket Mode for clicks, official `slack-sdk` | Supported by Slack, least privilege (seven bot scopes, no user scope, no event subscriptions), signed identity of the clicker in every click, and no inbound address, so nothing is hosted. **Chosen.** |
 
 Tenets weighed: P1 ("your identity over a bot identity") and ADR 0035 ("only what an ordinary employee may do, no admin-registered
 apps") against T3 and P2 (approval must be bound and verifiable) and distributability. The app here is yours alone, in
@@ -175,6 +175,9 @@ the approval checks above. Calls that hit Slack's rate limit wait for its `Retry
 60 s per call), then give up with an error; a lost post acknowledgement is reported as unknown and never retried.
 
 Core calls `notify_self` and `ask_self` itself (ADR 0160); operations cannot reach them through a handle.
+Core also calls `message_person` itself (ADR 0185, Core 0.9.78 or later): when you extend a meeting and switch on
+`org.countdown.extend_notify_slack`, it tells whoever runs your next meeting that you will be late, in one line from your
+app. The person is found by email (`users.lookupByEmail`); nobody found sends nothing.
 This needs a Core with ADR 0160 (0.9.43 or later). An older Core gets `messages` and `post` only.
 
 ### Scopes
@@ -187,6 +190,7 @@ This needs a Core with ADR 0160 (0.9.43 or later). An older Core gets `messages`
 | `channels:read` | Resolving a `#name` to a channel id |
 | `channels:history` | Reading messages of public channels the bot was invited to |
 | `users:read` | Showing names instead of member ids |
+| `users:read.email` | Finding the person to tell by their email (`message_person`) |
 | `connections:write` (app-level token) | Socket Mode: receiving button clicks without a public address |
 
 ## Ports
