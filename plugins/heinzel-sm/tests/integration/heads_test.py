@@ -74,8 +74,7 @@ def test_the_web_app_serves_every_tab_and_takes_a_bead_write_in_its_body(kernel)
     body = {"bead": "ex-7q2", "text": "Seen again."}
     response = ui.post("/api/sm/bead-comment", headers=headers, json=body)
     assert response.status_code == 200, response.text
-    # The fake sm answers reads only, so the write comes back as sm's refusal, never as the words typed.
-    assert response.json() == {"ok": False, "message": "sm work note failed: unexpected command", "bead": None}
+    assert response.json() == {"ok": True, "message": "sm note done (fake)", "bead": "ex-9n"}
     assert ui.post("/api/sm/bead-comment", json=body).status_code in {401, 403}
     assert ui.post("/api/sm/bead-comment", headers=headers, json={**body, "bead": "NOT AN ID"}).status_code == 422
     assert ui.get("/api/sm/bead-comment", headers=headers, params=body).status_code in {404, 405}
@@ -97,7 +96,8 @@ def test_every_bead_write_reaches_sm_through_the_web_app(kernel, operation, body
     ui = TestClient(web.build(kernel, port=8000, token=TOKEN, static=None), base_url="http://127.0.0.1:8000")
     response = ui.post(f"/api/sm/{operation}", headers={"Authorization": f"Bearer {TOKEN}"}, json=body)
     assert response.status_code == 200, response.text
-    assert response.json()["message"].endswith("failed: unexpected command")
+    assert response.json()["ok"] is True
+    assert response.json()["message"].endswith("done (fake)")
 
 
 def test_doctor_with_a_remote_names_the_mac(make_kernel, tmp_path):

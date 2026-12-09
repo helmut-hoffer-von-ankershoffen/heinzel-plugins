@@ -29,6 +29,7 @@ const FIELD = {
   boxSizing: "border-box", minHeight: "2.75rem",
 };
 const GRID = {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(7.5rem, 1fr))", gap: "0.5rem"};
+const PRIORITY_TONES = {0: "bad", 1: "warn"};
 const PRIORITIES = ["0", "1", "2", "3"];
 const BUG_BODY = (description, steps, expected, actual) =>
   `${description.trim()}\n\n## Steps to Reproduce\n\n${steps.trim()}\n\n## Expected\n\n${expected.trim()}\n\n## Actual\n\n${actual.trim()}`;
@@ -206,7 +207,7 @@ export default function createView(sdk) {
       event.preventDefault();
       if (!ready) return;
       const description = bug ? BUG_BODY(form.description, form.steps, form.expected, form.actual) : form.description.trim();
-      write("create", {title: form.title.trim(), kind: form.kind, priority: Number(form.priority), size: form.size,
+      void write("create", {title: form.title.trim(), kind: form.kind, priority: Number(form.priority), size: form.size,
         repo: form.repo, area: form.area.trim(), description, severity: bug ? form.severity : ""}, onClose);
     }
     const choices = (list) => list.map((c) => [c.value, c.label]);
@@ -239,10 +240,13 @@ export default function createView(sdk) {
     function send(event) {
       event.preventDefault();
       if (!text.trim()) return;
-      if (mode === "comment") write("comment", {bead: bead.bead, text: text.trim()}, done);
-      if (mode === "priority") write("priority", {bead: bead.bead, priority: Number(priority), reason: text.trim()}, done);
-      if (mode === "close") write("close", {bead: bead.bead, reason: text.trim()}, done);
+      if (mode === "comment") void write("comment", {bead: bead.bead, text: text.trim()}, done);
+      if (mode === "priority") void write("priority", {bead: bead.bead, priority: Number(priority), reason: text.trim()}, done);
+      if (mode === "close") void write("close", {bead: bead.bead, reason: text.trim()}, done);
     }
+    const priorityField = mode === "priority"
+      ? h(Select, {label: "New priority", value: priority, onChange: setPriority, options: PRIORITIES.map((p) => [p, `P${p}`])})
+      : null;
     const label = {comment: "Comment", priority: "Why this priority", close: "Reason for closing (the evidence)"};
     const open = bead.status !== "closed";
     return h("div", {style: {display: "flex", flexDirection: "column", gap: "0.5rem"}},
@@ -251,8 +255,7 @@ export default function createView(sdk) {
         open ? h(sdk.Button, {type: "button", variant: mode === "priority" ? "default" : "outline", onClick: () => setMode("priority")}, "Priority") : null,
         open ? h(sdk.Button, {type: "button", variant: mode === "close" ? "default" : "outline", onClick: () => setMode("close")}, "Close") : null),
       mode ? h("form", {onSubmit: send, style: {display: "flex", flexDirection: "column", gap: "0.5rem"}},
-        mode === "priority" ? h(Select, {label: "New priority", value: priority, onChange: setPriority,
-          options: PRIORITIES.map((p) => [p, `P${p}`])}) : null,
+        priorityField,
         h(Text, {label: label[mode], value: text, onChange: setText, multiline: true, required: true}),
         h("div", {style: {display: "flex", gap: "0.5rem", flexWrap: "wrap"}},
           h(sdk.Button, {type: "submit", disabled: busy || !text.trim()}, busy ? "Sending…" : "Send"),
@@ -325,7 +328,7 @@ export default function createView(sdk) {
           label: `P${b.priority} · ${b.title}`,
           value: [b.kind, b.status, b.repo.join(", ")].filter(Boolean).join(" · ") || b.bead,
           detail: [b.bead, b.assignee && `@${b.assignee}`, b.due && `due ${b.due}`].filter(Boolean).join(" · "),
-          tone: b.priority === 0 ? "bad" : b.priority === 1 ? "warn" : "neutral",
+          tone: PRIORITY_TONES[b.priority] || "neutral",
           href: `${BASE}beads?bead=${encodeURIComponent(b.bead)}`}})))
           : h("p", {style: MUTED}, "No bead matches.")),
       h(Footer, {read_at: data.read_at, commands: ["sm work list all"], writes: true}));

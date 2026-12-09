@@ -27,6 +27,7 @@ DETAIL = 160
 BODY = 280
 LIST_ITEMS = 8
 RECENT_JOBS = 20
+CONCLUSION_TONES: dict[str, Tone] = {"success": "ok", "failure": "bad"}
 NONE = "—"
 RELEASES = "Heinzel releases"
 QUEUE = "Merge queue"
@@ -336,7 +337,7 @@ def _job_row(job: Job) -> PageRow:
         value=job.conclusion or NONE,
         detail=" · ".join(part for part in (job.repo, where, job.started, took if took != NONE else "", waited) if part)
         or None,
-        tone="ok" if job.conclusion == "success" else "bad" if job.conclusion == "failure" else "neutral",
+        tone=CONCLUSION_TONES.get(job.conclusion, "neutral"),
     )
 
 
@@ -467,6 +468,12 @@ def _spark(name: str, days: list[float]) -> Sparkline | None:
     )
 
 
+def _activity_tone(value: Activity) -> Tone:
+    if _p(value, "P0"):
+        return "bad"
+    return "warn" if value.needs_work else "ok"
+
+
 def activity_widget(value: Activity) -> GraphicWidget | CardWidget:
     """PRs merged and opened today and this week, open PRs by state, bead flow today and the oldest P0 or P1."""
     if value.problem is not None:
@@ -505,7 +512,7 @@ def activity_widget(value: Activity) -> GraphicWidget | CardWidget:
                 tone="bad" if _p(value, "P0") else "neutral",
             ),
         ],
-        tone="bad" if _p(value, "P0") else "warn" if value.needs_work else "ok",
+        tone=_activity_tone(value),
     )
 
 

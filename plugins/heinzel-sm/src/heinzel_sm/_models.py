@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 from heinzel import ModuleSettings
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
+READ_AT = "When sm answered, in UTC."
+
 type Tone = Literal["neutral", "ok", "warn", "bad"]
 type ProblemKind = Literal[
     "missing",
@@ -78,7 +80,7 @@ class Stage(_Frozen):
 class Releases(_Frozen):
     """Where Core's releases stand: the release in flight and the last published, accepted and live versions."""
 
-    read_at: AwareDatetime | None = Field(default=None, description="When sm answered, in UTC.")
+    read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
     problem: Problem | None = None
     active: bool = Field(default=False, description="Whether a release is in flight.")
     version: str | None = Field(default=None, description="The version in flight.")
@@ -114,7 +116,7 @@ class MainCi(_Frozen):
 class Queue(_Frozen):
     """The merge queue: what is in it and why it does not merge."""
 
-    read_at: AwareDatetime | None = Field(default=None, description="When sm answered, in UTC.")
+    read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
     problem: Problem | None = None
     items: list[QueueItem] = Field(default_factory=list[QueueItem])
     main: MainCi | None = None
@@ -156,7 +158,7 @@ class Job(BaseModel):
 class Runners(_Frozen):
     """Self-hosted runners, the jobs on them and the hosted macOS queue wait."""
 
-    read_at: AwareDatetime | None = Field(default=None, description="When sm answered, in UTC.")
+    read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
     problem: Problem | None = None
     label: str = Field(default="heinzel-mac", description="The runner label whose jobs `jobs_now` lists.")
     runners: list[Runner] = Field(default_factory=list[Runner])
@@ -221,7 +223,7 @@ class Page(_Frozen):
     sections: list[PageSection] = Field(default_factory=list[PageSection])
     chart: Chart | None = None
     commands: list[str] = Field(default_factory=list[str], description="The read-only sm commands it came from.")
-    read_at: AwareDatetime | None = Field(default=None, description="When sm answered, in UTC.")
+    read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
 
 
 class _Loose(BaseModel):
@@ -312,7 +314,7 @@ class UrgentBead(_Loose):
 class Activity(_Frozen):
     """Pull request and bead statistics (`sm status --activity`)."""
 
-    read_at: AwareDatetime | None = Field(default=None, description="When sm answered, in UTC.")
+    read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
     problem: Problem | None = None
     merged_today: int = 0
     merged_week: int = 0
@@ -369,7 +371,7 @@ class Choice(_Frozen):
 class Beads(_Frozen):
     """The bead list for the Beads tab, and what its filters and form may offer."""
 
-    read_at: AwareDatetime | None = Field(default=None, description="When sm answered, in UTC.")
+    read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
     problem: Problem | None = None
     beads: list[Bead] = Field(default_factory=list[Bead])
     complete: bool = Field(

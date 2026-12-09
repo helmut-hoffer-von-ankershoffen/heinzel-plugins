@@ -100,35 +100,39 @@ def _bead(value: str) -> bool:
     return bool(BEAD_ID.fullmatch(value))
 
 
-def write_allowed(args: Sequence[str]) -> bool:  # noqa: PLR0911 - one shape check per write command
+SOURCE = re.compile(r"owner \d{4}-\d{2}-\d{2} \d{2}:\d{2}")
+
+
+def _add_allowed(kind: str, priority: str, size: str, repo: str, area: str, rest: Sequence[str]) -> bool:  # noqa: PLR0913, PLR0917
+    """`sm work add` with known fields; a bug names its severity first; then the fixed tail and the title."""
+    known = kind in KINDS and priority in {"0", "1", "2", "3"} and size in SIZES
+    if not known or not set(repo.split(",")) <= set(REPOS) or not AREA.fullmatch(area):
+        return False
+    tail = list(rest)
+    if kind == "bug":
+        if tail[:1] != ["--sev"] or tail[1:2] == [] or tail[1] not in SEVERITIES:
+            return False
+        tail = tail[2:]
+    match tail:
+        case ["--body-file", "-", "--via", "owner", "--source", source, "--by", "human", "--", title]:
+            fits = TITLE_LENGTH[0] <= len(title.strip()) <= TITLE_LENGTH[1]
+            return bool(SOURCE.fullmatch(source)) and fits and "\n" not in title
+        case _:
+            return False
+
+
+def write_allowed(args: Sequence[str]) -> bool:
     """Whether `args` is exactly one of the four bead writes, with every value checked.
 
     A person's text is always after `--`, so it can never be read as an option.
     """
-    a = list(args)
-    match a:
-        case ["work", "note", "--", bead, text]:
+    match list(args):
+        case ["work", "note" | "done", "--", bead, text]:
             return _bead(bead) and _text(text)
-        case ["work", "done", "--", bead, evidence]:
-            return _bead(bead) and _text(evidence)
         case ["work", "set", "--by", "human", "--", bead, change, reason]:
             return _bead(bead) and change in {f"priority={n}" for n in range(4)} and _text(reason)
         case ["work", "add", "-k", kind, "-p", priority, "--size", size, "--repo", repo, "--area", area, *rest]:
-            if kind not in KINDS or priority not in {"0", "1", "2", "3"} or size not in SIZES:
-                return False
-            if not set(repo.split(",")) <= set(REPOS) or not AREA.fullmatch(area):
-                return False
-            if kind == "bug":
-                if rest[:1] != ["--sev"] or len(rest) < 2 or rest[1] not in SEVERITIES:  # noqa: PLR2004
-                    return False
-                rest = rest[2:]
-            match rest:
-                case ["--body-file", "-", "--via", "owner", "--source", source, "--by", "human", "--", title]:
-                    return bool(re.fullmatch(r"owner \d{4}-\d{2}-\d{2} \d{2}:\d{2}", source)) and (
-                        TITLE_LENGTH[0] <= len(title.strip()) <= TITLE_LENGTH[1] and "\n" not in title
-                    )
-                case _:
-                    return False
+            return _add_allowed(kind, priority, size, repo, area, rest)
         case _:
             return False
 
