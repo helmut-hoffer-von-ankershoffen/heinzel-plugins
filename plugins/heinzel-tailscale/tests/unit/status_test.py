@@ -529,3 +529,46 @@ def test_long_details_keep_whole_sentences():
     assert len(cut) <= 280
     assert cut.endswith("characters. …")
     assert text.startswith(cut.removesuffix(" …"))
+
+
+def web_ready(settings, cli):
+    """The web owner reads status once with the mapping complete: ready, and it leaves a record for the CLI."""
+    runtime = LocalWebRuntime(port=8737, loaded_origins=frozenset({MAPPING.origin}))
+    assert service(settings, cli, owned=True, web=(runtime, WebUser())).status().state == "ready"
+
+
+def test_the_cli_reports_ready_from_the_web_owners_record_and_a_live_listener(tmp_path, monkeypatch):
+    settings = Settings(ui_allowed_origins={MAPPING.origin}, state_dir=tmp_path)
+    cli = FakeCli(serve=MAPPING.enable({}))
+    web_ready(settings, cli)
+    record = tmp_path / "tailscale" / "web-ready.json"
+    assert record.stat().st_mode & 0o777 == 0o600
+    probed: list[int] = []
+    monkeypatch.setattr("heinzel_tailscale._readiness.listening", lambda port: probed.append(port) or True)
+    result = service(settings, cli, owned=True).status()
+    assert (result.state, result.summary, probed) == ("ready", None, [8737])
+
+
+@pytest.mark.parametrize("defect", ["dead-listener", "other-port", "other-origin", "no-record"])
+def test_a_stale_record_or_a_dead_listener_keeps_turning_on(tmp_path, monkeypatch, defect):
+    settings = Settings(ui_allowed_origins={MAPPING.origin}, state_dir=tmp_path)
+    cli = FakeCli(serve=MAPPING.enable({}))
+    web_ready(settings, cli)
+    record = tmp_path / "tailscale" / "web-ready.json"
+    if defect == "other-port":
+        record.write_text(record.read_text().replace("8737", "9999"))
+    if defect == "other-origin":
+        record.write_text(record.read_text().replace(MAPPING.origin, OTHER))
+    if defect == "no-record":
+        record.unlink()
+    monkeypatch.setattr("heinzel_tailscale._readiness.listening", lambda _port: defect != "dead-listener")
+    result = service(settings, cli, owned=True).status()
+    assert (result.state, result.summary) == ("apply-required", "Turning on…")
+
+
+def test_sharing_off_removes_the_record(tmp_path, monkeypatch):
+    settings = Settings(ui_allowed_origins={MAPPING.origin}, state_dir=tmp_path)
+    web_ready(settings, FakeCli(serve=MAPPING.enable({})))
+    monkeypatch.setattr("heinzel_tailscale._readiness.listening", lambda _port: True)
+    assert service(settings, FakeCli(serve={}), owned=True).status().state == "off"
+    assert not (tmp_path / "tailscale" / "web-ready.json").exists()
