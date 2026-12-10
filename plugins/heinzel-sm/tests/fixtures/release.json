@@ -1,0 +1,13 @@
+{
+  "candidate": "1.4.3",
+  "lines": [],
+  "state": {
+    "phase": "idle"
+  },
+  "tails": [
+    "1.4.0 tail: NOT ACCEPTED (absorbed by 1.4.1), acceptance run -",
+    "1.4.1 tail: ACCEPTED, acceptance run 9100000101",
+    "1.4.2 tail: tail running, acceptance run 9100000102"
+  ],
+  "trains": []
+}

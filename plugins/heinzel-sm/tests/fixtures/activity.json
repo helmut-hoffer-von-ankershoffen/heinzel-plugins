@@ -1,0 +1,193 @@
+{
+  "prs": {
+    "merged_today": 4,
+    "merged_week": 21,
+    "opened_today": 6,
+    "opened_week": 25,
+    "open": {
+      "ready": 3,
+      "needs_work": 2,
+      "held": 1,
+      "draft": 1
+    },
+    "repos": [
+      {
+        "repo": "example-org/heinzel",
+        "merged_today": 3,
+        "merged_week": 15,
+        "opened_today": 4,
+        "opened_week": 17,
+        "ready": 2,
+        "needs_work": 1,
+        "held": 1
+      },
+      {
+        "repo": "example-org/heinzel-plugins",
+        "merged_today": 1,
+        "merged_week": 4,
+        "opened_today": 1,
+        "opened_week": 5,
+        "ready": 1,
+        "needs_work": 1,
+        "held": 0
+      },
+      {
+        "repo": "example-org/steuermaschine",
+        "merged_today": 0,
+        "merged_week": 2,
+        "opened_today": 1,
+        "opened_week": 3,
+        "ready": 0,
+        "needs_work": 0,
+        "held": 0
+      }
+    ],
+    "open_list": [
+      {
+        "repo": "example-org/heinzel",
+        "number": 412,
+        "title": "Show the forecast as a chart",
+        "state": "ready",
+        "url": "https://github.com/example-org/heinzel/pull/412",
+        "age_hours": 5
+      },
+      {
+        "repo": "example-org/heinzel",
+        "number": 409,
+        "title": "Keep the menu bar width on narrow screens",
+        "state": "needs work",
+        "why": "CI red: web tests",
+        "url": "https://github.com/example-org/heinzel/pull/409",
+        "age_hours": 30
+      },
+      {
+        "repo": "example-org/heinzel-plugins",
+        "number": 88,
+        "title": "Add a tides plugin",
+        "state": "needs work",
+        "why": "Sonar: 2 new issues",
+        "url": "https://github.com/example-org/heinzel-plugins/pull/88",
+        "age_hours": 12
+      },
+      {
+        "repo": "example-org/heinzel",
+        "number": 405,
+        "title": "Rework the settings search",
+        "state": "held",
+        "why": "held for the release",
+        "url": "https://github.com/example-org/heinzel/pull/405",
+        "age_hours": 70
+      }
+    ]
+  },
+  "beads": {
+    "opened_today": 5,
+    "closed_today": 4,
+    "opened_week": 19,
+    "closed_week": 22,
+    "open_by_priority": {
+      "P0": 0,
+      "P1": 3,
+      "P2": 14,
+      "P3": 9
+    },
+    "open_by_kind": {
+      "bug": 8,
+      "feature": 11,
+      "chore": 4,
+      "documentation": 3
+    },
+    "oldest_urgent": {
+      "id": "ex-7q2",
+      "priority": 1,
+      "title": "Widgets flicker after waking from sleep",
+      "age_days": 6
+    },
+    "repos": [
+      {
+        "repo": "example-org/heinzel",
+        "open": 19,
+        "opened_today": 4,
+        "closed_today": 3
+      },
+      {
+        "repo": "example-org/heinzel-plugins",
+        "open": 7,
+        "opened_today": 1,
+        "closed_today": 1
+      }
+    ]
+  },
+  "trend": [
+    {
+      "date": "2026-01-02",
+      "merged": 3,
+      "beads_closed": 2
+    },
+    {
+      "date": "2026-01-03",
+      "merged": 5,
+      "beads_closed": 4
+    },
+    {
+      "date": "2026-01-04",
+      "merged": 2,
+      "beads_closed": 3
+    },
+    {
+      "date": "2026-01-05",
+      "merged": 0,
+      "beads_closed": 1
+    },
+    {
+      "date": "2026-01-06",
+      "merged": 0,
+      "beads_closed": 0
+    },
+    {
+      "date": "2026-01-07",
+      "merged": 6,
+      "beads_closed": 5
+    },
+    {
+      "date": "2026-01-08",
+      "merged": 4,
+      "beads_closed": 6
+    },
+    {
+      "date": "2026-01-09",
+      "merged": 7,
+      "beads_closed": 4
+    },
+    {
+      "date": "2026-01-10",
+      "merged": 5,
+      "beads_closed": 3
+    },
+    {
+      "date": "2026-01-11",
+      "merged": 3,
+      "beads_closed": 2
+    },
+    {
+      "date": "2026-01-12",
+      "merged": 1,
+      "beads_closed": 2
+    },
+    {
+      "date": "2026-01-13",
+      "merged": 0,
+      "beads_closed": 1
+    },
+    {
+      "date": "2026-01-14",
+      "merged": 8,
+      "beads_closed": 7
+    },
+    {
+      "date": "2026-01-15",
+      "merged": 4,
+      "beads_closed": 5
+    }
+  ]
+}

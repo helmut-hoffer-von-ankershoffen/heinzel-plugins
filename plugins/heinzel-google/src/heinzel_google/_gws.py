@@ -682,6 +682,10 @@ class GoogleSession:
         """An independent snapshot of the owning plugin's effective settings."""
         return self._settings.model_copy(deep=True)
 
+    def signed_in_at(self) -> int:
+        """When `gws` last saved its sign-in (0 without one): what a cache of one account's answers is keyed by."""
+        return _saved_sign_in()
+
     def refused(self) -> bool:
         """Whether Google refused the saved sign-in on this process's latest answered request.
 

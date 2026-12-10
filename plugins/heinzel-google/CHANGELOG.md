@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.17
+
+With Heinzelmännchen 0.9.79, a meeting that is in several of your Google calendars (your own, a team calendar, a colleague's you can see) shows once, and a colleague's working location no longer shows as yours. With older Heinzelmännchen versions the Calendar stays as it was.
+
+## 0.9.16
+
+With Heinzelmännchen 0.9.79, each calendar event carries its own time zone, so a colleague's day off set from 00:00 to 00:00 in their zone shows as an all-day entry on its date instead of hours, and never counts as a meeting. Events marked as free in Google Calendar say so, and Heinzel no longer counts them as meetings. With older Heinzelmännchen versions the Calendar stays as it was.
+
+## 0.9.15
+
+With Heinzelmännchen 0.9.77, your Google Calendar working location shows as a marker on its day (home, an office or a place you named) instead of an all-day event, and you can change a day's working location from the calendar when Heinzel may write your calendar. Events you colored in Google Calendar, with one of its classic colors or your own custom colors, show their color. With older Heinzelmännchen versions the Calendar stays as it was.
+
+## 0.9.14
+
+Calendar events now carry what the Heinzel menu bar window shows on a meeting card (calendar contract 2): each guest's answer (accepted, declined, maybe, no answer) and whether they are optional, the booked rooms, the invitation's notes as plain text (cut at 2000 characters), and whether the event is private. A private or confidential event passes no notes and says so. The adapter also gives the Google Calendar web addresses of the day and week. Cores before 0.9.73 get the events as before.
+
 ## 0.9.13
 
 With Heinzelmännchen 0.9.75, Calendar events say what they are: a regular meeting, focus time, out of office, a working location (with its place), a birthday or an event from Gmail. Google Tasks due in the shown days appear as all-day tasks when your Google sign-in allows reading tasks. With older Heinzelmännchen versions the Calendar stays as it was.

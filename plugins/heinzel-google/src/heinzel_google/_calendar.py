@@ -16,16 +16,28 @@ is moved or cancelled only when the user organizes it (or its guests may change 
 setting the user's own attendee entry. Event ids are checked before they reach `gws`, so none can name another path.
 
 Each event carries its `kind` from Google's `eventType` (focus time, out of office, working location, birthday, from
-Gmail, else a regular one); a working location keeps its place in `location`. Google Tasks due in the window come
-from Tasks API v1 as all-day events of kind `task`, when the sign-in allows reading tasks; else they are skipped and
-that is logged once. A Core whose `Event` has no `kind` gets neither the kind nor the tasks.
+Gmail, else a regular one); a working location keeps its place in `location`, and on a Core with `working_location`
+(0.9.77) also as home, an office or a named place. `set_working_location` sets the whole day's place: it patches the
+day's all-day working-location entry, or inserts one (`calendar.events`, the scope every write needs). Google Tasks due
+in the window come from Tasks API v1 as all-day events of kind `task`, when the sign-in allows reading tasks; else they
+are skipped and that is logged once. A Core whose `Event` has no `kind` gets neither the kind nor the tasks.
+
+An event's color, on a Core with `color` (0.9.77), is its label's color (`eventLabelId`, the calendar's
+`labelProperties`, Google's custom colors) or its classic color (`colorId`, the `colors` endpoint), as `#rrggbb` with
+the label's or the color's name. Both definitions are read only when an event has a color, cached per sign-in for an
+hour, and need no scope beyond reading; a failed read leaves events uncolored, logged once.
+
+On a Core with `ical_uid` (0.9.79), each event also carries Google's `iCalUID` and, for an occurrence of a recurring
+event, its `originalStartTime`, so that Core shows a meeting several of the user's calendars hold once.
 """
 
+import html
 import logging
 import re
+import time as clock
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any, Literal, TypeGuard, cast
+from typing import TYPE_CHECKING, Any, Literal, TypeAlias, TypeGuard, cast
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -57,6 +69,8 @@ INSERT = ("calendar", "events", "insert")
 PATCH = ("calendar", "events", "patch")
 DELETE = ("calendar", "events", "delete")
 FREEBUSY = ("calendar", "freebusy", "query")
+COLORS = ("calendar", "colors", "get")
+CALENDAR_GET = ("calendar", "calendars", "get")
 API = "Google Calendar"
 _EVENT_ID = re.compile(r"^[A-Za-z0-9_-]{1,1024}$")
 """Google's event ids: base32hex, an occurrence's `_<time>Z` suffix; nothing that could name another path."""
@@ -83,6 +97,16 @@ _ANSWERS: dict[str, Literal["accepted", "declined", "tentative", "pending"]] = {
 }
 """Google's `responseStatus` in the protocol's words; anything else is `pending`."""
 
+MAX_DESCRIPTION = 2000
+"""Characters of an invitation's notes kept on an `Event` (calendar contract 2)."""
+MAX_ROOMS = 8
+_PRIVATE = frozenset({"private", "confidential"})
+"""Google's `visibility` values that mark an event private; its notes are never passed on."""
+_BREAKS = re.compile(r"<\s*(?:br\s*/?|/p|/div|/ul|/ol|/h[1-6]|/tr)\s*>", re.IGNORECASE)
+_BULLET = re.compile(r"<\s*li\b[^>]*>", re.IGNORECASE)
+_TAG = re.compile(r"<[^>]*>")
+_OPEN_DAY = "https://calendar.google.com/calendar/r"
+"""The Google Calendar web app; `/r/day/Y/M/D` and `/r/week/Y/M/D` open that day or the week around it."""
 _KINDS = {
     "outOfOffice": "out_of_office",
     "focusTime": "focus_time",
@@ -91,6 +115,28 @@ _KINDS = {
     "fromGmail": "from_gmail",
 }
 """Google's `eventType` in the protocol's `kind`; anything else (`default`, a new type) is `default`."""
+_PLACES = {"homeOffice": "home", "officeLocation": "office", "customLocation": "custom"}
+"""Google's `workingLocationProperties.type` in the protocol's `WorkingLocation.type`."""
+_GOOGLE_PLACES = {value: key for key, value in _PLACES.items()}
+MAX_PLACE = 100
+"""Characters of a working location's or a color's label kept (Core's `MAX_PLACE`)."""
+_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+_COLOR_NAMES = {
+    "1": "Lavender",
+    "2": "Sage",
+    "3": "Grape",
+    "4": "Flamingo",
+    "5": "Banana",
+    "6": "Tangerine",
+    "7": "Peacock",
+    "8": "Graphite",
+    "9": "Blueberry",
+    "10": "Basil",
+    "11": "Tomato",
+}
+"""The names Google Calendar shows for its eleven classic event colors; the `colors` endpoint gives only the hex."""
+COLORS_TTL = 3600.0
+"""Seconds the color definitions of one sign-in are kept."""
 _TASK_LINK = ("https://tasks.google.com/",)
 _TASK_KIND: dict[str, Any] = {"kind": "task"}
 _LOG = logging.getLogger(__name__)
@@ -101,6 +147,58 @@ type Json = dict[str, Any]
 def _kinds() -> bool:
     """Whether Core's `Event` has `kind` (Core 0.9.75 on); older Cores get neither kinds nor tasks."""
     return "kind" in Event.model_fields
+
+
+def _knows(field: str) -> bool:
+    """Whether the installed Core's `Event` has `field` (`working_location` and `color` from Core 0.9.77)."""
+    return field in Event.model_fields
+
+
+def _label(value: object) -> str | None:
+    """A label as one line of at most `MAX_PLACE` characters; none when empty."""
+    if not isinstance(value, str):
+        return None
+    return " ".join(clean_text(value).split())[:MAX_PLACE].strip() or None
+
+
+def _working_location(item: Json) -> dict[str, Any] | None:
+    """Core's `WorkingLocation` of a working-location event: home, an office (its label) or a named place.
+
+    A custom place without a label takes the event's title; none when Google names no type it knows.
+    """
+    where = _object(item.get("workingLocationProperties"))
+    kind = _PLACES.get(str(where.get("type") or ""))
+    if kind is None:
+        kind = next((value for key, value in _PLACES.items() if key in where), None)
+    if kind is None:
+        return None
+    if kind == "home":
+        return {"type": "home", "label": None}
+    label = _label(_object(where.get(_GOOGLE_PLACES[kind])).get("label"))
+    if kind == "custom":
+        label = label or _label(item.get("summary"))
+        if label is None:
+            return None
+    return {"type": kind, "label": label}
+
+
+Place: TypeAlias = Any  # noqa: UP040 - a run-time name, rebound below
+"""Core's `WorkingLocation` (0.9.77) where it exists, so the signature is the protocol's; anything before."""
+if not TYPE_CHECKING:
+    Place = getattr(heinzel, "WorkingLocation", Any)
+
+type Colors = dict[str, tuple[str, str | None]]
+"""Color definitions by key: `color:<colorId>` and `label:<eventLabelId>`, each as `#rrggbb` and its name."""
+
+
+def _color(item: Json, colors: Colors) -> dict[str, Any]:
+    """The event's `color` and `color_label`: its label's color first (it supersedes `colorId`), else its color."""
+    for key in (f"label:{item.get('eventLabelId') or ''}", f"color:{item.get('colorId') or ''}"):
+        if key.endswith(":") or key not in colors:
+            continue
+        hex_color, name = colors[key]
+        return {"color": hex_color.lower(), "color_label": name}
+    return {}
 
 
 def _place(item: Json) -> str:
@@ -168,6 +266,44 @@ def _person(value: Json) -> Participant:
     )
 
 
+def _invitee(value: Json) -> Participant:
+    """A guest with the answer Google reports; a plain `Participant` on a core before calendar contract 2."""
+    person = _person(value)
+    invitee = getattr(heinzel, "Invitee", None)
+    if invitee is None:
+        return person
+    answer = value.get("responseStatus")
+    return cast(
+        "Participant",
+        invitee(
+            name=person.name,
+            email=person.email,
+            response=_ANSWERS.get(str(answer)) if answer is not None else None,
+            optional=value.get("optional") is True,
+        ),
+    )
+
+
+def _rooms(item: Json) -> list[str]:
+    """The rooms and other resources of the event by display name, those that declined left out."""
+    names: list[str] = []
+    for guest in _objects(item.get("attendees")):
+        name = " ".join(clean_text(str(guest.get("displayName") or "")).split())
+        if guest.get("resource") is True and name and guest.get("responseStatus") != "declined" and name not in names:
+            names.append(name)
+    return names[:MAX_ROOMS]
+
+
+def _plain(text: object) -> str | None:
+    """An invitation's notes as plain text: Google sends HTML; tags go, line breaks and list items stay."""
+    if not isinstance(text, str):
+        return None
+    marked = _BULLET.sub("\n- ", _BREAKS.sub("\n", text.replace("\r\n", "\n")))
+    lines = [" ".join(clean_text(line).split()) for line in html.unescape(_TAG.sub("", marked)).split("\n")]
+    body = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    return body[:MAX_DESCRIPTION].rstrip() or None
+
+
 def _link(url: object) -> str | None:
     """A conferencing link without query or fragment (where passcodes live), or None.
 
@@ -209,8 +345,8 @@ def _conference(item: Json) -> tuple[str | None, str | None]:
     return None, _link(video.get("uri")) or _link(item.get("hangoutLink"))
 
 
-def _event(item: Json, zone: ZoneInfo | None) -> Event | None:
-    """One occurrence; None if it has no id or no time at all."""
+def _event(item: Json, zone: ZoneInfo | None, colors: Colors | None = None) -> Event | None:
+    """One occurrence; None if it has no id or no time at all. `colors` resolves its color, when the Core takes one."""
     event_id = item.get("id")
     if not isinstance(event_id, str) or not event_id:
         return None
@@ -220,7 +356,7 @@ def _event(item: Json, zone: ZoneInfo | None) -> Event | None:
     end = _when(item.get("end"), zone)
     # A cancelled occurrence may carry only its original start: it then lasts no time at all.
     finish = end[0] if end is not None else start[0]
-    attendees = [_person(a) for a in _objects(item.get("attendees")) if a.get("resource") is not True]
+    attendees = [_invitee(a) for a in _objects(item.get("attendees")) if a.get("resource") is not True]
     organizer = _object(item.get("organizer"))
     conference_id, conference_url = _conference(item)
     link = item.get("htmlLink")
@@ -229,7 +365,19 @@ def _event(item: Json, zone: ZoneInfo | None) -> Event | None:
     place = str(item.get("location") or "") or (_place(item) if kind == "working_location" else "")
     location = " ".join(clean_text(place).split())[:MAX_LOCATION]
     extra: dict[str, Any] = {"kind": kind} if _kinds() else {}
+    if kind == "working_location" and _knows("working_location"):
+        extra["working_location"] = _working_location(item)
+    if colors and _knows("color"):
+        extra |= _color(item, colors)
+    if _knows("timezone") and not start[1]:
+        # Its own zone decides whether 00:00 to 00:00 is a whole day: the event's, else the calendar's.
+        own = _zone(_object(item.get("start")).get("timeZone")) or zone
+        extra["timezone"] = None if own is None else own.key
+    if _knows("free"):
+        extra["free"] = item.get("transparency") == "transparent"
+    extra |= _identity(item, zone)
     return Event(
+        **_contract_two(item),
         id=clean_text(event_id),
         title=" ".join(clean_text(str(item.get("summary") or "(no title)")).split()),
         start=start[0],
@@ -248,6 +396,21 @@ def _event(item: Json, zone: ZoneInfo | None) -> Event | None:
         organized_by_user=organizer.get("self") is True,
         **extra,
     )
+
+
+def _identity(item: Json, zone: ZoneInfo | None) -> dict[str, Any]:
+    """What names the event in every calendar that holds it, for a Core that shows it once (Core 0.9.79 on).
+
+    `iCalUID` is the same in each copy; an occurrence of a recurring event adds its `originalStartTime`.
+    """
+    fields: dict[str, Any] = {}
+    uid = item.get("iCalUID")
+    if _knows("ical_uid") and isinstance(uid, str) and uid:
+        fields["ical_uid"] = uid
+    original = _when(item.get("originalStartTime"), zone)
+    if _knows("original_start") and original is not None:
+        fields["original_start"] = original[0]
+    return fields
 
 
 def _task(item: Json, zone: ZoneInfo | None) -> Event | None:
@@ -281,6 +444,29 @@ def _task(item: Json, zone: ZoneInfo | None) -> Event | None:
     )
 
 
+def _ymd(day: date) -> str:
+    return f"{day.year}/{day.month}/{day.day}"
+
+
+def _contract_two(item: Json) -> dict[str, Any]:
+    """The optional fields of calendar contract 2, only those the installed core's `Event` knows.
+
+    A private or confidential event passes no notes and says so in `withheld`.
+    """
+    known = heinzel.Event.model_fields
+    private = item.get("visibility") in _PRIVATE
+    fields: dict[str, Any] = {}
+    if "rooms" in known:
+        fields["rooms"] = _rooms(item)
+    if "description" in known and not private:
+        fields["description"] = _plain(item.get("description"))
+    if "private" in known:
+        fields["private"] = private
+    if "withheld" in known and private:
+        fields["withheld"] = ["description"]
+    return fields
+
+
 class GoogleCalendar:
     """Reads the signed-in user's Google calendars and writes to their primary calendar."""
 
@@ -288,6 +474,9 @@ class GoogleCalendar:
         """Build the adapter; the kernel injects the session."""
         self._session = session
         self._tasks_logged = False
+        self._colors_logged = False
+        self._colors: dict[str, tuple[float, Colors]] = {}  # by "palette" or "labels:<calendar>", for `_account`
+        self._account = 0  # the sign-in the cached colors belong to
 
     def events(self, window: Window) -> list[Event]:
         """The user's events that overlap `window`, recurrences expanded, cancelled ones included, by start.
@@ -297,6 +486,17 @@ class GoogleCalendar:
                 than the adapter reads at once (narrow it).
         """
         return self.events_for("primary", window)
+
+    def web(self, days: list[date]) -> Any:  # noqa: ANN401 - `CalendarWeb` exists from core 0.9.73
+        """The web app's day views for `days` and the week view of the first one; none on a core before contract 2."""
+        made = getattr(heinzel, "CalendarWeb", None)
+        if made is None or not days:
+            return None
+        return made(
+            label=API,
+            week=f"{_OPEN_DAY}/week/{_ymd(days[0])}",
+            days={day: f"{_OPEN_DAY}/day/{_ymd(day)}" for day in days},
+        )
 
     def calendars(self) -> list[heinzel.CalendarSource]:
         """List calendars for which Google allows reading events.
@@ -356,17 +556,69 @@ class GoogleCalendar:
         found: dict[str, Event] = {}  # by id: an edit between two pages may shift an occurrence
         pages = self._session.pages("Google Calendar", EVENTS, params, "the calendar in that window", "items")
         zone: ZoneInfo | None = None
+        read: list[Json] = []
         for items, page in pages:
             zone = _zone(page.get("timeZone")) or zone  # the calendar's zone, for all-day events
-            for item in items:
-                event = _event(item, zone)
-                if event is not None and event.start < until and (event.end > since or event.start >= since):
-                    found.setdefault(event.id, event)
+            read += items
+        colors = self._colors_for(calendar, read)
+        for item in read:
+            event = _event(item, zone, colors)
+            if event is not None and event.start < until and (event.end > since or event.start >= since):
+                found.setdefault(event.id, event)
         if _kinds() and calendar == "primary":  # tasks belong to the user, not to each calendar
             for event in self._tasks(since, until, zone):
                 if event.start < until and event.end > since:
                     found.setdefault(event.id, event)
         return sorted(found.values(), key=lambda e: (e.start, e.end, e.id))
+
+    def _colors_for(self, calendar: str, items: list[Json]) -> Colors:
+        """The color definitions `items` use, read once an hour per sign-in; none on a Core without `color`.
+
+        A read that fails leaves the events uncolored (logged once), so colors never break the calendar.
+        """
+        wanted = [
+            key
+            for key, field in (("palette", "colorId"), (f"labels:{calendar}", "eventLabelId"))
+            if any(item.get(field) for item in items)
+        ]
+        if not wanted or not _knows("color"):
+            return {}
+        account = self._session.signed_in_at()
+        if account != self._account:
+            self._colors, self._account = {}, account
+        found: Colors = {}
+        for key in wanted:
+            held = self._colors.get(key)
+            if held is None or clock.monotonic() - held[0] > COLORS_TTL:
+                held = (clock.monotonic(), self._read_colors(key))
+                self._colors[key] = held
+            found |= held[1]
+        return found
+
+    def _read_colors(self, key: str) -> Colors:
+        """Google's classic event colors (`palette`), or one calendar's event labels (`labels:<calendar>`)."""
+        try:
+            if key == "palette":
+                answer, _ = self._session.get(API, COLORS, {}, "your calendar colors")
+                palette: Colors = {}
+                for color_id, raw in _object(answer.get("event")).items():
+                    background = str(_object(raw).get("background"))
+                    if _HEX.fullmatch(background):
+                        palette[f"color:{color_id}"] = (background, _COLOR_NAMES.get(color_id))
+                return palette
+            calendar = key.removeprefix("labels:")
+            answer, _ = self._session.get(API, CALENDAR_GET, {"calendarId": calendar}, "your event labels")
+            labels = _objects(_object(answer.get("labelProperties")).get("eventLabels"))
+            return {
+                f"label:{label.get('id')}": (str(label.get("backgroundColor")), _label(label.get("name")))
+                for label in labels
+                if label.get("id") and _HEX.fullmatch(str(label.get("backgroundColor")))
+            }
+        except (HeinzelError, OSError, ValueError) as exc:  # colors never break the calendar
+            if not self._colors_logged:
+                self._colors_logged = True
+                _LOG.info("Google Calendar colors are not shown: %s", exc)
+            return {}
 
     def _tasks(self, since: datetime, until: datetime, zone: ZoneInfo | None) -> list[Event]:
         """Open Google Tasks due within the window, from every task list; none if the sign-in can't read tasks.
@@ -393,7 +645,7 @@ class GoogleCalendar:
                     asked = {**params, "tasklist": list_id}
                     for items, _ in self._session.pages(TASKS_API, TASKS, asked, "your tasks in that window", "items"):
                         found += [t for item in items if (t := _task(item, zone)) is not None]
-        except HeinzelError as exc:
+        except (HeinzelError, OSError, ValueError) as exc:  # tasks never break the calendar
             if not self._tasks_logged:
                 self._tasks_logged = True
                 _LOG.info("Google Tasks are not shown in the calendar: %s", exc)
@@ -525,6 +777,69 @@ class GoogleCalendar:
         body = {"attendees": [{**a, "responseStatus": response} if a.get("self") is True else a for a in attendees]}
         params = {"calendarId": "primary", "eventId": event, "sendUpdates": "all"}
         return self._written(self._session.write(API, PATCH, params, body, f"event {current.title!r}"))
+
+    def set_working_location(self, day: date, location: Place) -> Event:
+        """Make `location` (home, an office or a named place) the working location of the whole of `day`.
+
+        The day's all-day working-location entry in the primary calendar is changed, or one is added when there is
+        none; part-day entries stay as they are.
+
+        Raises:
+            HeinzelError: If the place is malformed, the sign-in lacks the write scope, or Google refuses.
+        """
+        kind = getattr(location, "type", None)
+        label = _label(getattr(location, "label", None)) if kind != "home" else None
+        if kind not in _GOOGLE_PLACES or (kind == "custom" and label is None):
+            msg = "Say where you work: home, an office, or a place you name."
+            raise HeinzelError(msg)
+        google = _GOOGLE_PLACES[kind]
+        place = {} if kind == "home" else ({"label": label} if label else {})
+        summary = label or ("Home" if kind == "home" else "Office")
+        current = self._day_location(day)
+        if current is not None:
+            others = {key: None for key in _PLACES if key != google}  # patch: clear the place it had
+            body: dict[str, object] = {
+                "summary": summary,
+                "workingLocationProperties": {"type": google, google: place, **others},
+            }
+            params = {"calendarId": "primary", "eventId": current}
+            return self._written(self._session.write(API, PATCH, params, body, f"your working location on {day}"))
+        body = {
+            "id": uuid.uuid4().hex,  # a retried insert is refused as a duplicate, never doubled
+            "eventType": "workingLocation",
+            "summary": summary,
+            "visibility": "public",
+            "transparency": "transparent",
+            "start": {"date": day.isoformat()},
+            "end": {"date": (day + timedelta(days=1)).isoformat()},
+            "workingLocationProperties": {"type": google, google: place},
+        }
+        return self._written(
+            self._session.write(API, INSERT, {"calendarId": "primary"}, body, f"your working location on {day}")
+        )
+
+    def _day_location(self, day: date) -> str | None:
+        """The id of `day`'s all-day working-location entry (an occurrence of a weekly one too); none without one."""
+        params: dict[str, object] = {
+            "calendarId": "primary",
+            "eventTypes": "workingLocation",
+            "timeMin": _stamp(datetime.combine(day - timedelta(days=1), time(), tzinfo=UTC)),
+            "timeMax": _stamp(datetime.combine(day + timedelta(days=2), time(), tzinfo=UTC)),
+            "singleEvents": True,
+            "maxResults": 50,
+        }
+        for items, _ in self._session.pages(API, EVENTS, params, f"your working location on {day}", "items"):
+            for item in items:
+                event_id = item.get("id")
+                if (
+                    item.get("eventType") == "workingLocation"
+                    and item.get("status") != "cancelled"
+                    and _object(item.get("start")).get("date") == day.isoformat()
+                    and isinstance(event_id, str)
+                    and _EVENT_ID.fullmatch(event_id)
+                ):
+                    return event_id
+        return None
 
     def _item(self, event: str) -> Json:
         if not _EVENT_ID.fullmatch(event):

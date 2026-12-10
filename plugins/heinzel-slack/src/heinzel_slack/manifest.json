@@ -14,7 +14,10 @@
     "bot_user": {"display_name": "heinzel", "always_online": false}
   },
   "oauth_config": {
-    "scopes": {"bot": ["channels:history", "channels:read", "chat:write", "im:history", "im:write", "users:read"]}
+    "redirect_urls": ["http://localhost:8749/auth/slack"],
+    "scopes": {
+      "bot": ["channels:history", "channels:read", "chat:write", "im:history", "im:write", "users:read", "users:read.email"]
+    }
   },
   "settings": {
     "interactivity": {"is_enabled": true},

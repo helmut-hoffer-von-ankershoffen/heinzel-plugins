@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+
+The Issues card opens the Issues page from an Open button in its corner (Heinzel 0.9.78 and later; older cores show no button).
+
 ## 0.3.1
 
 - The plugin-local `make` targets use the current plugin tools (0.4.2), so `make check-fast` no longer stops on

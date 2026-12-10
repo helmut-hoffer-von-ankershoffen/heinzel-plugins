@@ -1,3 +1,4 @@
+import inspect
 import tomllib
 
 import pytest
@@ -327,3 +328,71 @@ def test_older_hosts_keep_the_primary_designation_without_new_fields(monkeypatch
     assert item.detail[0].text == "UTC (Primary)"
     assert item.detail[0].icon is None
     assert item.detail[0].secondary
+
+
+def _zone_times(count: int) -> list[ZoneTime]:
+    names = ["Europe/Berlin", "America/New_York", "Asia/Singapore", "Asia/Tokyo", "Europe/Lisbon", "UTC"]
+    names += ["America/Chicago", "Asia/Kolkata", "Australia/Sydney"]
+    return [
+        ZoneTime(zone=name, time="", hours=(9, 18), working=False, primary=index == 0)
+        for index, name in enumerate(names[:count])
+    ]
+
+
+def test_the_world_clock_list_has_a_line_per_zone_with_a_ticking_time(monkeypatch):
+    from datetime import UTC, datetime
+
+    from heinzel import ListEntry
+
+    import heinzel_clock
+
+    monkeypatch.setattr(heinzel_clock, "_now", lambda: datetime(2026, 10, 26, 8, 30, tzinfo=UTC))
+    assert heinzel_clock.zones_list([]) is None
+    widget = heinzel_clock.zones_list(_zone_times(3))
+    assert widget.title == "World clock"
+    assert [entry.detail for entry in widget.items] == [
+        "8 h 30 min of work left",
+        "Work starts in 4 h 30 min",
+        "1 h 30 min of work left",
+    ]
+    assert [entry.tone for entry in widget.items] == ["ok", "neutral", "ok"]
+    assert all(entry.effect == Navigate(path="/?panel=clock:world-clock") for entry in widget.items)
+    if "live" in ListEntry.model_fields:
+        assert [entry.text for entry in widget.items] == ["Berlin", "New York", "Singapore"]
+        assert [entry.live for entry in widget.items] == [LiveClock(zone=z.zone) for z in _zone_times(3)]
+    else:  # a core before 0.9.73 cannot tick: the time is in the text
+        assert [entry.text for entry in widget.items] == ["Berlin 09:30", "New York 04:30", "Singapore 16:30"]
+
+
+def test_nine_zones_show_eight_lines_primary_first():
+    import heinzel_clock
+
+    widget = heinzel_clock.zones_list(_zone_times(9))
+    assert len(widget.items) == 8
+    assert widget.items[0].text.startswith("Berlin")
+
+
+def test_the_zone_list_is_a_menu_bar_section_and_not_on_today_where_the_core_knows_how():
+    from heinzel import WidgetLet
+
+    from heinzel_clock import module
+
+    lets = {let.name: let for let in module.lets if isinstance(let, WidgetLet)}
+    assert set(lets) == {"at-work", "zones"}
+    assert lets["at-work"].slots.get("today", True) is True
+    if hasattr(lets["zones"], "menu_bar"):
+        assert lets["zones"].menu_bar == "medium"
+        assert lets["zones"].slots["today"] is False
+    else:
+        assert "menu_bar" not in inspect.signature(module.widget).parameters
+
+
+def test_the_world_clock_list_says_after_work_and_weekend(monkeypatch):
+    from datetime import UTC, datetime
+
+    import heinzel_clock
+
+    monkeypatch.setattr(heinzel_clock, "_now", lambda: datetime(2026, 10, 30, 20, 0, tzinfo=UTC))
+    details = [entry.detail for entry in heinzel_clock.zones_list(_zone_times(3)).items]
+    # Friday 30 October 2026, 20:00 UTC: 21:00 in Berlin, 16:00 in New York, Saturday 04:00 in Singapore.
+    assert details == ["After work", "2 h of work left", "Weekend"]

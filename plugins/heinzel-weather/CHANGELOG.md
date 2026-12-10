@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.1
+
+"Weather today" and "Temperature today" open the weather page from an Open button in their corner (Heinzel 0.9.78 and later; older cores show no button).
+
+## 0.7.0
+
+The two weather widgets, "Weather today" and "Temperature today", can be shown as sections of the menu bar window (Heinzel 0.9.73 and later; older cores ignore this).
+
 ## 0.6.0
 
 Today shows one weather card instead of two: the Heinzel dressed for the weather, the temperature now, the sky, what it feels like and what it wears, and the next three days (low to high, rain chance, an icon with the sky in words, which is also its tooltip). On a phone the days wrap under the figure. If you had hidden or shown the old forecast card, the one card keeps that choice. The footer and sidebar temperature stay as they were. Needs Heinzel Core 0.9.59.

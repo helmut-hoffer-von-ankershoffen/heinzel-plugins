@@ -88,7 +88,8 @@ def test_a_requester_reads_events_through_the_bound_adapter(google_kernel, works
         "81234567890",
         "https://zoom.us/j/81234567890",
     )
-    assert [{"name": a["name"], "email": a["email"]} for a in event["attendees"]] == [
+    # Core 0.9.73 adds `response` and `optional` to every attendee; the name and address are what this adapter sets.
+    assert [{key: guest[key] for key in ("name", "email")} for guest in event["attendees"]] == [
         {"name": "Ada", "email": "ada@example.com"}
     ]
 

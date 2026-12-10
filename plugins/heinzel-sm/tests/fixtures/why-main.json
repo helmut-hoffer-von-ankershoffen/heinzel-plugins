@@ -1,0 +1,29 @@
+{
+  "notes": [],
+  "queue_state": "red",
+  "queue_would_record": {},
+  "read_only": true,
+  "runs": [
+    {
+      "conclusion": "failure",
+      "created": "2026-01-15T10:00:00Z",
+      "failing": [
+        "End-to-end web-3 (ubuntu-24.04)",
+        "CI OK"
+      ],
+      "head": "fedcba98",
+      "run": 9100000201,
+      "status": "completed",
+      "title": "CI fedcba98"
+    },
+    {
+      "conclusion": "success",
+      "created": "2026-01-15T08:00:00Z",
+      "failing": [],
+      "head": "76543210",
+      "run": 9100000200,
+      "status": "completed",
+      "title": "CI 76543210"
+    }
+  ]
+}

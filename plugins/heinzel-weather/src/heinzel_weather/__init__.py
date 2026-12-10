@@ -10,9 +10,10 @@ Today card with the dressed Heinzelmännchen, the temperature now and the next t
 says what the Heinzelmännchen wears for it (an umbrella, sunglasses, a scarf): the `accessories` of its avatar.
 """
 
+import inspect
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from heinzel import (
     Avatar,
@@ -282,19 +283,29 @@ def observe(service: WeatherService) -> Observation:
     return service.observation()
 
 
+def _menu_bar_options() -> dict[str, Any]:
+    """Show a widget in the menu bar window, on a core that knows `menu_bar` (0.9.73); older cores get nothing.
+
+    The same core check gives each card the weather page as its detail page (`detail`, 0.9.78): the card's Open button
+    goes there. Older cores show no Open button.
+    """
+    known = inspect.signature(module.widget).parameters
+    return {key: value for key, value in {"menu_bar": "medium", "detail": ROUTE}.items() if key in known}
+
+
 @module.status(source="ui", name="weather-now", refresh="15m", slots={"footer": True, "sidebar": True})
 def current_weather(value: UiWeather) -> StatusItem:
     """Show the current condition and temperature in the footer and sidebar."""
     return _weather_status(value)
 
 
-@module.widget(source="ui", name="weather-today", refresh="15m", replaces=("forecast-today",))
+@module.widget(source="ui", name="weather-today", refresh="15m", replaces=("forecast-today",), **_menu_bar_options())
 def today_weather(value: UiWeather) -> GraphicWidget | None:
     """Show the weather on Today in one card: the dressed figure, the temperature now and the next three days."""
     return _weather_card(value)
 
 
-@module.widget(source="ui", name="temperature-today", refresh="15m")
+@module.widget(source="ui", name="temperature-today", refresh="15m", **_menu_bar_options())
 def temperature_today(value: UiWeather) -> ChartWidget | None:
     """Show the temperature over the next hours with the chance of rain, and a marker for now."""
     return _temperature_chart(value)
