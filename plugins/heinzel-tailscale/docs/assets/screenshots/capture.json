@@ -1,20 +1,20 @@
 {
   "format": 2,
   "plugin": "heinzel-tailscale",
-  "core_version": "0.9.58",
+  "core_version": "0.9.80",
   "inputs_sha256": "f2f3bb1b6b47eca6ee6b56743053fda4b59870887cf1a30bf1b48476ba563d65",
   "images": {
     "docs/assets/screenshots/sharing-existing-private.png": "4e27238cea3a206b1833b7ebc49aa8e6dfcd6821c9208cddeb71098293d5fe70",
-    "docs/assets/screenshots/sharing-ready.png": "7d9d12d0402ae4667fcd272081736c8d7b21b86128857fa8d12b06b28ea95034",
-    "docs/assets/screenshots/sharing-request-cli.png": "f734cd02c4b7b74d9ad129da4a0a12a3d32b55a0128b70c7058d73444703100e",
+    "docs/assets/screenshots/sharing-ready.png": "188be032bf7439443928c52abaf5db513a80e66375b1252c25ad834b61c83382",
+    "docs/assets/screenshots/sharing-request-cli.png": "4197ebd29c146919143adcbddea1d989f205f9af41d306909e3a6723317e59e1",
     "docs/assets/screenshots/sharing-off.png": "fe29397d9128ef60bfaa5732c69b240a7566855f2d247630c3eb65a849f2aa1a",
     "docs/assets/screenshots/sharing-off-cli.png": "a8eb54c75a6c6d6f2dbe641151bb8a80071fbfbb302b8005a44148f99e610aaf"
   },
   "transcripts": {
-    "sharing-existing-private.txt": "393483ec7df3fa9a93f7bc11956b22844663cff0efaef1347c5b0c5e2efb3a33",
-    "sharing-ready.txt": "bcd0fa6105d087217d2bfa5f93f99438e819a621ad881bb718017708f8d3d132",
-    "sharing-request-cli.txt": "94137e54e37a1d63cafcc8c9ed58e5065157f597b607c78fda7b214adf5a6f8f",
-    "sharing-off.txt": "b0a0ac9d4a4db0bf77277cfcc6216a20274e604e581d51ead0af462f2dc74c15",
+    "sharing-existing-private.txt": "19d7898215de5ccd342acbb369aae69dcb00b18d06082ff6ded32d0e2bb1a24b",
+    "sharing-ready.txt": "982d2429e55cdb483ee88f8624697c99790a00a0a22542a7a629992fb681b2eb",
+    "sharing-request-cli.txt": "1562402903db7256175e5ab588e9bcc0d77c4bb8ba5ceae5d6802d88d5402123",
+    "sharing-off.txt": "83565e4de5b081976f0d2da1a2f37423ec3c05845b6b3300235ee2d1255afb3b",
     "sharing-off-cli.txt": "cf49c8bdefcb23c7b464e229ae6e18bbd8f639abb0121bf570e3e30b631fc8b0"
   }
 }
