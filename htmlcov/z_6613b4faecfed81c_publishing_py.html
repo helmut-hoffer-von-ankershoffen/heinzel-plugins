@@ -56,10 +56,10 @@
         </aside>
         <h2>
             <span class="text">310 statements &nbsp;</span>
-            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">298<span class="text"> run</span></button>
-            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">12<span class="text"> missing</span></button>
+            <button type="button" class="run button_toggle_run" value="run" data-shortcut="r" title="Toggle lines run">299<span class="text"> run</span></button>
+            <button type="button" class="mis show_mis button_toggle_mis" value="mis" data-shortcut="m" title="Toggle lines missing">11<span class="text"> missing</span></button>
             <button type="button" class="exc show_exc button_toggle_exc" value="exc" data-shortcut="x" title="Toggle lines excluded">0<span class="text"> excluded</span></button>
-            <button type="button" class="par run show_par button_toggle_par" value="par" data-shortcut="p" title="Toggle lines partially run">9<span class="text"> partial</span></button>
+            <button type="button" class="par run show_par button_toggle_par" value="par" data-shortcut="p" title="Toggle lines partially run">7<span class="text"> partial</span></button>
         </h2>
         <p class="text">
             <a id="prevFileLink" class="nav" href="z_6613b4faecfed81c_privacy_py.html">&#xab; prev</a> &nbsp; &nbsp;
@@ -67,7 +67,7 @@
             <a id="nextFileLink" class="nav" href="z_6613b4faecfed81c_vendor_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-10 07:14 +0000
+            created at 2026-12-10 09:14 +0000
         </p>
         <aside class="hidden">
             <button type="button" class="button_next_chunk" data-shortcut="j"></button>
@@ -136,9 +136,9 @@
     <p class="pln"><span class="n"><a id="t52" href="#t52">52</a></span><span class="t">    <span class="str">&quot;&quot;&quot;Whether a failed try may be repeated: a 429/5xx or a transport error, never a certificate failure or the last.&quot;&quot;&quot;</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t53" href="#t53">53</a></span><span class="t">    <span class="key">if</span> <span class="nam">attempt</span> <span class="op">&gt;=</span> <span class="nam">FETCH_ATTEMPTS</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t54" href="#t54">54</a></span><span class="t">        <span class="key">return</span> <span class="key">False</span>&nbsp;</span><span class="r"></span></p>
-    <p class="par run show_par"><span class="n"><a id="t55" href="#t55">55</a></span><span class="t">    <span class="key">if</span> <span class="nam">isinstance</span><span class="op">(</span><span class="nam">error</span><span class="op">,</span> <span class="nam">HTTPError</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"><span class="annotate short">55&#x202F;&#x219B;&#x202F;57</span><span class="annotate long">line 55 didn't jump to line 57 because the condition on line 55 was always true</span></span></p>
+    <p class="run"><span class="n"><a id="t55" href="#t55">55</a></span><span class="t">    <span class="key">if</span> <span class="nam">isinstance</span><span class="op">(</span><span class="nam">error</span><span class="op">,</span> <span class="nam">HTTPError</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t56" href="#t56">56</a></span><span class="t">        <span class="key">return</span> <span class="nam">error</span><span class="op">.</span><span class="nam">code</span> <span class="key">in</span> <span class="nam">TRANSIENT_HTTP</span>&nbsp;</span><span class="r"></span></p>
-    <p class="mis show_mis"><span class="n"><a id="t57" href="#t57">57</a></span><span class="t">    <span class="key">return</span> <span class="key">not</span> <span class="nam">isinstance</span><span class="op">(</span><span class="nam">getattr</span><span class="op">(</span><span class="nam">error</span><span class="op">,</span> <span class="str">&quot;reason&quot;</span><span class="op">,</span> <span class="nam">error</span><span class="op">)</span><span class="op">,</span> <span class="nam">ssl</span><span class="op">.</span><span class="nam">SSLCertVerificationError</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
+    <p class="run"><span class="n"><a id="t57" href="#t57">57</a></span><span class="t">    <span class="key">return</span> <span class="key">not</span> <span class="nam">isinstance</span><span class="op">(</span><span class="nam">getattr</span><span class="op">(</span><span class="nam">error</span><span class="op">,</span> <span class="str">&quot;reason&quot;</span><span class="op">,</span> <span class="nam">error</span><span class="op">)</span><span class="op">,</span> <span class="nam">ssl</span><span class="op">.</span><span class="nam">SSLCertVerificationError</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t58" href="#t58">58</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="pln"><span class="n"><a id="t59" href="#t59">59</a></span><span class="t">&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t60" href="#t60">60</a></span><span class="t"><span class="key">def</span> <span class="nam">fetch_bytes</span><span class="op">(</span>&nbsp;</span><span class="r"></span></p>
@@ -163,7 +163,7 @@
     <p class="run"><span class="n"><a id="t79" href="#t79">79</a></span><span class="t">                    <span class="key">raise</span> <span class="nam">ValueError</span><span class="op">(</span><span class="str">&quot;The release download redirected away from HTTPS&quot;</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t80" href="#t80">80</a></span><span class="t">                <span class="key">return</span> <span class="nam">response</span><span class="op">.</span><span class="nam">url</span><span class="op">,</span> <span class="nam">response</span><span class="op">.</span><span class="nam">read</span><span class="op">(</span><span class="nam">limit</span> <span class="op">+</span> <span class="num">1</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t81" href="#t81">81</a></span><span class="t">        <span class="key">except</span> <span class="op">(</span><span class="nam">OSError</span><span class="op">,</span> <span class="nam">http</span><span class="op">.</span><span class="nam">client</span><span class="op">.</span><span class="nam">HTTPException</span><span class="op">)</span> <span class="key">as</span> <span class="nam">error</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
-    <p class="par run show_par"><span class="n"><a id="t82" href="#t82">82</a></span><span class="t">            <span class="key">if</span> <span class="nam">isinstance</span><span class="op">(</span><span class="nam">error</span><span class="op">,</span> <span class="nam">HTTPError</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"><span class="annotate short">82&#x202F;&#x219B;&#x202F;84</span><span class="annotate long">line 82 didn't jump to line 84 because the condition on line 82 was always true</span></span></p>
+    <p class="run"><span class="n"><a id="t82" href="#t82">82</a></span><span class="t">            <span class="key">if</span> <span class="nam">isinstance</span><span class="op">(</span><span class="nam">error</span><span class="op">,</span> <span class="nam">HTTPError</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t83" href="#t83">83</a></span><span class="t">                <span class="nam">error</span><span class="op">.</span><span class="nam">close</span><span class="op">(</span><span class="op">)</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t84" href="#t84">84</a></span><span class="t">            <span class="key">if</span> <span class="key">not</span> <span class="nam">_retryable</span><span class="op">(</span><span class="nam">error</span><span class="op">,</span> <span class="nam">attempt</span><span class="op">)</span><span class="op">:</span>&nbsp;</span><span class="r"></span></p>
     <p class="run"><span class="n"><a id="t85" href="#t85">85</a></span><span class="t">                <span class="key">raise</span>&nbsp;</span><span class="r"></span></p>
@@ -556,7 +556,7 @@
             <a class="nav" href="z_6613b4faecfed81c_vendor_py.html">&#xbb; next</a>
             &nbsp; &nbsp; &nbsp;
             <a class="nav" href="https://coverage.readthedocs.io/en/7.17.5">coverage.py v7.17.5</a>,
-            created at 2026-12-10 07:14 +0000
+            created at 2026-12-10 09:14 +0000
         </p>
     </div>
 </footer>
