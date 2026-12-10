@@ -80,8 +80,9 @@ def test_a_stale_answer_is_served_at_once_while_one_refresh_runs(settings):
     first = client.read("release")
     clock.now += 120
     assert client.read("release") is first  # served stale, without waiting for sm
-    for _ in range(200):
-        if len(run.sm_calls()) == 2:
+    gate = client._running[("release",)]
+    for _ in range(500):  # the refresh holds its gate until the new answer is stored
+        if len(run.sm_calls()) == 2 and not gate.locked():
             break
         time.sleep(0.01)
     assert run.sm_calls() == [["release"], ["release"]]
