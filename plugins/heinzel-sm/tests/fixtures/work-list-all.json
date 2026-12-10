@@ -1,0 +1,116 @@
+{
+  "view": "all",
+  "rows": [
+    {
+      "bead": "ex-7q2",
+      "title": "Widgets flicker after waking from sleep",
+      "priority": 1,
+      "assignee": "",
+      "due": "",
+      "kind": "bug",
+      "status": "open",
+      "phase": "build",
+      "repo": [
+        "core"
+      ],
+      "area": [
+        "widget"
+      ],
+      "created": "2026-01-09T08:12:00Z",
+      "updated": "2026-01-15T07:00:00Z",
+      "description": "After the Mac wakes, each widget blinks twice.\n\n## Steps to Reproduce\n\n1. Put the Mac to sleep\n2. Wake it\n\n## Expected\n\nWidgets stay still.\n\n## Actual\n\nThey blink.",
+      "notes": [
+        {
+          "at": "2026-01-12T10:00:00Z",
+          "text": "Seen on two Macs."
+        }
+      ]
+    },
+    {
+      "bead": "ex-3k9",
+      "title": "Show the forecast as a chart on the phone",
+      "priority": 2,
+      "assignee": "builder",
+      "due": "",
+      "kind": "feature",
+      "status": "in_progress",
+      "phase": "build",
+      "repo": [
+        "core"
+      ],
+      "area": [
+        "ui",
+        "widget"
+      ],
+      "created": "2026-01-11T09:00:00Z",
+      "updated": "2026-01-15T09:10:00Z",
+      "description": "A bar chart of the next 12 hours.",
+      "notes": []
+    },
+    {
+      "bead": "ex-5m1",
+      "title": "Explain the tides plugin settings in the README",
+      "priority": 3,
+      "assignee": "",
+      "due": "2026-01-20",
+      "kind": "documentation",
+      "status": "open",
+      "phase": "idea",
+      "repo": [
+        "plugin"
+      ],
+      "area": [
+        "copy"
+      ],
+      "created": "2026-01-14T15:30:00Z",
+      "updated": "2026-01-14T15:30:00Z",
+      "description": "Each setting with one example.",
+      "notes": []
+    },
+    {
+      "bead": "ex-8d4",
+      "title": "Queue shows a stale reason after a rerun",
+      "priority": 1,
+      "assignee": "",
+      "due": "",
+      "kind": "bug",
+      "status": "open",
+      "phase": "triage",
+      "repo": [
+        "sm"
+      ],
+      "area": [
+        "queue"
+      ],
+      "created": "2026-01-13T11:00:00Z",
+      "updated": "2026-01-14T08:00:00Z",
+      "description": "The reason stays after CI turned green.",
+      "notes": []
+    },
+    {
+      "bead": "ex-2a6",
+      "title": "Rename the release stages for clarity",
+      "priority": 2,
+      "assignee": "",
+      "due": "",
+      "kind": "chore",
+      "status": "closed",
+      "phase": "",
+      "repo": [
+        "sm"
+      ],
+      "area": [
+        "release"
+      ],
+      "created": "2026-01-05T10:00:00Z",
+      "updated": "2026-01-10T10:00:00Z",
+      "description": "Shorter stage names.",
+      "notes": [
+        {
+          "at": "2026-01-10T10:00:00Z",
+          "text": "Closed: live in 1.4.2."
+        }
+      ]
+    }
+  ]
+}

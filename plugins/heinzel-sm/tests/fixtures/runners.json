@@ -5,20 +5,22 @@
       "labels": [
         "self-hosted",
         "macOS",
-        "mini-pro"
+        "heinzel-mac"
       ],
       "status": "online",
-      "busy": true
+      "busy": true,
+      "host": "build-mac"
     },
     {
       "name": "runner-b",
       "labels": [
         "self-hosted",
         "macOS",
-        "mini-pro"
+        "heinzel-mac"
       ],
       "status": "online",
-      "busy": false
+      "busy": false,
+      "host": "build-mac"
     },
     {
       "name": "runner-c",
@@ -27,7 +29,8 @@
         "linux"
       ],
       "status": "offline",
-      "busy": false
+      "busy": false,
+      "host": "build-linux"
     }
   ],
   "jobs_now": [
@@ -35,15 +38,17 @@
       "run": 9100000301,
       "job": "macOS-specific tests",
       "repo": "example-org/heinzel",
-      "label": "mini-pro",
-      "started": "2026-01-15T10:02:00Z"
+      "label": "heinzel-mac",
+      "started": "2026-01-15T10:02:00Z",
+      "host": "build-mac"
     },
     {
       "run": 9100000302,
       "job": "Lint",
       "repo": "example-org/heinzel",
       "label": "ubuntu-latest",
-      "started": "2026-01-15T10:03:00Z"
+      "started": "2026-01-15T10:03:00Z",
+      "host": ""
     }
   ],
   "jobs_24h": {
@@ -55,18 +60,20 @@
       {
         "job": "End-to-end web-1",
         "repo": "example-org/heinzel",
-        "label": "mini-pro",
+        "label": "heinzel-mac",
         "conclusion": "failure",
         "started": "2026-01-15T09:00:00Z",
-        "minutes": 14.5
+        "minutes": 14.5,
+        "host": "build-mac"
       },
       {
         "job": "Unit",
         "repo": "example-org/steuermaschine",
-        "label": "mini-pro",
+        "label": "heinzel-mac",
         "conclusion": "success",
         "started": "2026-01-15T09:30:00Z",
-        "minutes": 3
+        "minutes": 3,
+        "host": "build-mac"
       }
     ]
   },

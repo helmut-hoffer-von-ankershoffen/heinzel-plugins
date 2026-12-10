@@ -2,7 +2,14 @@ Skip to content
 M
 Merge queue
 
-Merge queue
+Steuermaschine
+
+Releases
+Queue
+Activity
+Runners
+Beads
+Chat
 
 ■ Problem 3 in the queue · main CI red
 
@@ -36,7 +43,7 @@ behind main: update it, then ship the new head
 
 Read 1/15/2026, 11:05:00 AM · From sm why, sm queue list, sm why main (read only)
 
-v0.9.78
+v0.9.79
 Updates, off
 0
 System health, warning

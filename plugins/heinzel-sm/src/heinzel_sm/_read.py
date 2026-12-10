@@ -1,13 +1,35 @@
 """Turn sm's JSON answers into the three subjects; no GitHub logic of its own."""
 
 import re
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, Literal, cast
 
 from pydantic import ValidationError
 
-from heinzel_sm._models import Job, MainCi, Problem, Queue, QueueItem, Releases, Runner, Runners, Stage
-from heinzel_sm._sm import VERSION, Answer, SmClient
+from heinzel_sm._models import (
+    Activity,
+    Bead,
+    Beads,
+    Choice,
+    Host,
+    Job,
+    MainCi,
+    Problem,
+    PrRow,
+    Queue,
+    QueueItem,
+    Releases,
+    RepoActivity,
+    Runner,
+    Runners,
+    Speed,
+    Stage,
+    TrendDay,
+    UrgentBead,
+    Wait,
+)
+from heinzel_sm._sm import KINDS, REPOS, SEVERITIES, SIZES, VERSION, Answer, SmClient, runners_command
 
 TAIL = re.compile(r"^(?P<version>[0-9]+\.[0-9]+\.[0-9]+) tail: (?P<state>[^,]+)")
 """A line of `sm release`'s `tails`, e.g. `0.9.78 tail: ACCEPTED, acceptance run 48228068951`."""
@@ -177,9 +199,11 @@ def _number(value: object) -> float | None:
     return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
 
 
-def runners(client: SmClient, label: str) -> Runners:
-    """Self-hosted runners, jobs and the hosted macOS wait from `sm status --runners`."""
-    answer = client.read("status", "--runners")
+def runners(client: SmClient, label: str, hosts: Sequence[str] = ()) -> Runners:
+    """Self-hosted runners, jobs, VM hosts and waits from `sm status --runners [--host NAME]...`."""
+    answer = client.read(*runners_command(hosts))
+    if answer.problem is not None and answer.problem.kind == "outdated" and "--host" in answer.problem.message:
+        answer = client.read("status", "--runners")  # an sm before `--host`: the runners without host detail
     if answer.problem is not None or answer.data is None:
         return Runners(problem=answer.problem, label=label, read_at=answer.read_at)
     data = answer.data
@@ -188,6 +212,14 @@ def runners(client: SmClient, label: str) -> Runners:
         now = [Job.model_validate(job) for job in _list(data.get("jobs_now"))]
         day = _dict(data.get("jobs_24h"))
         recent = [Job.model_validate(job) for job in _list(day.get("jobs"))]
+        vm_hosts = [Host.model_validate(host) for host in _list(data.get("hosts"))]
+        if not vm_hosts and data.get("host"):
+            vm_hosts = [Host.model_validate(data["host"])]
+        waits, speed = _dict(data.get("waits")), _dict(data.get("speed_7d"))
+        wait_hosted = Wait.model_validate(waits["hosted"]) if waits.get("hosted") else None
+        wait_self = Wait.model_validate(waits["self_hosted"]) if waits.get("self_hosted") else None
+        speed_hosted = Speed.model_validate(speed["hosted"]) if speed.get("hosted") else None
+        speed_self = Speed.model_validate(speed["self_hosted"]) if speed.get("self_hosted") else None
     except ValidationError as error:
         problem = Problem(kind="failed", message=f"sm status --runners answered in an unknown shape: {error.title}.")
         return Runners(problem=problem, label=label, read_at=answer.read_at)
@@ -206,4 +238,103 @@ def runners(client: SmClient, label: str) -> Runners:
         macos_queued=int(queued) if queued is not None else None,
         macos_wait_median=_number(hosted.get("wait_minutes_median")),
         macos_wait_max=_number(hosted.get("wait_minutes_max")),
+        hosts=vm_hosts,
+        wait_hosted=wait_hosted,
+        wait_self_hosted=wait_self,
+        speed_hosted=speed_hosted,
+        speed_self_hosted=speed_self,
     )
+
+
+def _ints(value: object) -> dict[str, int]:
+    return {str(key): int(number) for key, number in _dict(value).items() if _number(number) is not None}
+
+
+def activity(client: SmClient) -> Activity:
+    """Pull request and bead statistics, per repository, and the 14-day trend (`sm status --activity`)."""
+    answer = client.read("status", "--activity")
+    if answer.problem is not None or answer.data is None:
+        return Activity(problem=answer.problem, read_at=answer.read_at)
+    prs, beads = _dict(answer.data.get("prs")), _dict(answer.data.get("beads"))
+    state = _ints(prs.get("open"))
+    try:
+        repos = {row.repo: row for row in map(RepoActivity.model_validate, _list(prs.get("repos")))}
+        for row in _list(beads.get("repos")):
+            counts = _dict(row)
+            name = str(counts.get("repo", ""))
+            merged = repos.get(name, RepoActivity(repo=name))
+            repos[name] = merged.model_copy(
+                update={
+                    "beads_open": int(_number(counts.get("open")) or 0),
+                    "beads_opened_today": int(_number(counts.get("opened_today")) or 0),
+                    "beads_closed_today": int(_number(counts.get("closed_today")) or 0),
+                }
+            )
+        urgent = _dict(beads.get("oldest_urgent"))
+        return Activity(
+            read_at=answer.read_at,
+            merged_today=int(_number(prs.get("merged_today")) or 0),
+            merged_week=int(_number(prs.get("merged_week")) or 0),
+            opened_today=int(_number(prs.get("opened_today")) or 0),
+            opened_week=int(_number(prs.get("opened_week")) or 0),
+            ready=state.get("ready", 0),
+            needs_work=state.get("needs_work", 0),
+            held=state.get("held", 0),
+            beads_opened_today=int(_number(beads.get("opened_today")) or 0),
+            beads_closed_today=int(_number(beads.get("closed_today")) or 0),
+            beads_opened_week=int(_number(beads.get("opened_week")) or 0),
+            beads_closed_week=int(_number(beads.get("closed_week")) or 0),
+            open_by_priority=_ints(beads.get("open_by_priority")),
+            open_by_kind=_ints(beads.get("open_by_kind")),
+            oldest_urgent=UrgentBead.model_validate(urgent) if urgent.get("id") else None,
+            repos=sorted(repos.values(), key=lambda row: row.repo),
+            open_prs=[PrRow.model_validate(row) for row in _list(prs.get("open_list"))],
+            trend=[TrendDay.model_validate(day) for day in _list(answer.data.get("trend"))][-14:],
+        )
+    except ValidationError as error:
+        problem = Problem(kind="failed", message=f"sm status --activity answered in an unknown shape: {error.title}.")
+        return Activity(problem=problem, read_at=answer.read_at)
+
+
+FULL_FIELDS = ("kind", "status", "repo", "description")
+"""What the Beads tab's filters and detail need from each row of `sm work list all`."""
+
+
+def beads(client: SmClient) -> Beads:
+    """Every bead `sm work list all` reports; filters and detail work on the fields it carries."""
+    answer = client.read("work", "list", "all")
+    choices = Beads(
+        kinds=[Choice(value=kind, label=kind.capitalize()) for kind in KINDS],
+        sizes=[Choice(value=size, label=size.upper()) for size in SIZES],
+        repos=[Choice(value=repo, label=repo) for repo in REPOS],
+        severities=[Choice(value=sev, label=sev.capitalize()) for sev in SEVERITIES],
+        read_at=answer.read_at,
+    )
+    if answer.problem is not None or answer.data is None:
+        return choices.model_copy(update={"problem": answer.problem})
+    rows = [_dict(row) for row in _list(answer.data.get("rows"))]
+    try:
+        found = [Bead.model_validate(_bead_row(row)) for row in rows]
+    except ValidationError as error:
+        problem = Problem(kind="failed", message=f"sm work list answered in an unknown shape: {error.title}.")
+        return choices.model_copy(update={"problem": problem})
+    complete = bool(rows) and all(all(field in row for field in FULL_FIELDS) for row in rows)
+    note = (
+        None
+        if complete or not rows
+        else (
+            "Filters by type, repo and state and the bead detail need sm ≥ the version whose work list carries "
+            "kind, status, repo and description."
+        )
+    )
+    return choices.model_copy(update={"beads": found, "complete": complete, "note": note})
+
+
+def _bead_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Lists may come as comma-separated text; notes as plain strings."""
+    fixed = dict(row)
+    for key in ("repo", "area"):
+        if isinstance(fixed.get(key), str):
+            fixed[key] = [part for part in str(fixed[key]).split(",") if part]
+    fixed["notes"] = [note if isinstance(note, dict) else {"text": str(note)} for note in _list(fixed.get("notes"))]
+    return fixed

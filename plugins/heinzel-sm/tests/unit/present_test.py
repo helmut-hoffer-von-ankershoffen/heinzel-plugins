@@ -112,10 +112,10 @@ def test_queue_tones():
 
 
 def test_the_runners_card_and_page(client):
-    value = runners(client, "mini-pro")
+    value = runners(client, "heinzel-mac")
     card = runners_widget(value)
     assert isinstance(card, GraphicWidget)
-    assert (card.value, card.caption) == ("2 of 3 online", "1 busy · 1 job on mini-pro now")
+    assert (card.value, card.caption) == ("2 of 3 online", "1 busy · 1 job on heinzel-mac now")
     assert [(row.label, row.value, row.detail) for row in card.rows] == [
         ("Last 24 h", "41 jobs", "3 failed"),
         ("macOS wait", "6 min", "max 19 min"),
@@ -123,12 +123,14 @@ def test_the_runners_card_and_page(client):
     page = runners_page(value)
     assert [section.title for section in page.sections] == [
         "Self-hosted runners",
-        "Running now on mini-pro",
-        "Hosted macOS queue",
-        "Last 24 hours",
+        "Running now on heinzel-mac",
+        "Waiting for a runner",
+        "Job history, last 24 hours",
     ]
+    assert page.commands == ["sm status --runners"]
     assert page.sections[0].rows[0].value == "busy"
-    assert page.sections[3].rows[1].detail == "example-org/steuermaschine · mini-pro · 2026-01-15T09:30:00Z · 3 min"
+    assert page.sections[0].rows[0].detail == "build-mac · self-hosted, macOS, heinzel-mac"
+    assert page.sections[3].rows[1].detail == "example-org/steuermaschine · heinzel-mac · 2026-01-15T09:30:00Z · 3 min"
     assert runners_widget(Runners()).tone == "bad"
 
 
@@ -166,6 +168,7 @@ def test_every_card_opens_its_page_and_offers_the_menu_bar():
         "releases": ROUTES["releases"],
         "merge-queue": ROUTES["queue"],
         "runners": ROUTES["runners"],
+        "activity": ROUTES["activity"],
     }
     assert set(views) == set(ROUTES.values())
     assert all(let.menu_bar == "medium" for let in widgets.values())
@@ -173,7 +176,7 @@ def test_every_card_opens_its_page_and_offers_the_menu_bar():
 
 
 def test_the_terminal_render_shows_fix_sections_and_details(client):
-    table = render(runners_page(runners(client, "mini-pro")))
+    table = render(runners_page(runners(client, "heinzel-mac")))
     assert table.row_count > 10
     problem = Problem(kind="busy", message="sm is busy.", fix="Later.")
     assert render(releases_page(Releases(problem=problem))).row_count == 1
