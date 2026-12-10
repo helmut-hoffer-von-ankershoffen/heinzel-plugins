@@ -4,7 +4,8 @@ run-name: Gallery refresh ${{ inputs.core_version || github.event.client_payload
 # PR gates compare against the Core recorded in each capture.json, so this is the only place Core drift lands.
 # Variable GALLERY_REFRESH: off (nothing), pr (open, never merge; default), merge (also arm auto-merge, which
 # still waits for CI OK). Decline a recapture by closing its PR; retry by dispatching this workflow again.
-# The daily schedule only checks (no PR). Deterministic capture (pinned container, fixtures); no agent, no secrets.
+# The daily schedule only checks (no PR). Deterministic capture (pinned container, fixtures); no agent. The private scan runs on the host and needs
+# CONFIDENTIAL_TERMS; the capture container, where plugin code runs, receives no secret.
 on:
   repository_dispatch:
     types: [core-released]
@@ -82,6 +83,7 @@ jobs:
         env:
           PLUGIN: ${{ matrix.name }}
           CORE_WHEEL: ${{ needs.plan.outputs.core_wheel }}
+          CONFIDENTIAL_TERMS: ${{ secrets.CONFIDENTIAL_TERMS }} # host-side private scan only
         run: |
           make screenshots NAME="$PLUGIN" CORE="$CORE_WHEEL"
           git add -A "plugins/$PLUGIN/docs/assets/screenshots"
