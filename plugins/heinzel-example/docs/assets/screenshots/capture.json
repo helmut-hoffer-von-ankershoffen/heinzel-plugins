@@ -1,21 +1,21 @@
 {
   "format": 2,
   "plugin": "heinzel-example",
-  "core_version": "0.9.77",
+  "core_version": "0.9.80",
   "inputs_sha256": "649798676186f3bed35dc4112fa566db7f78840a6a1012672450cc9898a2ba29",
   "images": {
-    "docs/assets/screenshots/widget-and-status.png": "531d9f481badd27a8ddc697f4b914b64f8a2a0bdb742109e4efdca3a01b9f25d",
-    "docs/assets/screenshots/inspector.png": "caf4245145d3d49b5c9c86cd30e55751c13ec9499e43ecf0f47057a746cbcb3e",
+    "docs/assets/screenshots/widget-and-status.png": "b6ac48c8711e3c41e5883c1c27fc4ce3abea44cccd03ba0e80b19ae936c2db37",
+    "docs/assets/screenshots/inspector.png": "cb6ff0c2109639bd5798bdf1d69694e1ec41afd575089c7ef13d33507ed881fa",
     "docs/assets/screenshots/greeting-terminal.png": "10e7adcb6bc7a9024e5ef8b8e0f1c5edf1cacbef3db5c6ac472d2abbba3a0b53",
-    "docs/assets/screenshots/plugin-notice.png": "8cc6c1f3cf34ea74fb12ff34cf694c3c0bf7be6e4a3ecca1fd9e225b2cec08fb",
+    "docs/assets/screenshots/plugin-notice.png": "66f3206cf46d022c3029488446a9c0753ab58e01f860c363eb1c2c9f21de0449",
     "docs/assets/screenshots/greeting-cli.png": "7cbd9405866f3b42ce4b4593d550184126160e9a588f7fa3db9f505f5b7e782a",
     "docs/assets/screenshots/sample-json.png": "4f95e6238b30fef19a0095998b806663537e8826a61fe20192e8c383c172aa84"
   },
   "transcripts": {
-    "widget-and-status.txt": "df455988fbf8e5fecaa5f710f535c5dc9d823d7610e55d9cc266b525b848a267",
-    "inspector.txt": "0ef0c8686463df35d798f6a1ab8c332d9751071b95b2a0e6d1ff3525543783c1",
-    "greeting-terminal.txt": "c55e1f5f6e89d69a0e26b254d3474ada8c82f5a730d74ba61132e9d2a1691ecb",
-    "plugin-notice.txt": "1be5b22786d36e99863a216021d6a14a6ac63b8086871f690b60acf06c33a7ba",
+    "widget-and-status.txt": "63196c93fbc05bc763ce7c7a11e8d53d7ad82bcbf99c96f427a3d9cd823f1859",
+    "inspector.txt": "3f7571ceb30f18045795e52839b846adc7da1772f7810e0e9802ea4efd7a51dc",
+    "greeting-terminal.txt": "3911d5a804df5ea96e4739d9b3f0e3a11db31284df071705b5a3a58841259429",
+    "plugin-notice.txt": "63d41e789f3fd6a37df56dd2f0cc9fe8aebf5b6b06620101e9e3b80ad752effb",
     "greeting-cli.txt": "0a315745bb1e963bf40b1ccfdc9a822532fa703f2c1b5013c8fe303b8cf0f59f",
     "sample-json.txt": "084c799cd551dd1d8d5c5f9a5d593b2e931f5e36122ee5c793c1d08a19839cc0"
   }

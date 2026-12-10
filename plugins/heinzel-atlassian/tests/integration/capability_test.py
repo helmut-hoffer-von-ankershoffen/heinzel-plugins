@@ -191,6 +191,15 @@ def test_capability_list_shows_the_adapter_and_its_hosts(atlassian_kernel):
     assert ours == [("documents", ["read"], hosts), ("tracker", ["read"], hosts)]
 
 
+def test_capability_list_takes_the_hosts_from_a_signed_in_acli_without_a_site_url(atlassian_kernel, site):
+    site.answer("jira auth status", site.auth("authenticated"))
+    bound = Config(files=(), data={"capabilities": {"tracker": "atlassian", "documents": "atlassian"}})
+    code, report = hz(atlassian_kernel(bound), "system", "capability", "list")
+    assert code == 0
+    ours = [a["hosts"] for a in report["adapters"] if a["adapter"] == "atlassian"]
+    assert ours == [["acme.atlassian.net", "api.atlassian.com"]] * 2
+
+
 def test_a_project_file_can_neither_bind_nor_move_the_site(atlassian_kernel, site, tmp_path, monkeypatch):
     user = tmp_path / "user"
     user.mkdir()
