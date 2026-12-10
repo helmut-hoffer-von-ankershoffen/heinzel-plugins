@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+The package summary names what the plugin does since 0.2.0: activity, beads and confirmed bead writes, not read only.
+
 ## 0.2.0
 
 One page with tabs: Releases, Queue, Activity, Runners, Beads and Chat (a placeholder); each card opens its tab. New
