@@ -86,7 +86,7 @@ example-org/heinzel · GitHub Actions 12 · 2026-01-15T08:40:00Z · 21 min · wa
 
 Read 1/15/2026, 11:05:00 AM · From sm status --runners --host build-mac --host spare-mac (read only)
 
-v0.9.78
+v0.9.79
 Updates, off
 0
 System health, warning

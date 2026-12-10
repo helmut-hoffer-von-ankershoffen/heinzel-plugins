@@ -8,9 +8,11 @@ missing or signed-out tool is a readable widget state, never an error page.
 One page per tab under `/plugins/sm/`; the view draws the tab bar, so the tabs need nothing from Core but ABI 1.
 """
 
-from datetime import datetime
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
 from heinzel import (
     CardWidget,
@@ -26,9 +28,20 @@ from heinzel import (
 from pydantic import Field
 from rich.table import Table
 
-from heinzel_sm import _present, _read
+from heinzel_sm import _present, _read, _snapshot
 from heinzel_sm._models import Activity, Beads, Page, Queue, Releases, Runners, SmSettings, WriteResult
-from heinzel_sm._sm import Answer, SmClient, bead_add, bead_close, bead_note, bead_priority, executable, missing
+from heinzel_sm._sm import (
+    Answer,
+    Runner,
+    SmClient,
+    bead_add,
+    bead_close,
+    bead_note,
+    bead_priority,
+    executable,
+    missing,
+    ssh_problem,
+)
 
 module = Module("sm", "Watch Heinzel releases, the merge queue and CI runners through steuermaschine (sm).")
 module.settings(SmSettings)
@@ -38,25 +51,29 @@ class SmService:
     """One cached sm client per process: phone, Mac and menu bar views share each answer for a minute."""
 
     def __init__(self, settings: SmSettings) -> None:
-        """Nothing runs until a view asks."""
+        """Nothing runs until a view asks; with snapshots, reads come from the producer's files."""
         self.settings = settings
-        self.client = SmClient(settings)
+        self.snapshots = _snapshot.Snapshots(settings, ssh_problem=ssh_problem) if reads_snapshots(settings) else None
+        self.client = SmClient(settings, snapshots=self.snapshots)
+
+    def _stale[M: Releases | Queue | Runners | Activity](self, value: M) -> M:
+        return cast("M", value.model_copy(update={"stale_minutes": self.settings.stale_minutes}))
 
     def releases(self) -> Releases:
         """The release in flight and the last published, accepted and live versions."""
-        return _read.releases(self.client)
+        return self._stale(_read.releases(self.client))
 
     def queue(self) -> Queue:
         """The merge queue, its reasons and main's CI."""
-        return _read.queue(self.client)
+        return self._stale(_read.queue(self.client))
 
     def runners(self) -> Runners:
         """Self-hosted runners, jobs and the hosted macOS wait."""
-        return _read.runners(self.client, self.settings.runner_label, self.settings.hosts)
+        return self._stale(_read.runners(self.client, self.settings.runner_label, self.settings.hosts))
 
     def activity(self) -> Activity:
         """Pull request and bead statistics and the 14-day trend."""
-        return _read.activity(self.client)
+        return self._stale(_read.activity(self.client))
 
     def beads(self) -> Beads:
         """The beads sm lists, and the choices the new-bead form offers."""
@@ -65,6 +82,39 @@ class SmService:
     def write(self, args: list[str], stdin: str | None = None) -> WriteResult:
         """Run one bead write and say what it did; the bead reads are fresh afterwards."""
         return written(self.client.write(args, stdin))
+
+
+def now() -> datetime:
+    """The time cards and pages are aged against; documentation capture fixes it."""
+    return datetime.now(UTC)
+
+
+def reads_snapshots(settings: SmSettings) -> bool:
+    """Snapshots with `sm.remote`, when asked for, or (`auto`) once this Mac runs the producer."""
+    if settings.remote or settings.read_from == "snapshots":
+        return True
+    return settings.read_from == "auto" and _snapshot.agent_path().exists()
+
+
+def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run) -> list[str]:
+    """One producer round: every read-only command the cards need, run live, each answer written to its file."""
+    folder = _snapshot.directory(settings)
+    written_files: list[str] = []
+
+    def record(args: tuple[str, ...], answer: Answer) -> None:
+        written_files.append(_snapshot.save(folder, args, answer.data, answer.problem, answer.read_at).name)
+
+    client = SmClient(settings, run=run, background=False, record=record)
+    reads = (
+        lambda: _read.releases(client),
+        lambda: _read.queue(client),
+        lambda: _read.runners(client, settings.runner_label, settings.hosts),
+        lambda: _read.activity(client),
+    )
+    with ThreadPoolExecutor(max_workers=len(reads)) as pool:
+        for future in [pool.submit(read) for read in reads]:
+            future.result()
+    return sorted(set(written_files))
 
 
 def written(answer: Answer) -> WriteResult:
@@ -128,7 +178,7 @@ def beads(service: SmService) -> Beads:
 @module.operation(audience="expert")
 def activity_page(service: SmService) -> Page:
     """The Activity tab as data."""
-    return _present.activity_page(service.activity())
+    return _aged_page(_present.activity_page(value := service.activity()), value.stale_minutes)
 
 
 @module.operation(audience="expert")
@@ -187,22 +237,50 @@ def bead_close_with(service: SmService, bead: BeadId, reason: Words) -> WriteRes
     return service.write(bead_close(bead, reason))
 
 
+def _aged_page(page: Page, stale_minutes: int) -> Page:
+    return _present.aged_page(page, now(), stale_minutes)
+
+
+@module.operation(read_only=False, heads={"cli"}, agents="never", audience="expert")
+def snapshot(settings: SmSettings) -> list[str]:
+    """Run one snapshot round: the read-only sm commands, each answer written to the snapshot folder.
+
+    The producer agent runs this once a minute; run it by hand to fill the folder at once.
+    """
+    return snapshot_round(settings)
+
+
+@module.operation(name="producer-install", read_only=False, heads={"cli"}, agents="never", audience="expert")
+def producer_install(settings: SmSettings) -> str:
+    """Install the snapshot producer: a launchd agent in your session that runs `hz sm snapshot` once a minute.
+
+    Install it on the Mac that drives Heinzel, where gh is signed in; other Macs set `sm.remote` to it.
+    """
+    return str(_snapshot.install(settings))
+
+
+@module.operation(name="producer-remove", read_only=False, heads={"cli"}, agents="never", audience="expert")
+def producer_remove() -> bool:
+    """Remove the snapshot producer agent; the snapshot files stay until the cache is cleared."""
+    return _snapshot.remove()
+
+
 @module.operation(audience="expert")
 def releases_page(service: SmService) -> Page:
     """The Releases detail page as data."""
-    return _present.releases_page(service.releases())
+    return _aged_page(_present.releases_page(value := service.releases()), value.stale_minutes)
 
 
 @module.operation(audience="expert")
 def queue_page(service: SmService) -> Page:
     """The Merge queue detail page as data."""
-    return _present.queue_page(service.queue())
+    return _aged_page(_present.queue_page(value := service.queue()), value.stale_minutes)
 
 
 @module.operation(audience="expert")
 def runners_page(service: SmService) -> Page:
     """The Runners detail page as data."""
-    return _present.runners_page(service.runners())
+    return _aged_page(_present.runners_page(value := service.runners()), value.stale_minutes)
 
 
 @module.widget(
@@ -210,19 +288,19 @@ def runners_page(service: SmService) -> Page:
 )
 def releases_card(value: Releases) -> GraphicWidget | CardWidget:
     """The release phase and version, the next step, and the published, accepted and live versions."""
-    return _present.releases_widget(value)
+    return _present.aged(_present.releases_widget(value), value.read_at, now(), value.stale_minutes)
 
 
 @module.widget(source="queue", name="merge-queue", refresh="1m", order=651, menu_bar="medium", detail=ROUTES["queue"])
 def queue_card(value: Queue) -> ListWidget | CardWidget:
     """Main's CI, the main-red advice and the queued pull requests with their reasons."""
-    return _present.queue_widget(value)
+    return _present.aged(_present.queue_widget(value), value.read_at, now(), value.stale_minutes)
 
 
 @module.widget(source="runners", name="runners", refresh="1m", order=652, menu_bar="medium", detail=ROUTES["runners"])
 def runners_card(value: Runners) -> GraphicWidget | CardWidget:
     """Runners online and busy, jobs now, the last 24 hours and the hosted macOS queue wait."""
-    return _present.runners_widget(value)
+    return _present.aged(_present.runners_widget(value), value.read_at, now(), value.stale_minutes)
 
 
 @module.widget(
@@ -230,7 +308,7 @@ def runners_card(value: Runners) -> GraphicWidget | CardWidget:
 )
 def activity_card(value: Activity) -> GraphicWidget | CardWidget:
     """Pull requests merged and opened, open ones by state, bead flow today and the oldest P0 or P1."""
-    return _present.activity_widget(value)
+    return _present.aged(_present.activity_widget(value), value.read_at, now(), value.stale_minutes)
 
 
 VIEWS = Path(__file__).parent / "views"

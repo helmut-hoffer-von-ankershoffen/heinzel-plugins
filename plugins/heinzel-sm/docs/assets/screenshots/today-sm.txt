@@ -15,7 +15,7 @@ Heinzel releases
 
 v1.4.3
 
-v1.4.3: candidate CI
+v1.4.3: candidate CI · just now
 
 Next: sm why 1.4.3
 
@@ -25,7 +25,7 @@ Accepted
 v1.4.1
 Live
 v1.4.2
-Merge queue · 3 in it
+Merge queue · 3 in it · just now
 Main CI red
 End-to-end web-3 (ubuntu-24.04), CI OK
 Main-red advice
@@ -40,7 +40,7 @@ CI runners
 
 2 of 3 online
 
-1 busy · 1 job on heinzel-mac now
+1 busy · 1 job on heinzel-mac now · just now
 
 Last 24 h
 41 jobs
@@ -52,7 +52,7 @@ Activity
 
 4 merged
 
-6 opened today · 21 merged, 25 opened this week
+6 opened today · 21 merged, 25 opened this week · just now
 
 Oldest P1: Widgets flicker after waking from sleep · 6 d
 
@@ -70,7 +70,7 @@ P0 0 · P1 3
 
 Nothing needs you right now. Ask anything below.
 
-v0.9.78
+v0.9.79
 Updates, off
 0
 System health, warning

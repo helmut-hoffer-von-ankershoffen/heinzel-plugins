@@ -52,7 +52,7 @@ Notes
 
 1/12/2026, 11:00:00 AM · Seen on two Macs.
 
-v0.9.78
+v0.9.79
 Updates, off
 0
 System health, warning

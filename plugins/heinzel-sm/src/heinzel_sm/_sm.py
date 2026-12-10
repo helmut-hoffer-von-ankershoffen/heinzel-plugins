@@ -19,9 +19,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from heinzel_sm._models import Problem, SmSettings
+
+if TYPE_CHECKING:
+    from heinzel_sm._snapshot import Snapshots
 
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 READ_ONLY: frozenset[tuple[str, ...]] = frozenset(
@@ -178,6 +181,10 @@ class Answer:
     read_at: datetime
 
 
+LIVE: frozenset[tuple[str, ...]] = frozenset({("work", "list", "all")})
+"""Reads that always run sm, also with snapshots: bd needs no gh, and a bead write must show at once."""
+
+
 def search_path() -> str:
     """PATH with the usual tool folders added, so sm, uvx and gh resolve under launchd too."""
     parts = [part for part in os.environ.get("PATH", "").split(os.pathsep) if part]
@@ -232,7 +239,7 @@ def remote_command(settings: SmSettings, args: Sequence[str]) -> list[str] | Non
     ]  # fmt: skip
 
 
-def ssh_problem(settings: SmSettings, said: str) -> Problem:
+def ssh_problem(settings: SmSettings, said: str) -> Problem:  # also for snapshot reads over ssh
     """Why ssh to `sm.remote` failed: no key it accepts, or the Mac does not answer."""
     if SSH_KEY.search(said):
         return Problem(
@@ -261,16 +268,24 @@ def missing(settings: SmSettings) -> Problem:
 class SmClient:
     """Runs read-only sm commands with a cache; a stale answer is served while one refresh runs."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the runner, clock and snapshot seams the tests and the producer use
         self,
         settings: SmSettings,
         *,
         run: Runner = subprocess.run,
         clock: Callable[[], float] = monotonic,
         background: bool = True,
+        snapshots: "Snapshots | None" = None,
+        record: Callable[[tuple[str, ...], Answer], object] | None = None,
     ) -> None:
-        """Nothing runs until a command is asked for."""
+        """Nothing runs until a command is asked for.
+
+        With `snapshots`, reads other than `LIVE` come from the producer's files; `record` gets every live answer
+        (the producer writes it to a file).
+        """
         self._settings = settings
+        self._snapshots = snapshots
+        self._record = record
         self._run = run
         self._clock = clock
         self._background = background
@@ -322,6 +337,8 @@ class SmClient:
             with self._lock:
                 for read in BEADS:
                     self._answers.pop(read, None)
+            if self._snapshots is not None:
+                self._snapshots.refresh()
 
     def _refresh(self, args: tuple[str, ...], gate: threading.Lock) -> None:
         try:
@@ -330,7 +347,13 @@ class SmClient:
             gate.release()
 
     def _store(self, args: tuple[str, ...]) -> Answer:
-        answer = self._ask(args)
+        if self._snapshots is not None and args not in LIVE:
+            now = datetime.now(UTC)
+            answer = Answer(*self._snapshots.load(args, now))
+        else:
+            answer = self._ask(args)
+            if self._record is not None:
+                self._record(args, answer)
         with self._lock:
             self._answers[args] = (self._clock(), answer)
         return answer

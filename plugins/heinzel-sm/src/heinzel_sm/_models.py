@@ -19,6 +19,7 @@ type ProblemKind = Literal[
     "unconfigured",
     "unreachable",
     "ssh-key",
+    "no-snapshot",
 ]
 
 
@@ -45,6 +46,18 @@ class SmSettings(ModuleSettings):
         max_length=4,
         description="VM hosts sm reads over SSH for the Runners tab (`sm status --runners --host NAME`), e.g. "
         "`build-mac`; empty: runners and jobs only.",
+    )
+    read_from: Literal["auto", "snapshots", "sm"] = Field(
+        default="auto",
+        description="`snapshots`: read the files the producer writes (`hz sm producer-install`); `sm`: run sm on "
+        "every read; `auto`: snapshots once this Mac runs the producer, else sm. With `sm.remote`, always snapshots.",
+    )
+    snapshot_dir: str = Field(
+        default="~/Library/Caches/heinzel-sm",
+        description="Where the producer writes its snapshots, here and on `sm.remote`.",
+    )
+    stale_minutes: int = Field(
+        default=5, ge=2, le=120, description="After how many minutes a snapshot is shown as stale."
     )
     cache_seconds: int = Field(
         default=60, ge=15, le=3600, description="How long one sm answer is reused before sm runs again."
@@ -80,6 +93,7 @@ class Stage(_Frozen):
 class Releases(_Frozen):
     """Where Core's releases stand: the release in flight and the last published, accepted and live versions."""
 
+    stale_minutes: int = Field(default=5, description="After how many minutes these facts count as stale.")
     read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
     problem: Problem | None = None
     active: bool = Field(default=False, description="Whether a release is in flight.")
@@ -116,6 +130,7 @@ class MainCi(_Frozen):
 class Queue(_Frozen):
     """The merge queue: what is in it and why it does not merge."""
 
+    stale_minutes: int = Field(default=5, description="After how many minutes these facts count as stale.")
     read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
     problem: Problem | None = None
     items: list[QueueItem] = Field(default_factory=list[QueueItem])
@@ -158,6 +173,7 @@ class Job(BaseModel):
 class Runners(_Frozen):
     """Self-hosted runners, the jobs on them and the hosted macOS queue wait."""
 
+    stale_minutes: int = Field(default=5, description="After how many minutes these facts count as stale.")
     read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
     problem: Problem | None = None
     label: str = Field(default="heinzel-mac", description="The runner label whose jobs `jobs_now` lists.")
@@ -314,6 +330,7 @@ class UrgentBead(_Loose):
 class Activity(_Frozen):
     """Pull request and bead statistics (`sm status --activity`)."""
 
+    stale_minutes: int = Field(default=5, description="After how many minutes these facts count as stale.")
     read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
     problem: Problem | None = None
     merged_today: int = 0

@@ -1,6 +1,7 @@
 """The three subjects as Today widgets and as detail pages: pure functions of what sm answered."""
 
 import re
+from datetime import datetime
 
 from heinzel import CardWidget, ChartRange, GraphicRow, GraphicWidget, ListEntry, ListWidget, Sparkline
 
@@ -626,3 +627,48 @@ def chat_page() -> Page:
         summary="This tab will talk to sm through a Claude session; its design is being worked out.",
         commands=[],
     )
+
+
+# How old the facts are
+
+
+def age_words(read_at: datetime, now: datetime) -> str:
+    """`just now`, `4 min ago` or `3 h ago`."""
+    minutes = max(0, int((now - read_at).total_seconds() // 60))
+    if minutes < 1:
+        return "just now"
+    return f"{minutes} min ago" if minutes < 90 else f"{minutes // 60} h ago"  # noqa: PLR2004
+
+
+def is_stale(read_at: datetime | None, now: datetime, stale_minutes: int) -> bool:
+    """Whether facts read at `read_at` are older than `stale_minutes`."""
+    return read_at is not None and (now - read_at).total_seconds() > stale_minutes * 60
+
+
+def aged[W: GraphicWidget | ListWidget | CardWidget](
+    widget: W, read_at: datetime | None, now: datetime, stale_minutes: int
+) -> W:
+    """The card with the age of its facts; older than `stale_minutes`, it says stale and turns to attention."""
+    if read_at is None or isinstance(widget, CardWidget):
+        return widget
+    words = age_words(read_at, now)
+    if isinstance(widget, ListWidget):
+        title = (
+            f"Stale, {words} · {widget.title}" if is_stale(read_at, now, stale_minutes) else f"{widget.title} · {words}"
+        )
+        return widget.model_copy(update={"title": clip(title, TEXT)})
+    if is_stale(read_at, now, stale_minutes):
+        caption = f"Stale, from {words}" + (f" · {widget.caption}" if widget.caption else "")
+        return widget.model_copy(update={"caption": clip(caption, TEXT), "tone": "warn"})
+    caption = f"{widget.caption} · {words}" if widget.caption else words
+    return widget.model_copy(update={"caption": clip(caption, TEXT)})
+
+
+def aged_page(page: Page, now: datetime, stale_minutes: int) -> Page:
+    """A page whose facts are stale says so above everything else."""
+    if not is_stale(page.read_at, now, stale_minutes) or page.read_at is None:
+        return page
+    words = age_words(page.read_at, now)
+    note = f"Stale: these facts are from {words}; the snapshot producer may have stopped."
+    summary = f"{note} {page.summary}" if page.summary else note
+    return page.model_copy(update={"tone": "warn" if page.tone != "bad" else "bad", "summary": summary})

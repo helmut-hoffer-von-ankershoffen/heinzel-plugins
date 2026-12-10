@@ -17,7 +17,7 @@ TOKEN = "t" * 43
 
 @pytest.fixture
 def kernel(make_kernel, fake_sm, tmp_path):
-    (tmp_path / "hz.toml").write_text(f'[sm]\nexecutable = "{fake_sm}"\n', encoding="utf-8")
+    (tmp_path / "hz.toml").write_text(f'[sm]\nexecutable = "{fake_sm}"\nread_from = "sm"\n', encoding="utf-8")
     return make_kernel(builtins=True, config=Config.load(tmp_path), sm=heinzel_sm.module)
 
 

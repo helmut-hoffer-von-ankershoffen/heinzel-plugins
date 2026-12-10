@@ -10,6 +10,7 @@ import runpy
 import sys
 from datetime import UTC, datetime
 
+import heinzel_sm
 from heinzel_sm._sm import Answer, SmClient
 
 ANSWERS = json.loads(
@@ -23,6 +24,8 @@ def ask(self, args, *, stdin=None):
 
 
 SmClient._ask = ask
+heinzel_sm.now = lambda: READ_AT  # the cards say "just now" in every capture
 os.environ.setdefault("HZ_SM__HOSTS", '["build-mac","spare-mac"]')
+os.environ.setdefault("HZ_SM__READ_FROM", "sm")
 sys.argv = ["hz", *sys.argv[1:]]
 runpy.run_module("heinzel", run_name="__main__")
