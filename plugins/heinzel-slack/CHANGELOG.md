@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.1
+
+`message_person` for Core ADR 0185: Core sends one line it composed, such as "I'm stuck in X, will be N min late for
+Y." when you extend a meeting, to the workspace member found by email, in a direct message from your app. It needs the
+bot scope `users:read.email`: grant "Find people by email address" when signing in to Slack, or reinstall the app
+from the manifest, which now lists it; until then the send reports that. Older Cores never call it.
+
+## 0.4.0
+
+Sign in to Slack from Heinzel (Settings, Connectors, Slack, or `hz system connector connect slack`) through Slack's
+OAuth consent page, and add a missing permission with one click: the sign-in declares three grants (message you, read
+replies and invited channels, find people by email address with `users:read.email`), reports which the bot token
+holds (Slack's `x-oauth-scopes`) and which a feature needs, and asks Slack for exactly the missing scopes; the new bot
+token replaces the stored one. New settings `slack.client_id` and `slack.redirect_port`, and the optional credential
+`client-secret`. The manifest adds the Redirect URL `http://localhost:8749/auth/slack`.
+
 ## 0.3.3
 
 The plugin-local `make` targets use the current plugin tools (0.4.2).

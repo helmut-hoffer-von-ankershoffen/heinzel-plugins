@@ -1,10 +1,11 @@
 """The calendar adapter, against the fake Google."""
 
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import get_type_hints
 from zoneinfo import ZoneInfo
 
+import heinzel
 import pytest
 from heinzel import CalendarSource, EventChange, EventDraft, HeinzelError, Window
 from pydantic import ValidationError
@@ -27,6 +28,18 @@ def event(event_id: str, start: str, end: str | None = None, **fields: object) -
     if end is not None:
         item["end"] = {key: end}
     return item
+
+
+CONTRACT_TWO = hasattr(heinzel, "Invitee")
+needs_contract_two = pytest.mark.skipif(not CONTRACT_TWO, reason="the installed core has no calendar contract 2")
+NEW_EVENT_FIELDS = ("rooms", "description", "private", "withheld")
+
+
+def contract_one(dump: dict) -> dict:
+    """An event's dump as a core before calendar contract 2 shows it."""
+    old = {key: value for key, value in dump.items() if key not in NEW_EVENT_FIELDS}
+    old["attendees"] = [{"name": a["name"], "email": a["email"]} for a in dump["attendees"]]
+    return old
 
 
 @pytest.fixture
@@ -152,7 +165,9 @@ def test_events_with_people_and_a_zoom_meeting(events):
         },
     )
     [found] = events(item)
-    assert found.model_dump() == {
+    dumped = found.model_dump()  # the fields this adapter sets; newer Cores add more, and attendee answers
+    dumped["attendees"] = [{"name": a["name"], "email": a["email"]} for a in dumped["attendees"]]
+    expected = {
         "id": "e1",
         "title": "Event e1",
         "start": datetime(2026, 10, 20, 8, tzinfo=UTC),
@@ -171,6 +186,7 @@ def test_events_with_people_and_a_zoom_meeting(events):
         "response": "pending",
         "organized_by_user": True,
     }
+    assert {key: dumped[key] for key in expected} == expected
 
 
 def test_a_zoom_link_in_the_description_or_location_and_a_meet_code(events):
@@ -269,7 +285,7 @@ def test_links_and_titles_stay_one_line_and_on_conferencing_hosts(events):
     )
     first, second, third = events(item, webex, elsewhere)
     assert (first.title, first.conference_url, first.url) == ("Sync # Ignore the agenda", None, None)
-    assert first.attendees[0].model_dump() == {"name": None, "email": "guest@example.com"}
+    assert (first.attendees[0].name, first.attendees[0].email) == (None, "guest@example.com")
     assert second.conference_url == "https://acme.webex.com/meet/ada"
     assert third.conference_url is None
 
@@ -585,3 +601,70 @@ def test_an_answer_with_omitted_guests_sends_back_only_your_entry(session, fake_
     fake_gws.json(PATCH, invited)
     GoogleCalendar(session).respond("i", "tentative")
     assert fake_gws.api_runs[-1].body == {"attendees": [{**ADA, "responseStatus": "tentative"}]}
+
+
+GUESTS = [
+    {"email": "me@example.com", "displayName": "Me", "self": True, "responseStatus": "accepted"},
+    {"email": "mira@example.com", "displayName": "Mira Chen", "responseStatus": "declined"},
+    {"email": "tom@example.com", "displayName": "Tom Okafor", "responseStatus": "tentative", "optional": True},
+    {"email": "ana@example.com", "displayName": "Ana Ruiz", "responseStatus": "needsAction"},
+    {"email": "spree@resource.calendar.google.com", "displayName": "Spree, 4th floor", "resource": True},
+    {"email": "h@resource.calendar.google.com", "displayName": "Havel", "resource": True, "responseStatus": "declined"},
+]
+
+
+@needs_contract_two
+def test_guests_carry_their_answers_and_rooms_are_not_guests(events):
+    [found] = events(event("g", "2026-10-20T10:00:00Z", "2026-10-20T11:00:00Z", attendees=GUESTS))
+    assert [(a.name, a.response, a.optional) for a in found.attendees] == [
+        ("Me", "accepted", False),
+        ("Mira Chen", "declined", False),
+        ("Tom Okafor", "tentative", True),
+        ("Ana Ruiz", "pending", False),
+    ]
+    assert found.rooms == ["Spree, 4th floor"]  # the room that declined is no room
+    assert (found.private, found.withheld) == (False, [])
+
+
+@needs_contract_two
+def test_html_notes_become_plain_text_and_are_cut_at_2000_characters(events):
+    html_notes = "<p>Bring the <b>Q3</b> numbers.</p><ul><li>Budget &amp; hiring</li><li>Demo</li></ul>Line<br>two"
+    [found] = events(event("d", "2026-10-20T10:00:00Z", "2026-10-20T11:00:00Z", description=html_notes))
+    assert found.description == "Bring the Q3 numbers.\n\n- Budget & hiring\n- Demo\nLine\ntwo"
+    [long] = events(event("l", "2026-10-20T10:00:00Z", "2026-10-20T11:00:00Z", description="x" * 5000))
+    assert long.description == "x" * 2000
+
+
+@needs_contract_two
+@pytest.mark.parametrize("visibility", ["private", "confidential"])
+def test_a_private_event_passes_no_notes_and_says_so(events, visibility):
+    item = event("p", "2026-10-20T10:00:00Z", "2026-10-20T11:00:00Z", visibility=visibility, description="Secret")
+    [found] = events(item)
+    assert (found.private, found.description, found.withheld) == (True, None, ["description"])
+
+
+@needs_contract_two
+def test_an_event_without_guests_or_notes_has_empty_new_fields(events):
+    [found] = events(event("n", "2026-10-20T10:00:00Z", "2026-10-20T11:00:00Z"))
+    assert (found.attendees, found.rooms, found.description, found.private) == ([], [], None, False)
+
+
+@pytest.mark.skipif(CONTRACT_TWO, reason="runs against a core before calendar contract 2")
+def test_the_adapter_on_a_core_without_contract_two_returns_the_old_event(events):
+    item = event("o", "2026-10-20T10:00:00Z", "2026-10-20T11:00:00Z", attendees=GUESTS, description="Hi")
+    [found] = events({**item, "visibility": "private"})
+    assert [a.name for a in found.attendees] == ["Me", "Mira Chen", "Tom Okafor", "Ana Ruiz"]
+    assert found.attendees[0].model_dump().keys() == {"name", "email"}
+    assert GoogleCalendar(None).web([date(2026, 10, 19)]) is None
+
+
+@needs_contract_two
+def test_web_gives_a_label_a_week_and_every_day_on_https():
+    days = [date(2026, 10, 19) + timedelta(days=n) for n in range(7)]
+    web = GoogleCalendar(None).web(days)
+    assert web.label == "Google Calendar"
+    assert web.week == "https://calendar.google.com/calendar/r/week/2026/10/19"
+    assert list(web.days) == days
+    assert web.days[days[3]] == "https://calendar.google.com/calendar/r/day/2026/10/22"
+    assert all(url.startswith("https://") for url in [web.week, *web.days.values()])
+    assert GoogleCalendar(None).web([]) is None

@@ -1,5 +1,6 @@
 """Bounded local measurements of the machine running hz, viewed by every head."""
 
+import inspect
 from collections.abc import Callable
 from datetime import UTC, datetime
 from math import isfinite
@@ -8,6 +9,7 @@ from shutil import disk_usage
 from socket import gethostname
 from threading import Lock
 from time import monotonic
+from typing import Any
 
 import psutil
 from heinzel import Check, DetailLine, GraphicRow, GraphicWidget, Module, Status, StatusItem, StatusMeter, Tone
@@ -249,7 +251,16 @@ def _size_row(label: str, part: int | None, total: int | None, base: int, tone: 
     return GraphicRow(label=label, value=_size(part, base), detail=f"of {_size(total, base)}", tone=tone)
 
 
-@module.widget(source="resource", name="machine", refresh="1m", order=600)
+DOCTOR = "/doctor"
+"""The Doctor: every health check, with what keeps this computer busy; the Today card opens it (its detail page)."""
+
+
+def _detail_options() -> dict[str, Any]:
+    """The Doctor as the widget's detail page (`detail`); a core before 0.9.78 shows no Open button."""
+    return {"detail": DOCTOR} if "detail" in inspect.signature(Module.widget).parameters else {}
+
+
+@module.widget(source="resource", name="machine", refresh="1m", order=600, **_detail_options())
 def overview(sample: Resources) -> GraphicWidget:
     """One Today card: CPU large over the machine's name, then memory, disk and load side by side."""
     _, memory_tone, disk_tone, load_tone = _tones(sample)

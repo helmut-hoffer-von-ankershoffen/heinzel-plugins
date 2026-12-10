@@ -614,6 +614,15 @@ def _discard_stale_token_cache(directory: Path) -> None:
         cache.unlink(missing_ok=True)
 
 
+def _saved_sign_in() -> int:
+    """When gws last saved its sign-in, from the file's time alone; 0 without one. Its contents are never read."""
+    directory = config_dir()
+    for name in ("credentials.enc", "credentials.json"):
+        with contextlib.suppress(OSError):
+            return (directory / name).stat().st_mtime_ns
+    return 0
+
+
 def _on_path(name: str) -> str | None:
     """`name` on the absolute entries of PATH, then in `HOMEBREW_BINS`."""
     return shutil.which(name, path=os.pathsep.join(search_path(os.pathsep.join(os.get_exec_path()))))
@@ -666,11 +675,23 @@ class GoogleSession:
         self._settings = settings
         self._gws = gws
         self._checked: str | None = None  # the executable whose version was checked
+        self._refused: int | None = None  # when the saved sign-in Google refused was saved
 
     @property
     def settings(self) -> GoogleSettings:
         """An independent snapshot of the owning plugin's effective settings."""
         return self._settings.model_copy(deep=True)
+
+    def signed_in_at(self) -> int:
+        """When `gws` last saved its sign-in (0 without one): what a cache of one account's answers is keyed by."""
+        return _saved_sign_in()
+
+    def refused(self) -> bool:
+        """Whether Google refused the saved sign-in on this process's latest answered request.
+
+        A newer sign-in or a request that works ends it; nothing is asked of Google to find out.
+        """
+        return self._refused is not None and self._refused == _saved_sign_in()
 
     def executable(self) -> str:
         """The absolute path of `gws`: `google.gws_path`, or `gws` on PATH, else where Homebrew installs it.
@@ -764,8 +785,10 @@ class GoogleSession:
             data = _output(process, api, subject, limit, writing=writing)
             error = _error(data)
             if writing and process.exit_code == 0 and not process.stdout.strip():
+                self._refused = None
                 return {}, 0  # a delete answers nothing
             if process.exit_code == 0 and isinstance(data, dict) and "error" not in cast("dict[str, Any]", data):
+                self._refused = None
                 return cast("dict[str, Any]", data), len(process.stdout)
             if process.exit_code == 0 and not (isinstance(data, dict) and "error" in cast("dict[str, Any]", data)):
                 msg = f"gws answered {subject} with something other than a JSON object; is it the Google Workspace CLI?"
@@ -778,7 +801,14 @@ class GoogleSession:
                 waits += 1
                 continue
             problem = self._problem(api, subject, process, error, waits, writing=writing)
-            raise (GwsSignInError if problem.startswith(NOT_SIGNED_IN) else HeinzelError)(problem)
+            raise self._failure(problem)
+
+    def _failure(self, problem: str) -> HeinzelError:
+        """The error for `problem`, remembering a refused sign-in."""
+        if not problem.startswith(NOT_SIGNED_IN):
+            return HeinzelError(problem)
+        self._refused = _saved_sign_in()
+        return GwsSignInError(problem)
 
     def pages(
         self, api: str, command: Sequence[str], params: Mapping[str, object], subject: str, items: str

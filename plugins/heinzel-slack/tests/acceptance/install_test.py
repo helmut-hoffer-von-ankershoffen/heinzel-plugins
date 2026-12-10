@@ -35,6 +35,7 @@ def test_installed_manifest(tmp_path):
         "im:history",
         "im:write",
         "users:read",
+        "users:read.email",
     ]
 
 

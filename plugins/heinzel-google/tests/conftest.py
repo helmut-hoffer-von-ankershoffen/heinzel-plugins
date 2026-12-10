@@ -77,6 +77,8 @@ class FakeGws(Gws):
 
     def run(self, executable: str, arguments: Sequence[str], timeout: float) -> Process:
         run = Run(executable, list(arguments), timeout)
+        if run.command == ("tasks", "tasklists", "list") and not any(key[0] == run.command for key in self.routes):
+            return output({"items": []})  # a test that doesn't script Google Tasks sees no task lists, unrecorded
         self.runs.append(run)
         if self.error is not None and len(self.runs) > self.fail_after:
             raise self.error

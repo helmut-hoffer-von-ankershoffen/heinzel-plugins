@@ -1,0 +1,5 @@
+{
+  "error": "No such option: --runners (Possible options: --owner)",
+  "code": 2,
+  "hint": "sm status --help"
+}
