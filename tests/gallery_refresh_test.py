@@ -100,7 +100,7 @@ def test_a_recapture_may_change_only_its_own_gallery():
     assert outside("heinzel-clock", ["plugins/heinzel-zoom/docs/assets/screenshots/a.png"])
 
 
-def test_the_workflow_opens_one_pr_per_plugin_without_secrets_in_the_capture():
+def test_the_workflow_opens_one_pr_per_plugin_with_only_the_scan_terms_in_the_capture():
     workflow = yaml.safe_load((ROOT / ".github/workflows/gallery-refresh.yml").read_text())
     triggers = workflow[True]
     assert triggers["repository_dispatch"]["types"] == ["core-released"]
@@ -111,7 +111,12 @@ def test_the_workflow_opens_one_pr_per_plugin_without_secrets_in_the_capture():
     assert plan_env["GALLERY_REFRESH"] == "${{ vars.GALLERY_REFRESH || 'pr' }}"
     capture = jobs["recapture"]
     assert capture["permissions"] == {"contents": "read"}
-    assert "secrets." not in json.dumps(capture)
+    # The private scan needs the confidential terms; no other secret, and no other step, gets one.
+    assert json.dumps(capture).count("secrets.") == 1
+    [scan] = [step for step in capture["steps"] if "secrets." in json.dumps(step)]
+    assert scan["env"]["CONFIDENTIAL_TERMS"] == "${{ secrets.CONFIDENTIAL_TERMS }}"
+    assert "CONFIDENTIALITY_REQUIRED" not in scan["env"]  # the scan stays required
+    assert 'make screenshots NAME="$PLUGIN"' in scan["run"]
     run = "\n".join(step.get("run", "") for step in capture["steps"])
     assert 'make screenshots NAME="$PLUGIN" CORE="$CORE_WHEEL"' in run
     propose = jobs["propose"]
