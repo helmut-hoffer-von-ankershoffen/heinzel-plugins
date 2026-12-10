@@ -43,7 +43,7 @@ from heinzel_sm._sm import (
     ssh_problem,
 )
 
-module = Module("sm", "Watch Heinzel releases, the merge queue and CI runners through steuermaschine (sm).")
+module = Module("sm", "Watch Heinzel releases, merge queue, activity, CI runners and beads through sm.")
 module.settings(SmSettings)
 
 
