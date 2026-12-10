@@ -11,7 +11,15 @@ pytestmark = pytest.mark.integration
 def test_manifest_is_minimal_and_needs_no_public_address():
     manifest = json.loads((files("heinzel_slack") / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["oauth_config"]["scopes"] == {
-        "bot": ["channels:history", "channels:read", "chat:write", "im:history", "im:write", "users:read"]
+        "bot": [
+            "channels:history",
+            "channels:read",
+            "chat:write",
+            "im:history",
+            "im:write",
+            "users:read",
+            "users:read.email",
+        ]
     }
     assert "user" not in manifest["oauth_config"]["scopes"]  # never acts as the person
     assert manifest["settings"]["socket_mode_enabled"] is True

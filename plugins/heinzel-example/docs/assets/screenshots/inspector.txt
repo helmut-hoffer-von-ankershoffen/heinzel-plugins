@@ -12,10 +12,11 @@ Mira
 · EM
 Today
 Today
+1
 Notifications
 1 unread
 Example is ready
-22:53
+02:26
 All notifications
 Example is ready
 Open
@@ -23,13 +24,13 @@ Example value
 
 42
 
-v0.9.58
+v0.9.77
 Updates, off
 0
 System health, warning
 ?
 Example: 42, off
-Daemon not installed, off
+Background service not installed, off
 Example
 
 42

@@ -1,0 +1,48 @@
+{
+  "stages": [
+    {
+      "end": "2026-01-15T09:10:00Z",
+      "name": "candidate CI",
+      "result": "success",
+      "start": "2026-01-15T08:20:00Z"
+    },
+    {
+      "end": "2026-01-15T09:11:00Z",
+      "name": "merge",
+      "result": "merged",
+      "start": "2026-01-15T09:10:00Z"
+    },
+    {
+      "end": "",
+      "name": "tag and release",
+      "result": "",
+      "start": ""
+    },
+    {
+      "end": "",
+      "name": "PyPI",
+      "result": "",
+      "start": ""
+    },
+    {
+      "end": "",
+      "name": "acceptance",
+      "result": "",
+      "start": ""
+    },
+    {
+      "end": "",
+      "name": "Mini follow",
+      "result": "",
+      "start": ""
+    }
+  ],
+  "status": {
+    "active": false,
+    "lines": [],
+    "next": "",
+    "phase": "",
+    "version": ""
+  },
+  "version": "1.4.3"
+}

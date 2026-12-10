@@ -1,0 +1,17 @@
+┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ Merge queue     ┃ 3 in the queue · main CI red                                                             ┃
+┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ main            │                                                                                          │
+│ CI              │ main CI red                                                                              │
+│ Run             │ 9100000201 (fedcba98)                                                                    │
+│ Failing         │ End-to-end web-3 (ubuntu-24.04)                                                          │
+│ Failing         │ CI OK                                                                                    │
+│ Merge freeze    │ off                                                                                      │
+│ Main-red advice │                                                                                          │
+│ Advice          │ no override: main's failing job End-to-end web-3 (ubuntu-24.04) is not infrastructure    │
+│ Pull requests   │                                                                                          │
+│ 2041            │ queued (green checks and unmerged for 22 min: not armed: main's latest run is not green; │
+│                 │ only a PR that fixes it is armed)                                                        │
+│ plugins #87     │ queued (green checks and unmerged for 81 min: not armed: checks not settled)             │
+│ sm #12          │ needs work (behind main: update it, then ship the new head)                              │
+└─────────────────┴──────────────────────────────────────────────────────────────────────────────────────────┘

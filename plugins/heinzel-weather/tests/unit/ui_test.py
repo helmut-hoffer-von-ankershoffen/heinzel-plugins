@@ -1,3 +1,4 @@
+import inspect
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -192,3 +193,15 @@ def test_no_pane_widget_or_cli_text_carries_the_data_credit(service):
         assert "Open-Meteo" not in text
         assert "CC BY" not in text
         assert "open-meteo.com" not in text
+
+
+def test_both_weather_widgets_are_menu_bar_sections_where_the_core_knows_how():
+    widgets = {let.name: let for let in module.lets if isinstance(let, WidgetLet)}
+    assert set(widgets) == {"weather-today", "temperature-today"}
+    if "menu_bar" in inspect.signature(module.widget).parameters:
+        assert {name: let.menu_bar for name, let in widgets.items()} == {
+            "weather-today": "medium",
+            "temperature-today": "medium",
+        }
+    else:  # a core before 0.9.73: no section, and the plugin still loads
+        assert not any(hasattr(let, "menu_bar") for let in widgets.values())

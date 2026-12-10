@@ -1,0 +1,55 @@
+{
+  "queue": {
+    "blocked": "",
+    "freeze_holder": "",
+    "held": "",
+    "merge_freeze": false,
+    "queued": [
+      "2041",
+      "plugins #87"
+    ],
+    "lines": [
+      "queued: 2041, plugins #87",
+      "merge freeze: off"
+    ],
+    "red_main": {
+      "fixed_by": [],
+      "pinned_head": "0123456789abcdef0123456789abcdef01234567",
+      "pinned_run": 9100000001,
+      "red_batch": [
+        "1990"
+      ],
+      "restored_label": "",
+      "restored_run": null
+    },
+    "stalled_with_green_checks": [],
+    "stalls": [
+      "item 2041: green checks and unmerged for 22 min: not armed: main's latest run is not green; only a PR that fixes it is armed",
+      "item plugins #87: green checks and unmerged for 81 min: not armed: checks not settled",
+      "item 2041: advice: no override: main's failing job End-to-end web-3 (ubuntu-24.04) is not infrastructure"
+    ],
+    "verdict": "no queue-level block recorded, but 2041: not armed: main's latest run is not green"
+  },
+  "release": {
+    "acceptance": "",
+    "acceptance_attempt": null,
+    "active": true,
+    "age_minutes": 18,
+    "blockers": [],
+    "candidate_ci": "running",
+    "checks": null,
+    "ci_chain": [],
+    "freeze_scope": "open",
+    "frozen": true,
+    "ios": "",
+    "lines": [
+      "release 1.4.3 in flight: candidate CI running",
+      "merge freeze on until acceptance"
+    ],
+    "next": "sm why 1.4.3",
+    "phase": "candidate CI",
+    "pull_request": 2050,
+    "version": "1.4.3"
+  },
+  "unknown": []
+}

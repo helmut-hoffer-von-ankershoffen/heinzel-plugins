@@ -51,6 +51,8 @@ def test_signed_in_and_bound_it_is_connected_and_lists_its_tools(google_kernel, 
     }
     if "calendars" in CAPABILITIES["calendar"].methods:
         expected.update({("calendar", "calendars"), ("calendar", "events_for")})
+    if "set_working_location" in CAPABILITIES["calendar"].methods:  # Core 0.9.77 and later
+        expected.add(("calendar", "set_working_location"))
     assert {(t["capability"], t["method"]) for t in connector["tools"]} - searching == expected
     assert fake_gws.api_runs == []
 

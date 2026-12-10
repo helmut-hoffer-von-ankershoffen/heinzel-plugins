@@ -1,0 +1,163 @@
+{
+  "format": 1,
+  "bootstrap": "docs/screenshot_fixture.py",
+  "browser_time": "2026-01-15T10:05:00Z",
+  "scenes": [
+    {
+      "name": "today-sm",
+      "surface": "ui",
+      "route": "/",
+      "appearance": "dark",
+      "caption": "Releases, merge queue, CI runners and activity on Today — fictional sm answers",
+      "steps": [
+        {
+          "action": "wait",
+          "text": "Heinzel releases"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "phone-today-sm",
+      "surface": "ui",
+      "route": "/",
+      "caption": "The cards on a phone, each opening its own tab — fictional sm answers",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "steps": [
+        {
+          "action": "wait",
+          "text": "Heinzel releases"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "phone-activity-tab",
+      "surface": "ui",
+      "route": "/plugins/sm/activity",
+      "caption": "The Activity tab: today, this week and 14 days of merges and closed beads — fictional sm answers",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "steps": [
+        {
+          "action": "wait",
+          "text": "Last 14 days"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "runners-tab",
+      "surface": "ui",
+      "route": "/plugins/sm/runners",
+      "caption": "The Runners tab: speed gain, VM hosts, waits and job history — fictional sm answers",
+      "steps": [
+        {
+          "action": "wait",
+          "text": "Speed gain, last 7 days"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "phone-beads-tab",
+      "surface": "ui",
+      "route": "/plugins/sm/beads",
+      "caption": "The Beads tab: search, filters and the list — fictional sm answers",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "steps": [
+        {
+          "action": "wait",
+          "text": "New bead"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "phone-bead-detail",
+      "surface": "ui",
+      "route": "/plugins/sm/beads?bead=ex-7q2",
+      "caption": "One bead with its comment, priority and close actions — fictional sm answers",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "steps": [
+        {
+          "action": "wait",
+          "text": "Widgets flicker after waking from sleep"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "phone-queue-page",
+      "surface": "ui",
+      "route": "/plugins/sm/queue",
+      "caption": "Every queued pull request with its reason, main's CI and the advice on a phone — fictional sm answers",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "steps": [
+        {
+          "action": "wait",
+          "text": "Pull requests"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "cli-queue",
+      "surface": "cli",
+      "caption": "The merge queue in the terminal, read only from sm's JSON — fictional sm answers",
+      "command": [
+        "sm",
+        "queue"
+      ]
+    }
+  ]
+}

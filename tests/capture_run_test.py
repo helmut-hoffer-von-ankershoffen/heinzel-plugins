@@ -844,7 +844,7 @@ def test_a_failed_command_line_run_returns_safe_json_and_status_one(harness, mon
 
 def test_a_backend_that_never_prints_its_address_is_reported_and_reaped(harness):
     harness.interpreter.write_text(
-        '#!/bin/sh\necho $$ > "$(dirname "$0")/backend.pid"\n'
+        '#!/bin/sh\ncase "$3" in *capture_scene.py) exit 0;; esac\necho $$ > "$(dirname "$0")/backend.pid"\n'
         'for a in "$@"; do\n'
         '  [ "$a" = "-c" ] && { printf \'{"owner": "0.1.0", "core": "0.9.8", "compatible": true}\'; exit 0; }\n'
         '  [ "$a" = "ui" ] && { echo "starting..."; exit 1; }\n'
@@ -960,7 +960,7 @@ def test_normal_capture_imports_leave_owned_vendor_source_inventory_unchanged(ha
     monkeypatch.setattr(FakePage, "__init__", page)
     assert record(harness, draft_only=True)["ok"] is True
     children = [json.loads(line) for line in audit.read_text().splitlines()]
-    assert len(children) == 3  # backend, native terminal command, CLI scene
+    assert len(children) == 3  # backend, native terminal command, CLI scene: the Core widget listing skips the fixture
     assert all(child["isolated"] == 1 and child["no_bytecode"] for child in children)
     assert {tuple(child["args"]) for child in children} == {("ui", "--no-browser", "--port", "0"), ("tides", "--help")}
     assert {path.relative_to(vendor): path.read_bytes() for path in vendor.rglob("*") if path.is_file()} == before
@@ -1162,6 +1162,29 @@ def test_cli_arguments_stay_literal_and_never_become_interpreter_or_shell_option
     assert not (tmp_path / "should-not-exist").exists()
     with pytest.raises(privacy.CaptureError, match="bounded list"):
         capture.hz(interpreter, ["safe", "bad\x00argument"], env, tmp_path)
+
+
+@pytest.mark.parametrize("offered", [True, False])
+def test_live_core_widgets_are_hidden_from_today_only_where_core_offers_them(tmp_path, offered):
+    binary = tmp_path / "bin"
+    binary.mkdir()
+    interpreter = binary / "python"
+    interpreter.symlink_to(sys.executable)
+    calls = tmp_path / "calls.jsonl"
+    listing = "\x1b[1msystem.doctor:process-activity\x1b[0m  widget" if offered else "clock:primary-zone  widget"
+    (binary / "hz").write_text(
+        "import json, sys\n"
+        f"open({str(calls)!r}, 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n"
+        f"print({listing!r} if sys.argv[1:] == ['system', 'ui', 'list'] else 'hidden')\n"
+    )
+    env = capture.demo_environment(tmp_path / "demo", interpreter)
+    fixture = tmp_path / "fixture.py"
+    fixture.write_text("raise SystemExit('the gallery fixture accepts only its own commands')\n")
+    env["HZ_PLUGIN_CAPTURE_BOOTSTRAP"] = str(fixture)
+    capture.hide_live_core_widgets(interpreter, env, tmp_path)
+    made = [json.loads(line) for line in calls.read_text().splitlines()]
+    hidden = [["system", "ui", "hide", "system.doctor:process-activity", "--slot", "today"]] if offered else []
+    assert made == [["system", "ui", "list"], *hidden]
 
 
 @pytest.mark.parametrize("fixture", [False, True])
