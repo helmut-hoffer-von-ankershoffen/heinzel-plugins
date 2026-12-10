@@ -11,7 +11,7 @@ from heinzel_tailscale._localapi import Connection, ServeStore, Snapshot
 from heinzel_tailscale._lock import SharingLock
 from heinzel_tailscale._mapping import Mapping, SharingProblemError
 from heinzel_tailscale._models import SharingIntent, SharingState, TailscaleSettings
-from heinzel_tailscale._readiness import SharingReadiness
+from heinzel_tailscale._readiness import ReadyRecord, SharingReadiness
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -30,6 +30,7 @@ class Sharing:
         self.cli = cli
         self.config = config
         self.readiness = readiness
+        self.record = ReadyRecord(settings.state_dir)
 
     def choices(self) -> TailscaleSettings:
         """Read the latest explicit sharing intent without executing it."""
@@ -145,6 +146,7 @@ class Sharing:
             else {}
         )
         if not present:
+            self.record.clear()
             incomplete = old is not None and old.phase in {"enabling", "disabling"} and mapping.has_handler(config)
             return SharingState(
                 state="blocked" if incomplete else "off",
@@ -189,8 +191,13 @@ class Sharing:
                     else "Open sharing in the Heinzel web app that this route points to."
                 ),
             )
-        ready = self.readiness.verifies(mapping) and mapping.origin in configured
         web = self.readiness.runtime.port
+        if web is not None:
+            ready = self.readiness.verifies(mapping) and mapping.origin in configured
+            if ready:
+                self.record.keep(mapping)
+        else:  # a CLI or MCP process: only the web owner's record plus a live listener can tell
+            ready = mapping.origin in configured and self.record.confirms(mapping)
         moved = web is not None and web != mapping.backend_port
         summary, message = (
             (None, "Private sharing is ready for an authenticated browser.")
