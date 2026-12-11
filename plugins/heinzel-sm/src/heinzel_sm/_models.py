@@ -1,9 +1,9 @@
 """What the plugin reads from sm and shows: settings, the three subjects and one generic detail page."""
 
-from typing import Annotated, Literal
+from typing import Literal
 
 from heinzel import ModuleSettings
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 READ_AT = "When sm answered, in UTC."
 
@@ -17,8 +17,6 @@ type ProblemKind = Literal[
     "failed",
     "outdated",
     "unconfigured",
-    "unreachable",
-    "ssh-key",
     "no-snapshot",
 ]
 
@@ -36,25 +34,14 @@ class SmSettings(ModuleSettings):
         max_length=40,
         description="The self-hosted runner label whose running jobs the Runners page lists.",
     )
-    remote: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$")] | None = Field(
-        default=None,
-        description="An ssh host alias (from ~/.ssh/config) of the Mac that drives the queue and releases, e.g. "
-        "`mini`; sm runs there over `ssh -o BatchMode=yes`. Empty: sm runs on this Mac.",
-    )
-    hosts: list[Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9.-]{0,62}$")]] = Field(
-        default_factory=list,
-        max_length=4,
-        description="VM hosts sm reads over SSH for the Runners tab (`sm status --runners --host NAME`), e.g. "
-        "`build-mac`; empty: runners and jobs only.",
-    )
     read_from: Literal["auto", "snapshots", "sm"] = Field(
         default="auto",
         description="`snapshots`: read the files the producer writes (`hz sm producer-install`); `sm`: run sm on "
-        "every read; `auto`: snapshots once this Mac runs the producer, else sm. With `sm.remote`, always snapshots.",
+        "every read; `auto`: snapshots once this Mac runs the producer, else sm.",
     )
     snapshot_dir: str = Field(
         default="~/Library/Caches/heinzel-sm",
-        description="Where the producer writes its snapshots, here and on `sm.remote`.",
+        description="Where the producer writes its snapshots on this Mac.",
     )
     stale_minutes: int = Field(
         default=5, ge=2, le=120, description="After how many minutes a snapshot is shown as stale."
@@ -127,6 +114,53 @@ class MainCi(_Frozen):
     last_completed: Literal["green", "red", "unknown"] = "unknown"
 
 
+class _Loose(BaseModel):
+    """A row of a contract sm is still growing: unknown fields are ignored, missing ones take their defaults."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+
+class ThisHost(_Loose):
+    """This Mac's role from `config/hosts.toml` (sm's `this_host`)."""
+
+    name: str = ""
+    listed: bool = False
+    roles: list[str] = Field(default_factory=list[str])
+    is_driver: bool = False
+    driver: str = ""
+
+
+class EtaItem(_Loose):
+    """The expected merge of one queued pull request."""
+
+    key: str
+    position: int = 0
+    minutes: float | None = None
+    at: str = ""
+
+
+class QueueEta(_Loose):
+    """The expected time until the queue is merged (`eta` of `sm queue list`)."""
+
+    estimate: bool = True
+    basis: str = ""
+    total_minutes: float | None = None
+    done_at: str = ""
+    after_blockers: bool = False
+    items: list[EtaItem] = Field(default_factory=list[EtaItem])
+
+
+class QueueStats(_Loose):
+    """The queue's counts and its median queued-to-merged time (`stats` of `sm queue list`)."""
+
+    queued: int = 0
+    needs_work: int = 0
+    merged_24h: int = 0
+    merged_7d: int = 0
+    queued_to_merged_median_minutes: float | None = None
+    blockers: list[str] = Field(default_factory=list[str])
+
+
 class Queue(_Frozen):
     """The merge queue: what is in it and why it does not merge."""
 
@@ -138,6 +172,9 @@ class Queue(_Frozen):
     freeze: bool = False
     verdict: str = ""
     advice: list[str] = Field(default_factory=list[str], description="The main-red advice, when there is one.")
+    eta: QueueEta | None = None
+    stats: QueueStats | None = None
+    this_host: ThisHost | None = None
 
 
 class Runner(BaseModel):
@@ -188,6 +225,7 @@ class Runners(_Frozen):
     macos_wait_median: float | None = None
     macos_wait_max: float | None = None
     hosts: list["Host"] = Field(default_factory=list["Host"], description="Self-hosted hosts and their VMs.")
+    this_host: ThisHost | None = None
     wait_hosted: "Wait | None" = None
     wait_self_hosted: "Wait | None" = None
     speed_hosted: "Speed | None" = None
@@ -242,12 +280,6 @@ class Page(_Frozen):
     read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
 
 
-class _Loose(BaseModel):
-    """A row of a contract sm is still growing: unknown fields are ignored, missing ones take their defaults."""
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-
 class Vm(_Loose):
     """A runner VM on a self-hosted host."""
 
@@ -264,6 +296,16 @@ class Host(_Loose):
     disk_gb: float | None = None
     vms: list[Vm] = Field(default_factory=list[Vm])
     error: str = Field(default="", description="Why sm could not read the host, else empty.")
+    label: str = ""
+    roles: list[str] = Field(default_factory=list[str])
+    slots: int | None = None
+    availability: str = Field(default="", description="offline, gated, busy, idle or online (gates unknown).")
+    reasons: list[str] = Field(default_factory=list[str], description="Why it is offline or gated.")
+    warnings: list[str] = Field(default_factory=list[str])
+    busy_slots: int | None = None
+    runners_online: int | None = None
+    jobs_24h: int | None = None
+    failed_24h: int | None = None
 
 
 class Wait(_Loose):
@@ -350,63 +392,3 @@ class Activity(_Frozen):
     repos: list[RepoActivity] = Field(default_factory=list[RepoActivity])
     open_prs: list[PrRow] = Field(default_factory=list[PrRow])
     trend: list[TrendDay] = Field(default_factory=list[TrendDay])
-
-
-class Note(_Loose):
-    """A dated note of a bead."""
-
-    at: str = ""
-    text: str
-
-
-class Bead(_Loose):
-    """One bead, as `sm work list all` reports it; fields an older sm leaves out stay empty."""
-
-    bead: str
-    title: str
-    priority: int = 2
-    assignee: str = ""
-    due: str = ""
-    kind: str = ""
-    status: str = ""
-    phase: str = ""
-    repo: list[str] = Field(default_factory=list[str])
-    area: list[str] = Field(default_factory=list[str])
-    created: str = ""
-    updated: str = ""
-    description: str = ""
-    notes: list[Note] = Field(default_factory=list[Note])
-
-
-class Choice(_Frozen):
-    """An option of a form field: the value sm takes and its label."""
-
-    value: str
-    label: str
-
-
-class Beads(_Frozen):
-    """The bead list for the Beads tab, and what its filters and form may offer."""
-
-    read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
-    problem: Problem | None = None
-    beads: list[Bead] = Field(default_factory=list[Bead])
-    complete: bool = Field(
-        default=False, description="Whether sm's list carries kind, repo, state and description, so filters work."
-    )
-    note: str | None = Field(default=None, description="What an older sm leaves out, in words.")
-    kinds: list[Choice] = Field(default_factory=list[Choice])
-    sizes: list[Choice] = Field(default_factory=list[Choice])
-    repos: list[Choice] = Field(default_factory=list[Choice])
-    severities: list[Choice] = Field(default_factory=list[Choice])
-
-
-class WriteResult(_Frozen):
-    """What a bead write did: sm's answer in words, or why it failed."""
-
-    ok: bool
-    message: str
-    bead: str | None = None
-
-
-Runners.model_rebuild()

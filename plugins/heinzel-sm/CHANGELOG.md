@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+The plugin calls the local sm on every Mac: the settings `sm.remote` and `sm.hosts` and all ssh are gone. The Queue card
+and tab show the ETA (whole queue and per pull request) and the stats; the Runners tab shows every Mac of
+`config/hosts.toml` with its availability and reason, and the jobs of both labels `heinzel-mac` and `heinzel-mac-ci`;
+Queue and Runners show this Mac's role ("This Mac: Air · CI runner · driver: Mini"). The Beads tab and its four write
+operations are removed: Heinzel's issues go through the Tracker plugin (heinzel-issues), and the plugin writes nothing.
+Needs an sm with `eta`, `stats`, `this_host` and per-host `availability` in its JSON; an older sm shows what it has.
+
 ## 0.2.1
 
 The package summary names what the plugin does since 0.2.0: activity, beads and confirmed bead writes, not read only.

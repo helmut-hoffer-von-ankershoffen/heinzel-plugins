@@ -8,7 +8,6 @@ Releases
 Queue
 Activity
 Runners
-Beads
 Chat
 
 ● OK 4 merged and 6 opened today
@@ -58,7 +57,7 @@ Open P3
 Open by type
 11 feature, 8 bug, 4 chore, 3 documentation
 Oldest P1
-▲ Widgets flicker after waking from sleep ›
+▲ Widgets flicker after waking from sleep
 ex-7q2 · 6 days open
 Per repository
 example-org/heinzel
@@ -86,7 +85,7 @@ Rework the settings search · held for the release
 
 Read 1/15/2026, 11:05:00 AM · From sm status --activity (read only)
 
-v0.9.79
+v0.9.82
 Updates, off
 0
 System health, warning

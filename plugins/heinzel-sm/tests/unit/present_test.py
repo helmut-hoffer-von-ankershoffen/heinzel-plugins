@@ -76,12 +76,13 @@ def test_the_queue_card_puts_main_and_the_advice_before_the_pull_requests(client
     assert [entry.text for entry in card.items] == [
         "Main CI red",
         "Main-red advice",
-        "2041 · queued · green 22 min",
-        "plugins #87 · queued · green 81 min",
+        "ETA: all merged in about 75 min after the blocker clears",
+        "2041 · queued · ETA 31 min · green 22 min",
+        "plugins #87 · queued · ETA 75 min · green 81 min",
         "sm #12 · needs work",
     ]
-    assert card.items[2].detail == "not armed: main's latest run is not green; only a PR that fixes it is armed"
-    assert card.items[4].detail == "behind main: update it, then ship the new head"
+    assert card.items[3].detail == "not armed: main's latest run is not green; only a PR that fixes it is armed"
+    assert card.items[5].detail == "behind main: update it, then ship the new head"
     assert card.items[0].tone == "bad"
     assert all(len(entry.detail or "") <= 80 for entry in card.items)
 
@@ -95,7 +96,7 @@ def test_the_queue_page_keeps_every_reason_whole(client):
     value = queue(client)
     long = QueueItem(key="2099", state="queued", reason="x " * 200)
     page = queue_page(value.model_copy(update={"items": [*value.items, long]}))
-    rows = page.sections[2].rows
+    rows = next(section for section in page.sections if section.title == "Pull requests").rows
     assert rows[-1].detail == long.reason
     assert page.headline == "4 in the queue · main CI red"
     assert page.tone == "bad"
@@ -115,22 +116,30 @@ def test_the_runners_card_and_page(client):
     value = runners(client, "heinzel-mac")
     card = runners_widget(value)
     assert isinstance(card, GraphicWidget)
-    assert (card.value, card.caption) == ("2 of 3 online", "1 busy · 1 job on heinzel-mac now")
+    assert (card.value, card.caption) == ("2 of 3 online", "1 busy · 2 jobs on heinzel-mac now")
     assert [(row.label, row.value, row.detail) for row in card.rows] == [
         ("Last 24 h", "41 jobs", "3 failed"),
         ("macOS wait", "6 min", "max 19 min"),
     ]
     page = runners_page(value)
     assert [section.title for section in page.sections] == [
+        "Hosts",
+        "Speed gain, last 7 days",
         "Self-hosted runners",
-        "Running now on heinzel-mac",
+        "mini \u00b7 VMs",
+        "pro \u00b7 VMs",
+        "air \u00b7 VMs",
+        "Running now on heinzel-mac and heinzel-mac-ci",
         "Waiting for a runner",
         "Job history, last 24 hours",
     ]
     assert page.commands == ["sm status --runners"]
-    assert page.sections[0].rows[0].value == "busy"
-    assert page.sections[0].rows[0].detail == "build-mac · self-hosted, macOS, heinzel-mac"
-    assert page.sections[3].rows[1].detail == "example-org/steuermaschine · heinzel-mac · 2026-01-15T09:30:00Z · 3 min"
+    assert page.sections[2].rows[0].value == "busy"
+    assert page.sections[2].rows[0].detail == "build-mac · self-hosted, macOS, heinzel-mac"
+    assert (
+        page.sections[-1].rows[1].detail
+        == "example-org/steuermaschine · runner-b · 2026-01-15T09:30:00Z · 3 min · waited 12 s"
+    )
     assert runners_widget(Runners()).tone == "bad"
 
 

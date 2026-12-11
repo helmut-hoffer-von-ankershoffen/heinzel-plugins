@@ -49,6 +49,20 @@
       "label": "ubuntu-latest",
       "started": "2026-01-15T10:03:00Z",
       "host": ""
+    },
+    {
+      "run": 4412,
+      "job": "Test (macOS, CI)",
+      "repo": "example-org/heinzel",
+      "label": "heinzel-mac-ci",
+      "started": "2026-01-02T10:00:00Z",
+      "workflow": "CI",
+      "branch": "feat/x",
+      "pr": 1180,
+      "actor": "example",
+      "elapsed_minutes": 4,
+      "runner": "ghr-pro-1-20260102-100000",
+      "host": "pro"
     }
   ],
   "jobs_24h": {
@@ -64,6 +78,9 @@
         "conclusion": "failure",
         "started": "2026-01-15T09:00:00Z",
         "minutes": 14.5,
+        "wait_minutes": 0.4,
+        "runner": "runner-a",
+        "hosted": false,
         "host": "build-mac"
       },
       {
@@ -73,7 +90,22 @@
         "conclusion": "success",
         "started": "2026-01-15T09:30:00Z",
         "minutes": 3,
+        "wait_minutes": 0.2,
+        "runner": "runner-b",
+        "hosted": false,
         "host": "build-mac"
+      },
+      {
+        "job": "macOS-specific tests",
+        "repo": "example-org/heinzel",
+        "label": "macos-15",
+        "runner": "GitHub Actions 12",
+        "hosted": true,
+        "conclusion": "success",
+        "started": "2026-01-15T08:40:00Z",
+        "minutes": 21.0,
+        "wait_minutes": 7.5,
+        "host": ""
       }
     ]
   },
@@ -81,5 +113,108 @@
     "queued": 2,
     "wait_minutes_median": 6,
     "wait_minutes_max": 19
+  },
+  "hosts": [
+    {
+      "name": "mini",
+      "label": "mini",
+      "roles": [
+        "runner-ci",
+        "runner-release"
+      ],
+      "slots": 2,
+      "availability": "gated",
+      "reasons": [
+        "memory: 6 GB free, needs 12"
+      ],
+      "warnings": [],
+      "busy_slots": 0,
+      "runners_online": 2,
+      "jobs_24h": 9,
+      "failed_24h": 1,
+      "supervisor": "up",
+      "disk_gb": 212,
+      "vms": [],
+      "ledger_tail": [],
+      "error": ""
+    },
+    {
+      "name": "pro",
+      "label": "pro",
+      "roles": [
+        "runner-ci",
+        "runner-release"
+      ],
+      "slots": 2,
+      "availability": "busy",
+      "reasons": [],
+      "warnings": [],
+      "busy_slots": 2,
+      "runners_online": 2,
+      "jobs_24h": 14,
+      "failed_24h": 0,
+      "supervisor": "up",
+      "disk_gb": 180,
+      "vms": [
+        {
+          "name": "vm-1",
+          "age_minutes": 12,
+          "job": "macOS-specific tests"
+        },
+        {
+          "name": "vm-2",
+          "age_minutes": 3,
+          "job": "Test (macOS)"
+        }
+      ],
+      "ledger_tail": [],
+      "error": ""
+    },
+    {
+      "name": "air",
+      "label": "air",
+      "roles": [
+        "runner-ci"
+      ],
+      "slots": 2,
+      "availability": "offline",
+      "reasons": [
+        "ssh unreachable"
+      ],
+      "warnings": [],
+      "busy_slots": 0,
+      "runners_online": 0,
+      "jobs_24h": 0,
+      "failed_24h": 0,
+      "supervisor": "",
+      "disk_gb": null,
+      "vms": [],
+      "ledger_tail": [],
+      "error": "ssh unreachable"
+    }
+  ],
+  "waits": {
+    "hosted": {
+      "median_minutes": 6.5,
+      "p90_minutes": 17,
+      "jobs": 64
+    },
+    "self_hosted": {
+      "median_minutes": 0.3,
+      "p90_minutes": 1.2,
+      "jobs": 212
+    }
+  },
+  "speed_7d": {
+    "hosted": {
+      "wait_median_minutes": 6.5,
+      "run_median_minutes": 24,
+      "runs": 31
+    },
+    "self_hosted": {
+      "wait_median_minutes": 0.3,
+      "run_median_minutes": 11,
+      "runs": 148
+    }
   }
 }
