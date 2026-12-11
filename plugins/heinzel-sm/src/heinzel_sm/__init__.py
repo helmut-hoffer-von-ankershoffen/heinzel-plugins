@@ -40,7 +40,6 @@ from heinzel_sm._sm import (
     bead_priority,
     executable,
     missing,
-    ssh_problem,
 )
 
 module = Module("sm", "Watch Heinzel releases, merge queue, activity, CI runners and beads through sm.")
@@ -53,7 +52,7 @@ class SmService:
     def __init__(self, settings: SmSettings) -> None:
         """Nothing runs until a view asks; with snapshots, reads come from the producer's files."""
         self.settings = settings
-        self.snapshots = _snapshot.Snapshots(settings, ssh_problem=ssh_problem) if reads_snapshots(settings) else None
+        self.snapshots = _snapshot.Snapshots(settings) if reads_snapshots(settings) else None
         self.client = SmClient(settings, snapshots=self.snapshots)
 
     def _stale[M: Releases | Queue | Runners | Activity](self, value: M) -> M:
@@ -69,7 +68,7 @@ class SmService:
 
     def runners(self) -> Runners:
         """Self-hosted runners, jobs and the hosted macOS wait."""
-        return self._stale(_read.runners(self.client, self.settings.runner_label, self.settings.hosts))
+        return self._stale(_read.runners(self.client, self.settings.runner_label))
 
     def activity(self) -> Activity:
         """Pull request and bead statistics and the 14-day trend."""
@@ -90,8 +89,8 @@ def now() -> datetime:
 
 
 def reads_snapshots(settings: SmSettings) -> bool:
-    """Snapshots with `sm.remote`, when asked for, or (`auto`) once this Mac runs the producer."""
-    if settings.remote or settings.read_from == "snapshots":
+    """Snapshots when asked for, or (`auto`) once this Mac runs the producer."""
+    if settings.read_from == "snapshots":
         return True
     return settings.read_from == "auto" and _snapshot.agent_path().exists()
 
@@ -108,7 +107,7 @@ def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run) -> lis
     reads = (
         lambda: _read.releases(client),
         lambda: _read.queue(client),
-        lambda: _read.runners(client, settings.runner_label, settings.hosts),
+        lambda: _read.runners(client, settings.runner_label),
         lambda: _read.activity(client),
     )
     with ThreadPoolExecutor(max_workers=len(reads)) as pool:
@@ -254,7 +253,7 @@ def snapshot(settings: SmSettings) -> list[str]:
 def producer_install(settings: SmSettings) -> str:
     """Install the snapshot producer: a launchd agent in your session that runs `hz sm snapshot` once a minute.
 
-    Install it on the Mac that drives Heinzel, where gh is signed in; other Macs set `sm.remote` to it.
+    Install it on each Mac, in the session where gh is signed in; every Mac reads its own snapshots.
     """
     return str(_snapshot.install(settings))
 
@@ -354,9 +353,7 @@ module.nav(
 
 @module.health
 def tools(settings: SmSettings) -> list[Check]:
-    """Whether sm can be found; it runs nothing (with `sm.remote`, ssh is checked when a view reads)."""
-    if settings.remote:
-        return [Check(name="sm", status=Status.UP, detail=f"sm on {settings.remote} over ssh")]
+    """Whether sm can be found; it runs nothing."""
     command = executable(settings)
     if command is None:
         problem = missing(settings)

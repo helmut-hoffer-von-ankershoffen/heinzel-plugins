@@ -98,10 +98,3 @@ def test_every_bead_write_reaches_sm_through_the_web_app(kernel, operation, body
     assert response.status_code == 200, response.text
     assert response.json()["ok"] is True
     assert response.json()["message"].endswith("done (fake)")
-
-
-def test_doctor_with_a_remote_names_the_mac(make_kernel, tmp_path):
-    (tmp_path / "hz.toml").write_text('[sm]\nremote = "mini"\n', encoding="utf-8")
-    kernel = make_kernel(builtins=True, config=Config.load(tmp_path), sm=heinzel_sm.module)
-    [check] = json.loads(cli(kernel, "system", "doctor", "--json"))["checks"]["sm"]
-    assert (check["status"], check["detail"]) == ("up", "sm on mini over ssh")

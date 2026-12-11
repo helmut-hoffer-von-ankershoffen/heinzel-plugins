@@ -19,8 +19,20 @@ Runners
 Beads
 Chat
 
-▲ Attention 2 of 3 online · 1 busy · 1 job on heinzel-mac now
+▲ Attention 2 of 3 online · 1 busy · 2 jobs on heinzel-mac now
 
+This Mac: Air · CI runner · driver: Mini
+
+Hosts
+mini
+▲ gated
+CI runner, release runner · 2 slots · memory: 6 GB free, needs 12
+pro
+busy 2/2
+CI runner, release runner · 2 slots
+air
+■ offline
+CI runner · 2 slots · ssh unreachable
 Speed gain, last 7 days
 macOS job wait
 ● 21.7x faster (18 s vs 6 min)
@@ -38,28 +50,36 @@ build-mac · self-hosted, macOS, heinzel-mac
 runner-c
 ■ offline
 build-linux · self-hosted, linux
-build-mac · VMs
-vm-1
-● macOS-specific tests
-up 12 min
-vm-2
-idle
-up 3 min
+mini · VMs
 Supervisor
 ● up
 Free disk
 212 GB
-spare-mac · VMs
+pro · VMs
+vm-1
+● macOS-specific tests
+up 12 min
+vm-2
+● Test (macOS)
+up 3 min
+Supervisor
+● up
+Free disk
+180 GB
+air · VMs
 Supervisor
 —
 Not read
-▲ ssh: spare-mac did not answer
+▲ ssh unreachable
 Free disk
 —
-Running now on heinzel-mac
+Running now on heinzel-mac and heinzel-mac-ci
 macOS-specific tests
 example-org/heinzel
 since 2026-01-15T10:02:00Z
+Test (macOS, CI)
+example-org/heinzel
+since 2026-01-02T10:00:00Z
 Waiting for a runner
 Hosted macOS now
 2 waiting
@@ -84,9 +104,9 @@ macOS-specific tests
 ● success
 example-org/heinzel · GitHub Actions 12 · 2026-01-15T08:40:00Z · 21 min · waited 8 min
 
-Read 1/15/2026, 11:05:00 AM · From sm status --runners --host build-mac --host spare-mac (read only)
+Read 1/15/2026, 11:05:00 AM · From sm status --runners (read only)
 
-v0.9.79
+v0.9.82
 Updates, off
 0
 System health, warning

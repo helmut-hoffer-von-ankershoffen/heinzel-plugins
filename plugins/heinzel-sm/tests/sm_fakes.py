@@ -1,6 +1,5 @@
 """The fictional sm answers and a stand-in for subprocess.run, shared by the tests."""
 
-import shlex
 import subprocess
 from pathlib import Path
 
@@ -13,7 +12,6 @@ ANSWERS = {
     ("queue", "list"): "queue-list.json",
     ("why", "main"): "why-main.json",
     ("status", "--runners"): "runners.json",
-    ("status", "--runners", "--host", "build-mac", "--host", "spare-mac"): "runners-host.json",
     ("status", "--activity"): "activity.json",
     ("work", "list", "all"): "work-list-all.json",
 }
@@ -44,9 +42,6 @@ class FakeRun:
 
     def __call__(self, command, **options):
         command = list(command)
-        if "BatchMode=yes" in command:  # sm over ssh: the words after `exec sm` in the remote script
-            words = shlex.split(command[-1].split("exec sm ", 1)[1].split(";", 1)[0])
-            command = [*command[:-1], "sm", *words]
         self.calls.append(command)
         self.inputs.append(options.get("input"))
         if command[1:3] == ["auth", "status"]:

@@ -1,7 +1,6 @@
 """Turn sm's JSON answers into the three subjects; no GitHub logic of its own."""
 
 import re
-from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, Literal, cast
 
@@ -18,18 +17,21 @@ from heinzel_sm._models import (
     Problem,
     PrRow,
     Queue,
+    QueueEta,
     QueueItem,
+    QueueStats,
     Releases,
     RepoActivity,
     Runner,
     Runners,
     Speed,
     Stage,
+    ThisHost,
     TrendDay,
     UrgentBead,
     Wait,
 )
-from heinzel_sm._sm import KINDS, REPOS, SEVERITIES, SIZES, VERSION, Answer, SmClient, runners_command
+from heinzel_sm._sm import KINDS, REPOS, SEVERITIES, SIZES, VERSION, Answer, SmClient
 
 TAIL = re.compile(r"^(?P<version>[0-9]+\.[0-9]+\.[0-9]+) tail: (?P<state>[^,]+)")
 """A line of `sm release`'s `tails`, e.g. `0.9.78 tail: ACCEPTED, acceptance run 48228068951`."""
@@ -185,8 +187,22 @@ def queue(client: SmClient) -> Queue:
         )
         for key in keys
     ]
+    try:
+        eta = QueueEta.model_validate(listed.data["eta"]) if isinstance(listed.data.get("eta"), dict) else None
+        stats = QueueStats.model_validate(listed.data["stats"]) if isinstance(listed.data.get("stats"), dict) else None
+        this = (
+            ThisHost.model_validate(listed.data["this_host"])
+            if isinstance(listed.data.get("this_host"), dict)
+            else None
+        )
+    except ValidationError as error:
+        problem = Problem(kind="failed", message=f"sm queue list answered in an unknown shape: {error.title}.")
+        return Queue(problem=problem, read_at=read_at(why, listed, main))
     return Queue(
         read_at=read_at(why, listed, main),
+        eta=eta,
+        stats=stats,
+        this_host=this,
         items=items,
         main=main_ci(main.data),
         freeze=bool(state.get("merge_freeze")),
@@ -199,11 +215,17 @@ def _number(value: object) -> float | None:
     return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
 
 
-def runners(client: SmClient, label: str, hosts: Sequence[str] = ()) -> Runners:
-    """Self-hosted runners, jobs, VM hosts and waits from `sm status --runners [--host NAME]...`."""
-    answer = client.read(*runners_command(hosts))
-    if answer.problem is not None and answer.problem.kind == "outdated" and "--host" in answer.problem.message:
-        answer = client.read("status", "--runners")  # an sm before `--host`: the runners without host detail
+def _this_host(data: dict[str, Any]) -> ThisHost | None:
+    found = data.get("this_host")
+    try:
+        return ThisHost.model_validate(found) if isinstance(found, dict) else None
+    except ValidationError:
+        return None
+
+
+def runners(client: SmClient, label: str) -> Runners:
+    """Self-hosted runners, jobs, hosts with their availability and waits from the local `sm status --runners`."""
+    answer = client.read("status", "--runners")
     if answer.problem is not None or answer.data is None:
         return Runners(problem=answer.problem, label=label, read_at=answer.read_at)
     data = answer.data
@@ -229,7 +251,8 @@ def runners(client: SmClient, label: str, hosts: Sequence[str] = ()) -> Runners:
         read_at=answer.read_at,
         label=label,
         runners=machines,
-        jobs_now=[job for job in now if job.label == label],
+        jobs_now=[job for job in now if job.label in (label, f"{label}-ci")],
+        this_host=_this_host(data) or _this_host(client.read("queue", "list").data or {}),
         jobs_total=int(_number(day.get("total")) or len(recent)),
         jobs_succeeded=int(_number(day.get("succeeded")) or 0),
         jobs_failed=int(_number(day.get("failed")) or 0),

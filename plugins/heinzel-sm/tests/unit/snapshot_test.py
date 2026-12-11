@@ -1,4 +1,4 @@
-"""Snapshots: the producer writes sm's answers to files, every Mac reads them, locally or over ssh."""
+"""Snapshots: the producer writes sm's answers to files, every Mac reads its own."""
 
 import json
 import plistlib
@@ -13,7 +13,7 @@ from heinzel_sm import _snapshot, reads_snapshots, snapshot_round
 from heinzel_sm._models import Page, Problem, SmSettings
 from heinzel_sm._present import age_words, aged, aged_page
 from heinzel_sm._read import beads, queue, releases, runners
-from heinzel_sm._sm import SmClient, bead_note, ssh_problem
+from heinzel_sm._sm import SmClient, bead_note
 from heinzel_sm._snapshot import Snapshots, file_name
 
 pytestmark = pytest.mark.unit
@@ -26,7 +26,7 @@ def settings(tmp_path, fake_sm):
 
 
 def local(settings):
-    return Snapshots(settings, ssh_problem=ssh_problem)
+    return Snapshots(settings)
 
 
 @pytest.mark.parametrize(
@@ -98,76 +98,8 @@ def test_a_write_asks_the_producer_for_a_round(settings):
     assert (_snapshot.directory(settings) / _snapshot.REFRESH).exists()
 
 
-# Over ssh
-
-
-class Ssh:
-    """Stands in for subprocess.run with ssh: `cat` answers from `files`, `touch` is recorded."""
-
-    def __init__(self, files=None, code=0, stderr=""):
-        self.files = files or {}
-        self.code = code
-        self.stderr = stderr
-        self.calls = []
-
-    def __call__(self, command, **options):
-        self.calls.append(command)
-        assert command[1:3] == ["-o", "BatchMode=yes"]
-        words = command[-1].split()
-        if self.code:
-            return subprocess.CompletedProcess(command, self.code, "", self.stderr)
-        if words[0] == "cat":
-            if words[2] in self.files:
-                return subprocess.CompletedProcess(command, 0, self.files[words[2]], "")
-            return subprocess.CompletedProcess(command, 1, "", "No such file or directory")
-        return subprocess.CompletedProcess(command, 0, "", "")
-
-
-def remote_settings():
-    return SmSettings(remote="mini")
-
-
-def test_over_ssh_the_file_is_read_with_cat_from_the_home_folder():
-    document = {"generated_at": NOW.isoformat(), "exit_code": 0, "data": {"rows": []}}
-    run = Ssh({"Library/Caches/heinzel-sm/why.json": json.dumps(document)})
-    snapshots = Snapshots(remote_settings(), run=run, ssh_problem=ssh_problem)
-    assert snapshots.load(("why",), NOW) == ({"rows": []}, None, NOW)
-    assert run.calls[0][-2:] == ["mini", "cat -- Library/Caches/heinzel-sm/why.json"]
-    snapshots.refresh()
-    assert run.calls[-1][-1] == "touch -- Library/Caches/heinzel-sm/refresh"
-
-
-@pytest.mark.parametrize(
-    ("code", "stderr", "kind"),
-    [
-        (255, "Permission denied (publickey).", "ssh-key"),
-        (255, "ssh: connect to host mini port 22: Operation timed out", "unreachable"),
-        (0, "", "no-snapshot"),
-    ],
-)
-def test_ssh_and_missing_files_are_readable_states(code, stderr, kind):
-    snapshots = Snapshots(remote_settings(), run=Ssh(code=code, stderr=stderr), ssh_problem=ssh_problem)
-    problem = snapshots.load(("why",), NOW)[1]
-    assert problem is not None
-    assert problem.kind == kind
-    assert "mini" in problem.message
-
-
-def test_an_ssh_that_hangs_or_cannot_start_is_a_problem_not_a_crash():
-    def hang(command, **options):
-        raise subprocess.TimeoutExpired(command, 20)
-
-    def absent(command, **options):
-        raise FileNotFoundError(2, "No such file or directory")
-
-    assert Snapshots(remote_settings(), run=hang, ssh_problem=ssh_problem).load(("why",), NOW)[1].kind == "unreachable"
-    assert Snapshots(remote_settings(), run=absent, ssh_problem=ssh_problem).load(("why",), NOW)[1].kind == "failed"
-    Snapshots(remote_settings(), run=hang, ssh_problem=ssh_problem).refresh()  # best effort, no error
-
-
 def test_which_macs_read_snapshots(tmp_path, monkeypatch):
     monkeypatch.setattr(_snapshot, "agent_path", lambda home=None: tmp_path / "agent.plist")
-    assert reads_snapshots(SmSettings(remote="mini"))
     assert reads_snapshots(SmSettings(read_from="snapshots"))
     assert not reads_snapshots(SmSettings(read_from="sm"))
     assert not reads_snapshots(SmSettings())

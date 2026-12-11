@@ -81,5 +81,48 @@
       "ready_since": null,
       "waiting_since": null
     }
-  ]
+  ],
+  "this_host": {
+    "name": "air",
+    "listed": true,
+    "roles": [
+      "runner-ci"
+    ],
+    "is_driver": false,
+    "driver": "mini"
+  },
+  "stats": {
+    "queued": 2,
+    "needs_work": 1,
+    "merged_24h": 5,
+    "merged_7d": 31,
+    "queued_to_merged_median_minutes": 48.0,
+    "blockers": [
+      "merge freeze is on"
+    ]
+  },
+  "eta": {
+    "estimate": true,
+    "basis": "median main CI 22 min, cadence 31 min",
+    "window_days": 7,
+    "total_minutes": 75.0,
+    "done_at": "",
+    "after_blockers": true,
+    "items": [
+      {
+        "key": "2041",
+        "repo": "example-org/heinzel",
+        "position": 1,
+        "minutes": 31.0,
+        "at": ""
+      },
+      {
+        "key": "plugins #87",
+        "repo": "example-org/heinzel",
+        "position": 2,
+        "minutes": 75.0,
+        "at": ""
+      }
+    ]
+  }
 }

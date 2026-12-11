@@ -53,7 +53,7 @@ They are web-only operations of the paired app: no agent and no public API can c
 | Releases | `sm why`, `sm release`, `sm why VERSION` |
 | Merge queue | `sm why`, `sm queue list`, `sm why main` |
 | Activity | `sm status --activity` |
-| Runners | `sm status --runners [--host NAME]...` |
+| Runners | `sm status --runners` |
 | Beads | `sm work list all` |
 
 Each answer is reused for a minute (`cache_seconds`; the activity statistics for `stats_cache_seconds`), so a phone
@@ -61,37 +61,35 @@ and a Mac looking at the same card run `sm` once. An older answer is shown at on
 
 When something is missing, the card says so in words instead of failing: `sm` not found (with the install command),
 `sm` without a Heinzel project, `gh` not installed or signed out (`gh auth login`), `sm` busy or too slow, an `sm`
-too old for a command ("Needs sm ≥ the version with --activity"), no snapshot yet, or, with `sm.remote`, a Mac that
-does not answer or does not accept this Mac's ssh key.
+too old for a command ("Needs sm ≥ the version with --activity") or no snapshot yet.
 
-## Snapshots: one Mac asks sm, every Mac reads
+## Every Mac runs its own sm
 
-sm needs gh, and gh keeps its token in the login keychain, which only the person's own session can open. So one Mac,
-the one that drives Heinzel, runs a small producer, and every Mac reads what it writes:
+The plugin calls the local `sm --format json ...` on every Mac; nothing goes over ssh. Which Mac writes is not the
+plugin's business: `driver` in `config/hosts.toml` says, and the header of the Queue and Runners tabs shows this Mac's
+role ("This Mac: Air · CI runner · driver: Mini"). The Queue card and tab show the ETA (the whole queue and each pull
+request) and the stats; the Runners tab lists every Mac of `hosts.toml` with its availability (online, idle, busy 2/2,
+gated with the reason, offline) and the jobs on both labels `heinzel-mac` and `heinzel-mac-ci`.
+
+Optionally a Mac can read snapshots instead of asking sm on every read, because sm needs gh and gh keeps its token in
+the login keychain, which only the person's own session can open:
 
 ```bash
-hz sm producer-install   # on the driving Mac: a launchd agent in your session, `hz sm snapshot` once a minute
+hz sm producer-install   # a launchd agent in your session, `hz sm snapshot` once a minute
 hz sm snapshot           # one round by hand
 hz sm producer-remove    # stop it; the files stay
 ```
 
 Each round runs the read-only commands above and writes each answer atomically to
-`~/Library/Caches/heinzel-sm/<command>.json` as `{format, generated_at, command, exit_code, data | error}`. On that Mac
-the plugin reads the files (`sm.read_from = "auto"` switches to them once the agent is installed), so sm's 40 to 100 s
-answers never hold up a card. Every card shows how old its facts are, and after `sm.stale_minutes` (5) it says
-**stale** and turns to attention.
+`~/Library/Caches/heinzel-sm/<command>.json` as `{format, generated_at, command, exit_code, data | error}`
+(`sm.read_from = "auto"` switches to them once the agent is installed). Every card shows how old its facts are, and
+after `sm.stale_minutes` (5) it says **stale** and turns to attention.
 
-On any other Mac set `sm.remote` to the driving Mac's ssh host alias: the plugin reads the same files with
-`ssh -o BatchMode=yes HOST cat FILE`, so that Mac needs neither sm nor gh, only an ssh key the driving Mac accepts.
-BatchMode never asks for a password, and the plugin holds no credentials.
-
-Beads are the exception: `sm work list all` and the four writes run live (locally or over the same ssh), because bd
-needs no gh and a change must show at once. After a write the plugin touches `refresh` in the snapshot folder, and the
-agent runs a round right away.
+Beads run live: `sm work list all` and the four writes, because bd needs no gh and a change must show at once.
 
 ## What a Mac needs
 
-- **The driving Mac:** `sm` with its Heinzel plugin (`uv tool install steuermaschine --with steuermaschine-heinzel`;
+- **Every Mac:** `sm` with its Heinzel plugin (`uv tool install steuermaschine --with steuermaschine-heinzel`;
   without it the plugin runs `uvx --from steuermaschine --with steuermaschine-heinzel sm`), `gh` signed in, and a
   Heinzel project for sm. The smallest `~/.config/steuermaschine/config.toml` the read commands work with:
 
@@ -109,8 +107,8 @@ agent runs a round right away.
   ```
 
   Without `queue_records_dir`, `sm why` and `sm queue list` fail; without `coord_document`, `sm work list` fails.
-  Then `hz sm producer-install`.
-- **Every other Mac:** `sm.remote = "HOST"` and an ssh key that HOST accepts without a prompt.
+  `queue_records_dir` is a checkout of the management repository: its `config/hosts.toml` names the Macs and the driver.
+  No Core checkout is needed for the read commands.
 
 Under launchd hz's PATH is short: the plugin also looks in `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`.
 
@@ -119,12 +117,10 @@ Under launchd hz's PATH is short: the plugin also looks in `~/.local/bin`, `/opt
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `sm.executable` | empty | Path to `sm`; empty: `sm` on PATH, else `uvx --from steuermaschine --with steuermaschine-heinzel sm` |
-| `sm.remote` | empty | ssh host alias of the Mac that runs the producer; its snapshots are read over ssh |
 | `sm.read_from` | `auto` | `snapshots`, `sm` (run sm on every read) or `auto` (snapshots once this Mac runs the producer) |
-| `sm.snapshot_dir` | `~/Library/Caches/heinzel-sm` | Where the producer writes, here and on `sm.remote` |
+| `sm.snapshot_dir` | `~/Library/Caches/heinzel-sm` | Where the producer writes |
 | `sm.stale_minutes` | `5` | After how many minutes a card says its facts are stale |
-| `sm.runner_label` | `heinzel-mac` | The self-hosted runner label whose running jobs the Runners tab lists |
-| `sm.hosts` | empty | VM hosts for the Runners tab (`--host NAME`, up to four) |
+| `sm.runner_label` | `heinzel-mac` | The self-hosted runner label whose running jobs the Runners tab lists, together with `LABEL-ci` (`heinzel-mac-ci`) |
 | `sm.cache_seconds` | `60` | How long one `sm` answer is reused |
 | `sm.stats_cache_seconds` | `600` | How long the activity statistics are reused |
 

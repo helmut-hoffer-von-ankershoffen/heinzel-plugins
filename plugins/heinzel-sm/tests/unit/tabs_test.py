@@ -1,4 +1,4 @@
-"""The tabs' reads, the four confirmed bead writes, VM hosts and sm on another Mac over ssh."""
+"""The tabs' reads, the four confirmed bead writes and the runner hosts of this Mac's own sm."""
 
 import json
 from datetime import datetime
@@ -8,9 +8,18 @@ from heinzel import CardWidget, GraphicWidget, OperationLet, ViewLet
 from sm_fakes import FIXTURES, FakeRun
 
 from heinzel_sm import BEAD_ACTIONS, ROUTES, TABS, module, written
-from heinzel_sm._models import Activity, Problem, SmSettings
-from heinzel_sm._present import NONE, activity_page, activity_widget, chat_page, runners_page
-from heinzel_sm._read import activity, beads, runners
+from heinzel_sm._models import Activity, Problem, SmSettings, ThisHost
+from heinzel_sm._present import (
+    NONE,
+    activity_page,
+    activity_widget,
+    chat_page,
+    queue_page,
+    queue_widget,
+    runners_page,
+    this_host_line,
+)
+from heinzel_sm._read import activity, beads, queue, runners
 from heinzel_sm._sm import (
     Answer,
     SmClient,
@@ -19,14 +28,11 @@ from heinzel_sm._sm import (
     bead_close,
     bead_note,
     bead_priority,
-    remote_command,
-    runners_command,
     write_allowed,
 )
 
 pytestmark = pytest.mark.unit
 NOW = datetime(2026, 1, 15, 10, 30).astimezone()
-HOSTS = ("build-mac", "spare-mac")
 
 
 @pytest.fixture
@@ -51,8 +57,7 @@ def add(**change):
 @pytest.mark.parametrize(
     "args",
     [
-        runners_command(HOSTS),
-        runners_command(["build-mac"]),
+        ("status", "--runners"),
         ("status", "--activity"),
         ("work", "list", "all"),
     ],
@@ -64,10 +69,8 @@ def test_the_new_reads_are_allowed(args):
 @pytest.mark.parametrize(
     "args",
     [
-        ("status", "--runners", "--host"),
-        ("status", "--runners", "--host", "Bad Host"),
-        ("status", "--runners", "--host", "a", "--md", "b"),
-        runners_command(["a", "b", "c", "d", "e"]),
+        ("status", "--runners", "--host", "a"),
+        ("status", "--runners", "--md"),
         ("work", "list", "open"),
         ("work", "note", "--", "ex-1", "text"),
     ],
@@ -167,61 +170,6 @@ def test_a_failed_write_says_why_without_the_persons_text(client, run):
     assert "secret" not in result.message
 
 
-# sm on another Mac
-
-
-def test_without_remote_sm_runs_here(fake_sm):
-    assert remote_command(SmSettings(executable=str(fake_sm)), ["why"]) is None
-
-
-def test_with_remote_sm_runs_over_ssh_in_batch_mode_with_every_word_quoted():
-    line = remote_command(SmSettings(remote="mini"), bead_note("ex-1", "it's; rm -rf ~"))
-    assert line is not None
-    assert line[1:8] == ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-T", "--", "mini"]
-    script = line[8]
-    assert "exec sm --format json work note -- ex-1 'it'\"'\"'s; rm -rf ~'" in script
-    assert "uvx --from steuermaschine --with steuermaschine-heinzel sm" in script
-
-
-def remote_client(run):
-    return SmClient(SmSettings(remote="mini"), run=run, background=False)
-
-
-def test_a_remote_read_goes_through_ssh_and_answers(run):
-    answer = remote_client(run).read("why")
-    assert answer.problem is None
-    assert "mini" in run.calls[0]
-
-
-@pytest.mark.parametrize(
-    ("stderr", "kind"),
-    [
-        ("hhva@mini: Permission denied (publickey).", "ssh-key"),
-        ("Host key verification failed.", "ssh-key"),
-        ("ssh: Could not resolve hostname mini: nodename nor servname provided", "unreachable"),
-        ("ssh: connect to host mini port 22: Operation timed out", "unreachable"),
-    ],
-)
-def test_ssh_failures_are_readable_states(run, stderr, kind):
-    run.overrides[("why",)] = (255, "", stderr)
-    problem = remote_client(run).read("why").problem
-    assert problem is not None
-    assert problem.kind == kind
-    assert "mini" in problem.message
-    assert "ssh -o BatchMode=yes mini true" in (problem.fix or "")
-
-
-def test_on_another_mac_gh_is_judged_by_sms_words_only(run):
-    run.overrides[("why",)] = (1, '{"error": "boom", "code": 1}', "")
-    run.gh_signed_in = False
-    problem = remote_client(run).read("why").problem
-    assert problem is not None
-    assert (problem.kind, problem.message) == ("failed", "sm why failed: boom")
-    assert not any(call[1:3] == ["auth", "status"] for call in run.calls)
-    run.overrides[("why",)] = (1, '{"error": "To get started with GitHub CLI, run: gh auth login", "code": 1}', "")
-    assert remote_client(run).read("why").problem.message == "The GitHub CLI (gh) is signed out on mini."
-
-
 def test_an_sm_without_the_heinzel_project_says_so(client, run):
     run.overrides[("why",)] = (2, '{"error": "No such command \'why\'.", "code": 2}', "")
     problem = client.read("why").problem
@@ -305,42 +253,58 @@ def test_an_older_bead_list_still_lists_and_says_what_is_missing(client, run):
 # Runners with hosts
 
 
-def test_the_runners_tab_shows_hosts_waits_and_the_speed_gain(client, run):
-    value = runners(client, "heinzel-mac", HOSTS)
-    assert [host.name for host in value.hosts] == ["build-mac", "spare-mac"]
+def test_the_runners_tab_shows_each_mac_its_availability_waits_and_the_speed_gain(client, run):
+    value = runners(client, "heinzel-mac")
+    assert [host.name for host in value.hosts] == ["mini", "pro", "air"]
+    assert value.this_host is not None
+    assert value.this_host.name == "air"
     page = runners_page(value)
-    assert page.commands == ["sm status --runners --host build-mac --host spare-mac"]
-    titles = [section.title for section in page.sections]
-    assert titles[:4] == ["Speed gain, last 7 days", "Self-hosted runners", "build-mac · VMs", "spare-mac · VMs"]
-    speed = page.sections[0].rows
+    assert page.commands == ["sm status --runners"]
+    assert page.summary == "This Mac: Air \u00b7 CI runner \u00b7 driver: Mini"
+    hosts = page.sections[0]
+    assert hosts.title == "Hosts"
+    assert [(r.label, r.value, r.tone) for r in hosts.rows] == [
+        ("mini", "gated", "warn"), ("pro", "busy 2/2", "neutral"), ("air", "offline", "bad")]  # fmt: skip
+    assert hosts.rows[0].detail == "CI runner, release runner \u00b7 2 slots \u00b7 memory: 6 GB free, needs 12"
+    assert hosts.rows[2].detail == "CI runner \u00b7 2 slots \u00b7 ssh unreachable"
+    assert any(section.title == "Running now on heinzel-mac and heinzel-mac-ci" for section in page.sections)
+    assert [job.label for job in value.jobs_now].count("heinzel-mac-ci") == 1
+    speed = next(section for section in page.sections if section.title.startswith("Speed")).rows
     assert speed[0].value == "21.7x faster (18 s vs 6 min)"
-    assert speed[1].value == "2.2x faster (11 min vs 24 min)"
-    spare = page.sections[3].rows
-    assert next(row for row in spare if row.label == "Not read").value == "ssh: spare-mac did not answer"
     waits = next(section for section in page.sections if section.title == "Waiting for a runner").rows
     assert [row.label for row in waits] == ["Hosted macOS now", "Hosted, 7 days", "Self-hosted, 7 days"]
-    history = page.sections[-1].rows
-    assert any("waited 12 s" in (row.detail or "") for row in history)
+    assert "waited 12 s" in " ".join(row.detail or "" for row in page.sections[-1].rows)
 
 
-def test_an_sm_before_host_falls_back_to_the_runners_alone(client, run):
-    run.overrides[runners_command(HOSTS)] = (2, '{"error": "No such option: --host", "code": 2}', "")
-    value = runners(client, "heinzel-mac", HOSTS)
-    assert value.problem is None
-    assert value.hosts == []
-    assert ["status", "--runners"] in run.sm_calls()
-
-
-def test_a_single_host_object_and_slower_runs_read_plainly(client, run):
+def test_slower_runs_read_plainly(client, run):
     data = json.loads((FIXTURES / "runners.json").read_text())
-    data["host"] = {"name": "build-mac", "vms": []}
     data["speed_7d"] = {"hosted": {"wait_median_minutes": 1, "run_median_minutes": 5},
                         "self_hosted": {"wait_median_minutes": 2}}  # fmt: skip
-    run.overrides[runners_command(["build-mac"])] = (0, json.dumps(data), "")
-    value = runners(client, "heinzel-mac", ["build-mac"])
-    assert [host.name for host in value.hosts] == ["build-mac"]
-    rows = runners_page(value).sections[0].rows
+    run.overrides[("status", "--runners")] = (0, json.dumps(data), "")
+    rows = next(s for s in runners_page(runners(client, "heinzel-mac")).sections if s.title.startswith("Speed")).rows
     assert (rows[0].value, rows[1].value) == ("2 min vs 1 min hosted", NONE)
+
+
+def test_the_queue_shows_the_eta_the_stats_and_this_mac(client):
+    value = queue(client)
+    assert value.eta is not None
+    assert value.eta.total_minutes == 75
+    assert value.stats.merged_7d == 31
+    page = queue_page(value)
+    assert page.summary.startswith("This Mac: Air \u00b7 CI runner \u00b7 driver: Mini")
+    rows = next(s for s in page.sections if s.title == "Expected and stats").rows
+    assert rows[0].value == "all merged in about 75 min after the blocker clears"
+    assert rows[1].value == "merged 5 in 24 h, 31 in 7 days \u00b7 median 48 min queued to merged"
+    details = [r.detail or "" for r in next(s for s in page.sections if s.title == "Pull requests").rows]
+    assert details[0].startswith("ETA 31 min")
+    assert details[1].startswith("ETA 75 min")
+    card = queue_widget(value)
+    assert any(item.text.startswith("ETA: all merged in about 75 min") for item in card.items)
+
+
+def test_an_unlisted_mac_says_it_is_read_only():
+    assert this_host_line(ThisHost(name="Stranger")) == "This Mac: Stranger \u00b7 not in config/hosts.toml (read-only)"
+    assert this_host_line(None) is None
 
 
 # Chat and declarations

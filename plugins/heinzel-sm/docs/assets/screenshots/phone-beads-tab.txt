@@ -61,7 +61,7 @@ ex-8d4
 
 Read 1/15/2026, 11:05:00 AM · From sm work list all; changes only after you confirm
 
-v0.9.79
+v0.9.82
 Updates, off
 0
 System health, warning

@@ -1,10 +1,9 @@
-"""Snapshots: sm's answers written to files by a producer on the Mac that drives Heinzel, read by every Mac.
+"""Snapshots: sm's answers written to files by a producer on the Mac that drives Heinzel, read on every Mac.
 
 The producer (`hz sm snapshot`, run about once a minute by a launchd agent in the person's session, where gh can read
 the keychain) runs the read-only commands and writes each answer atomically to `<dir>/<command>.json`:
-`{format, generated_at, command, exit_code, data | error, problem}`. The plugin reads those files on that Mac, or with
-`sm.remote` over `ssh -o BatchMode=yes HOST cat FILE`, so no Mac that only reads needs gh, and sm's 40 to 100 s
-answers never hold up a card. A bead write asks for a fresh round by touching `<dir>/refresh`.
+`{format, generated_at, command, exit_code, data | error, problem}`. Every Mac runs its own sm and reads its own files,
+so sm's 40 to 100 s answers never hold up a card. A bead write asks for a fresh round by touching `<dir>/refresh`.
 """
 
 import json
@@ -12,7 +11,6 @@ import os
 import plistlib
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -29,8 +27,6 @@ REFRESH = "refresh"
 LABEL = "app.heinzel.sm.snapshots"
 """The launchd label of the producer agent."""
 INTERVAL_SECONDS = 60
-SSH_TIMEOUT_SECONDS = 20
-SSH_FAILED = 255
 
 type Runner = Callable[..., subprocess.CompletedProcess[str]]
 type Clock = Callable[[], datetime]
@@ -44,13 +40,6 @@ def file_name(args: Sequence[str]) -> str:
 def directory(settings: SmSettings) -> Path:
     """This Mac's snapshot folder."""
     return Path(settings.snapshot_dir).expanduser()
-
-
-def remote_path(settings: SmSettings, name: str) -> str:
-    """The file on `sm.remote`: a `~/` folder becomes a path from the home folder, where ssh starts."""
-    folder = settings.snapshot_dir
-    folder = folder.removeprefix("~/")
-    return f"{folder.rstrip('/')}/{name}"
 
 
 def save(folder: Path, args: Sequence[str], data: dict[str, Any] | None, problem: Problem | None, at: datetime) -> Path:
@@ -71,35 +60,22 @@ def save(folder: Path, args: Sequence[str], data: dict[str, Any] | None, problem
     return target
 
 
-def ssh(settings: SmSettings, *words: str) -> list[str]:
-    """`ssh -o BatchMode=yes HOST WORDS`: never a password prompt; each word quoted for the other shell."""
-    program = shutil.which("ssh") or "/usr/bin/ssh"
-    return [
-        program, "-o", "BatchMode=yes", "-o", f"ConnectTimeout={SSH_TIMEOUT_SECONDS // 2}", "-T", "--",
-        str(settings.remote), shlex.join(words),
-    ]  # fmt: skip
-
-
 def none_yet(settings: SmSettings) -> Problem:
     """No snapshot of a command: the producer is not running on the Mac that should run it."""
-    where = settings.remote or "this Mac"
+    del settings
     return Problem(
         kind="no-snapshot",
-        message=f"No sm snapshot on {where} yet.",
-        fix=f"Start the producer on {where}: `hz sm producer-install`.",
+        message="No sm snapshot on this Mac yet.",
+        fix="Start the producer on this Mac: `hz sm producer-install`.",
     )
 
 
 class Snapshots:
-    """Reads snapshot files here or on `sm.remote`."""
+    """Reads this Mac's snapshot files."""
 
-    def __init__(
-        self, settings: SmSettings, *, run: Runner = subprocess.run, ssh_problem: Callable[..., Problem]
-    ) -> None:
+    def __init__(self, settings: SmSettings) -> None:
         """Nothing is read until a command is asked for."""
         self._settings = settings
-        self._run = run
-        self._ssh_problem = ssh_problem
 
     def load(self, args: Sequence[str], now: datetime) -> tuple[dict[str, Any] | None, Problem | None, datetime]:
         """The data or the problem of the last round, and when the producer read it."""
@@ -122,41 +98,19 @@ class Snapshots:
     def refresh(self) -> None:
         """Ask the producer for a round now; best effort, the next minute's round comes anyway."""
         try:
-            if self._settings.remote:
-                self._run(
-                    ssh(self._settings, "touch", "--", remote_path(self._settings, REFRESH)),
-                    capture_output=True, text=True, check=False, timeout=SSH_TIMEOUT_SECONDS,
-                    stdin=subprocess.DEVNULL,
-                )  # fmt: skip
-            else:
-                folder = directory(self._settings)
-                folder.mkdir(parents=True, exist_ok=True)
-                (folder / REFRESH).touch()
-        except (OSError, subprocess.TimeoutExpired):
+            folder = directory(self._settings)
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / REFRESH).touch()
+        except OSError:
             return
 
-    def _text(self, name: str) -> tuple[str | None, Problem | None]:  # noqa: PLR0911 - local or each ssh outcome
-        if not self._settings.remote:
-            try:
-                return (directory(self._settings) / name).read_text(encoding="utf-8"), None
-            except FileNotFoundError:
-                return None, None
-            except OSError as error:
-                return None, Problem(kind="failed", message=f"The snapshot is unreadable: {error.strerror}.")
+    def _text(self, name: str) -> tuple[str | None, Problem | None]:
         try:
-            done = self._run(
-                ssh(self._settings, "cat", "--", remote_path(self._settings, name)),
-                capture_output=True, text=True, check=False, timeout=SSH_TIMEOUT_SECONDS, stdin=subprocess.DEVNULL,
-            )  # fmt: skip
-        except subprocess.TimeoutExpired:
-            return None, self._ssh_problem(self._settings, "timed out")
+            return (directory(self._settings) / name).read_text(encoding="utf-8"), None
+        except FileNotFoundError:
+            return None, None
         except OSError as error:
-            return None, Problem(kind="failed", message=f"ssh could not start: {error.strerror or error}.")
-        if done.returncode == SSH_FAILED:
-            return None, self._ssh_problem(self._settings, (done.stderr or "").strip())
-        if done.returncode != 0:
-            return None, None  # cat found no file: the producer has not written it yet
-        return done.stdout, None
+            return None, Problem(kind="failed", message=f"The snapshot is unreadable: {error.strerror}.")
 
 
 # The producer agent

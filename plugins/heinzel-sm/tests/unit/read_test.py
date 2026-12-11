@@ -76,9 +76,9 @@ def test_main_running_remembers_how_the_last_run_ended():
 def test_runners_count_and_filter_the_label(client):
     value = runners(client, "heinzel-mac")
     assert [runner.name for runner in value.runners] == ["runner-a", "runner-b", "runner-c"]
-    assert [job.job for job in value.jobs_now] == ["macOS-specific tests"]
+    assert [job.job for job in value.jobs_now] == ["macOS-specific tests", "Test (macOS, CI)"]
     assert (value.jobs_total, value.jobs_succeeded, value.jobs_failed, value.jobs_cancelled) == (41, 37, 3, 1)
-    assert [job.job for job in value.recent] == ["Unit", "End-to-end web-1"]
+    assert [job.job for job in value.recent] == ["Unit", "End-to-end web-1", "macOS-specific tests"]
     assert (value.macos_queued, value.macos_wait_median, value.macos_wait_max) == (2, 6.0, 19.0)
 
 

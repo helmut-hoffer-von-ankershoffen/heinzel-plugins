@@ -8,6 +8,7 @@ from heinzel import CardWidget, ChartRange, GraphicRow, GraphicWidget, ListEntry
 from heinzel_sm._models import (
     Activity,
     Chart,
+    Host,
     Job,
     Page,
     PageRow,
@@ -18,6 +19,7 @@ from heinzel_sm._models import (
     Releases,
     Runners,
     Series,
+    ThisHost,
     Tone,
     Wait,
 )
@@ -33,6 +35,14 @@ NONE = "—"
 RELEASES = "Heinzel releases"
 QUEUE = "Merge queue"
 RUNNERS = "CI runners"
+ROLE_WORDS = {"runner-ci": "CI runner", "runner-release": "release runner"}
+AVAILABILITY_TONES: dict[str, Tone] = {
+    "idle": "ok",
+    "online": "ok",
+    "busy": "neutral",
+    "gated": "warn",
+    "offline": "bad",
+}
 MAIN_TONE: dict[str, Tone] = {"green": "ok", "red": "bad", "running": "neutral", "unknown": "warn"}
 
 
@@ -144,7 +154,54 @@ def releases_page(value: Releases) -> Page:
     )
 
 
+# This Mac
+
+
+def _name(name: str) -> str:
+    return name[:1].upper() + name[1:]
+
+
+def this_host_line(host: ThisHost | None) -> str | None:
+    """`This Mac: Air · CI runner · driver: Mini`, from sm's `this_host`; None when sm names none."""
+    if host is None or not host.name:
+        return None
+    if not host.listed:
+        return f"This Mac: {host.name} · not in config/hosts.toml (read-only)"
+    roles = ", ".join(ROLE_WORDS.get(role, role) for role in host.roles) or "no role"
+    who = "driver" if host.is_driver else f"driver: {_name(host.driver)}" if host.driver else "no driver named"
+    return f"This Mac: {_name(host.name)} · {roles} · {who}"
+
+
+def _summary(*parts: str | None) -> str | None:
+    return " · ".join(part for part in parts if part) or None
+
+
 # Merge queue
+
+
+def _eta_words(value: Queue) -> str | None:
+    eta = value.eta
+    if eta is None or eta.total_minutes is None:
+        return None
+    after = " after the blocker clears" if eta.after_blockers else ""
+    return f"all merged in about {_minutes(eta.total_minutes)}{after}"
+
+
+def _stats_words(value: Queue) -> str | None:
+    stats = value.stats
+    if stats is None:
+        return None
+    median = (
+        f" · median {_minutes(stats.queued_to_merged_median_minutes)} queued to merged"
+        if stats.queued_to_merged_median_minutes
+        else ""
+    )
+    return f"merged {stats.merged_24h} in 24 h, {stats.merged_7d} in 7 days{median}"
+
+
+def _eta_of(value: Queue, key: str) -> str:
+    found = next((item for item in value.eta.items if item.key == key), None) if value.eta else None
+    return f"ETA {_minutes(found.minutes)}" if found and found.minutes is not None else ""
 
 
 def _main_line(value: Queue) -> str:
@@ -166,8 +223,8 @@ GREEN_FOR = re.compile(r"^green checks and unmerged for (?P<age>[^:]+): (?P<why>
 """sm's usual reason opens with how long a green PR waits; a card puts that beside the PR so the cause stays visible."""
 
 
-def _entry(item: QueueItem) -> ListEntry:
-    text, reason = f"{item.key} · {item.state}", item.reason
+def _entry(item: QueueItem, eta: str = "") -> ListEntry:
+    text, reason = " · ".join(part for part in (item.key, item.state, eta) if part), item.reason
     if match := GREEN_FOR.match(reason):
         text, reason = f"{text} · green {match['age']}", match["why"]
     return ListEntry(
@@ -192,10 +249,26 @@ def queue_widget(value: Queue) -> ListWidget | CardWidget:
         entries.append(ListEntry(text="Merge freeze is on", tone="warn"))
     if value.advice:
         entries.append(ListEntry(text="Main-red advice", detail=clip(value.advice[0], TEXT), tone="warn"))
-    entries += [_entry(item) for item in value.items[: LIST_ITEMS - len(entries)]]
+    if words := _eta_words(value):
+        entries.append(
+            ListEntry(text=clip(f"ETA: {words}", TEXT), detail=clip(_stats_words(value) or "", TEXT) or None)
+        )
+    entries += [_entry(item, _eta_of(value, item.key)) for item in value.items[: LIST_ITEMS - len(entries)]]
     if not value.items:
         entries.append(ListEntry(text="Nothing queued", tone="ok"))
     return ListWidget(title=clip(f"{QUEUE} · {len(value.items)} in it", TEXT), items=entries[:LIST_ITEMS])
+
+
+def _eta_rows(value: Queue) -> list[PageRow]:
+    rows: list[PageRow] = []
+    if words := _eta_words(value):
+        basis = value.eta.basis if value.eta else ""
+        rows.append(PageRow(label="Queue", value=words, detail=basis or None))
+    if value.stats is not None:
+        rows.append(PageRow(label="Merged", value=_stats_words(value) or NONE))
+        rows.append(PageRow(label="In queue", value=f"{value.stats.queued} queued, {value.stats.needs_work} need work"))
+        rows += [PageRow(label="Blocker", value=blocker, tone="warn") for blocker in value.stats.blockers]
+    return rows
 
 
 def queue_page(value: Queue) -> Page:
@@ -216,11 +289,12 @@ def queue_page(value: Queue) -> Page:
         title=QUEUE,
         headline=f"{len(value.items)} in the queue · {_main_line(value)}",
         tone=_queue_tone(value),
-        summary=value.verdict or None,
+        summary=_summary(this_host_line(value.this_host), value.verdict),
         read_at=value.read_at,
         commands=commands,
         sections=[
             PageSection(title="main", rows=main),
+            *([PageSection(title="Expected and stats", rows=_eta_rows(value))] if value.eta or value.stats else []),
             PageSection(
                 title="Main-red advice",
                 rows=[PageRow(label="Advice", value=line, tone="warn") for line in value.advice],
@@ -232,7 +306,7 @@ def queue_page(value: Queue) -> Page:
                     PageRow(
                         label=item.key,
                         value=item.state,
-                        detail=item.reason or None,
+                        detail=" · ".join(part for part in (_eta_of(value, item.key), item.reason) if part) or None,
                         tone="neutral" if item.state == "queued" else "warn",
                     )
                     for item in value.items
@@ -342,9 +416,24 @@ def _job_row(job: Job) -> PageRow:
     )
 
 
+def _host_row(host: Host) -> PageRow:
+    """One Mac: its availability and why (online, idle, busy, gated with the reason, offline)."""
+    state = host.availability or "online"
+    roles = ", ".join(ROLE_WORDS.get(role, role) for role in host.roles)
+    busy = f" {host.busy_slots}/{host.slots}" if state == "busy" and host.busy_slots is not None and host.slots else ""
+    why = "; ".join(host.reasons or ([host.error] if host.error else []))
+    parts = [roles, f"{host.slots} slots" if host.slots else "", why, *host.warnings]
+    return PageRow(
+        label=host.name,
+        value=state + busy,
+        detail=" · ".join(part for part in parts if part) or None,
+        tone=AVAILABILITY_TONES.get(state, "neutral"),
+    )
+
+
 def runners_page(value: Runners) -> Page:
     """Runners, VMs per host, the jobs now and of the last 24 hours, waits and the 7-day speed gain."""
-    commands = ["sm status --runners" + "".join(f" --host {host.name}" for host in value.hosts)]
+    commands = ["sm status --runners"]
     if value.problem is not None:
         return problem_page("Runners", value.problem, commands)
     speed = _speed_rows(value)
@@ -377,9 +466,11 @@ def runners_page(value: Runners) -> Page:
         headline=f"{sum(r.status == 'online' for r in value.runners)} of {len(value.runners)} online · "
         + _runners_line(value),
         tone=_runners_tone(value),
+        summary=this_host_line(value.this_host),
         read_at=value.read_at,
         commands=commands,
         sections=[
+            *([PageSection(title="Hosts", rows=[_host_row(host) for host in value.hosts])] if value.hosts else []),
             *([PageSection(title="Speed gain, last 7 days", rows=speed)] if speed else []),
             PageSection(
                 title="Self-hosted runners",
@@ -396,7 +487,7 @@ def runners_page(value: Runners) -> Page:
             ),
             *hosts,
             PageSection(
-                title=f"Running now on {value.label}",
+                title=f"Running now on {value.label} and {value.label}-ci",
                 rows=[
                     PageRow(
                         label=job.job, value=job.repo or NONE, detail=f"since {job.started}" if job.started else None
