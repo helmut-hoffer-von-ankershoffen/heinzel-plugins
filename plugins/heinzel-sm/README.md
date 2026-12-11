@@ -1,9 +1,9 @@
 # heinzel-sm
 
-Watch Heinzel's releases, merge queue, activity, CI runners and beads in Heinzel itself: on Today, in the Mac's menu
+Watch Heinzel's releases, merge queue, activity and CI runners in Heinzel itself: on Today, in the Mac's menu
 bar and on the iPhone. Every fact comes from [steuermaschine](https://pypi.org/project/steuermaschine/) (`sm`), the
-tool that ships Heinzel, through its own JSON output. The plugin reads; its only writes are four bead commands, each
-run after you confirm it.
+tool that ships Heinzel, through its own JSON output. The plugin only reads. Issues and beads are Heinzel's Tracker
+(the heinzel-issues plugin), not a tab here.
 
 It is a developer plugin, not part of any profile: install it on purpose on each Mac that should show it
 (`hz system plugin add heinzel-sm`). The iPhone app shows that Mac's workspace, so the cards follow you there.
@@ -27,24 +27,9 @@ One page with six tabs, each its own route under `/plugins/sm/`; each card's Ope
 | Merge queue | main's CI, the main-red advice, each pull request with its state and one-line reason | `queue`: every reason in full and the verdict |
 | Activity | Merged and opened today and this week, open pull requests ready, needing work or held, beads opened and closed today, open beads by priority and type, the oldest P0 or P1 | `activity`: per repository, a 14-day chart of merges and closed beads, open pull requests to tap through |
 | CI runners | Runners online and busy, jobs on the runner label now, the last 24 hours, the macOS queue wait | `runners`: VMs per host, job history with durations, hosted against self-hosted waits, the 7-day speed gain |
-| — | — | `beads`: list, search, filter by type, priority, repo and state, detail, and the writes below |
 | — | — | `chat`: a placeholder |
 
 The cards are offered in the Mac's menu bar window too. The tabs need nothing from Heinzel beyond plugin SDK 1.
-
-## Bead writes
-
-The Beads tab writes only through these `sm` commands; the app shows each one, with your words, and runs it only
-when you confirm. Afterwards the tab reads sm again at once.
-
-| Action | sm command |
-| --- | --- |
-| New bead | `sm work add -k KIND -p N --size S --repo R --area A [--sev SEV] --body-file - --via owner --source "owner DATE" --by human -- TITLE` (a bug's form asks for steps, expected and actual) |
-| Comment | `sm work note -- ID TEXT` |
-| Priority | `sm work set --by human -- ID priority=N WHY` |
-| Close | `sm work done -- ID REASON` |
-
-They are web-only operations of the paired app: no agent and no public API can call them.
 
 ## Where the facts come from
 
@@ -54,7 +39,6 @@ They are web-only operations of the paired app: no agent and no public API can c
 | Merge queue | `sm why`, `sm queue list`, `sm why main` |
 | Activity | `sm status --activity` |
 | Runners | `sm status --runners` |
-| Beads | `sm work list all` |
 
 Each answer is reused for a minute (`cache_seconds`; the activity statistics for `stats_cache_seconds`), so a phone
 and a Mac looking at the same card run `sm` once. An older answer is shown at once while a fresh one is read.
@@ -84,8 +68,6 @@ Each round runs the read-only commands above and writes each answer atomically t
 `~/Library/Caches/heinzel-sm/<command>.json` as `{format, generated_at, command, exit_code, data | error}`
 (`sm.read_from = "auto"` switches to them once the agent is installed). Every card shows how old its facts are, and
 after `sm.stale_minutes` (5) it says **stale** and turns to attention.
-
-Beads run live: `sm work list all` and the four writes, because bd needs no gh and a change must show at once.
 
 ## What a Mac needs
 
@@ -144,14 +126,6 @@ The Activity tab: today, this week and 14 days of merges and closed beads — fi
 <img src="docs/assets/screenshots/runners-tab.png" alt="The Runners tab: speed gain, VM hosts, waits and job history — fictional sm answers" width="960">
 
 The Runners tab: speed gain, VM hosts, waits and job history — fictional sm answers
-
-<img src="docs/assets/screenshots/phone-beads-tab.png" alt="The Beads tab: search, filters and the list — fictional sm answers" width="960">
-
-The Beads tab: search, filters and the list — fictional sm answers
-
-<img src="docs/assets/screenshots/phone-bead-detail.png" alt="One bead with its comment, priority and close actions — fictional sm answers" width="960">
-
-One bead with its comment, priority and close actions — fictional sm answers
 
 <img src="docs/assets/screenshots/phone-queue-page.png" alt="Every queued pull request with its reason, main&#x27;s CI and the advice on a phone — fictional sm answers" width="960">
 

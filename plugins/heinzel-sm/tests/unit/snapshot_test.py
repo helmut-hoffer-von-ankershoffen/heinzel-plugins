@@ -12,8 +12,8 @@ from sm_fakes import FakeRun
 from heinzel_sm import _snapshot, reads_snapshots, snapshot_round
 from heinzel_sm._models import Page, Problem, SmSettings
 from heinzel_sm._present import age_words, aged, aged_page
-from heinzel_sm._read import beads, queue, releases, runners
-from heinzel_sm._sm import SmClient, bead_note
+from heinzel_sm._read import queue, releases, runners
+from heinzel_sm._sm import SmClient
 from heinzel_sm._snapshot import Snapshots, file_name
 
 pytestmark = pytest.mark.unit
@@ -87,15 +87,6 @@ def test_a_round_writes_every_read_and_the_cards_read_the_same_from_files(settin
     assert queue(stored).items == queue(live).items
     assert runners(stored, "heinzel-mac").jobs_total == 41
     assert reader_run.sm_calls() == []  # no sm ran for any of them
-    beads(stored)
-    assert reader_run.sm_calls() == [["work", "list", "all"]]  # beads stay live: bd needs no gh
-
-
-def test_a_write_asks_the_producer_for_a_round(settings):
-    run = FakeRun({tuple(bead_note("ex-1", "seen")): (0, '{"bead": "ex-1"}', "")})
-    client = SmClient(settings, run=run, background=False, snapshots=local(settings))
-    client.write(bead_note("ex-1", "seen"))
-    assert (_snapshot.directory(settings) / _snapshot.REFRESH).exists()
 
 
 def test_which_macs_read_snapshots(tmp_path, monkeypatch):

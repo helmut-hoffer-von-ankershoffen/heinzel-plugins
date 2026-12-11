@@ -1,4 +1,4 @@
-"""The tabs' reads, the four confirmed bead writes and the runner hosts of this Mac's own sm."""
+"""The tabs' reads and the runner hosts of this Mac's own sm."""
 
 import json
 from datetime import datetime
@@ -7,8 +7,8 @@ import pytest
 from heinzel import CardWidget, GraphicWidget, OperationLet, ViewLet
 from sm_fakes import FIXTURES, FakeRun
 
-from heinzel_sm import BEAD_ACTIONS, ROUTES, TABS, module, written
-from heinzel_sm._models import Activity, Problem, SmSettings, ThisHost
+from heinzel_sm import ROUTES, TABS, module
+from heinzel_sm._models import Activity, SmSettings, ThisHost
 from heinzel_sm._present import (
     NONE,
     activity_page,
@@ -19,16 +19,10 @@ from heinzel_sm._present import (
     runners_page,
     this_host_line,
 )
-from heinzel_sm._read import activity, beads, queue, runners
+from heinzel_sm._read import activity, queue, runners
 from heinzel_sm._sm import (
-    Answer,
     SmClient,
     allowed,
-    bead_add,
-    bead_close,
-    bead_note,
-    bead_priority,
-    write_allowed,
 )
 
 pytestmark = pytest.mark.unit
@@ -45,12 +39,6 @@ def client(fake_sm, run):
     return SmClient(SmSettings(executable=str(fake_sm)), run=run, background=False)
 
 
-def add(**change):
-    fields = {"title": "A fictional bead title", "kind": "feature", "priority": 2, "size": "s", "repo": "core",
-              "area": "ui", "severity": None, "now": NOW} | change  # fmt: skip
-    return bead_add(**fields)
-
-
 # The allowlist
 
 
@@ -59,7 +47,6 @@ def add(**change):
     [
         ("status", "--runners"),
         ("status", "--activity"),
-        ("work", "list", "all"),
     ],
 )
 def test_the_new_reads_are_allowed(args):
@@ -71,103 +58,12 @@ def test_the_new_reads_are_allowed(args):
     [
         ("status", "--runners", "--host", "a"),
         ("status", "--runners", "--md"),
-        ("work", "list", "open"),
+        ("work", "list", "all"),
         ("work", "note", "--", "ex-1", "text"),
     ],
 )
 def test_other_reads_are_refused(args):
     assert not allowed(args)
-
-
-@pytest.mark.parametrize(
-    "args",
-    [
-        bead_note("ex-7q2", "seen  again\n today"),
-        bead_close("ex-7q2", "live in 1.4.3"),
-        bead_priority("ex-7q2", 0, "blocks the release"),
-        add(),
-        add(kind="bug", severity="minor", repo="core,sm", area="ui,widget"),
-    ],
-)
-def test_exactly_the_four_writes_are_allowed(args):
-    assert write_allowed(args)
-    assert not allowed(args)
-
-
-@pytest.mark.parametrize(
-    "args",
-    [
-        ["work", "note", "ex-7q2", "text"],  # the text not behind --
-        ["work", "note", "--", "EX 7", "text"],
-        ["work", "note", "--", "ex-7q2", ""],
-        ["work", "note", "--", "ex-7q2", "x" * 2001],
-        ["work", "done", "--", "ex-7q2", " "],
-        ["work", "set", "--by", "human", "--", "ex-7q2", "priority=4", "why"],
-        ["work", "set", "--by", "human", "--", "ex-7q2", "status=closed", "why"],
-        ["work", "set", "--", "ex-7q2", "priority=1", "why"],
-        ["work", "delete", "--", "ex-7q2"],
-        ["ship", "12"],
-        add(kind="decision"),
-        add(kind="bug"),  # a bug needs its severity
-        add(kind="bug", severity="huge"),
-        add(size="xl"),
-        add(repo="elsewhere"),
-        add(area="UI"),
-        add(title="too short"),
-        add(title="x" * 111),
-        [*add()[:-1], "--dry-run"],
-        [*add()[:-2], "--force", "--", "A fictional bead title"],
-    ],
-)
-def test_any_other_write_is_refused(args):
-    assert not write_allowed(args)
-
-
-def test_the_builders_keep_the_persons_words_out_of_the_options():
-    assert bead_note("ex-1", "--force  now") == ["work", "note", "--", "ex-1", "--force now"]
-    assert bead_priority("ex-1", 1, "why") == ["work", "set", "--by", "human", "--", "ex-1", "priority=1", "why"]
-    assert add(kind="bug", severity="major")[-14:] == [
-        "--area", "ui", "--sev", "major", "--body-file", "-", "--via", "owner", "--source",
-        f"owner {NOW:%Y-%m-%d %H:%M}", "--by", "human", "--", "A fictional bead title",
-    ]  # fmt: skip
-    assert "--sev" not in add(severity="major")
-
-
-# Writes through the client
-
-
-def test_a_write_runs_once_with_its_text_on_stdin_and_drops_the_bead_reads(client, run):
-    client.read("work", "list", "all")
-    client.read("status", "--activity")
-    client.read("why")
-    run.overrides[tuple(add())] = (0, '{"bead": "ex-9n", "message": "Created ex-9n."}', "")
-    answer = client.write(add(), stdin="The words.")
-    assert answer.data == {"bead": "ex-9n", "message": "Created ex-9n."}
-    assert run.inputs[-1] == "The words."
-    assert written(answer).model_dump() == {"ok": True, "message": "Created ex-9n.", "bead": "ex-9n"}
-    client.read("work", "list", "all")
-    client.read("status", "--activity")
-    client.read("why")
-    assert run.sm_calls().count(["work", "list", "all"]) == 2
-    assert run.sm_calls().count(["status", "--activity"]) == 2
-    assert run.sm_calls().count(["why"]) == 1
-
-
-def test_a_refused_write_never_runs(client, run):
-    with pytest.raises(ValueError, match="not a write"):
-        client.write(["work", "delete", "--", "ex-1"])
-    with pytest.raises(ValueError, match="not a write"):
-        client.write(bead_note("ex-1", "text"), stdin="only an add takes stdin")
-    assert run.sm_calls() == []
-
-
-def test_a_failed_write_says_why_without_the_persons_text(client, run):
-    args = tuple(bead_close("ex-1", "secret words"))
-    run.overrides[args] = (2, '{"error": "no bead ex-1", "code": 2}', "")
-    result = written(client.write(args))
-    assert not result.ok
-    assert result.message == "sm work done failed: no bead ex-1"
-    assert "secret" not in result.message
 
 
 def test_an_sm_without_the_heinzel_project_says_so(client, run):
@@ -202,7 +98,7 @@ def test_the_activity_card_and_tab(client):
     plugins = next(row for row in page.sections[2].rows if row.label == "example-org/heinzel-plugins")
     assert "beads: 7 open, +1 -1 today" in (plugins.detail or "")
     assert page.sections[3].rows[0].href == "https://github.com/example-org/heinzel/pull/412"
-    assert page.sections[1].rows[-1].href == "/plugins/sm/beads?bead=ex-7q2"
+    assert page.sections[1].rows[-1].href is None
 
 
 def test_activity_problems_and_odd_shapes(client, run):
@@ -217,37 +113,6 @@ def test_activity_problems_and_odd_shapes(client, run):
     empty = Activity(open_by_priority={"P0": 1})
     assert activity_widget(empty).tone == "bad"
     assert activity_page(empty).chart is None
-
-
-# Beads
-
-
-def test_the_bead_list_carries_what_the_filters_need(client):
-    value = beads(client)
-    assert value.complete
-    assert value.note is None
-    assert [bead.bead for bead in value.beads][:2] == ["ex-7q2", "ex-3k9"]
-    assert value.beads[0].notes[0].text == "Seen on two Macs."
-    assert [choice.value for choice in value.kinds] == ["bug", "feature", "documentation", "test", "refactor", "chore"]
-
-
-def test_an_older_bead_list_still_lists_and_says_what_is_missing(client, run):
-    run.overrides[("work", "list", "all")] = (0, (FIXTURES / "work-list-old.json").read_text(), "")
-    value = beads(client)
-    assert not value.complete
-    assert len(value.beads) == 4
-    assert "kind, status, repo and description" in (value.note or "")
-    one_row = {"rows": [{"bead": "ex-1", "title": "t", "repo": "core,sm", "notes": ["plain"]}]}
-    run.overrides[("work", "list", "all")] = (0, json.dumps(one_row), "")
-    client._answers.clear()
-    one = beads(client).beads[0]
-    assert (one.repo, one.notes[0].text) == (["core", "sm"], "plain")
-    run.overrides[("work", "list", "all")] = (0, '{"rows": [{"title": "no id"}]}', "")
-    client._answers.clear()
-    assert beads(client).problem.kind == "failed"
-    run.overrides[("work", "list", "all")] = (75, "", "busy")
-    client._answers.clear()
-    assert beads(client).problem.kind == "busy"
 
 
 # Runners with hosts
@@ -316,17 +181,10 @@ def test_the_chat_tab_is_a_placeholder():
     assert "coming" in page.headline
 
 
-def test_every_tab_has_a_page_and_only_beads_declares_writes():
+def test_every_tab_has_a_page_and_the_plugin_declares_no_write():
     views = {let.route: let for let in module.lets if isinstance(let, ViewLet)}
     assert set(views) == {ROUTES[tab] for tab in TABS}
-    assert {view.name for view in views.values() if view.actions} == {"beads"}
-    assert set(BEAD_ACTIONS) == {"create", "comment", "priority", "close"}
-    operations = {let.name: let for let in module.lets if isinstance(let, OperationLet)}
-    for name in ("bead-create", "bead-comment", "bead-reprioritize", "bead-close-with"):
-        assert operations[name].private
-        assert not operations[name].read_only
-
-
-def test_written_reports_a_problem_or_a_plain_done():
-    assert written(Answer(None, Problem(kind="busy", message="sm is busy."), NOW)).message == "sm is busy."
-    assert written(Answer({}, None, NOW)).model_dump() == {"ok": True, "message": "Done.", "bead": None}
+    assert "beads" not in TABS
+    assert not [view.name for view in views.values() if view.actions]
+    writing = {let.name for let in module.lets if isinstance(let, OperationLet) and not let.read_only}
+    assert writing <= {"snapshot", "producer-install", "producer-remove"}  # the producer agent, never a bead

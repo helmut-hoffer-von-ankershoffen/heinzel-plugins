@@ -8,9 +8,6 @@ from pydantic import ValidationError
 
 from heinzel_sm._models import (
     Activity,
-    Bead,
-    Beads,
-    Choice,
     Host,
     Job,
     MainCi,
@@ -31,7 +28,7 @@ from heinzel_sm._models import (
     UrgentBead,
     Wait,
 )
-from heinzel_sm._sm import KINDS, REPOS, SEVERITIES, SIZES, VERSION, Answer, SmClient
+from heinzel_sm._sm import VERSION, Answer, SmClient
 
 TAIL = re.compile(r"^(?P<version>[0-9]+\.[0-9]+\.[0-9]+) tail: (?P<state>[^,]+)")
 """A line of `sm release`'s `tails`, e.g. `0.9.78 tail: ACCEPTED, acceptance run 48228068951`."""
@@ -317,47 +314,3 @@ def activity(client: SmClient) -> Activity:
     except ValidationError as error:
         problem = Problem(kind="failed", message=f"sm status --activity answered in an unknown shape: {error.title}.")
         return Activity(problem=problem, read_at=answer.read_at)
-
-
-FULL_FIELDS = ("kind", "status", "repo", "description")
-"""What the Beads tab's filters and detail need from each row of `sm work list all`."""
-
-
-def beads(client: SmClient) -> Beads:
-    """Every bead `sm work list all` reports; filters and detail work on the fields it carries."""
-    answer = client.read("work", "list", "all")
-    choices = Beads(
-        kinds=[Choice(value=kind, label=kind.capitalize()) for kind in KINDS],
-        sizes=[Choice(value=size, label=size.upper()) for size in SIZES],
-        repos=[Choice(value=repo, label=repo) for repo in REPOS],
-        severities=[Choice(value=sev, label=sev.capitalize()) for sev in SEVERITIES],
-        read_at=answer.read_at,
-    )
-    if answer.problem is not None or answer.data is None:
-        return choices.model_copy(update={"problem": answer.problem})
-    rows = [_dict(row) for row in _list(answer.data.get("rows"))]
-    try:
-        found = [Bead.model_validate(_bead_row(row)) for row in rows]
-    except ValidationError as error:
-        problem = Problem(kind="failed", message=f"sm work list answered in an unknown shape: {error.title}.")
-        return choices.model_copy(update={"problem": problem})
-    complete = bool(rows) and all(all(field in row for field in FULL_FIELDS) for row in rows)
-    note = (
-        None
-        if complete or not rows
-        else (
-            "Filters by type, repo and state and the bead detail need sm ≥ the version whose work list carries "
-            "kind, status, repo and description."
-        )
-    )
-    return choices.model_copy(update={"beads": found, "complete": complete, "note": note})
-
-
-def _bead_row(row: dict[str, Any]) -> dict[str, Any]:
-    """Lists may come as comma-separated text; notes as plain strings."""
-    fixed = dict(row)
-    for key in ("repo", "area"):
-        if isinstance(fixed.get(key), str):
-            fixed[key] = [part for part in str(fixed[key]).split(",") if part]
-    fixed["notes"] = [note if isinstance(note, dict) else {"text": str(note)} for note in _list(fixed.get("notes"))]
-    return fixed

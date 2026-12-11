@@ -16,7 +16,6 @@ Releases
 Queue
 Activity
 Runners
-Beads
 Chat
 
 ▲ Attention 2 of 3 online · 1 busy · 2 jobs on heinzel-mac now

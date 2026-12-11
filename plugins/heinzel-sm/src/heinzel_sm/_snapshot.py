@@ -95,15 +95,6 @@ class Snapshots:
             problem = Problem(kind="failed", message=f"sm {' '.join(args)} failed: {document.get('error') or '?'}")
         return None, problem, at
 
-    def refresh(self) -> None:
-        """Ask the producer for a round now; best effort, the next minute's round comes anyway."""
-        try:
-            folder = directory(self._settings)
-            folder.mkdir(parents=True, exist_ok=True)
-            (folder / REFRESH).touch()
-        except OSError:
-            return
-
     def _text(self, name: str) -> tuple[str | None, Problem | None]:
         try:
             return (directory(self._settings) / name).read_text(encoding="utf-8"), None

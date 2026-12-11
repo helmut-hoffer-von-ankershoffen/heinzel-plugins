@@ -8,7 +8,6 @@ Releases
 Queue
 Activity
 Runners
-Beads
 Chat
 
 ■ Problem 3 in the queue · main CI red

@@ -13,7 +13,6 @@ ANSWERS = {
     ("why", "main"): "why-main.json",
     ("status", "--runners"): "runners.json",
     ("status", "--activity"): "activity.json",
-    ("work", "list", "all"): "work-list-all.json",
 }
 FAKE_SM = """#!{python}
 import json, pathlib, sys
@@ -21,9 +20,6 @@ args = sys.argv[1:]
 assert args[:2] == ["--format", "json"], args
 answers = json.loads({answers!r})
 name = answers.get(" ".join(args[2:]))
-if args[2:3] == ["work"] and args[3:4] in (["add"], ["note"], ["set"], ["done"]):
-    print(json.dumps({{"bead": "ex-9n", "message": "sm " + args[3] + " done (fake)"}}))
-    sys.exit(0)
 if name is None:
     print(json.dumps({{"error": "unexpected command", "code": 2}}))
     sys.exit(2)

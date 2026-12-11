@@ -534,7 +534,6 @@ def runners_page(value: Runners) -> Page:
 # Activity
 
 ACTIVITY = "Activity"
-ROUTE_BEADS = "/plugins/sm/beads"
 
 
 def _p(value: Activity, priority: str) -> int:
@@ -640,7 +639,6 @@ def activity_page(value: Activity) -> Page:
                 value=urgent.title or urgent.id,
                 detail=f"{urgent.id}" + (f" · {urgent.age_days:.0f} days open" if urgent.age_days is not None else ""),
                 tone="bad" if urgent.priority == 0 else "warn",
-                href=f"{ROUTE_BEADS}?bead={urgent.id}",
             )
         )
     return Page(

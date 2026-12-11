@@ -1,10 +1,8 @@
-"""Run sm and reuse each read for a minute; write only through four bead commands the person confirms.
+"""Run the local sm and reuse each read for a minute; every command is read-only.
 
-Reads: only the commands in `READ_ONLY` (and `why X.Y.Z`). Writes: only the four shapes `write_allowed` accepts,
-built by `bead_add`, `bead_note`, `bead_priority` and `bead_close`; each runs once, uncached, after the app's own
-confirmation, and drops the cached bead reads so the tab shows the change at once. Every command gets `--format json`,
-sm's own machine output. A failure becomes a `Problem` a person can act on: sm or gh missing, gh signed out, sm without
-a Heinzel project, sm busy or too slow, or an sm too old for a command.
+Only the commands in `READ_ONLY` (and `why X.Y.Z`) run, each with `--format json`, sm's own machine output. A failure
+becomes a `Problem` a person can act on: sm or gh missing, gh signed out, sm without a Heinzel project, sm busy or too
+slow, or an sm too old for a command. Issues are not here: Heinzel's issues go through the Tracker plugin.
 """
 
 import json
@@ -34,24 +32,11 @@ READ_ONLY: frozenset[tuple[str, ...]] = frozenset(
         ("queue", "list"),
         ("status", "--runners"),
         ("status", "--activity"),
-        ("work", "list", "all"),
     }
 )
 """Every read-only sm command this plugin runs; each one is documented by sm as `Changes: nothing`."""
 SLOW: frozenset[tuple[str, ...]] = frozenset({("status", "--activity")})
 """Reads that cost sm GitHub searches across repositories: reused for `stats_cache_seconds`."""
-BEADS: frozenset[tuple[str, ...]] = frozenset({("work", "list", "all"), ("status", "--activity")})
-"""Reads a bead write changes; a write drops them so the next read is fresh."""
-KINDS = ("bug", "feature", "documentation", "test", "refactor", "chore")
-"""Bead kinds the form creates; decisions, spikes and epics need fields a phone form does not ask for."""
-SIZES = ("xs", "s", "m", "l")
-REPOS = ("core", "plugin", "sm", "apple", "desktop", "site", "management")
-SEVERITIES = ("critical", "major", "minor", "trivial")
-BEAD_ID = re.compile(r"[a-z0-9][a-z0-9.-]{1,63}")
-AREA = re.compile(r"[a-z][a-z0-9-]*(,[a-z][a-z0-9-]*){0,5}")
-TITLE_LENGTH = (12, 110)
-TEXT_LENGTH = 2000
-BODY_LENGTH = 20000
 TIMEOUT_SECONDS = 180
 BUSY = 75
 """sm's exit code for "wait and run the same command again"."""
@@ -73,81 +58,9 @@ def allowed(args: Sequence[str]) -> bool:
     return len(key) == 2 and key[0] == "why" and bool(VERSION.fullmatch(key[1]))  # noqa: PLR2004
 
 
-def _text(value: str, limit: int = TEXT_LENGTH) -> bool:
-    return bool(value.strip()) and len(value) <= limit and "\x00" not in value
-
-
-def _bead(value: str) -> bool:
-    return bool(BEAD_ID.fullmatch(value))
-
-
-SOURCE = re.compile(r"owner \d{4}-\d{2}-\d{2} \d{2}:\d{2}")
-
-
-def _add_allowed(kind: str, priority: str, size: str, repo: str, area: str, rest: Sequence[str]) -> bool:  # noqa: PLR0913, PLR0917
-    """`sm work add` with known fields; a bug names its severity first; then the fixed tail and the title."""
-    known = kind in KINDS and priority in {"0", "1", "2", "3"} and size in SIZES
-    if not known or not set(repo.split(",")) <= set(REPOS) or not AREA.fullmatch(area):
-        return False
-    tail = list(rest)
-    if kind == "bug":
-        if tail[:1] != ["--sev"] or tail[1:2] == [] or tail[1] not in SEVERITIES:
-            return False
-        tail = tail[2:]
-    match tail:
-        case ["--body-file", "-", "--via", "owner", "--source", source, "--by", "human", "--", title]:
-            fits = TITLE_LENGTH[0] <= len(title.strip()) <= TITLE_LENGTH[1]
-            return bool(SOURCE.fullmatch(source)) and fits and "\n" not in title
-        case _:
-            return False
-
-
-def write_allowed(args: Sequence[str]) -> bool:
-    """Whether `args` is exactly one of the four bead writes, with every value checked.
-
-    A person's text is always after `--`, so it can never be read as an option.
-    """
-    match list(args):
-        case ["work", "note" | "done", "--", bead, text]:
-            return _bead(bead) and _text(text)
-        case ["work", "set", "--by", "human", "--", bead, change, reason]:
-            return _bead(bead) and change in {f"priority={n}" for n in range(4)} and _text(reason)
-        case ["work", "add", "-k", kind, "-p", priority, "--size", size, "--repo", repo, "--area", area, *rest]:
-            return _add_allowed(kind, priority, size, repo, area, rest)
-        case _:
-            return False
-
-
 def _named(args: Sequence[str]) -> str:
-    """A command as shown in a message: a write by its first two words, never the person's text."""
-    return " ".join(args[:2]) if write_allowed(args) else " ".join(args)
-
-
-def bead_add(  # noqa: PLR0913 - the fields `sm work add` requires
-    *, title: str, kind: str, priority: int, size: str, repo: str, area: str, severity: str | None, now: datetime
-) -> list[str]:
-    """`sm work add` for a person's own bead: via=owner, by=human; the description goes on stdin."""
-    sev = ["--sev", severity] if kind == "bug" and severity else []
-    return [
-        "work", "add", "-k", kind, "-p", str(priority), "--size", size, "--repo", repo, "--area", area, *sev,
-        "--body-file", "-", "--via", "owner", "--source", f"owner {now:%Y-%m-%d %H:%M}", "--by", "human",
-        "--", " ".join(title.split()),
-    ]  # fmt: skip
-
-
-def bead_note(bead: str, text: str) -> list[str]:
-    """`sm work note`: append one dated note."""
-    return ["work", "note", "--", bead, " ".join(text.split())]
-
-
-def bead_priority(bead: str, priority: int, reason: str) -> list[str]:
-    """`sm work set ID priority=N WHY`: the reason is recorded as a `Triage` comment."""
-    return ["work", "set", "--by", "human", "--", bead, f"priority={priority}", " ".join(reason.split())]
-
-
-def bead_close(bead: str, reason: str) -> list[str]:
-    """`sm work done ID EVIDENCE`: close with the reason as its evidence."""
-    return ["work", "done", "--", bead, " ".join(reason.split())]
+    """A command as shown in a message."""
+    return " ".join(args)
 
 
 @dataclass(frozen=True)
@@ -157,10 +70,6 @@ class Answer:
     data: dict[str, Any] | None
     problem: Problem | None
     read_at: datetime
-
-
-LIVE: frozenset[tuple[str, ...]] = frozenset({("work", "list", "all")})
-"""Reads that always run sm, also with snapshots: bd needs no gh, and a bead write must show at once."""
 
 
 def search_path() -> str:
@@ -214,7 +123,7 @@ class SmClient:
     ) -> None:
         """Nothing runs until a command is asked for.
 
-        With `snapshots`, reads other than `LIVE` come from the producer's files; `record` gets every live answer
+        With `snapshots`, reads come from the producer's files; `record` gets every live answer
         (the producer writes it to a file).
         """
         self._settings = settings
@@ -255,25 +164,6 @@ class SmClient:
     def _ttl(self, args: tuple[str, ...]) -> int:
         return self._settings.stats_cache_seconds if args in SLOW else self._settings.cache_seconds
 
-    def write(self, args: Sequence[str], stdin: str | None = None) -> Answer:
-        """Run one allowed bead write, uncached, then drop the bead reads it changes.
-
-        Raises:
-            ValueError: If `args` is not one of the allowed writes.
-        """
-        key = tuple(args)
-        if not write_allowed(key) or (stdin is not None and (key[1] != "add" or not _text(stdin, BODY_LENGTH))):
-            msg = f"sm {' '.join(key[:2])} is not a write this plugin may run"
-            raise ValueError(msg)
-        try:
-            return self._ask(key, stdin=stdin)
-        finally:
-            with self._lock:
-                for read in BEADS:
-                    self._answers.pop(read, None)
-            if self._snapshots is not None:
-                self._snapshots.refresh()
-
     def _refresh(self, args: tuple[str, ...], gate: threading.Lock) -> None:
         try:
             self._store(args)
@@ -281,7 +171,7 @@ class SmClient:
             gate.release()
 
     def _store(self, args: tuple[str, ...]) -> Answer:
-        if self._snapshots is not None and args not in LIVE:
+        if self._snapshots is not None:
             now = datetime.now(UTC)
             answer = Answer(*self._snapshots.load(args, now))
         else:
@@ -292,7 +182,7 @@ class SmClient:
             self._answers[args] = (self._clock(), answer)
         return answer
 
-    def _ask(self, args: tuple[str, ...], *, stdin: str | None = None) -> Answer:
+    def _ask(self, args: tuple[str, ...]) -> Answer:
         now = datetime.now(UTC)
         command = executable(self._settings)
         if command is None:
@@ -308,7 +198,7 @@ class SmClient:
                 timeout=TIMEOUT_SECONDS,
                 env=environment,
                 cwd=Path.home(),
-                **({"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}),
+                stdin=subprocess.DEVNULL,
             )
         except subprocess.TimeoutExpired:
             problem = Problem(
