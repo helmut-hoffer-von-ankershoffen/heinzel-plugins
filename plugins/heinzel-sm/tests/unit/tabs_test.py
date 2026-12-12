@@ -13,7 +13,6 @@ from heinzel_sm._present import (
     NONE,
     activity_page,
     activity_widget,
-    chat_page,
     queue_page,
     queue_widget,
     runners_page,
@@ -95,8 +94,8 @@ def test_the_activity_card_and_tab(client):
     assert [section.title for section in page.sections] == [
         "Pull requests", "Tickets", "Per repository", "Open pull requests",
     ]  # fmt: skip
-    plugins = next(row for row in page.sections[2].rows if row.label == "example-org/heinzel-plugins")
-    assert "tickets: 7 open, +1 -1 today" in (plugins.detail or "")
+    plugins = next(row for row in page.sections[2].rows if row.label == "Plugins")
+    assert "tickets: 7 open, 1 opened, 1 closed today" in (plugins.detail or "")
     assert page.sections[3].rows[0].href == "https://github.com/example-org/heinzel/pull/412"
     assert page.sections[1].rows[-1].href is None
 
@@ -125,13 +124,13 @@ def test_the_runners_tab_shows_each_mac_its_availability_waits_and_the_speed_gai
     assert value.this_host.name == "air"
     page = runners_page(value)
     assert page.commands == ["sm status --runners"]
-    assert page.summary == "This Mac: Air \u00b7 CI runner \u00b7 driver: Mini"
+    assert page.summary == "This Mac: Air \u00b7 CI runner \u00b7 driver: Mini \u00b7 3 of 41 jobs failed in 24 h"
     hosts = page.sections[0]
     assert hosts.title == "Hosts"
     assert [(r.label, r.value, r.tone) for r in hosts.rows] == [
         ("mini", "gated", "warn"), ("pro", "busy 2/2", "neutral"), ("air", "offline", "bad")]  # fmt: skip
-    assert hosts.rows[0].detail == "CI runner, release runner \u00b7 2 slots \u00b7 memory: 6 GB free, needs 12"
-    assert hosts.rows[2].detail == "CI runner \u00b7 2 slots \u00b7 ssh unreachable"
+    assert hosts.rows[0].detail == "CI runner, release runner \u00b7 0 of 2 VMs up \u00b7 212 GB free \u00b7 memory: 6 GB free, needs 12"
+    assert hosts.rows[2].detail == "CI runner \u00b7 ssh unreachable"
     assert any(section.title == "Running now on heinzel-mac and heinzel-mac-ci" for section in page.sections)
     assert [job.label for job in value.jobs_now].count("heinzel-mac-ci") == 1
     speed = next(section for section in page.sections if section.title.startswith("Speed")).rows
@@ -158,13 +157,11 @@ def test_the_queue_shows_the_eta_the_stats_and_this_mac(client):
     page = queue_page(value)
     assert page.summary.startswith("This Mac: Air \u00b7 CI runner \u00b7 driver: Mini")
     rows = next(s for s in page.sections if s.title == "Expected and stats").rows
-    assert rows[0].value == "all merged in about 75 min after the blocker clears"
+    assert rows[0].value == "all merged in about 1 h 15 min after the blocker clears"
     assert rows[1].value == "merged 5 in 24 h, 31 in 7 days \u00b7 median 48 min queued to merged"
-    details = [r.detail or "" for r in next(s for s in page.sections if s.title == "Pull requests").rows]
-    assert details[0].startswith("ETA 31 min")
-    assert details[1].startswith("ETA 75 min")
-    card = queue_widget(value)
-    assert any(item.text.startswith("ETA: all merged in about 75 min") for item in card.items)
+    queued = next(s for s in page.sections if s.title == "Pull requests").rows
+    assert queued[0].value == "queued \u00b7 ETA 31 min"
+    assert queued[0].href == "https://github.com/example-org/heinzel/pull/2041"
 
 
 def test_an_unlisted_mac_says_it_is_read_only():
@@ -172,13 +169,7 @@ def test_an_unlisted_mac_says_it_is_read_only():
     assert this_host_line(None) is None
 
 
-# Chat and declarations
-
-
-def test_the_chat_tab_is_a_placeholder():
-    page = chat_page()
-    assert page.commands == []
-    assert "coming" in page.headline
+# Declarations
 
 
 def test_every_tab_has_a_page_and_the_plugin_declares_no_write():

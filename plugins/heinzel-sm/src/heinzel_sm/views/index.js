@@ -1,4 +1,4 @@
-// The Steuermaschine pages: one route per tab (Overview, Releases, Queue, Activity, Runners, Events, Control Plane, Chat), each with its own
+// The Steuermaschine pages: one route per tab (Overview, Releases, Queue, Activity, Runners, Events, Control Plane), each with its own
 // source, and a tab bar drawn here with the SDK's router, so the tabs need nothing from Core beyond ABI 1.
 // Every tab reads the same `Page` data (see _models.py); the plugin writes nothing.
 // Phone first: one column, values wrap instead of being cut, the page owns its scroll.
@@ -11,7 +11,7 @@ const TONES = {
 };
 const TABS = [
   ["overview", "Overview"], ["releases", "Releases"], ["queue", "Queue"], ["activity", "Activity"],
-  ["runners", "Runners"], ["events", "Events"], ["control", "Control Plane"], ["chat", "Chat"],
+  ["runners", "Runners"], ["events", "Events"], ["control", "Control"],
 ];
 const BASE = "/plugins/sm/";
 const REPO = "https://github.com/helmut-hoffer-von-ankershoffen/steuermaschine";
@@ -46,26 +46,16 @@ export default function createView(sdk) {
     };
   }
 
+  // Every tab is visible at any width: on a phone the bar wraps to a second line instead of scrolling tabs away.
   function Tabs({current}) {
     const navigate = useNavigate();
-    const active = React.useRef(null);
-    // On a narrow phone the bar scrolls; the open tab is always brought into view.
-    React.useEffect(() => {
-      const tab = active.current;
-      const bar = tab?.parentElement;
-      if (!tab || !bar) return;
-      // Only the bar scrolls sideways; the page's own scroll position is left alone.
-      if (tab.offsetLeft + tab.offsetWidth > bar.scrollLeft + bar.clientWidth || tab.offsetLeft < bar.scrollLeft) {
-        bar.scrollLeft = Math.max(0, tab.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2);
-      }
-    }, [current]);
-    return h("nav", {"aria-label": "Steuermaschine", style: {position: "relative", display: "flex", gap: "0.25rem", overflowX: "auto",
-      padding: "0 0.75rem", minWidth: 0, scrollbarWidth: "none", borderBottom: "1px solid var(--color-border)"}},
+    return h("nav", {"aria-label": "Steuermaschine", style: {display: "flex", flexWrap: "wrap", gap: "0 0.125rem",
+      padding: "0 0.5rem", minWidth: 0, borderBottom: "1px solid var(--color-border)"}},
       TABS.map(([name, label]) => {
         const isActive = name === current;
-        return h("a", {key: name, href: BASE + name, "aria-current": isActive ? "page" : undefined, ref: isActive ? active : undefined,
+        return h("a", {key: name, href: BASE + name, "aria-current": isActive ? "page" : undefined,
           onClick: (event) => { event.preventDefault(); navigate(BASE + name); },
-          style: {padding: "0.625rem 0.75rem", minHeight: "2.75rem", boxSizing: "border-box", whiteSpace: "nowrap",
+          style: {padding: "0.625rem 0.5rem", minHeight: "2.75rem", boxSizing: "border-box", whiteSpace: "nowrap",
             color: isActive ? "inherit" : "var(--color-muted-foreground)", fontWeight: isActive ? 600 : 400,
             textDecoration: "none", borderBottom: isActive ? "2px solid currentColor" : "2px solid transparent"}}, label);
       }));
@@ -98,7 +88,7 @@ export default function createView(sdk) {
 
   // Bars per day, one small chart per series: readable at 320 px, and `summary` says it in words.
   function Chart({chart}) {
-    const colors = ["var(--color-ok)", "var(--color-primary, var(--color-muted-foreground))"];
+    const colors = ["var(--color-ok)", "var(--color-muted-foreground)"];
     return h("section", {"aria-label": chart.title, style: CARD},
       h("h3", {style: {fontWeight: 600, margin: "0 0 0.25rem"}}, chart.title),
       h("p", {style: {...WRAP, ...MUTED, margin: "0 0 0.5rem"}}, chart.summary),
@@ -275,18 +265,6 @@ export default function createView(sdk) {
     return h("section", {"aria-label": "Events", style: CARD}, h(Head, {title: "Events"}), h(EventList, {events: page.events}));
   }
 
-  // Read only: sm has no command that changes the offer yet, so the buttons of the stepper are disabled.
-  function Stepper({offer}) {
-    const button = (label, sign) => h("button", {type: "button", disabled: true, "aria-label": `${label} on ${offer.host}`,
-      title: "sm cannot change the offer yet", style: {width: "2.75rem", height: "2.75rem", borderRadius: "999px", fontSize: "1.125rem",
-        border: "1px solid var(--color-border)", background: "transparent", color: "var(--color-muted-foreground)", opacity: 0.6}}, sign);
-    return h("div", {role: "group", "aria-label": `VMs offered by ${offer.host}`, style: {display: "flex", alignItems: "center", gap: "0.5rem"}},
-      button("One VM less", "−"),
-      h("span", {style: {fontWeight: 650, fontSize: "1.25rem", minWidth: "3.5rem", textAlign: "center", whiteSpace: "nowrap"}},
-        offer.offered === null ? "?" : `${offer.offered} of ${offer.most}`),
-      button("One VM more", "+"));
-  }
-
   function ControlBody({page}) {
     const v = page.verdict;
     return h(React.Fragment, null,
@@ -299,7 +277,9 @@ export default function createView(sdk) {
             + "Read only until sm has a command to change it.")),
         page.offers.map((offer) => h("div", {key: offer.host, style: {display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.25rem 0.75rem",
           padding: "0.5rem 0", borderTop: "1px solid var(--color-border)"}},
-          h("strong", {style: {flex: "1 1 6rem"}}, offer.host), h(Stepper, {offer}),
+          h("strong", {style: {flex: "1 1 6rem"}}, offer.host),
+          h("span", {style: {fontWeight: 650, fontSize: "1.25rem", whiteSpace: "nowrap"}},
+            offer.offered === null ? "?" : `${offer.offered} of ${offer.most}`),
           offer.note ? h("span", {style: {...WRAP, ...MUTED, flexBasis: "100%", color: offer.tone === "neutral" ? MUTED.color : TONES[offer.tone].color}}, offer.note) : null)),
         h("p", {style: {...WRAP, margin: "0.5rem 0 0", fontWeight: 600}}, page.consequence)),
       h("section", {"aria-label": "Parts", style: CARD}, h(Head, {title: "Parts"}),

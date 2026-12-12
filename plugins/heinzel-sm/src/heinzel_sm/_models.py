@@ -87,6 +87,7 @@ class Stage(_Frozen):
 
     name: str
     result: str = ""
+    start: str = ""
     end: str = ""
 
 
@@ -103,6 +104,9 @@ class Releases(_Frozen):
     blockers: list[str] = Field(default_factory=list[str])
     notes: list[str] = Field(default_factory=list[str], description="sm's own lines about the release.")
     newest: str | None = Field(default=None, description="The newest version sm knows a release tail of.")
+    recent: list[tuple[str, str]] = Field(
+        default_factory=list[tuple[str, str]], description="The newest releases and their tail states, newest first."
+    )
     stages: list[Stage] = Field(default_factory=list[Stage], description="The stages of the newest version.")
     published: str | None = None
     accepted: str | None = None
@@ -119,6 +123,10 @@ class QueueItem(_Frozen):
     key: str = Field(description="The queue's name of it, e.g. `1148` or `plugins #155`.")
     state: str = Field(description="Its queue state, e.g. `queued` or `needs work`.")
     reason: str = Field(default="", description="Why it does not merge yet, one line.")
+    repo: str = Field(default="", description="`owner/name` of its repository.")
+    number: int | None = None
+    title: str = ""
+    url: str = ""
 
 
 class MainCi(_Frozen):

@@ -29,13 +29,14 @@ def _object(value: object) -> dict[str, object]:
     return cast("dict[str, object]", value) if isinstance(value, dict) else {}
 
 
-def _queue_state(queue: _overview.Reading) -> tuple[str, Tone]:
+def _queue_state(queue: _overview.Reading, main_green: bool) -> tuple[str, Tone]:
     """The merge queue in a clause and its tone; a blocker is named first."""
     if not queue.usable:
         return f"unknown, {queue.why_not}", "warn"
     blockers = _object(queue.data.get("stats")).get("blockers")
     if isinstance(blockers, list) and blockers:
-        return f"blocked: {cast('list[object]', blockers)[0]}", "warn"
+        first = str(cast("list[object]", blockers)[0])
+        return f"blocked: {_overview.plain_blocker(first, main_green)}", "warn"
     return _overview.queue_words(queue) or "nothing queued", "ok"
 
 
@@ -60,7 +61,7 @@ def _offer(host: Host) -> VmOffer:
         usable: int | None = 0
         tone: Tone = "bad"
         reason = reason or "offline"
-    elif host.availability == "gated" or host.reasons:
+    elif host.availability == "gated" or (host.reasons and (host.slots is None or len(host.vms) < host.slots)):
         usable, tone = len(host.vms), "warn"  # running VMs go on; a gate stops new ones
     else:
         usable, tone = host.slots, "neutral"
@@ -109,12 +110,14 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane
     sources = [reading.source for reading in readings]
 
     driver = str(_object(queue.data.get("this_host") or runners.data.get("this_host")).get("driver") or "")
-    queued, queue_tone = _queue_state(queue)
+    queued, queue_tone = _queue_state(queue, _overview.main_green(client.read("why", "main")))
 
     headline = _overview.core_next(why)[0]
     version = _overview.core_live(releases)[0]
-    release = f"Core {version or 'unknown'} live; {headline}"
-    release_tone: Tone = "ok" if version and headline != "unknown" else "warn"
+    published = str(releases.data.get("published") or "") if releases.usable else ""
+    live = f"Core {version} live" if version else f"Core {published} not live yet" if published else "Core unknown"
+    release = f"{live}; {headline}"
+    release_tone: Tone = "ok" if (version or published) and headline != "unknown" else "warn"
 
     hosts = _hosts(runners.data) if runners.usable else []
     latest = newest_image(hosts, str(runners.data.get("golden_latest") or ""))

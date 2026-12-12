@@ -38,6 +38,8 @@ READ_ONLY: frozenset[tuple[str, ...]] = frozenset(
 SLOW: frozenset[tuple[str, ...]] = frozenset({("status", "--activity")})
 """Reads that cost sm GitHub searches across repositories: reused for `stats_cache_seconds`."""
 TIMEOUT_SECONDS = 180
+RECALL_SECONDS = 24 * 60 * 60
+"""How old a kept answer may be and still be shown while the first fresh one is read."""
 BUSY = 75
 """sm's exit code for "wait and run the same command again"."""
 EXTRA_PATH = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin")
@@ -121,17 +123,20 @@ class SmClient:
         snapshots: "Snapshots | None" = None,
         record: Callable[[tuple[str, ...], Answer], object] | None = None,
         reuse: "Snapshots | None" = None,
+        recall: "Snapshots | None" = None,
     ) -> None:
         """Nothing runs until a command is asked for.
 
         With `snapshots`, reads come from the producer's files; `record` gets every live answer
         (the producer writes it to a file); with `reuse` (the producer), a slow command whose file is still
-        fresh is not run again.
+        fresh is not run again; with `recall`, a process that just started shows the last answer on file at once
+        (with its own age) and reads a fresh one behind it, instead of making the first view wait for sm.
         """
         self._settings = settings
         self._snapshots = snapshots
         self._record = record
         self._reuse = reuse
+        self._recall = recall
         self._run = run
         self._clock = clock
         self._background = background
@@ -153,6 +158,8 @@ class SmClient:
         with self._lock:
             cached = self._answers.get(args)
             gate = self._running.setdefault(args, threading.Lock())
+        if cached is None:
+            cached = self._recalled(args)
         if cached is not None and self._clock() - cached[0] < self._ttl(args):
             return cached[1]
         if cached is not None and self._background:
@@ -165,6 +172,18 @@ class SmClient:
             if cached is not None and self._clock() - cached[0] < self._ttl(args):
                 return cached[1]
             return self._store(args)
+
+    def _recalled(self, args: tuple[str, ...]) -> tuple[float, Answer] | None:
+        """The last good answer on file, already due for a refresh; only where a refresh runs in the background."""
+        if self._recall is None or not self._background:
+            return None
+        now = datetime.now(UTC)
+        data, problem, at = self._recall.load(args, now)
+        if data is None or problem is not None or (now - at).total_seconds() > RECALL_SECONDS:
+            return None
+        cached = (self._clock() - self._ttl(args), Answer(data, None, at))
+        with self._lock:
+            return self._answers.setdefault(args, cached)
 
     def _ttl(self, args: tuple[str, ...]) -> int:
         return self._settings.stats_cache_seconds if args in SLOW else self._settings.cache_seconds

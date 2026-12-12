@@ -6,6 +6,7 @@ reads `not available yet`. Releases and their times come from `sm release`, the 
 """
 
 import itertools
+import re
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -92,6 +93,25 @@ def words(minutes: float) -> str:
         return f"{hours} h {rest} min" if rest else f"{hours} h"
     days, hours = divmod(hours, DAY)
     return f"{days} d {hours} h" if hours else f"{days} d"
+
+
+PRODUCTS = {"heinzel": "Core", "steuermaschine": "sm", "heinzel-plugins": "Plugins"}
+
+
+def short_repo(repo: str) -> str:
+    """`owner/heinzel` as `Core`, the two other products by name, else the repository without its owner."""
+    name = repo.rsplit("/", 1)[-1]
+    return PRODUCTS.get(name, name)
+
+
+def plain_blocker(blocker: str, main_green: bool) -> str:
+    """sm's blocker in words; a held queue beside a green main says both, so neither reads as wrong."""
+    found = re.fullmatch(r"main red: pinned failure run (\d+)", blocker)
+    if not found:
+        return blocker
+    if main_green:
+        return f"an earlier failure on main (run {found[1]}) still holds it, though main's latest run is green"
+    return f"main is red (run {found[1]})"
 
 
 def _age(read_at: datetime, now: datetime) -> str:
@@ -275,6 +295,10 @@ def core_live(releases: Reading) -> tuple[str | None, datetime | None]:
     return version, at
 
 
+def _published(releases: Reading) -> str:
+    return str(_dict(releases.data.get("state")).get("published") or releases.data.get("published") or "")
+
+
 def core_next(why: Reading) -> tuple[str, str, Tone]:
     """What is expected next for Core: `(headline, detail, tone)`, from `sm why`."""
     if not why.usable:
@@ -297,17 +321,19 @@ def queue_words(queue: Reading) -> str | None:
     if not queued:
         return None
     total = eta.get("total_minutes")
-    after = " once main is green" if eta.get("after_blockers") else ""
+    after = " once merging resumes" if eta.get("after_blockers") else ""
     ahead = f", all merged in about {words(float(total))}{after}" if isinstance(total, int | float) else ""
     return f"{queued} pull request{'s' if queued != 1 else ''} queued{ahead}"
 
 
-def _verdict(releases: Reading, why: Reading, queue: Reading, now: datetime) -> Verdict:
+def _verdict(releases: Reading, why: Reading, queue: Reading, main: Answer, now: datetime) -> Verdict:
     version, at = core_live(releases)
     details: list[str] = []
     tone: Tone = "ok"
     if version:
         use = f"Core {version} live {_since(at, now)}.".replace("live .", "live.")
+    elif releases.usable and (published := _published(releases)):
+        use = f"Core {published} is released, not live on the Mini yet."
     elif releases.usable:
         use, tone = "Live version: unknown, sm names none.", "warn"
     else:
@@ -327,9 +353,16 @@ def _verdict(releases: Reading, why: Reading, queue: Reading, now: datetime) -> 
     stats = _dict(queue.data.get("stats")) if queue.usable else {}
     blockers = [str(item) for item in _list(stats.get("blockers"))]
     if blockers:
-        details.append(f"Merging is blocked: {blockers[0]}.")
+        details.append(f"Merging is blocked: {plain_blocker(blockers[0], main_green(main))}.")
         tone = "warn" if tone == "ok" else tone
     return Verdict(tone=tone, sentence=f"{use} {following}", details=details)
+
+
+def main_green(main: Answer) -> bool:
+    """Whether main's latest completed run succeeded, from `sm why main`."""
+    runs = [_dict(run) for run in _list((main.data or {}).get("runs"))]
+    done = next((run for run in runs if run.get("status") == "completed"), None)
+    return done is not None and done.get("conclusion") == "success"
 
 
 def _open_prs(activity: Reading, repo: str) -> tuple[int, int] | None:
@@ -369,6 +402,8 @@ def _delivery(releases: Reading, why: Reading, activity: Reading, now: datetime)
     version, at = core_live(releases)
     if version:
         live = Cell(text=version, detail=f"live {_since(at, now)}".strip(), tone="ok")
+    elif releases.usable and (published := _published(releases)):
+        live = Cell(text="not yet", detail=f"{published} released", tone="neutral")
     else:
         live = Cell(text="unknown", state="unknown", detail=releases.why_not)
     headline, detail, tone = core_next(why)
@@ -381,15 +416,31 @@ def _delivery(releases: Reading, why: Reading, activity: Reading, now: datetime)
     return rows
 
 
-def _events(releases: Reading, now: datetime) -> list[Event]:
-    if not releases.usable:
+def _failed_jobs(runners: Reading) -> list[Event]:
+    """Self-hosted jobs of the last 24 hours that failed, at the time they ended."""
+    if not runners.usable:
         return []
-    live = _live_rows(_release_rows(releases))[::-1][:EVENTS]
-    return [
-        Event(at=at, text=f"Core {row.version} live", tone="ok", href="/plugins/sm/releases")
-        for row, at in live
-        if at <= now
-    ]
+    found: list[Event] = []
+    for job in map(_dict, _list(_dict(runners.data.get("jobs_24h")).get("jobs"))):
+        start = _time(job.get("started"))
+        if job.get("conclusion") != "failure" or job.get("hosted") or start is None:
+            continue
+        minutes = job.get("minutes")
+        end = start + timedelta(minutes=float(minutes)) if isinstance(minutes, int | float) else start
+        where = f" on {job['host']}" if job.get("host") else ""
+        found.append(
+            Event(at=end, text=f"{job.get('job', 'A job')} failed{where}", tone="bad", href="/plugins/sm/runners")
+        )
+    return found
+
+
+def _events(releases: Reading, runners: Reading, now: datetime) -> list[Event]:
+    """Releases that went live and failed runner jobs, newest first."""
+    live = _live_rows(_release_rows(releases)) if releases.usable else []
+    found = [
+        Event(at=at, text=f"Core {row.version} live", tone="ok", href="/plugins/sm/releases") for row, at in live
+    ] + _failed_jobs(runners)
+    return sorted((event for event in found if event.at <= now), key=lambda event: event.at, reverse=True)[:EVENTS]
 
 
 def _next_rows(why: Reading, queue: Reading) -> list[PageRow]:
@@ -397,7 +448,7 @@ def _next_rows(why: Reading, queue: Reading) -> list[PageRow]:
     rows = [PageRow(label="Core release", value=headline, detail=detail, tone=tone, href="/plugins/sm/releases")]
     if queue.usable:
         eta = _dict(queue.data.get("eta"))
-        late = " once main is green" if eta.get("after_blockers") else ""
+        late = " once merging resumes" if eta.get("after_blockers") else ""
         for item in _list(eta.get("items"))[:NEXT_ITEMS]:
             row = _dict(item)
             minutes = row.get("minutes")
@@ -539,13 +590,13 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
     stages = _fetch_stages(client, recent) if releases.usable and recent else {}
     readings = (releases, why, queue, tickets, runners)
     return Overview(
-        verdict=_verdict(releases, why, queue, now),
+        verdict=_verdict(releases, why, queue, client.read("why", "main"), now),
         sources=[reading.source for reading in readings],
         tiles=[_throughput(releases, live, now), _lead(releases, live, stages, now), _quality(releases, tickets, rows)],
         delivery=_delivery(releases, why, tickets, now),
         runners=_runners(runners),
         next=_next_rows(why, queue),
-        events=_events(releases, now),
+        events=_events(releases, runners, now),
         read_at=min(reading.answer.read_at for reading in readings),
     )
 

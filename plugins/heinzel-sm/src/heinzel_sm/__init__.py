@@ -8,6 +8,8 @@ One page per tab under `/plugins/sm/`; the view draws the tab bar, so the tabs n
 """
 
 import subprocess
+from collections.abc import Callable
+from contextlib import suppress
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -41,6 +43,16 @@ module = Module("sm", "Watch Heinzel releases, merge queue, activity and CI runn
 module.settings(SmSettings)
 
 
+def _keeper(settings: SmSettings) -> Callable[[tuple[str, ...], Answer], None]:
+    """Write each live answer to the snapshot folder; a folder that cannot be written changes nothing."""
+
+    def keep(args: tuple[str, ...], answer: Answer) -> None:
+        with suppress(OSError):
+            _snapshot.save(_snapshot.directory(settings), args, answer.data, answer.problem, answer.read_at)
+
+    return keep
+
+
 class SmService:
     """One cached sm client per process: phone, Mac and menu bar views share each answer for a minute."""
 
@@ -48,7 +60,10 @@ class SmService:
         """Nothing runs until a view asks; with snapshots, reads come from the producer's files."""
         self.settings = settings
         self.snapshots = _snapshot.Snapshots(settings) if reads_snapshots(settings) else None
-        self.client = SmClient(settings, snapshots=self.snapshots)
+        if self.snapshots is None:  # every answer is kept, so the next start has facts to show at once
+            self.client = SmClient(settings, recall=_snapshot.Snapshots(settings), record=_keeper(settings))
+        else:
+            self.client = SmClient(settings, snapshots=self.snapshots)
 
     def _stale[M: Releases | Queue | Runners | Activity](self, value: M) -> M:
         return cast("M", value.model_copy(update={"stale_minutes": self.settings.stale_minutes}))
@@ -113,7 +128,7 @@ def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run) -> lis
 
 module.service(SmService)
 
-TABS = ("overview", "releases", "queue", "activity", "runners", "events", "control", "chat")
+TABS = ("overview", "releases", "queue", "activity", "runners", "events", "control")
 ROUTES = {name: f"/plugins/sm/{name}" for name in TABS}
 """Each tab's page; a Today card's Open button goes to its own tab."""
 
@@ -243,12 +258,6 @@ def activity_page(service: SmService) -> Page:
     return _aged_page(_present.activity_page(value := service.activity()), value.stale_minutes)
 
 
-@module.operation(audience="expert")
-def chat_page() -> Page:
-    """The Chat tab as data: a placeholder."""
-    return _present.chat_page()
-
-
 def _aged_page(page: Page, stale_minutes: int) -> Page:
     return _present.aged_page(page, now(), stale_minutes)
 
@@ -332,7 +341,6 @@ for _name, _title, _source, _refresh in (
     ("runners", "Runners", "runners_page", 60),
     ("events", "Events", "events_page", 60),
     ("control", "Control Plane", "control_page", 60),
-    ("chat", "Chat", "chat_page", 3600),
 ):
     module.view(
         VIEWS,
@@ -342,7 +350,7 @@ for _name, _title, _source, _refresh in (
         slot="page",
         route=ROUTES[_name],
         title=_title,
-        fallback=f"Run hz sm {_name} for the text view." if _name != "chat" else "Chat is not built yet.",
+        fallback=f"Run hz sm {_name} for the text view.",
         refresh=_refresh,
     )
 
