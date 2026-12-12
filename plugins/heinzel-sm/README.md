@@ -41,7 +41,7 @@ The cards are offered in the Mac's menu bar window too. The tabs need nothing fr
 | Activity | `sm status --activity` |
 | Runners | `sm status --runners` |
 
-Each answer is reused for a minute (`cache_seconds`; the activity statistics for `stats_cache_seconds`), so a phone
+Each answer is reused for five minutes (`cache_seconds`; the activity statistics for `stats_cache_seconds`), so a phone
 and a Mac looking at the same card run `sm` once. An older answer is shown at once while a fresh one is read.
 
 When something is missing, the card says so in words instead of failing: `sm` not found (with the install command),
@@ -61,7 +61,7 @@ Optionally a Mac can read snapshots instead of asking sm on every read, because 
 the login keychain, which only the person's own session can open:
 
 ```bash
-hz sm producer-install   # a launchd agent in your session, `hz sm snapshot` once a minute
+hz sm producer-install   # a launchd agent in your session, `hz sm snapshot` every five minutes
 hz sm snapshot           # one round by hand
 hz sm producer-remove    # stop it; the files stay
 ```
@@ -69,7 +69,14 @@ hz sm producer-remove    # stop it; the files stay
 Each round runs the read-only commands above and writes each answer atomically to
 `~/Library/Caches/heinzel-sm/<command>.json` as `{format, generated_at, command, exit_code, data | error}`
 (`sm.read_from = "auto"` switches to them once the agent is installed). Every card shows how old its facts are, and
-after `sm.stale_minutes` (5) it says **stale** and turns to attention.
+after `sm.stale_minutes` (15) it says **stale** and turns to attention.
+
+One producer serves every Mac, so GitHub is asked once. Install it on one Mac (best the one that drives the queue)
+and on every other Mac name that one; its files are then read over SSH (key-based, `ssh NAME true` must work):
+
+```bash
+hz system config set sm.snapshot_host build-mac
+```
 
 ## What a Mac needs
 
@@ -103,9 +110,10 @@ Under launchd hz's PATH is short: the plugin also looks in `~/.local/bin`, `/opt
 | `sm.executable` | empty | Path to `sm`; empty: `sm` on PATH, else `uvx --from steuermaschine --with steuermaschine-heinzel sm` |
 | `sm.read_from` | `auto` | `snapshots`, `sm` (run sm on every read) or `auto` (snapshots once this Mac runs the producer) |
 | `sm.snapshot_dir` | `~/Library/Caches/heinzel-sm` | Where the producer writes |
-| `sm.stale_minutes` | `5` | After how many minutes a card says its facts are stale |
+| `sm.snapshot_host` | empty | SSH name of the Mac whose snapshots this Mac reads (same `snapshot_dir`); empty: its own |
+| `sm.stale_minutes` | `15` | After how many minutes a card says its facts are stale |
 | `sm.runner_label` | `heinzel-mac` | The self-hosted runner label whose running jobs the Runners tab lists, together with `LABEL-ci` (`heinzel-mac-ci`) |
-| `sm.cache_seconds` | `60` | How long one `sm` answer is reused |
+| `sm.cache_seconds` | `300` | How long one `sm` answer is reused |
 | `sm.stats_cache_seconds` | `600` | How long the activity statistics are reused |
 
 `hz system doctor` reports which `sm` the plugin found.
