@@ -71,6 +71,13 @@ Each round runs the read-only commands above and writes each answer atomically t
 (`sm.read_from = "auto"` switches to them once the agent is installed). Every card shows how old its facts are, and
 after `sm.stale_minutes` (15) it says **stale** and turns to attention.
 
+One producer serves every Mac, so GitHub is asked once. Install it on one Mac (best the one that drives the queue)
+and on every other Mac name that one; its files are then read over SSH (key-based, `ssh NAME true` must work):
+
+```bash
+hz system config set sm.snapshot_host build-mac
+```
+
 ## What a Mac needs
 
 - **Every Mac:** `sm` with its Heinzel plugin (`uv tool install steuermaschine --with steuermaschine-heinzel`;
@@ -103,6 +110,7 @@ Under launchd hz's PATH is short: the plugin also looks in `~/.local/bin`, `/opt
 | `sm.executable` | empty | Path to `sm`; empty: `sm` on PATH, else `uvx --from steuermaschine --with steuermaschine-heinzel sm` |
 | `sm.read_from` | `auto` | `snapshots`, `sm` (run sm on every read) or `auto` (snapshots once this Mac runs the producer) |
 | `sm.snapshot_dir` | `~/Library/Caches/heinzel-sm` | Where the producer writes |
+| `sm.snapshot_host` | empty | SSH name of the Mac whose snapshots this Mac reads (same `snapshot_dir`); empty: its own |
 | `sm.stale_minutes` | `15` | After how many minutes a card says its facts are stale |
 | `sm.runner_label` | `heinzel-mac` | The self-hosted runner label whose running jobs the Runners tab lists, together with `LABEL-ci` (`heinzel-mac-ci`) |
 | `sm.cache_seconds` | `300` | How long one `sm` answer is reused |

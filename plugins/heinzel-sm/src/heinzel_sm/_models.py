@@ -48,6 +48,11 @@ class SmSettings(ModuleSettings):
         default="~/Library/Caches/heinzel-sm",
         description="Where the producer writes its snapshots on this Mac.",
     )
+    snapshot_host: str = Field(
+        default="",
+        pattern=r"^([A-Za-z0-9_][A-Za-z0-9._@-]*)?$",
+        description="SSH name of the Mac whose producer's snapshots this Mac reads; empty: this Mac's own.",
+    )
     stale_minutes: int = Field(
         default=15, ge=2, le=120, description="After how many minutes a snapshot is shown as stale."
     )
