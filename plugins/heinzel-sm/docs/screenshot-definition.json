@@ -4,6 +4,72 @@
   "browser_time": "2026-01-15T10:05:00Z",
   "scenes": [
     {
+      "name": "overview-tab",
+      "surface": "ui",
+      "route": "/plugins/sm/overview",
+      "caption": "The Overview tab: live release, throughput, lead time, quality, events, delivery and runners \u2014 fictional sm answers",
+      "viewport": {
+        "width": 1280,
+        "height": 1600
+      },
+      "steps": [
+        {
+          "action": "wait",
+          "text": "Throughput"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "phone-overview-tab",
+      "surface": "ui",
+      "route": "/plugins/sm/overview",
+      "caption": "The Overview tab on a phone \u2014 fictional sm answers",
+      "viewport": {
+        "width": 390,
+        "height": 1920
+      },
+      "steps": [
+        {
+          "action": "wait",
+          "text": "Throughput"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "phone-events-tab",
+      "surface": "ui",
+      "route": "/plugins/sm/events",
+      "caption": "The Events tab: the releases that went live \u2014 fictional sm answers",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "steps": [
+        {
+          "action": "wait",
+          "text": "Core 1.4.2 live"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
       "name": "today-sm",
       "surface": "ui",
       "route": "/",
@@ -35,28 +101,6 @@
         {
           "action": "wait",
           "text": "Heinzel releases"
-        },
-        {
-          "action": "click",
-          "role": "button",
-          "name_regex": "^Dismiss Doctor",
-          "optional": true
-        }
-      ]
-    },
-    {
-      "name": "phone-activity-tab",
-      "surface": "ui",
-      "route": "/plugins/sm/activity",
-      "caption": "The Activity tab: today, this week and 14 days of merges and closed beads \u2014 fictional sm answers",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "steps": [
-        {
-          "action": "wait",
-          "text": "Last 14 days"
         },
         {
           "action": "click",

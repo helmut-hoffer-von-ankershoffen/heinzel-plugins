@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.2
+
+New Overview tab, first in the tab bar: one sentence about the live Core release with its age, a freshness chip for the
+five snapshot sources, three tiles (Throughput in releases per day since history starts, Lead time as the wait for the
+cut and the cut to live, never summed while merge times are not measured, Quality as open bugs and releases accepted),
+Events, a delivery matrix with one row per product (Core, sm, Plugins; what is not measured says "not available yet"),
+and runner squares per VM for cores and memory (sizes from config until sm reports them), then what is expected next.
+A source older than its budget reads "unknown", never an old version. New Events tab with the releases that went
+live. The header shows the plugin version and a link to the Steuermaschine project. Beads are called Tickets in all
+visible text. Read only: no button acts.
+The Runners tab and the Overview's runner squares show the golden VM image (`hz-golden-vN`) of each host and VM and
+flag the ones behind the newest, once sm reports `golden` and `golden_latest`; without them nothing is shown.
+
 ## 0.3.1
 
 No confident wrong fact from a slow sm. A read that times out or finds sm busy keeps the last good answer in its

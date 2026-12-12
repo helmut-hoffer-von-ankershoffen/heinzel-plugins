@@ -23,6 +23,9 @@ from heinzel_sm._models import (
     ThisHost,
     Tone,
     Wait,
+    host_image,
+    image_note,
+    newest_image,
 )
 
 TEXT = 80
@@ -462,18 +465,20 @@ def _runner_row(runner: Runner) -> PageRow:
     return PageRow(label=runner.name, value="busy" if runner.busy else "idle", detail=labels or None, tone="ok")
 
 
-def _host_row(host: Host) -> PageRow:
+def _host_row(host: Host, latest: str) -> PageRow:
     """One Mac: its availability and why (online, idle, busy, gated with the reason, offline)."""
     state = host.availability or "online"
     roles = ", ".join(ROLE_WORDS.get(role, role) for role in host.roles)
     busy = f" {host.busy_slots}/{host.slots}" if state == "busy" and host.busy_slots is not None and host.slots else ""
     why = "; ".join(host.reasons or ([host.error] if host.error else []))
-    parts = [roles, f"{host.slots} slots" if host.slots else "", why, *host.warnings]
+    image, behind = host_image(host, latest)
+    parts = [roles, f"{host.slots} slots" if host.slots else "", image, why, *host.warnings]
+    tone = AVAILABILITY_TONES.get(state, "neutral")
     return PageRow(
         label=host.name,
-        value=state + busy,
+        value=state + busy + (" · old image" if behind else ""),
         detail=" · ".join(part for part in parts if part) or None,
-        tone=AVAILABILITY_TONES.get(state, "neutral"),
+        tone="warn" if behind and tone != "bad" else tone,
     )
 
 
@@ -483,6 +488,7 @@ def runners_page(value: Runners) -> Page:
     if value.problem is not None:
         return problem_page("Runners", value.problem, commands)
     speed = _speed_rows(value)
+    latest = newest_image(value.hosts, value.golden_latest)
     hosts = [
         PageSection(
             title=f"{host.name} · VMs",
@@ -490,8 +496,16 @@ def runners_page(value: Runners) -> Page:
                 PageRow(
                     label=vm.name,
                     value=vm.job or "idle",
-                    detail=f"up {_minutes(vm.age_minutes)}" if vm.age_minutes is not None else None,
-                    tone="ok" if vm.job else "neutral",
+                    detail=" · ".join(
+                        part
+                        for part in (
+                            f"up {_minutes(vm.age_minutes)}" if vm.age_minutes is not None else "",
+                            image_note(vm.golden, latest)[0],
+                        )
+                        if part
+                    )
+                    or None,
+                    tone="warn" if image_note(vm.golden, latest)[1] else "ok" if vm.job else "neutral",
                 )
                 for vm in host.vms
             ]
@@ -516,7 +530,11 @@ def runners_page(value: Runners) -> Page:
         read_at=value.read_at,
         commands=commands,
         sections=[
-            *([PageSection(title="Hosts", rows=[_host_row(host) for host in value.hosts])] if value.hosts else []),
+            *(
+                [PageSection(title="Hosts", rows=[_host_row(host, latest) for host in value.hosts])]
+                if value.hosts
+                else []
+            ),
             *([PageSection(title="Speed gain, last 7 days", rows=speed)] if speed else []),
             PageSection(
                 title="Self-hosted runners",
@@ -604,7 +622,7 @@ def _activity_tone(value: Activity) -> Tone:
 
 
 def activity_widget(value: Activity) -> GraphicWidget | CardWidget:
-    """PRs merged and opened today and this week, open PRs by state, bead flow today and the oldest P0 or P1."""
+    """PRs merged and opened today and this week, open PRs by state, ticket flow today and the oldest P0 or P1."""
     if value.problem is not None:
         return problem_card(ACTIVITY, value.problem)
     kinds = sorted(value.open_by_kind.items(), key=lambda item: -item[1])[:2]
@@ -629,13 +647,13 @@ def activity_widget(value: Activity) -> GraphicWidget | CardWidget:
                 tone="warn" if value.needs_work else "ok",
             ),
             GraphicRow(
-                label="Beads today",
+                label="Tickets today",
                 value=clip(f"+{value.beads_opened_today} -{value.beads_closed_today}", VALUE),
                 detail="opened, closed",
-                spark=_spark("Closed beads", [float(day.beads_closed) for day in value.trend]),
+                spark=_spark("Closed tickets", [float(day.beads_closed) for day in value.trend]),
             ),
             GraphicRow(
-                label="Open beads",
+                label="Open tickets",
                 value=clip(f"P0 {_p(value, 'P0')} · P1 {_p(value, 'P1')}", VALUE),
                 detail=clip(", ".join(f"{n} {kind}" for kind, n in kinds), VALUE) if kinds else None,
                 tone="bad" if _p(value, "P0") else "neutral",
@@ -688,12 +706,12 @@ def activity_page(value: Activity) -> Page:
         commands=commands,
         chart=Chart(
             title="Last 14 days",
-            summary=f"Merged pull requests {sum(d.merged for d in value.trend)}, closed beads "
+            summary=f"Merged pull requests {sum(d.merged for d in value.trend)}, closed tickets "
             f"{sum(d.beads_closed for d in value.trend)} over {len(value.trend)} days",
             labels=[day.date[5:] for day in value.trend],
             series=[
                 Series(name="Merged PRs", values=[float(day.merged) for day in value.trend]),
-                Series(name="Closed beads", values=[float(day.beads_closed) for day in value.trend]),
+                Series(name="Closed tickets", values=[float(day.beads_closed) for day in value.trend]),
             ],
         )
         if value.trend
@@ -713,7 +731,7 @@ def activity_page(value: Activity) -> Page:
                     PageRow(label="Held", value=str(value.held)),
                 ],
             ),
-            PageSection(title="Beads", rows=beads),
+            PageSection(title="Tickets", rows=beads),
             PageSection(
                 title="Per repository",
                 rows=[
@@ -721,7 +739,7 @@ def activity_page(value: Activity) -> Page:
                         label=row.repo,
                         value=f"{row.merged_today} merged today, {row.merged_week} this week",
                         detail=f"PRs: {row.opened_today} opened today, {row.ready} ready, {row.needs_work} need work, "
-                        f"{row.held} held · beads: {row.beads_open} open, +{row.beads_opened_today} "
+                        f"{row.held} held · tickets: {row.beads_open} open, +{row.beads_opened_today} "
                         f"-{row.beads_closed_today} today",
                     )
                     for row in value.repos

@@ -1,0 +1,16 @@
+{
+ "stats": {
+  "queued": 1,
+  "blockers": []
+ },
+ "eta": {
+  "total_minutes": 30,
+  "after_blockers": false,
+  "items": [
+   {
+    "key": "57",
+    "minutes": 30
+   }
+  ]
+ }
+}

@@ -12,10 +12,12 @@ Runners
 
 Steuermaschine
 
+Overview
 Releases
 Queue
 Activity
 Runners
+Events
 Chat
 
 ▲ Attention 2 of 3 online · 1 busy · 2 jobs on heinzel-mac now
@@ -24,11 +26,11 @@ This Mac: Air · CI runner · driver: Mini
 
 Hosts
 mini
-▲ gated
-CI runner, release runner · 2 slots · memory: 6 GB free, needs 12
+▲ gated · old image
+CI runner, release runner · 2 slots · image hz-golden-v6, behind hz-golden-v7 · memory: 6 GB free, needs 12
 pro
 busy 2/2
-CI runner, release runner · 2 slots
+CI runner, release runner · 2 slots · image hz-golden-v7
 air
 ■ offline
 CI runner · 2 slots · ssh unreachable
@@ -57,10 +59,10 @@ Free disk
 pro · VMs
 vm-1
 ● macOS-specific tests
-up 12 min
+up 12 min · image hz-golden-v7
 vm-2
 ● Test (macOS)
-up 3 min
+up 3 min · image hz-golden-v7
 Supervisor
 ● up
 Free disk

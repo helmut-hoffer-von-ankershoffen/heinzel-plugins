@@ -1,0 +1,16 @@
+{
+ "stages": [
+  {
+   "name": "candidate CI",
+   "start": "2026-01-14T12:30:00Z",
+   "end": "2026-01-14T13:00:00Z",
+   "result": "success"
+  },
+  {
+   "name": "Mini follow",
+   "start": "",
+   "end": "2026-01-14T14:00:00Z",
+   "result": "LIVE-OK"
+  }
+ ]
+}

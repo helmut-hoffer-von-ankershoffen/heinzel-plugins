@@ -1,9 +1,14 @@
 """What the plugin reads from sm and shows: settings, the three subjects and one generic detail page."""
 
-from typing import Literal
+import re
+from importlib.metadata import PackageNotFoundError, version
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from heinzel import ModuleSettings
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 READ_AT = "When sm answered, in UTC."
 
@@ -55,6 +60,14 @@ class SmSettings(ModuleSettings):
         le=7200,
         description="How long the activity statistics are reused; sm searches GitHub across repositories for them.",
     )
+
+
+def plugin_version() -> str:
+    """The installed version of this plugin, shown in the page header."""
+    try:
+        return version("heinzel-sm")
+    except PackageNotFoundError:
+        return ""
 
 
 class _Frozen(BaseModel):
@@ -230,6 +243,7 @@ class Runners(_Frozen):
     macos_wait_max: float | None = None
     hosts: list["Host"] = Field(default_factory=list["Host"], description="Self-hosted hosts and their VMs.")
     this_host: ThisHost | None = None
+    golden_latest: str = Field(default="", description="The newest golden image there is.")
     wait_hosted: "Wait | None" = None
     wait_self_hosted: "Wait | None" = None
     speed_hosted: "Speed | None" = None
@@ -282,6 +296,51 @@ class Page(_Frozen):
     chart: Chart | None = None
     commands: list[str] = Field(default_factory=list[str], description="The read-only sm commands it came from.")
     read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
+    plugin_version: str = Field(default_factory=plugin_version, description="This plugin's version, for the header.")
+
+
+def _image_name(value: object) -> str:
+    return "" if value is None else str(value)
+
+
+Image = Annotated[str, BeforeValidator(_image_name)]
+"""A golden VM image such as `hz-golden-v7`; empty while sm does not report it."""
+
+
+def image_number(image: str) -> int | None:
+    """The N of `hz-golden-vN` (or a bare N), or None when the name ends in no number."""
+    found = re.search(r"(\d+)$", image)
+    return int(found.group(1)) if found else None
+
+
+def newest_image(hosts: "Sequence[Host]", named: str = "") -> str:
+    """The newest image: what sm calls `golden_latest`, else the newest one any host or VM reports."""
+    if image_number(named) is not None:
+        return named
+    seen = [image for host in hosts for image in (host.golden, *(vm.golden for vm in host.vms))]
+    numbered = [image for image in seen if image_number(image) is not None]
+    return max(numbered, key=lambda image: image_number(image) or 0, default="")
+
+
+def image_note(image: str, latest: str) -> tuple[str, bool]:
+    """An image in words and whether it is behind the newest; `("", False)` when sm names none."""
+    if not image:
+        return "", False
+    own, newest = image_number(image), image_number(latest)
+    if own is not None and newest is not None and own < newest:
+        return f"image {image}, behind {latest}", True
+    return f"image {image}", False
+
+
+def host_image(host: "Host", latest: str) -> tuple[str, bool]:
+    """A host's image and those of its VMs that differ, in words, and whether any of them is behind."""
+    note, behind = image_note(host.golden, latest)
+    notes = [note] if note else []
+    for image in sorted({vm.golden for vm in host.vms if vm.golden and vm.golden != host.golden}):
+        note, old = image_note(image, latest)
+        notes.append(f"a VM on {note}")
+        behind = behind or old
+    return " · ".join(notes), behind
 
 
 class Vm(_Loose):
@@ -290,6 +349,7 @@ class Vm(_Loose):
     name: str
     age_minutes: float | None = None
     job: str = ""
+    golden: Image = Field(default="", description="The golden image this VM was cloned from.")
 
 
 class Host(_Loose):
@@ -310,6 +370,7 @@ class Host(_Loose):
     runners_online: int | None = None
     jobs_24h: int | None = None
     failed_24h: int | None = None
+    golden: Image = Field(default="", description="The golden image the host clones new VMs from.")
 
 
 class Wait(_Loose):
@@ -396,3 +457,135 @@ class Activity(_Frozen):
     repos: list[RepoActivity] = Field(default_factory=list[RepoActivity])
     open_prs: list[PrRow] = Field(default_factory=list[PrRow])
     trend: list[TrendDay] = Field(default_factory=list[TrendDay])
+
+
+# The Overview page: what the owner can use, three numbers, the delivery matrix and the runner squares
+
+type Freshness = Literal["fresh", "stale", "missing"]
+type Fact = Literal["known", "unknown", "placeholder"]
+"""`known`: read from a fresh snapshot; `unknown`: its source is stale or failed; `placeholder`: no source yet."""
+type SquareState = Literal["busy", "idle", "free", "held", "unknown", "host"]
+
+
+class TailRow(_Loose):
+    """One release of `sm release`'s `tail_rows`: its acceptance and when it went live on the Mini."""
+
+    version: str
+    state: str = ""
+    live_at: str = ""
+    absorbed_by: str = ""
+
+
+class Source(_Frozen):
+    """One snapshot file the Overview reads, and how old it is."""
+
+    name: str = Field(description="What it holds, in words: `Releases`, `Queue`, `Runners`, `Tickets and PRs`.")
+    command: str = Field(description="The read-only sm command it comes from.")
+    state: Freshness
+    read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
+    age: str = Field(default="", description="How old it is, in words.")
+    problem: str | None = None
+
+
+class Verdict(_Frozen):
+    """The one sentence about releases, with what it rests on."""
+
+    tone: Tone
+    sentence: str
+    details: list[str] = Field(default_factory=list[str])
+
+
+class TileView(_Frozen):
+    """One tile at one range: a value, the sentences that define and qualify it, and bars per day."""
+
+    label: str = Field(description="The range, e.g. `7 d`; empty for a tile without ranges.")
+    value: str
+    state: Fact = "known"
+    lines: list[str] = Field(default_factory=list[str])
+    bars: list[float] = Field(default_factory=list[float])
+    bar_labels: list[str] = Field(default_factory=list[str], description="First and last day of the bars.")
+
+
+class Tile(_Frozen):
+    """One of the three headline numbers; `definition` says exactly what is counted."""
+
+    key: Literal["throughput", "lead", "quality"]
+    title: str
+    definition: str
+    views: list[TileView]
+
+
+class Cell(_Frozen):
+    """One cell of the delivery matrix."""
+
+    text: str
+    state: Fact = "known"
+    tone: Tone = "neutral"
+    detail: str = ""
+
+
+class DeliveryRow(_Frozen):
+    """One product's line: what is merged and not released, what is next, and what is live."""
+
+    product: str
+    sub: str = ""
+    merged: Cell
+    next: Cell
+    live: Cell
+
+
+class Box(_Frozen):
+    """One group of squares: a VM, or the host's own share."""
+
+    name: str
+    state: SquareState
+    squares: int
+    caption: str = ""
+
+
+class HostSquares(_Frozen):
+    """One host drawn as squares: cores, then memory, grouped per VM."""
+
+    name: str
+    role: str = ""
+    word: str = Field(description="Its availability in a word: idle, busy, gated, offline.")
+    tone: Tone = "neutral"
+    reason: str = ""
+    cores: list[Box] = Field(default_factory=list[Box])
+    memory: list[Box] = Field(default_factory=list[Box])
+    sizes: Literal["config", "unknown"] = "config"
+    image: str = Field(default="", description="The golden image(s) in words; empty while sm reports none.")
+    behind: bool = Field(default=False, description="The host or one of its VMs is behind the newest image.")
+    summary: str = Field(default="", description="One sentence for screen readers.")
+
+
+class RunnersGlance(_Frozen):
+    """The fleet as squares; sizes are static (`from config`) until sm reports cores and memory."""
+
+    line: str = ""
+    caption: str = ""
+    hosts: list[HostSquares] = Field(default_factory=list[HostSquares])
+    state: Fact = "known"
+
+
+class Event(_Frozen):
+    """Something that happened, newest first."""
+
+    at: AwareDatetime
+    text: str
+    tone: Tone = "neutral"
+    href: str | None = None
+
+
+class Overview(_Frozen):
+    """The Overview page as data: verdict, numbers, delivery matrix, runners, next and events."""
+
+    verdict: Verdict
+    sources: list[Source] = Field(default_factory=list[Source])
+    tiles: list[Tile] = Field(default_factory=list[Tile])
+    delivery: list[DeliveryRow] = Field(default_factory=list[DeliveryRow])
+    runners: RunnersGlance = Field(default_factory=RunnersGlance)
+    next: list[PageRow] = Field(default_factory=list[PageRow])
+    events: list[Event] = Field(default_factory=list[Event])
+    read_at: AwareDatetime | None = Field(default=None, description="When the oldest used snapshot was read.")
+    plugin_version: str = Field(default_factory=plugin_version, description="This plugin's version, for the header.")

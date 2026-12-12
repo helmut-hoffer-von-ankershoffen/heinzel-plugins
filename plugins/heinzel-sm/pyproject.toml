@@ -1,6 +1,6 @@
 [project]
 name = "heinzel-sm"
-version = "0.3.1"
+version = "0.3.2"
 description = "Heinzel releases, merge queue, activity and CI runners from the local steuermaschine (sm) on every Mac."
 readme = "README.md"
 license = "MIT"
@@ -142,6 +142,21 @@ highlights = [
 ]
 
 [[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/overview-tab.png"
+surface = "ui"
+caption = "The Overview tab: live release, throughput, lead time, quality, events, delivery and runners — fictional sm answers"
+
+[[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/phone-overview-tab.png"
+surface = "ui"
+caption = "The Overview tab on a phone — fictional sm answers"
+
+[[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/phone-events-tab.png"
+surface = "ui"
+caption = "The Events tab: the releases that went live — fictional sm answers"
+
+[[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/today-sm.png"
 surface = "ui"
 caption = "Releases, merge queue, CI runners and activity on Today — fictional sm answers"
@@ -150,11 +165,6 @@ caption = "Releases, merge queue, CI runners and activity on Today — fictional
 path = "docs/assets/screenshots/phone-today-sm.png"
 surface = "ui"
 caption = "The cards on a phone, each opening its own tab — fictional sm answers"
-
-[[tool.heinzel.catalog.screenshots]]
-path = "docs/assets/screenshots/phone-activity-tab.png"
-surface = "ui"
-caption = "The Activity tab: today, this week and 14 days of merges and closed beads — fictional sm answers"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/runners-tab.png"
