@@ -351,12 +351,24 @@ def host_image(host: "Host", latest: str) -> tuple[str, bool]:
     return " · ".join(notes), behind
 
 
+# sm separates the parts of a job with two spaces.
+VM_JOB = re.compile(
+    r"^(?P<job>.+?)\s+(?:pull_request|push|workflow_dispatch)\s+(?P<branch>\S+)\s+by\s+\S+\s+run\s+\d+$"
+)
+
+
+def _job_words(job: str) -> str:
+    """A VM's job as its name and branch; the event, person and run id say nothing on a phone."""
+    found = VM_JOB.match(job)
+    return f"{found['job']} on {found['branch']}" if found else job
+
+
 class Vm(_Loose):
     """A runner VM on a self-hosted host."""
 
     name: str
     age_minutes: float | None = None
-    job: str = ""
+    job: Annotated[str, BeforeValidator(_job_words)] = ""
     golden: Image = Field(default="", description="The golden image this VM was cloned from.")
 
 
