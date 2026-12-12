@@ -488,7 +488,7 @@ def runners_page(value: Runners) -> Page:
     if value.problem is not None:
         return problem_page("Runners", value.problem, commands)
     speed = _speed_rows(value)
-    latest = newest_image(value.hosts)
+    latest = newest_image(value.hosts, value.golden_latest)
     hosts = [
         PageSection(
             title=f"{host.name} · VMs",

@@ -264,6 +264,7 @@ def runners(client: SmClient, label: str) -> Runners:
         macos_wait_median=_number(hosted.get("wait_minutes_median")),
         macos_wait_max=_number(hosted.get("wait_minutes_max")),
         hosts=vm_hosts,
+        golden_latest=str(data.get("golden_latest") or ""),
         wait_hosted=wait_hosted,
         wait_self_hosted=wait_self,
         speed_hosted=speed_hosted,

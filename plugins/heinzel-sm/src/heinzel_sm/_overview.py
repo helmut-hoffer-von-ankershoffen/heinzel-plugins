@@ -495,7 +495,7 @@ def _runners(runners: _Reading) -> RunnersGlance:
         hosts = [Host.model_validate(item) for item in raw]
     except ValidationError:
         return RunnersGlance(line="Runners: sm answered in an unknown shape.", caption=caption, state="unknown")
-    latest = newest_image(hosts)
+    latest = newest_image(hosts, str(runners.data.get("golden_latest") or ""))
     drawn = [_host_squares(host, latest) for host in hosts]
     cores = [box for host in drawn for box in host.cores if box.state != "host"]
     total = sum(HOST_SIZES[host.name][0] for host in hosts if host.name in HOST_SIZES)

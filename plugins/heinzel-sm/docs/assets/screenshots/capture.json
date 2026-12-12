@@ -2,7 +2,7 @@
   "format": 2,
   "plugin": "heinzel-sm",
   "core_version": "0.9.83",
-  "inputs_sha256": "c8671809f23cc4ea64aaa25cf4b644ffdf3164407808b98ddcedd798fa4d3924",
+  "inputs_sha256": "1ed062c69db680440b26cea8d378c8c5e5ff88498d2dbf33fb985d606f022c14",
   "images": {
     "docs/assets/screenshots/overview-tab.png": "845031d46a00b0a471d4b71f7ee327a81ee12fb6a9b144247b2d0bd8e499f212",
     "docs/assets/screenshots/phone-overview-tab.png": "318534f948a46f0932e0f122d770ae360e6663a0a3696579cef2158087eabc9b",

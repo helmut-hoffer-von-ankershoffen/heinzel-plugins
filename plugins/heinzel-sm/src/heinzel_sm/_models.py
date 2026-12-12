@@ -243,6 +243,7 @@ class Runners(_Frozen):
     macos_wait_max: float | None = None
     hosts: list["Host"] = Field(default_factory=list["Host"], description="Self-hosted hosts and their VMs.")
     this_host: ThisHost | None = None
+    golden_latest: str = Field(default="", description="The newest golden image there is.")
     wait_hosted: "Wait | None" = None
     wait_self_hosted: "Wait | None" = None
     speed_hosted: "Speed | None" = None
@@ -312,10 +313,11 @@ def image_number(image: str) -> int | None:
     return int(found.group(1)) if found else None
 
 
-def newest_image(hosts: "Sequence[Host]") -> str:
+def newest_image(hosts: "Sequence[Host]", named: str = "") -> str:
     """The newest image: what sm calls `golden_latest`, else the newest one any host or VM reports."""
-    named = [host.golden_latest for host in hosts if image_number(host.golden_latest) is not None]
-    seen = named or [image for host in hosts for image in (host.golden, *(vm.golden for vm in host.vms))]
+    if image_number(named) is not None:
+        return named
+    seen = [image for host in hosts for image in (host.golden, *(vm.golden for vm in host.vms))]
     numbered = [image for image in seen if image_number(image) is not None]
     return max(numbered, key=lambda image: image_number(image) or 0, default="")
 
@@ -369,7 +371,6 @@ class Host(_Loose):
     jobs_24h: int | None = None
     failed_24h: int | None = None
     golden: Image = Field(default="", description="The golden image the host clones new VMs from.")
-    golden_latest: Image = Field(default="", description="The newest golden image there is.")
 
 
 class Wait(_Loose):

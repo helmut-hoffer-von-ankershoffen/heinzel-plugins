@@ -1,4 +1,5 @@
 {
+ "golden_latest": "hz-golden-v7",
  "hosts": [
   {
    "name": "mini",

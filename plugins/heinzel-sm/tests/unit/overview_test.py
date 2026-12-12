@@ -146,10 +146,10 @@ def _images(*hosts):
 
 def test_a_host_or_vm_behind_the_newest_image_is_flagged():
     old, current = _images(
-        {"name": "mini", "golden": "hz-golden-v9", "golden_latest": "hz-golden-v10"},
+        {"name": "mini", "golden": "hz-golden-v9"},
         {"name": "pro", "golden": "hz-golden-v10", "vms": [{"name": "vm-1", "golden": "hz-golden-v9"}]},
     )
-    latest = newest_image([old, current])
+    latest = newest_image([old, current], "hz-golden-v10")
     assert latest == "hz-golden-v10"
     assert host_image(old, latest) == ("image hz-golden-v9, behind hz-golden-v10", True)
     assert host_image(current, latest) == (
@@ -163,6 +163,19 @@ def test_without_golden_latest_the_newest_reported_image_counts():
     assert newest_image(hosts) == "hz-golden-v7"
     assert host_image(hosts[0], "hz-golden-v7")[1] is True
     assert host_image(hosts[1], "hz-golden-v7") == ("image hz-golden-v7", False)
+
+
+def test_the_top_level_golden_latest_reaches_the_runner_squares():
+    hosts = [{"name": "mini", "golden": "hz-golden-v6", "vms": [{"name": "vm-1", "golden": None}]}]
+
+    class Latest(Stub):
+        def read(self, *args):
+            if args != ("status", "--runners"):
+                return super().read(*args)
+            return Answer({"golden_latest": "hz-golden-v7", "hosts": hosts}, None, NOW)
+
+    (mini,) = _overview.build(Latest(), SmSettings(), NOW).runners.hosts
+    assert (mini.image, mini.behind) == ("image hz-golden-v6, behind hz-golden-v7", True)
 
 
 def test_no_image_fields_show_nothing():
