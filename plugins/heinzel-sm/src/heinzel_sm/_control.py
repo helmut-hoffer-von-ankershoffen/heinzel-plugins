@@ -10,6 +10,7 @@ from typing import cast
 from pydantic import ValidationError
 
 from heinzel_sm import _overview
+from heinzel_sm._facts import Reading
 from heinzel_sm._models import (
     ControlPlane,
     Host,
@@ -29,7 +30,7 @@ def _object(value: object) -> dict[str, object]:
     return cast("dict[str, object]", value) if isinstance(value, dict) else {}
 
 
-def _queue_state(queue: _overview.Reading, main_green: bool) -> tuple[str, Tone]:
+def _queue_state(queue: Reading, main_green: bool) -> tuple[str, Tone]:
     """The merge queue in a clause and its tone; a blocker is named first."""
     if not queue.usable:
         return f"unknown, {queue.why_not}", "warn"

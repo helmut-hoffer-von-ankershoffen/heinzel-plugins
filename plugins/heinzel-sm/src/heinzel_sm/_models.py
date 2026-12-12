@@ -268,6 +268,7 @@ class PageRow(_Frozen):
 
     label: str
     value: str
+    eta: AwareDatetime | None = Field(default=None, description="When it is expected; None: no estimate.")
     detail: str | None = None
     tone: Tone = "neutral"
     href: str | None = Field(default=None, description="Where a tap goes: an https link or an in-app path.")
@@ -308,6 +309,10 @@ class Page(_Frozen):
     sections: list[PageSection] = Field(default_factory=list[PageSection])
     chart: Chart | None = None
     commands: list[str] = Field(default_factory=list[str], description="The read-only sm commands it came from.")
+    tiles: "list[Tile]" = Field(default_factory=list["Tile"], description="The Overview's galleries this tab shows.")
+    delivery: "list[DeliveryRow]" = Field(default_factory=list["DeliveryRow"])
+    runners: "RunnersGlance | None" = None
+    next: list[PageRow] = Field(default_factory=list[PageRow], description="What is expected next, with its ETA.")
     read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
     plugin_version: str = Field(default_factory=plugin_version, description="This plugin's version, for the header.")
 
@@ -377,6 +382,16 @@ class Vm(_Loose):
     golden: Image = Field(default="", description="The golden image this VM was cloned from.")
 
 
+class HostPoint(_Loose):
+    """A quarter hour of a host's VM slots (`hosts[].history`)."""
+
+    at: str
+    slots: float = 0.0
+    available: float = 0.0
+    used: float = 0.0
+    busy: float = 0.0
+
+
 class Host(_Loose):
     """A self-hosted runner host and its VMs (`sm status --runners --host`)."""
 
@@ -396,6 +411,11 @@ class Host(_Loose):
     jobs_24h: int | None = None
     failed_24h: int | None = None
     golden: Image = Field(default="", description="The golden image the host clones new VMs from.")
+    cores: int | None = None
+    mem_gb: float | None = None
+    vm_cpu: int | None = None
+    vm_mem_gb: float | None = None
+    history: list[HostPoint] = Field(default_factory=list[HostPoint])
 
 
 class Wait(_Loose):
@@ -520,19 +540,45 @@ class Verdict(_Frozen):
     details: list[str] = Field(default_factory=list[str])
 
 
-class TileView(_Frozen):
-    """One tile at one range: a value, the sentences that define and qualify it, and bars per day."""
+class Meter(_Frozen):
+    """One horizontal bar: a named quantity; `value` None is not measured."""
 
-    label: str = Field(description="The range, e.g. `7 d`; empty for a tile without ranges.")
+    label: str
+    value: float | None = None
+    text: str = ""
+    tone: Tone = "neutral"
+
+
+class Mark(_Frozen):
+    """One square of a calendar or release strip: `level` 0 is none, 3 is the most."""
+
+    title: str
+    level: int = 0
+    tone: Tone = "neutral"
+
+
+class Slide(_Frozen):
+    """One view of a gallery: a value, the sentences that qualify it, and at most one picture."""
+
+    name: str
     value: str
     state: Fact = "known"
     lines: list[str] = Field(default_factory=list[str])
     bars: list[float] = Field(default_factory=list[float])
-    bar_labels: list[str] = Field(default_factory=list[str], description="First and last day of the bars.")
+    bar_labels: list[str] = Field(default_factory=list[str], description="First and last label of the bars.")
+    meters: list[Meter] = Field(default_factory=list[Meter])
+    marks: list[Mark] = Field(default_factory=list[Mark])
+
+
+class TileView(_Frozen):
+    """One tile at one range: the views to page through."""
+
+    label: str = Field(description="The range, e.g. `7 d`; empty for a tile without ranges.")
+    slides: list[Slide]
 
 
 class Tile(_Frozen):
-    """One of the three headline numbers; `definition` says exactly what is counted."""
+    """One of the three headline galleries; `definition` says exactly what is counted."""
 
     key: Literal["throughput", "lead", "quality"]
     title: str
@@ -549,6 +595,14 @@ class Cell(_Frozen):
     detail: str = ""
 
 
+class PullLine(_Frozen):
+    """One pull request on its way: queued, or ready or in CI."""
+
+    label: str
+    state: str
+    href: str | None = None
+
+
 class DeliveryRow(_Frozen):
     """One product's line: what is next and what is live, only where sm has a source for it."""
 
@@ -556,6 +610,8 @@ class DeliveryRow(_Frozen):
     sub: str = ""
     next: Cell | None = None
     live: Cell | None = None
+    pulls: list[PullLine] = Field(default_factory=list[PullLine], description="Queued, or ready or in CI.")
+    more: int = Field(default=0, description="How many more than `pulls` there are.")
 
 
 class Box(_Frozen):
@@ -567,6 +623,23 @@ class Box(_Frozen):
     caption: str = ""
 
 
+class MemoryPart(_Frozen):
+    """One share of a host's memory: a VM slot's reservation, or what is left to macOS."""
+
+    name: str
+    gb: float
+    state: SquareState
+
+
+class SlotRow(_Frozen):
+    """One VM slot of a host: the VM in it, or why there is none."""
+
+    name: str
+    state: SquareState
+    text: str
+    detail: str = ""
+
+
 class HostSquares(_Frozen):
     """One host drawn as squares: cores, then memory, grouped per VM."""
 
@@ -576,15 +649,18 @@ class HostSquares(_Frozen):
     tone: Tone = "neutral"
     reason: str = ""
     cores: list[Box] = Field(default_factory=list[Box])
-    memory: list[Box] = Field(default_factory=list[Box])
-    sizes: Literal["config", "unknown"] = "config"
+    memory: list[MemoryPart] = Field(default_factory=list[MemoryPart])
+    memory_total: str = Field(default="", description="E.g. `14 of 48 GB reserved by VMs`.")
+    vms: list[SlotRow] = Field(default_factory=list[SlotRow])
+    history: "list[HostPoint]" = Field(default_factory=list["HostPoint"], description="VM slots over 24 h.")
+    sizes: Literal["host", "unknown"] = "host"
     image: str = Field(default="", description="The golden image(s) in words; empty while sm reports none.")
     behind: bool = Field(default=False, description="The host or one of its VMs is behind the newest image.")
     summary: str = Field(default="", description="One sentence for screen readers.")
 
 
 class RunnersGlance(_Frozen):
-    """The fleet as squares; sizes are static (`from config`) until sm reports cores and memory."""
+    """The fleet: cores as squares and memory as bars, in the sizes each host reports."""
 
     line: str = ""
     caption: str = ""
@@ -597,6 +673,7 @@ class Event(_Frozen):
 
     at: AwareDatetime
     text: str
+    kind: Literal["release", "merge", "run", "failure"] = "release"
     tone: Tone = "neutral"
     href: str | None = None
 
@@ -642,3 +719,6 @@ class ControlPlane(_Frozen):
     sources: list[Source] = Field(default_factory=list[Source])
     read_at: AwareDatetime | None = Field(default=None, description="When the oldest used snapshot was read.")
     plugin_version: str = Field(default_factory=plugin_version, description="This plugin's version, for the header.")
+
+
+Page.model_rebuild()

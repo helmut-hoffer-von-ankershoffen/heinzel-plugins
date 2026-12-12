@@ -1,109 +1,65 @@
 """The Overview page from the five snapshot files; every figure says what it counts, none is invented.
 
 A fact whose source is stale or failed reads `unknown` (never an old version as if current); a fact with no source yet
-reads `not available yet`. Releases and their times come from `sm release`, the release in flight and the queue from
-`sm why` and `sm queue list`, tickets and pull requests from `sm status --activity`, hosts from `sm status --runners`.
+reads `not available yet`. Releases and their times come from `sm release` and `sm status --activity` (the published
+GitHub releases and the merged pull requests), the release in flight and the queue from `sm why` and
+`sm queue list`, hosts from `sm status --runners`.
 """
 
-import itertools
 import re
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from statistics import median
-from typing import Any, cast
+from typing import Any
 
 from pydantic import ValidationError
 
+from heinzel_sm import _metrics
+from heinzel_sm._facts import (
+    MINUTE,
+    Reading,
+    dict_of,
+    int_of,
+    list_of,
+    live_rows,
+    release_rows,
+    short_repo,
+    time_of,
+    words,
+)
 from heinzel_sm._models import (
     Box,
     Cell,
     DeliveryRow,
     Event,
-    Fact,
-    Freshness,
     Host,
     HostSquares,
+    MemoryPart,
     Overview,
     PageRow,
+    PullLine,
     RunnersGlance,
+    SlotRow,
     SmSettings,
-    Source,
     SquareState,
-    TailRow,
-    Tile,
-    TileView,
     Tone,
     Verdict,
     host_image,
+    image_note,
     newest_image,
 )
 from heinzel_sm._sm import Answer, SmClient
 
-NOT_YET = "not available yet"
 NOT_RECORDED = "live version not recorded on this Mac"
 """sm names a live version only from this Mac's own records: an empty one says nothing about the Mini."""
-RANGES = ((7, "7 d"), (30, "30 d"), (90, "90 d"))
-LEAD_TARGET_MINUTES = 60
-"""The owner's target for merge to live."""
-RECENT_VERSIONS = 4
-"""How many of the newest releases get their stages read for the cut-to-live time."""
-ACCEPTED_WINDOW = 30
-EVENTS = 30
-NEXT_ITEMS = 3
-MINUTE = 60
-HOUR = 60
-DAY = 24
-HOST_SIZES: dict[str, tuple[int, int]] = {"mini": (10, 24), "pro": (12, 36), "air": (8, 16)}
-"""Static `(cores, GB)` per host, labelled `from config`: sm does not report sizes yet (the concept's M12)."""
-VM_CORES = 4
-VM_GB = 6
-GB_PER_SQUARE = 2
-PRODUCT_REPOS = {"sm": "steuermaschine", "plugins": "heinzel-plugins"}
+EVENTS = 40
+NEXT_ITEMS = 12
+PULLS = 4
+STAGE_VERSIONS = 4
+"""How many of the newest releases get their stages read for the cut-to-published time."""
+PRODUCT_REPOS = {"Core": "heinzel", "sm": "steuermaschine", "Plugins": "heinzel-plugins"}
 RELEASE_WORDS = {"ACCEPTED": "accepted"}
-
-
-def _dict(value: object) -> dict[str, Any]:
-    return cast("dict[str, Any]", value) if isinstance(value, dict) else {}
-
-
-def _list(value: object) -> list[Any]:
-    return list(value) if isinstance(value, list) else []  # pyright: ignore[reportUnknownArgumentType]
-
-
-def _int(value: object) -> int | None:
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
-
-
-def _time(text: object) -> datetime | None:
-    try:
-        found = datetime.fromisoformat(str(text)) if text else None
-    except ValueError:
-        return None
-    return found.astimezone(UTC) if found is not None and found.tzinfo is not None else None
-
-
-def words(minutes: float) -> str:
-    """A duration in words: `47 min`, `1 h 16 min`, `5 h`, `2 d 3 h`."""
-    total = round(minutes)
-    if total < 1:
-        return "under 1 min"
-    if total < HOUR:
-        return f"{total} min"
-    hours, rest = divmod(total, HOUR)
-    if hours < DAY:
-        return f"{hours} h {rest} min" if rest else f"{hours} h"
-    days, hours = divmod(hours, DAY)
-    return f"{days} d {hours} h" if hours else f"{days} d"
-
-
-PRODUCTS = {"heinzel": "Core", "steuermaschine": "sm", "heinzel-plugins": "Plugins"}
-
-
-def short_repo(repo: str) -> str:
-    """`owner/heinzel` as `Core`, the two other products by name, else the repository without its owner."""
-    name = repo.rsplit("/", 1)[-1]
-    return PRODUCTS.get(name, name)
 
 
 def plain_blocker(blocker: str, main_green: bool) -> str:
@@ -116,174 +72,6 @@ def plain_blocker(blocker: str, main_green: bool) -> str:
     return f"main is red (run {found[1]})"
 
 
-def _age(read_at: datetime, now: datetime) -> str:
-    return f"{words(max(0.0, (now - read_at).total_seconds() / MINUTE))} old"
-
-
-class Reading:
-    """One answer, judged: usable only while fresh."""
-
-    def __init__(self, name: str, command: str, answer: Answer, now: datetime, budget_minutes: float) -> None:
-        self.answer = answer
-        self.data: dict[str, Any] = {}
-        minutes = (now - answer.read_at).total_seconds() / MINUTE
-        state: Freshness
-        problem: str | None
-        if answer.problem is not None or answer.data is None:
-            state, problem = "missing", (answer.problem.message if answer.problem else "No answer.")
-        elif minutes > budget_minutes:
-            state, problem = "stale", None
-        else:
-            state, problem = "fresh", None
-        if answer.data is not None:
-            self.data = answer.data
-        self.source = Source(
-            name=name,
-            command=command,
-            state=state,
-            read_at=answer.read_at,
-            age=_age(answer.read_at, now),
-            problem=problem,
-        )
-
-    @property
-    def usable(self) -> bool:
-        return self.source.state == "fresh"
-
-    @property
-    def why_not(self) -> str:
-        """Why its facts are unknown, in a few words."""
-        if self.source.state == "missing":
-            return f"{self.source.name.lower()} could not be read"
-        return f"{self.source.name.lower()} are {self.source.age}"
-
-
-def _release_rows(reading: Reading) -> list[TailRow]:
-    rows: list[TailRow] = []
-    for row in _list(reading.data.get("tail_rows")):
-        try:
-            rows.append(TailRow.model_validate(row))
-        except ValidationError:
-            continue
-    return rows
-
-
-def _live_rows(rows: Sequence[TailRow]) -> list[tuple[TailRow, datetime]]:
-    found = [(row, at) for row in rows if (at := _time(row.live_at)) is not None]
-    return sorted(found, key=lambda pair: pair[1])
-
-
-def _span_start(live: Sequence[tuple[TailRow, datetime]], now: datetime, days: int) -> tuple[datetime, bool]:
-    """The window's start and whether history, not the range, set it."""
-    wanted = now - timedelta(days=days)
-    first = live[0][1] if live else wanted
-    return (first, True) if first > wanted else (wanted, False)
-
-
-def _throughput(releases: Reading, live: Sequence[tuple[TailRow, datetime]], now: datetime) -> Tile:
-    definition = "Releases that went live on the Mini, per day with history."
-    views: list[TileView] = []
-    for days, label in RANGES:
-        if not releases.usable:
-            views.append(TileView(label=label, value="unknown", state="unknown", lines=[releases.why_not]))
-            continue
-        if not live:
-            views.append(
-                TileView(label=label, value=NOT_YET, state="placeholder", lines=["No release has a live time."])
-            )
-            continue
-        start, clipped = _span_start(live, now, days)
-        span = max(1.0, (now - start).total_seconds() / (DAY * HOUR * MINUTE))
-        inside = [at for _, at in live if at >= start]
-        buckets = [0.0] * max(1, round(span + 0.49))
-        for at in inside:
-            buckets[min(len(buckets) - 1, int((at - start).total_seconds() // (DAY * HOUR * MINUTE)))] += 1
-        lines = [
-            f"{len(inside)} live in {span:.0f} days"
-            + (f", history starts {start.astimezone():%-d %b}" if clipped else "")
-        ]
-        views.append(
-            TileView(
-                label=label,
-                value=f"{len(inside) / span:.1f} releases/day",
-                lines=lines,
-                bars=buckets,
-                bar_labels=[f"{start.astimezone():%-d %b}", f"{now.astimezone():%-d %b}"],
-            )
-        )
-    return Tile(key="throughput", title="Throughput", definition=definition, views=views)
-
-
-def _cut_minutes(read: Answer, live_at: datetime) -> float | None:
-    """Minutes from the first stage's start to going live, for a release whose stages were read."""
-    if read.data is None or read.problem is not None:
-        return None
-    starts = [t for stage in _list(read.data.get("stages")) if (t := _time(_dict(stage).get("start"))) is not None]
-    return (live_at - min(starts)).total_seconds() / MINUTE if starts and live_at > min(starts) else None
-
-
-def _lead(
-    releases: Reading, live: Sequence[tuple[TailRow, datetime]], stages: dict[str, Answer], now: datetime
-) -> Tile:
-    definition = (
-        f"Merge to live, target {words(LEAD_TARGET_MINUTES)}: the wait for the cut, then the cut to live. "
-        "It starts at the merge, whatever the ticket. The wait is half the median gap between releases; "
-        "merge times are not measured yet, so no sum is shown."
-    )
-    views: list[TileView] = []
-    for days, label in RANGES:
-        if not releases.usable:
-            views.append(TileView(label=label, value="unknown", state="unknown", lines=[releases.why_not]))
-            continue
-        start, _ = _span_start(live, now, days)
-        inside = [(row, at) for row, at in live if at >= start]
-        cuts = [
-            minutes
-            for row, at in inside
-            if row.version in stages and (minutes := _cut_minutes(stages[row.version], at)) is not None
-        ]
-        gaps = [(b[1] - a[1]).total_seconds() / MINUTE for a, b in itertools.pairwise(inside)]
-        lines: list[str] = []
-        if gaps:
-            lines.append(f"Wait for the cut: about {words(median(gaps) / 2)} (estimate).")
-        if cuts:
-            lines.append(f"Cut to live: median of {len(cuts)} releases.")
-        if cuts:
-            views.append(TileView(label=label, value=f"{words(median(cuts))} cut to live", lines=lines))
-        else:
-            views.append(TileView(label=label, value=NOT_YET, state="placeholder", lines=lines))
-    return Tile(key="lead", title="Lead time", definition=definition, views=views)
-
-
-def _quality(releases: Reading, tickets: Reading, rows: Sequence[TailRow]) -> Tile:
-    definition = "Open bugs, counted as open tickets of type bug with no list limit; and releases accepted."
-    lines: list[str] = []
-    value: str = "unknown"
-    state: Fact = "unknown"
-    if tickets.usable:
-        tickets_data = _dict(tickets.data.get("beads"))
-        by_kind, by_priority = _dict(tickets_data.get("open_by_kind")), _dict(tickets_data.get("open_by_priority"))
-        bugs = _int(by_kind.get("bug"))
-        p0, p1 = _int(by_priority.get("P0")), _int(by_priority.get("P1"))
-        if bugs is None:
-            value, state = NOT_YET, "placeholder"
-        else:
-            value, state = f"{bugs} open bugs", "known"
-        if p0 is not None and p1 is not None:
-            lines.append(f"Open tickets: {p0} P0, {p1} P1.")
-    else:
-        lines.append(f"Bugs: {tickets.why_not}.")
-    if releases.usable:
-        window = rows[-ACCEPTED_WINDOW:]
-        decided = [row for row in window if row.state == "ACCEPTED" or row.state.startswith("NOT ACCEPTED")]
-        accepted = sum(row.state == "ACCEPTED" for row in decided)
-        lines.append(f"Releases accepted: {accepted} of {len(decided)} (the last {len(window)}).")
-    else:
-        lines.append(f"Releases accepted: {releases.why_not}.")
-    view = TileView(label="", value=value, state=state, lines=lines)
-    return Tile(key="quality", title="Quality", definition=definition, views=[view])
-
-
 def _since(live_at: datetime | None, now: datetime) -> str:
     return f"for {words((now - live_at).total_seconds() / MINUTE)}" if live_at is not None else ""
 
@@ -292,20 +80,20 @@ def core_live(releases: Reading) -> tuple[str | None, datetime | None]:
     """The version live on the Mini and since when, only from a fresh `sm release`."""
     if not releases.usable:
         return None, None
-    version = str(_dict(releases.data.get("state")).get("live") or releases.data.get("live") or "") or None
-    at = next((at for row, at in _live_rows(_release_rows(releases)) if row.version == version), None)
+    version = str(dict_of(releases.data.get("state")).get("live") or releases.data.get("live") or "") or None
+    at = next((at for row, at in live_rows(release_rows(releases)) if row.version == version), None)
     return version, at
 
 
 def _published(releases: Reading) -> str:
-    return str(_dict(releases.data.get("state")).get("published") or releases.data.get("published") or "")
+    return str(dict_of(releases.data.get("state")).get("published") or releases.data.get("published") or "")
 
 
 def core_next(why: Reading) -> tuple[str, str, Tone]:
     """What is expected next for Core: `(headline, detail, tone)`, from `sm why`."""
     if not why.usable:
         return "unknown", f"The release state: {why.why_not}.", "neutral"
-    flight = _dict(why.data.get("release"))
+    flight = dict_of(why.data.get("release"))
     version = str(flight.get("version") or "")
     if flight.get("active") and version:
         phase = str(flight.get("phase") or "").strip()
@@ -317,9 +105,9 @@ def queue_words(queue: Reading) -> str | None:
     """The merge queue in a clause, or None when it cannot be told."""
     if not queue.usable:
         return None
-    stats = _dict(queue.data.get("stats"))
-    eta = _dict(queue.data.get("eta"))
-    queued = _int(stats.get("queued"))
+    stats = dict_of(queue.data.get("stats"))
+    eta = dict_of(queue.data.get("eta"))
+    queued = int_of(stats.get("queued"))
     if not queued:
         return None
     total = eta.get("total_minutes")
@@ -340,7 +128,7 @@ def _verdict(releases: Reading, why: Reading, queue: Reading, main: Answer, now:
         use, tone = use[:1].upper() + use[1:], "neutral"
     else:
         use, tone = f"Live version unknown: {releases.why_not}.", "warn"
-        last = str(_dict(releases.data.get("state")).get("live") or "")
+        last = str(dict_of(releases.data.get("state")).get("live") or "")
         if last:
             details.append(f"Last known live: Core {last}, as of {releases.source.age.removesuffix(' old')} ago.")
     headline, _, _ = core_next(why)
@@ -352,8 +140,8 @@ def _verdict(releases: Reading, why: Reading, queue: Reading, main: Answer, now:
         following = f"No release in flight{f'; {clause}' if clause else ''}."
     else:
         following = f"Core {headline} releasing."
-    stats = _dict(queue.data.get("stats")) if queue.usable else {}
-    blockers = [str(item) for item in _list(stats.get("blockers"))]
+    stats = dict_of(queue.data.get("stats")) if queue.usable else {}
+    blockers = [str(item) for item in list_of(stats.get("blockers"))]
     if blockers:
         details.append(f"Merging is blocked: {plain_blocker(blockers[0], main_green(main))}.")
         tone = "warn" if tone in ("ok", "neutral") else tone
@@ -362,45 +150,76 @@ def _verdict(releases: Reading, why: Reading, queue: Reading, main: Answer, now:
 
 def main_green(main: Answer) -> bool:
     """Whether main's latest completed run succeeded, from `sm why main`."""
-    runs = [_dict(run) for run in _list((main.data or {}).get("runs"))]
+    runs = [dict_of(run) for run in list_of((main.data or {}).get("runs"))]
     done = next((run for run in runs if run.get("status") == "completed"), None)
     return done is not None and done.get("conclusion") == "success"
 
 
-def _open_prs(activity: Reading, repo: str) -> tuple[int, int] | None:
-    """Open pull requests of a repository, and how many of them need work."""
+def _open_prs(activity: Reading, repo: str) -> list[dict[str, Any]] | None:
+    """The open pull requests of a repository, when sm lists them."""
     if not activity.usable:
         return None
-    rows = [
-        _dict(row)
-        for row in _list(_dict(activity.data.get("prs")).get("open_list"))
-        if str(_dict(row).get("repo", "")).endswith(f"/{repo}")
+    return [
+        row
+        for row in map(dict_of, list_of(dict_of(activity.data.get("prs")).get("open_list")))
+        if str(row.get("repo", "")).endswith(f"/{repo}")
     ]
-    return len(rows), sum(row.get("state") == "needs work" for row in rows)
 
 
 def _merged_week(activity: Reading, repo: str) -> int | None:
     """Pull requests a repository merged in the last 7 days, when sm counts them."""
     if not activity.usable:
         return None
-    for row in _list(_dict(activity.data.get("prs")).get("repos")):
-        if str(_dict(row).get("repo", "")).endswith(f"/{repo}"):
-            return _int(_dict(row).get("merged_week"))
+    for row in list_of(dict_of(activity.data.get("prs")).get("repos")):
+        if str(dict_of(row).get("repo", "")).endswith(f"/{repo}"):
+            return int_of(dict_of(row).get("merged_week"))
     return None
 
 
 def _pr_sub(activity: Reading, repo: str) -> str:
-    counts = _open_prs(activity, repo)
-    if counts is None:
+    rows = _open_prs(activity, repo)
+    if rows is None:
         return f"PRs: unknown ({activity.why_not})"
-    total, needs = counts
+    needs = sum(row.get("state") == "needs work" for row in rows)
     merged = _merged_week(activity, repo)
-    text = f"{total} PRs open" + (f", {needs} need work" if needs else "")
+    text = f"{len(rows)} PRs open" + (f", {needs} need work" if needs else "")
     return text + (f", {merged} merged in 7 d" if merged is not None else "")
 
 
-def _delivery(releases: Reading, why: Reading, activity: Reading, now: datetime) -> list[DeliveryRow]:
-    """One row per product; a cell exists only where sm has a source for it."""
+def _pulls(activity: Reading, queue: Reading, repo: str) -> list[PullLine]:
+    """A repository's pull requests on their way: the queued ones first, then those ready or in CI."""
+    if not activity.usable:
+        return []
+    rows = _open_prs(activity, repo) or []
+    queued: set[int] = set()
+    if queue.usable:
+        for entry in map(dict_of, list_of(queue.data.get("entries"))):
+            if entry.get("status") == "queued" and str(entry.get("repo", "")).endswith(f"/{repo}"):
+                pr = str(entry.get("pr") or "")
+                if pr.isdecimal():
+                    queued.add(int(pr))
+    found: list[PullLine] = []
+    listed: set[int] = set()
+    for row in sorted(rows, key=lambda row: row.get("number") not in queued):
+        found_number = int_of(row.get("number"))
+        if found_number is None or (found_number not in queued and row.get("state") != "ready"):
+            continue
+        number = found_number
+        listed.add(number)
+        url = str(row.get("url") or "")
+        found.append(
+            PullLine(
+                label=f"#{number} {row.get('title') or ''}".strip(),
+                state="queued" if number in queued else "ready or in CI",
+                href=url if url.startswith("https://") else None,
+            )
+        )
+    found += [PullLine(label=f"#{number}", state="queued") for number in sorted(queued - listed)]
+    return sorted(found, key=lambda line: line.state != "queued")
+
+
+def _delivery(releases: Reading, why: Reading, queue: Reading, activity: Reading, now: datetime) -> list[DeliveryRow]:
+    """One row per product: the next release, what is live, and the pull requests on their way."""
     version, at = core_live(releases)
     if version:
         live = Cell(text=version, detail=f"live {_since(at, now)}".strip(), tone="ok")
@@ -408,13 +227,29 @@ def _delivery(releases: Reading, why: Reading, activity: Reading, now: datetime)
         live = Cell(text="not recorded", state="unknown", detail=NOT_RECORDED)
     else:
         live = Cell(text="unknown", state="unknown", detail=releases.why_not)
-    headline, detail, tone = core_next(why)
-    next_cell = Cell(text=headline, state="unknown" if headline == "unknown" else "known", detail=detail, tone=tone)
-    rows = [DeliveryRow(product="Core", sub=_pr_sub(activity, "heinzel"), next=next_cell, live=live)]
-    rows.extend(
-        DeliveryRow(product=label, sub=_pr_sub(activity, PRODUCT_REPOS[product]))
-        for product, label in (("sm", "sm"), ("plugins", "Plugins"))
-    )
+    rows: list[DeliveryRow] = []
+    for product, repo in PRODUCT_REPOS.items():
+        pulls = _pulls(activity, queue, repo)
+        coming = f"{len(pulls)} PR{'s' if len(pulls) != 1 else ''} ready or queued" if activity.usable else ""
+        next_cell = None
+        if product == "Core":
+            headline, _, tone = core_next(why)
+            if headline == "none in flight":
+                next_cell = Cell(text="not started", detail=coming)
+            else:
+                next_cell = Cell(
+                    text=headline, state="unknown" if headline == "unknown" else "known", detail=coming, tone=tone
+                )
+        rows.append(
+            DeliveryRow(
+                product=product,
+                sub=_pr_sub(activity, repo),
+                next=next_cell,
+                live=live if product == "Core" else None,
+                pulls=pulls[:PULLS],
+                more=max(0, len(pulls) - PULLS),
+            )
+        )
     return rows
 
 
@@ -423,93 +258,229 @@ def _failed_jobs(runners: Reading) -> list[Event]:
     if not runners.usable:
         return []
     found: list[Event] = []
-    for job in map(_dict, _list(_dict(runners.data.get("jobs_24h")).get("jobs"))):
-        start = _time(job.get("started"))
+    for job in map(dict_of, list_of(dict_of(runners.data.get("jobs_24h")).get("jobs"))):
+        start = time_of(job.get("started"))
         if job.get("conclusion") != "failure" or job.get("hosted") or start is None:
             continue
         minutes = job.get("minutes")
         end = start + timedelta(minutes=float(minutes)) if isinstance(minutes, int | float) else start
         where = f" on {job['host']}" if job.get("host") else ""
-        found.append(
-            Event(at=end, text=f"{job.get('job', 'A job')} failed{where}", tone="bad", href="/plugins/sm/runners")
-        )
+        text = f"{job.get('job', 'A job')} failed{where}"
+        found.append(Event(at=end, text=text, kind="failure", tone="bad", href="/plugins/sm/runners"))
     return found
 
 
-def _events(releases: Reading, runners: Reading, now: datetime) -> list[Event]:
-    """Releases that went live and failed runner jobs, newest first."""
-    live = _live_rows(_release_rows(releases)) if releases.usable else []
-    found = [
-        Event(at=at, text=f"Core {row.version} live", tone="ok", href="/plugins/sm/releases") for row, at in live
-    ] + _failed_jobs(runners)
+def _releases_out(releases: Reading, activity: Reading) -> list[Event]:
+    """Published releases; a Core version this Mac saw going live says so at that time instead."""
+    live = live_rows(release_rows(releases)) if releases.usable else []
+    went = {f"v{row.version}": at for row, at in live}
+    events = [Event(at=at, text=f"Core {row.version} live", tone="ok", href="/plugins/sm/releases") for row, at in live]
+    found = _metrics.published(activity) if activity.usable else []
+    for product, tag, at in found:
+        if not (product == "Core" and tag in went):
+            events.append(Event(at=at, text=f"{product} {tag} released", tone="ok", href="/plugins/sm/releases"))
+    return events
+
+
+def _merges(activity: Reading) -> list[Event]:
+    if not activity.usable:
+        return []
+    found: list[Event] = []
+    for row in map(dict_of, list_of(dict_of(activity.data.get("prs")).get("merged_list"))):
+        at = time_of(row.get("merged_at"))
+        if at is None:
+            continue
+        url = str(row.get("url") or "")
+        text = f"Merged {short_repo(str(row.get('repo', '')))} #{row.get('number')}: {row.get('title') or ''}"
+        href = url if url.startswith("https://") else None
+        found.append(Event(at=at, text=text.rstrip(": "), kind="merge", tone="ok", href=href))
+    return found
+
+
+def _green_runs(main: Answer) -> list[Event]:
+    found: list[Event] = []
+    for run in map(dict_of, list_of((main.data or {}).get("runs"))):
+        at = time_of(run.get("created"))
+        if at is not None and run.get("conclusion") == "success":
+            found.append(Event(at=at, text="main CI passed", kind="run", tone="ok"))
+    return found
+
+
+def _events(releases: Reading, runners: Reading, activity: Reading, main: Answer, now: datetime) -> list[Event]:
+    """What happened, good and bad, newest first: releases, merges, green runs of main and failed jobs."""
+    found = _releases_out(releases, activity) + _merges(activity) + _green_runs(main) + _failed_jobs(runners)
     return sorted((event for event in found if event.at <= now), key=lambda event: event.at, reverse=True)[:EVENTS]
 
 
-def _next_rows(why: Reading, queue: Reading) -> list[PageRow]:
-    headline, detail, tone = core_next(why)
-    rows = [PageRow(label="Core release", value=headline, detail=detail, tone=tone, href="/plugins/sm/releases")]
-    if queue.usable:
-        eta = _dict(queue.data.get("eta"))
-        late = " once merging resumes" if eta.get("after_blockers") else ""
-        for item in _list(eta.get("items"))[:NEXT_ITEMS]:
-            row = _dict(item)
-            minutes = row.get("minutes")
-            if isinstance(minutes, int | float):
-                rows.append(
-                    PageRow(
-                        label=f"Pull request {row.get('key', '')}",
-                        value=f"merged in about {words(float(minutes))}{late}",
-                        href="/plugins/sm/queue",
-                    )
-                )
-    return rows
+# What is next, with its ETA
 
 
-# Runners as squares
+def _cut_median(releases: Reading, activity: Reading, stages: dict[str, Answer]) -> float | None:
+    """The median minutes from a release's first stage to its publish, over the releases whose stages were read."""
+    out = {tag.removeprefix("v"): at for product, tag, at in _metrics.published(activity) if product == "Core"}
+    if releases.usable:
+        for row, at in live_rows(release_rows(releases)):
+            out.setdefault(row.version, at)
+    found = [m for version, read in stages.items() if (m := _metrics.cut_minutes(read, out.get(version))) is not None]
+    return median(found) if found else None
 
 
-def _boxes(host: Host, kind: str, shape: tuple[int, int], rest: int | None) -> list[Box]:
-    """The VM boxes of one host for one row (cores or memory), then the host's own share."""
-    count, squares = shape
-    offline = host.availability == "offline" or bool(host.error)
-    reason = host.error or (host.reasons[0] if host.reasons else "")
-    boxes: list[Box] = []
-    for index in range(count):
-        vm = host.vms[index] if index < len(host.vms) else None
-        state: SquareState
-        caption = ""
-        if offline:
-            state, caption = "unknown", "host not read" if host.error else "offline"
-        elif vm is not None:
-            state, caption = ("busy", vm.job) if vm.job else ("idle", "VM up, no job")
-        elif host.reasons or host.availability == "gated":
-            state, caption = "held", reason
-        else:
-            state, caption = "free", "free"
-        boxes.append(
-            Box(name=f"VM {index + 1}", state=state, squares=squares, caption=caption if kind == "cores" else "")
+def _held(queue: Reading, main: Answer) -> str:
+    """Why merging is held, in words; empty when it is not."""
+    blockers = list_of(dict_of(queue.data.get("stats")).get("blockers")) if queue.usable else []
+    return plain_blocker(str(blockers[0]), main_green(main)) if blockers else ""
+
+
+def _release_next(why: Reading, queue: Reading, cut: float | None, held: str, now: datetime) -> PageRow:
+    headline, _, tone = core_next(why)
+    value = "not started" if headline == "none in flight" else headline
+    eta: datetime | None = None
+    parts: list[str] = []
+    if cut is None:
+        parts.append("No estimate: no release stages were read.")
+    elif headline == "none in flight":
+        total = dict_of(queue.data.get("eta")).get("total_minutes") if queue.usable else None
+        wait = float(total) if isinstance(total, int | float) else 0.0
+        eta = now + timedelta(minutes=wait + cut)
+        parts.append(f"If cut once the queue is merged; a release takes about {words(cut)}.")
+    elif headline != "unknown":
+        age = dict_of(why.data.get("release")).get("age_minutes")
+        eta = now + timedelta(minutes=max(0.0, cut - (float(age) if isinstance(age, int | float) else 0.0)))
+        parts.append(f"A release takes about {words(cut)} from its start.")
+    if held and headline == "none in flight":
+        parts.append(f"Held: {held}.")
+    return PageRow(
+        label="Core release",
+        value=value,
+        detail=" ".join(parts) or None,
+        eta=eta,
+        tone=tone,
+        href="/plugins/sm/releases",
+    )
+
+
+def _next_rows(why: Reading, queue: Reading, main: Answer, cut: float | None, now: datetime) -> list[PageRow]:
+    held = _held(queue, main)
+    rows = [_release_next(why, queue, cut, held, now)]
+    if not queue.usable:
+        return rows
+    etas = {
+        str(dict_of(i).get("key")): dict_of(i).get("minutes")
+        for i in list_of(dict_of(queue.data.get("eta")).get("items"))
+    }
+    queued = {
+        str(entry.get("key")): entry
+        for entry in map(dict_of, list_of(queue.data.get("entries")))
+        if entry.get("status") == "queued"
+    }
+    keys = [*etas, *(key for key in queued if key not in etas)]
+    seen: set[tuple[str, str]] = set()
+    for key in keys:
+        entry = queued.get(key, {})
+        repo, number = short_repo(str(entry.get("repo") or "")), str(entry.get("pr") or "")
+        if number and (repo, number) in seen:
+            continue
+        seen.add((repo, number))
+        minutes = etas.get(key)
+        eta = now + timedelta(minutes=float(minutes)) if isinstance(minutes, int | float) else None
+        rows.append(
+            PageRow(
+                label=f"{repo} #{number}" if repo and number else f"Pull request {key}",
+                value="merge",
+                detail=f"Held: {held}; the time assumes it clears now."
+                if held
+                else None
+                if eta
+                else "No estimate yet.",
+                eta=eta,
+                tone="warn" if held else "neutral",
+                href="/plugins/sm/queue",
+            )
         )
-    if rest is not None and rest > 0:
-        boxes.append(Box(name="host" if kind == "cores" else "macOS", state="host", squares=rest))
+    return rows[:NEXT_ITEMS]
+
+
+# Runners
+
+
+def _state(host: Host, index: int) -> tuple[SquareState, str]:
+    """The state of VM slot `index` of a host, and why."""
+    vm = host.vms[index] if index < len(host.vms) else None
+    reason = host.error or (host.reasons[0] if host.reasons else "")
+    if host.availability == "offline" or host.error:
+        return "unknown", "host not read" if host.error else "offline"
+    if vm is not None:
+        return ("busy", vm.job) if vm.job else ("idle", "VM up, no job")
+    if host.reasons or host.availability == "gated":
+        return "held", reason
+    return "free", "free"
+
+
+def _gb(value: float) -> str:
+    return f"{value:.0f} GB" if value == round(value) else f"{value:.1f} GB"
+
+
+def _cores(host: Host, slots: int) -> list[Box]:
+    """One square per core: each VM slot's share, then the host's own."""
+    if not host.cores or not host.vm_cpu:
+        return []
+    boxes: list[Box] = []
+    for index in range(slots):
+        state, caption = _state(host, index)
+        boxes.append(Box(name=f"VM {index + 1}", state=state, squares=host.vm_cpu, caption=caption))
+    rest = host.cores - slots * host.vm_cpu
+    if rest > 0:
+        boxes.append(Box(name="host", state="host", squares=rest))
     return boxes
+
+
+def _memory(host: Host, slots: int) -> tuple[list[MemoryPart], str]:
+    """Each VM slot's memory and what is left, in GB, with the sum that VMs up reserve."""
+    if not host.mem_gb or not host.vm_mem_gb:
+        return [], ""
+    parts = [MemoryPart(name=f"VM {i + 1}", gb=host.vm_mem_gb, state=_state(host, i)[0]) for i in range(slots)]
+    reserved = sum(part.gb for part in parts if part.state in ("busy", "idle"))
+    rest = host.mem_gb - slots * host.vm_mem_gb
+    if rest > 0:
+        parts.append(MemoryPart(name="macOS", gb=rest, state="host"))
+    return parts, f"{_gb(reserved)} of {_gb(host.mem_gb)} reserved by VMs"
+
+
+def _slots(host: Host, slots: int, latest: str) -> list[SlotRow]:
+    rows: list[SlotRow] = []
+    for index in range(slots):
+        state, caption = _state(host, index)
+        vm = host.vms[index] if index < len(host.vms) else None
+        if vm is None:
+            rows.append(
+                SlotRow(name=f"VM {index + 1}", state=state, text="no VM", detail="" if caption == "free" else caption)
+            )
+            continue
+        note, _ = image_note(vm.golden, latest)
+        up = f"up {words(vm.age_minutes)}" if vm.age_minutes is not None else ""
+        rows.append(
+            SlotRow(
+                name=f"VM {index + 1}",
+                state=state,
+                text=vm.job or "waiting for a job",
+                detail=" · ".join(part for part in (up, note) if part),
+            )
+        )
+    return rows
 
 
 def _host_squares(host: Host, latest: str) -> HostSquares:
     slots = max(host.slots or 0, len(host.vms))
-    size = HOST_SIZES.get(host.name)
-    sized = size is not None
-    cores, gigabytes = size or (0, 0)
     offline = host.availability == "offline" or bool(host.error)
     tone: Tone = "bad" if offline else "warn" if host.availability == "gated" else "ok"
-    vm_squares = VM_GB // GB_PER_SQUARE
-    cores_row = _boxes(host, "cores", (slots, VM_CORES), cores - slots * VM_CORES if sized else None)
-    rest_gb = (gigabytes - slots * VM_GB) // GB_PER_SQUARE if sized else None
-    memory_row = _boxes(host, "memory", (slots, vm_squares), rest_gb)
+    cores_row = _cores(host, slots)
+    memory_row, memory_total = _memory(host, slots)
     busy = sum(box.squares for box in cores_row if box.state == "busy")
-    held = sum(box.squares for box in cores_row if box.state == "held")
-    summary = f"{host.name}: {host.availability or 'unknown'}, {busy} of {cores or slots * VM_CORES} cores in a job"
-    if held:
-        summary += f", {held} held"
+    summary = f"{host.name}: {host.availability or 'unknown'}"
+    if host.cores:
+        summary += f", {busy} of {host.cores} cores in a job"
+    if memory_total:
+        summary += f", memory {memory_total}"
     image, behind = host_image(host, latest)
     if image:
         summary += f", {image}"
@@ -523,28 +494,22 @@ def _host_squares(host: Host, latest: str) -> HostSquares:
         reason="; ".join(host.reasons) or host.error,
         cores=cores_row,
         memory=memory_row,
-        sizes="config" if sized else "unknown",
+        memory_total=memory_total,
+        vms=_slots(host, slots, latest),
+        history=host.history,
+        sizes="host" if cores_row else "unknown",
         summary=summary,
         image=image,
         behind=behind,
     )
 
 
-def _runners(runners: Reading) -> RunnersGlance:
-    caption = "Squares show what VMs reserve, not measured load. Sizes are from config until sm reports them."
-    if not runners.usable:
-        return RunnersGlance(line=f"Runners unknown: {runners.why_not}.", caption=caption, state="unknown")
-    raw = [_dict(item) for item in _list(runners.data.get("hosts"))] or (
-        [_dict(runners.data["host"])] if runners.data.get("host") else []
-    )
-    try:
-        hosts = [Host.model_validate(item) for item in raw]
-    except ValidationError:
-        return RunnersGlance(line="Runners: sm answered in an unknown shape.", caption=caption, state="unknown")
-    latest = newest_image(hosts, str(runners.data.get("golden_latest") or ""))
+def glance(hosts: list[Host], named: str) -> RunnersGlance:
+    """Every host as squares and bars, in its own reported sizes."""
+    latest = newest_image(hosts, named)
     drawn = [_host_squares(host, latest) for host in hosts]
     cores = [box for host in drawn for box in host.cores if box.state != "host"]
-    total = sum(HOST_SIZES[host.name][0] for host in hosts if host.name in HOST_SIZES)
+    total = sum(host.cores or 0 for host in hosts)
 
     def count(state: str) -> int:
         return sum(box.squares for box in cores if box.state == state)
@@ -555,7 +520,23 @@ def _runners(runners: Reading) -> RunnersGlance:
         if total
         else ""
     )
+    caption = "Squares and bars show what VMs reserve, not measured load. Sizes are read from each host."
+    if drawn and not total:
+        caption += " This sm does not report them yet."
     return RunnersGlance(line=line, caption=caption, hosts=drawn)
+
+
+def _runners(runners: Reading) -> RunnersGlance:
+    if not runners.usable:
+        return RunnersGlance(line=f"Runners unknown: {runners.why_not}.", state="unknown")
+    raw = [dict_of(item) for item in list_of(runners.data.get("hosts"))] or (
+        [dict_of(runners.data["host"])] if runners.data.get("host") else []
+    )
+    try:
+        hosts = [Host.model_validate(item) for item in raw]
+    except ValidationError:
+        return RunnersGlance(line="Runners: sm answered in an unknown shape.", state="unknown")
+    return glance(hosts, str(runners.data.get("golden_latest") or ""))
 
 
 # The page
@@ -586,19 +567,26 @@ def read_sources(
 def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
     """The Overview from the five read-only answers, aged against `now`."""
     releases, why, queue, tickets, runners = read_sources(client, settings, now)
-    rows = _release_rows(releases) if releases.usable else []
-    live = _live_rows(rows)
-    recent = [row.version for row, _ in live[-RECENT_VERSIONS:]]
-    stages = _fetch_stages(client, recent) if releases.usable and recent else {}
+    rows = release_rows(releases) if releases.usable else []
+    recent = [tag.removeprefix("v") for product, tag, _ in _metrics.published(tickets) if product == "Core"]
+    recent = recent[-STAGE_VERSIONS:] if tickets.usable else []
+    recent = recent or [row.version for row, _ in live_rows(rows)[-STAGE_VERSIONS:]]
+    stages = _fetch_stages(client, recent) if recent else {}
     readings = (releases, why, queue, tickets, runners)
+    main = client.read("why", "main")
+    cut = _cut_median(releases, tickets, stages)
     return Overview(
-        verdict=_verdict(releases, why, queue, client.read("why", "main"), now),
+        verdict=_verdict(releases, why, queue, main, now),
         sources=[reading.source for reading in readings],
-        tiles=[_throughput(releases, live, now), _lead(releases, live, stages, now), _quality(releases, tickets, rows)],
-        delivery=_delivery(releases, why, tickets, now),
+        tiles=[
+            _metrics.throughput(tickets, now),
+            _metrics.lead(tickets, stages, now),
+            _metrics.quality(releases, tickets, rows),
+        ],
+        delivery=_delivery(releases, why, queue, tickets, now),
         runners=_runners(runners),
-        next=_next_rows(why, queue),
-        events=_events(releases, runners, now),
+        next=_next_rows(why, queue, main, cut, now),
+        events=_events(releases, runners, tickets, main, now),
         read_at=min(reading.answer.read_at for reading in readings),
     )
 

@@ -20,11 +20,11 @@ v1.4.3: candidate CI · just now
 Next: sm why 1.4.3
 
 Published
-v1.4.2
+—
 Accepted
 v1.4.1
 Live
-v1.4.2
+—
 Merge queue · 3 in it · just now
 Main CI red
 End-to-end web-3 (ubuntu-24.04), CI OK

@@ -129,12 +129,16 @@ export default function createView(sdk) {
         background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: "0.5rem"}}, children));
   }
 
-  function Head({title, to, children}) {
+  function Arrow({to, title}) {
     const go = useGo();
+    return h("a", {href: to, "aria-label": `${title}: details`, onClick: (e) => { e.preventDefault(); go(to); },
+      style: {marginLeft: "auto", color: "var(--color-muted-foreground)", textDecoration: "none"}}, "↗");
+  }
+
+  function Head({title, to, children}) {
     return h("h3", {style: {display: "flex", alignItems: "baseline", gap: "0.5rem", fontWeight: 600, margin: "0 0 0.5rem"}},
       h("span", null, title), children,
-      to ? h("a", {href: to, "aria-label": `${title}: details`, onClick: (e) => { e.preventDefault(); go(to); },
-        style: {marginLeft: "auto", color: "var(--color-muted-foreground)", textDecoration: "none"}}, "↗") : null);
+      to ? h(Arrow, {to, title}) : null);
   }
 
   function Chips({sources}) {
@@ -151,31 +155,75 @@ export default function createView(sdk) {
         ` ${source.name} (${source.command}): ${FRESH[source.state][1]}, ${source.age}${source.problem ? ", " + source.problem : ""}`))));
   }
 
-  function Bars({view}) {
-    if (!view.bars.length) return null;
-    const top = Math.max(1, ...view.bars);
+  function Bars({slide}) {
+    if (!slide.bars.length) return null;
+    const top = Math.max(1, ...slide.bars);
     return h("div", null,
-      h("div", {role: "img", "aria-label": `Per day: ${view.bars.join(", ")}`,
-        style: {display: "flex", alignItems: "flex-end", gap: "1px", height: "2.5rem", marginTop: "0.5rem"}},
-        view.bars.map((v, i) => h("div", {key: i, title: String(v), style: {flex: "1 1 0", minWidth: 0, height: `${Math.max(4, (v / top) * 100)}%`,
+      h("div", {role: "img", "aria-label": `Bars: ${slide.bars.join(", ")}`,
+        style: {display: "flex", alignItems: "flex-end", gap: "1px", height: "3rem", marginTop: "0.5rem"}},
+        slide.bars.map((v, i) => h("div", {key: i, title: String(v), style: {flex: "1 1 0", minWidth: 0, height: `${Math.max(4, (v / top) * 100)}%`,
           background: "var(--color-ok)", opacity: v ? 1 : 0.25, borderRadius: "1px 1px 0 0"}}))),
-      h("div", {"aria-hidden": "true", style: {display: "flex", justifyContent: "space-between", ...MUTED}},
-        h("span", null, view.bar_labels[0]), h("span", null, view.bar_labels[1])));
+      h("div", {"aria-hidden": "true", style: {display: "flex", justifyContent: "space-between", gap: "0.5rem", ...MUTED}},
+        h("span", null, slide.bar_labels[0]), h("span", null, slide.bar_labels[1])));
   }
 
-  function TileCard({tile, range, setRange}) {
+  const FILL = {ok: "var(--color-ok)", warn: "var(--color-warn)", bad: "var(--color-bad)", neutral: "var(--color-muted-foreground)"};
+
+  function Meters({meters}) {
+    if (!meters.length) return null;
+    const top = Math.max(1, ...meters.map((m) => m.value || 0));
+    return h("div", {role: "list", style: {display: "grid", gridTemplateColumns: "minmax(0, 6.5rem) 1fr auto", gap: "0.25rem 0.5rem",
+      alignItems: "center", marginTop: "0.5rem", ...MUTED}},
+      meters.map((m) => [
+        h("span", {key: m.label + "l", role: "listitem", style: WRAP}, m.label),
+        h("span", {key: m.label + "b", "aria-hidden": "true", style: {height: "0.5rem", background: "var(--color-muted)", borderRadius: 2}},
+          h("span", {style: {display: "block", height: "100%", width: `${m.value === null ? 0 : (m.value / top) * 100}%`, background: FILL[m.tone], borderRadius: 2}})),
+        h("span", {key: m.label + "v", style: {whiteSpace: "nowrap"}}, m.text)]));
+  }
+
+  function Marks({marks}) {
+    if (!marks.length) return null;
+    return h("div", {role: "img", "aria-label": marks.map((m) => m.title).join("; "),
+      style: {display: "grid", gridTemplateColumns: "repeat(auto-fill, 0.875rem)", gap: 3, marginTop: "0.5rem"}},
+      marks.map((m, i) => h("span", {key: i, title: m.title, style: {width: "0.875rem", height: "0.875rem", borderRadius: 2,
+        background: m.level ? `color-mix(in srgb, ${FILL[m.tone]} ${25 + m.level * 25}%, transparent)` : "var(--color-muted)"}})));
+  }
+
+  // One view at a time; swipe, or tap a dot. Every view has the same height, so paging never moves the page.
+  function Gallery({tile, range, setRange}) {
     const view = tile.views.find((v) => v.label === range) || tile.views[0];
-    const ranged = tile.views.length > 1;
-    return h("section", {"aria-label": tile.title, style: {...CARD, minWidth: 0}},
-      h("div", {style: {display: "flex", alignItems: "center", gap: "0.5rem"}},
-        h("h3", {style: {fontWeight: 600, margin: 0, flex: "1 1 auto"}}, tile.title),
-        ranged ? tile.views.map((v) => h("button", {key: v.label, type: "button", "aria-pressed": v.label === view.label, onClick: () => setRange(v.label),
+    const [at, setAt] = React.useState(0);
+    const strip = React.useRef(null);
+    const to = (i) => { setAt(i); strip.current?.scrollTo?.({left: i * (strip.current.clientWidth + 16), behavior: "smooth"}); };
+    const tab = {throughput: "releases", lead: "releases", quality: "activity"}[tile.key];
+    return h("section", {"aria-label": tile.title, style: {...CARD, minWidth: 0, display: "flex", flexDirection: "column"}},
+      h("div", {style: {display: "flex", alignItems: "center", gap: "0.375rem", flexWrap: "wrap"}},
+        h("h3", {style: {fontWeight: 600, margin: 0, flex: "1 1 auto"}}, tile.title, " ",
+          h("span", {"aria-live": "polite", style: {...MUTED, fontWeight: 400}}, view.slides[at]?.name)),
+        h(Info, {title: tile.title}, tile.definition),
+        h(Arrow, {to: BASE + tab, title: tile.title})),
+      tile.views.length > 1 ? h("div", {role: "group", "aria-label": `${tile.title} range`, style: {display: "flex", gap: "0.375rem", marginTop: "0.25rem"}},
+        tile.views.map((v) => h("button", {key: v.label, type: "button", "aria-pressed": v.label === view.label, onClick: () => setRange(v.label),
           style: {...MUTED, whiteSpace: "nowrap", minHeight: "1.75rem", padding: "0 0.5rem", borderRadius: "999px", cursor: "pointer", color: "inherit",
-            background: v.label === view.label ? "var(--color-muted)" : "transparent", border: "1px solid var(--color-border)"}}, v.label)) : null,
-        h(Info, {title: tile.title}, tile.definition)),
-      h("p", {style: {fontSize: "1.25rem", fontWeight: 650, margin: "0.25rem 0", color: FACT[view.state], ...WRAP}}, view.value),
-      view.lines.map((line, i) => h("p", {key: i, style: {...WRAP, ...MUTED, margin: "0 0 0.25rem"}}, line)),
-      h(Bars, {view}));
+            background: v.label === view.label ? "var(--color-muted)" : "transparent", border: "1px solid var(--color-border)"}}, v.label))) : null,
+      h("div", {ref: strip, tabIndex: 0, "aria-label": `${tile.title} views, swipe or use the dots`,
+        onScroll: (e) => { const w = e.target.clientWidth; if (w) setAt(Math.round(e.target.scrollLeft / (w + 16))); },
+        style: {display: "flex", overflowX: "auto", scrollSnapType: "x mandatory", scrollbarWidth: "none", gap: "1rem", flex: "1 1 auto"}},
+        view.slides.map((slide) => h("div", {key: slide.name, role: "group", "aria-label": slide.name,
+          style: {flex: "0 0 100%", minWidth: 0, scrollSnapAlign: "start"}},
+          h("p", {style: {fontSize: "1.25rem", fontWeight: 650, margin: "0.25rem 0", color: FACT[slide.state], ...WRAP}}, slide.value),
+          h(Bars, {slide}), h(Meters, {meters: slide.meters}), h(Marks, {marks: slide.marks}),
+          slide.lines.map((line, i) => h("p", {key: i, style: {...WRAP, ...MUTED, margin: "0.375rem 0 0"}}, line))))),
+      h("div", {role: "group", "aria-label": `${tile.title} views`, style: {display: "flex", justifyContent: "center"}},
+        view.slides.map((slide, i) => h("button", {key: slide.name, type: "button", "aria-pressed": i === at, "aria-label": slide.name, title: slide.name,
+          onClick: () => to(i), style: {width: "1.75rem", height: "1.75rem", border: 0, background: "none", cursor: "pointer", padding: 0, color: "inherit"}},
+          h("span", {"aria-hidden": "true", style: {display: "inline-block", width: 8, height: 8, borderRadius: 4, background: "currentColor", opacity: i === at ? 1 : 0.3}})))));
+  }
+
+  function Galleries({tiles}) {
+    const [range, setRange] = React.useState("7 d");
+    return h("div", {style: {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(17rem, 100%), 1fr))", gap: "0.75rem"}},
+      tiles.map((tile) => h(Gallery, {key: tile.key, tile, range, setRange})));
   }
 
   function Cellv({cell}) {
@@ -186,13 +234,21 @@ export default function createView(sdk) {
   }
 
   function Delivery({rows}) {
+    const go = useGo();
     return h("div", {role: "list", "aria-label": "Delivery per product"},
       rows.map((row) => {
-        const cells = [["Next", row.next], ["Live", row.live]].filter(([, cell]) => cell);
+        const cells = [["Next release", row.next], ["Live", row.live]].filter(([, cell]) => cell);
         return h("div", {key: row.product, role: "listitem", style: {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(10rem, 1fr))",
           gap: "0.25rem 0.75rem", padding: "0.5rem 0", borderTop: "1px solid var(--color-border)"}},
           h("div", null, h("div", {style: {fontWeight: 600}}, row.product), h("div", {style: MUTED}, row.sub)),
-          cells.map(([label, cell]) => h("div", {key: label}, h("div", {style: {...MUTED, fontSize: "0.7rem"}}, label), h(Cellv, {cell}))));
+          cells.map(([label, cell]) => h("div", {key: label}, h("div", {style: {...MUTED, fontSize: "0.7rem"}}, label), h(Cellv, {cell}))),
+          row.pulls.length ? h("ul", {"aria-label": `${row.product}: pull requests on their way`,
+            style: {...MUTED, gridColumn: "1 / -1", listStyle: "none", margin: 0, padding: 0}},
+            row.pulls.map((pull) => h("li", {key: pull.label, style: {display: "flex", gap: "0.5rem", minWidth: 0}},
+              h("span", {style: {flex: "0 0 6.5rem"}}, pull.state),
+              pull.href ? h("a", {href: pull.href, onClick: (e) => { e.preventDefault(); go(pull.href); }, style: {...WRAP, color: "inherit"}}, pull.label)
+                : h("span", {style: WRAP}, pull.label))),
+            row.more ? h("li", null, `+${row.more} more`) : null) : null);
       }));
   }
 
@@ -205,7 +261,41 @@ export default function createView(sdk) {
         h("div", {style: {...MUTED, fontSize: "0.7rem", marginTop: "0.125rem"}}, box.name))));
   }
 
-  function Runners({glance}) {
+  // Memory is a bar in GB, never squares: a square means one core.
+  function Memory({host}) {
+    if (!host.memory.length) return h("span", {style: MUTED}, "size not reported");
+    return h("div", {style: {minWidth: 0}},
+      h("div", {role: "img", "aria-label": `Memory: ${host.memory_total}; ` + host.memory.map((m) => `${m.name} ${m.gb} GB ${STATE_WORD[m.state]}`).join(", "),
+        style: {display: "flex", gap: 2, height: "1.5rem", maxWidth: "32rem"}},
+        host.memory.map((m) => h("div", {key: m.name, title: `${m.name}: ${m.gb} GB, ${STATE_WORD[m.state]}`,
+          style: {flex: `${m.gb} 1 0`, minWidth: 0, borderRadius: 3, overflow: "hidden", boxSizing: "border-box", display: "flex", alignItems: "center",
+            justifyContent: "center", ...SQUARE[m.state]}},
+          h("span", {style: {fontSize: "0.7rem", whiteSpace: "nowrap", background: "var(--color-card)", borderRadius: 3, padding: "0 0.25rem"}},
+            `${Math.round(m.gb * 10) / 10} GB`)))),
+      h("div", {style: {...MUTED, fontSize: "0.75rem", marginTop: "0.125rem"}}, host.memory_total));
+  }
+
+  // VM slots over the last 24 h: the frame is what was open for a job, the light area VMs up, the dark one VMs in a job.
+  function History({host, end}) {
+    const points = host.history;
+    if (!points.length) return h("p", {style: {...MUTED, margin: "0.25rem 0 0"}}, "No history yet: this Mac or this sm does not report it.");
+    const span = 96, top = Math.max(1, ...points.map((p) => p.slots));
+    const first = end - span * 900e3;
+    const bars = points.map((p) => ({x: Math.floor((Date.parse(p.at) - first) / 900e3), p})).filter((b) => b.x >= 0 && b.x <= span);
+    const mean = (key) => bars.length ? (bars.reduce((a, b) => a + b.p[key], 0) / bars.length).toFixed(1) : "0";
+    const summary = `Average of ${mean("available")} slots open: ${mean("used")} VMs up, ${mean("busy")} in a job.`;
+    const rect = (key, fill, opacity) => bars.map((b) => h("rect", {key: key + b.x, x: b.x, width: 0.9, y: top - b.p[key], height: b.p[key], fill, opacity},
+      h("title", null, `${clock(b.p.at)}: ${b.p.available} open, ${b.p.used} up, ${b.p.busy} busy`)));
+    return h("figure", {style: {margin: "0.5rem 0 0"}},
+      h("svg", {viewBox: `0 0 ${span + 1} ${top}`, preserveAspectRatio: "none", role: "img", "aria-label": `${host.name}, last 24 h. ${summary}`,
+        style: {width: "100%", height: "4rem", display: "block", borderBottom: "1px solid var(--color-border)"}},
+        rect("available", "var(--color-muted-foreground)", 0.18), rect("used", "var(--color-ok)", 0.45), rect("busy", "var(--color-ok)", 1)),
+      h("div", {"aria-hidden": "true", style: {display: "flex", justifyContent: "space-between", ...MUTED}},
+        h("span", null, clock(first)), h("span", null, clock(first + 43200e3)), h("span", null, "now")),
+      h("figcaption", {style: {...WRAP, ...MUTED}}, summary));
+  }
+
+  function Runners({glance, detail, end}) {
     const size = 12;
     return h("div", null,
       glance.line ? h("p", {style: {...WRAP, margin: "0 0 0.5rem"}}, glance.line) : null,
@@ -216,9 +306,14 @@ export default function createView(sdk) {
           h("span", {style: MUTED}, host.role),
           host.image ? h("span", {style: host.behind ? {...WRAP, color: TONES.warn.color} : {...WRAP, ...MUTED}}, host.behind ? `${TONES.warn.mark} ${host.image}` : host.image) : null,
           host.reason ? h("span", {style: {...WRAP, ...MUTED}}, host.reason) : null),
-        h("div", {style: {display: "grid", gridTemplateColumns: "4.5rem 1fr", gap: "0.25rem 0.5rem", marginTop: "0.25rem", alignItems: "start"}},
-          h("span", {style: MUTED}, "cores"), h(Squares, {boxes: host.cores, size}),
-          h("span", {style: MUTED}, "memory"), h(Squares, {boxes: host.memory, size})))));
+        h("div", {style: {display: "grid", gridTemplateColumns: "4.5rem minmax(0, 1fr)", gap: "0.375rem 0.5rem", marginTop: "0.25rem", alignItems: "start"}},
+          h("span", {style: MUTED}, "cores"), host.cores.length ? h(Squares, {boxes: host.cores, size}) : h("span", {style: MUTED}, "size not reported"),
+          h("span", {style: MUTED}, "memory"), h(Memory, {host})),
+        detail ? h("div", {role: "list", "aria-label": `${host.name} VMs`}, host.vms.map((vm) => h("div", {key: vm.name, role: "listitem",
+          style: {display: "flex", flexWrap: "wrap", gap: "0 0.5rem", paddingTop: "0.25rem"}},
+          h("strong", {style: {flex: "0 0 3.5rem"}}, vm.name), h("span", {style: {...WRAP, flex: "1 1 10rem"}}, `${STATE_WORD[vm.state]}: ${vm.text}`),
+          vm.detail ? h("span", {style: {...WRAP, ...MUTED, flexBasis: "100%", paddingLeft: "4rem"}}, vm.detail) : null))) : null,
+        detail ? h(History, {host, end}) : null)));
   }
 
   function Legend({caption}) {
@@ -243,22 +338,43 @@ export default function createView(sdk) {
     }));
   }
 
+  function clock(value) {
+    return new Date(value).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hour12: false});
+  }
+
+  // What is next, each with when: the clock time and how long from now.
+  function NextTable({rows}) {
+    const go = useGo();
+    const when = (eta) => {
+      if (!eta) return ["no estimate", ""];
+      const at = new Date(eta), left = Math.round((at - Date.now()) / 60000);
+      const day = at.toDateString() === new Date().toDateString() ? "" : at.toLocaleDateString([], {weekday: "short"}) + " ";
+      const rest = left < 1 ? "now" : left < 60 ? `in ${left} min` : `in ${Math.floor(left / 60)} h ${left % 60} min`;
+      return [`≈ ${day}${clock(eta)}`, rest];
+    };
+    return h("table", {style: {width: "100%", borderCollapse: "collapse", textAlign: "left"}},
+      h("thead", null, h("tr", {style: MUTED}, h("th", {scope: "col", style: {fontWeight: 400, width: "7rem"}}, "ETA"), h("th", {scope: "col", style: {fontWeight: 400}}, "What"))),
+      h("tbody", null, rows.map((row, i) => { const [at, left] = when(row.eta); return h("tr", {key: i, style: {borderTop: "1px solid var(--color-border)", verticalAlign: "top"}},
+        h("td", {style: {padding: "0.375rem 0.5rem 0.375rem 0"}}, h("div", {style: {fontWeight: 600, whiteSpace: "nowrap", ...(row.eta ? {} : MUTED)}}, at), h("div", {style: MUTED}, left)),
+        h("td", {style: {...WRAP, padding: "0.375rem 0"}},
+          h("a", {href: row.href, onClick: (e) => { e.preventDefault(); go(row.href); }, style: {color: "inherit", textDecoration: "none"}},
+            h("strong", null, row.label), ` · ${row.value}`),
+          row.detail ? h("div", {style: {...WRAP, ...MUTED, color: row.tone === "neutral" ? MUTED.color : TONES[row.tone].color}}, row.detail) : null)); })));
+  }
+
   function OverviewBody({page}) {
-    const [range, setRange] = React.useState("7 d");
     const v = page.verdict;
     return h(React.Fragment, null,
       h("div", {style: {...CARD, display: "flex", flexDirection: "column", gap: "0.375rem"}},
         h("p", {role: "status", style: {...WRAP, fontSize: "1.125rem", fontWeight: 600, margin: 0}}, h(Tone, {tone: v.tone}), " ", v.sentence),
         v.details.map((d, i) => h("p", {key: i, style: {...WRAP, ...MUTED, margin: 0}}, d)),
         h(Chips, {sources: page.sources})),
-      h("div", {style: {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(15rem, 1fr))", gap: "0.75rem"}},
-        page.tiles.map((tile) => h(TileCard, {key: tile.key, tile, range, setRange}))),
-      h("section", {"aria-label": "Events", style: CARD}, h(Head, {title: "Events", to: BASE + "events"}), h(EventList, {events: page.events.slice(0, 5)})),
+      h(Galleries, {tiles: page.tiles}),
+      h("section", {"aria-label": "Next", style: CARD}, h(Head, {title: "Next"}), h(NextTable, {rows: page.next})),
+      h("section", {"aria-label": "Events", style: CARD}, h(Head, {title: "Events", to: BASE + "events"}), h(EventList, {events: page.events.slice(0, 8)})),
       h("section", {"aria-label": "Delivery", style: CARD}, h(Head, {title: "Delivery", to: BASE + "releases"}), h(Delivery, {rows: page.delivery})),
       h("section", {"aria-label": "Runners", style: CARD}, h(Head, {title: "Runners", to: BASE + "runners"},
-        h(Info, {title: "Runners"}, h(Legend, {caption: page.runners.caption}))), h(Runners, {glance: page.runners})),
-      h("section", {"aria-label": "Next", style: CARD}, h(Head, {title: "Next"}),
-        h("div", {role: "list"}, page.next.map((row, i) => h(Row, {key: i, row})))));
+        h(Info, {title: "Runners"}, h(Legend, {caption: page.runners.caption}))), h(Runners, {glance: page.runners})));
   }
 
   function EventsBody({page}) {
@@ -293,8 +409,16 @@ export default function createView(sdk) {
           h(Tone, {tone: page.tone}), " ", page.headline),
         page.summary ? h("p", {style: {...WRAP, ...MUTED, margin: 0}}, page.summary) : null,
         page.problem?.fix ? h("p", {style: {...WRAP, margin: 0}}, page.problem.fix) : null),
+      page.runners ? h("section", {"aria-label": "Macs", style: CARD},
+        h(Head, {title: "Macs, VMs and the last 24 h"}, h(Info, {title: "Macs"}, h(Legend, {caption: page.runners.caption}),
+          "Chart, per quarter hour: grey is the slots open for a job, light green VMs up, dark green VMs in a job.")),
+        h(Runners, {glance: page.runners, detail: true, end: Date.parse(page.read_at) || Date.now()})) : null,
+      page.next?.length ? h("section", {"aria-label": "Next", style: CARD}, h(Head, {title: "Next"}), h(NextTable, {rows: page.next})) : null,
+      page.tiles?.length ? h(Galleries, {tiles: page.tiles}) : null,
+      page.delivery?.length ? h("section", {"aria-label": "Delivery", style: CARD}, h(Head, {title: "Delivery"}), h(Delivery, {rows: page.delivery})) : null,
       page.chart ? h(Chart, {chart: page.chart}) : null,
-      page.sections.map((section) => h(Section, {key: section.title, section})));
+      page.sections.filter((section) => !(page.runners?.hosts.length && section.title === "VMs"))
+        .map((section) => h(Section, {key: section.title, section})));
   }
 
   return function SmPage({data, loading, flowing}) {

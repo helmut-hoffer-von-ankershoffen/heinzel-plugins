@@ -1,6 +1,6 @@
 [project]
 name = "heinzel-sm"
-version = "0.3.6"
+version = "0.4.0"
 description = "Heinzel releases, merge queue, activity and CI runners from the local steuermaschine (sm) on every Mac."
 readme = "README.md"
 license = "MIT"
@@ -157,11 +157,6 @@ surface = "ui"
 caption = "The Control Plane: the VMs each Mac offers and the state of each part — fictional sm answers"
 
 [[tool.heinzel.catalog.screenshots]]
-path = "docs/assets/screenshots/phone-control-tab.png"
-surface = "ui"
-caption = "The Control Plane on a phone — fictional sm answers"
-
-[[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/today-sm.png"
 surface = "ui"
 caption = "Releases, merge queue, CI runners and activity on Today — fictional sm answers"
@@ -174,7 +169,12 @@ caption = "The cards on a phone, each opening its own tab — fictional sm answe
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/runners-tab.png"
 surface = "ui"
-caption = "The Runners tab: speed gain, VM hosts, waits and job history — fictional sm answers"
+caption = "The Runners tab: each Mac's cores, memory, VMs and last 24 hours of slots — fictional sm answers"
+
+[[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/phone-runners-tab.png"
+surface = "ui"
+caption = "The Runners tab on a phone — fictional sm answers"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/cli-queue.png"

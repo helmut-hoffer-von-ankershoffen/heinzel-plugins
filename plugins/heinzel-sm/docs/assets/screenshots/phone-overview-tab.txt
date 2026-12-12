@@ -17,39 +17,124 @@ Control
 Merging is blocked: merge freeze is on.
 
 ● All sources fresh, oldest under 1 min old
-Throughput
+Throughput Calendar
+ⓘ
+↗
 7 d
 30 d
 90 d
-ⓘ
 
-0.5 releases/day
+1.6 releases/day
 
-3 live in 6 days, history starts 9 Jan
+11 published in 7 days
 
-9 Jan
+1.6 releases/day
+
+8 Jan
 15 Jan
-Lead time
+
+11 published in 7 days
+
+11 releases
+
+Core
+4
+sm
+4
+Plugins
+3
+Lead time Now
+ⓘ
+↗
 7 d
 30 d
 90 d
+
+4 h merge to release
+
+Median
+4 h
+Target
+1 h
+
+6 merged pull requests
+
+last 5 releases
+
+Core v1.4.0
+Core v1.4.2
+
+Median minutes from merge to publish, one bar per release.
+
+4 releases read
+
+candidate CI
+42 min
+merge
+1 min
+tag and release
+27 min
+PyPI
+2 min
+acceptance
+11 min
+
+Median per stage of 1.3.9, 1.4.0, 1.4.1, 1.4.2.
+
+median per product
+
+Core
+4 h 10 min
+sm
+4 h
+Plugins
+not measured
+Quality Bugs
 ⓘ
-
-1 h 20 min cut to live
-
-Wait for the cut: about 1 d 12 h (estimate).
-
-Cut to live: median of 3 releases.
-
-Quality
-ⓘ
+↗
 
 8 open bugs
 
+P0
+0
+P1
+3
+P2
+14
+P3
+9
+
 Open tickets: 0 P0, 3 P1.
 
-Releases accepted: 2 of 3 (the last 4).
+Releases accepted: 2 of 3.
 
+2 of 3 releases accepted
+
+The last 4 Core releases, oldest first.
+
+45 closed in 14 days
+
+01-02
+01-15
+Next
+ETA	What
+
+≈ 12:29
+in 1 h 25 min
+	Core release · 1.4.3, candidate CI
+A release takes about 1 h 42 min from its start.
+
+
+≈ 11:36
+in 31 min
+	Core #2041 · merge
+Held: merge freeze is on; the time assumes it clears now.
+
+
+≈ 12:20
+in 1 h 15 min
+	Plugins #87 · merge
+Held: merge freeze is on; the time assumes it clears now.
 Events
 ↗
 Thu 10:45 AM
@@ -58,30 +143,49 @@ Core 1.4.2 live
 Thu 10:14 AM
 ■
 End-to-end web-1 failed on build-mac
-Mon 01:00 PM
+Thu 09:05 AM
 ●
-Core 1.4.1 live
-Fri 10:00 AM
+Merged Core #411: Show tides in the calendar
+Thu 09:00 AM
 ●
-Core 1.3.9 live
+main CI passed
+Wed 06:30 PM
+●
+Plugins tides/v0.14.0 released
+Wed 05:40 PM
+●
+Merged Core #408: Keep the reply box on screen
+Wed 03:30 PM
+●
+sm v0.24.0 released
+Wed 12:00 PM
+●
+Merged sm #11: Say why a pull request waits
 Delivery
 ↗
 Core
 3 PRs open, 1 need work, 15 merged in 7 d
-Next
+Next release
 1.4.3, candidate CI
+2 PRs ready or queued
 Live
 1.4.2
 live for 20 min
+queued
+#2041
+ready or in CI
+#412 Show the forecast as a chart
 sm
 0 PRs open, 2 merged in 7 d
 Plugins
 1 PRs open, 1 need work, 4 merged in 7 d
+queued
+#87
 Runners
 ⓘ
 ↗
 
-30 cores: 8 in a job, 0 in idle VMs, 8 held, 0 free to start a VM.
+38 cores: 12 in a job, 0 in idle VMs, 6 held, 0 free to start a VM.
 
 mini
 ▲ gated
@@ -93,9 +197,10 @@ VM 1
 VM 2
 host
 memory
-VM 1
-VM 2
-macOS
+7 GB
+7 GB
+10 GB
+0 GB of 24 GB reserved by VMs
 pro
 ● busy
 CI · release
@@ -105,9 +210,10 @@ VM 1
 VM 2
 host
 memory
-VM 1
-VM 2
-macOS
+7 GB
+7 GB
+34 GB
+14 GB of 48 GB reserved by VMs
 air
 ■ offline
 CI
@@ -115,17 +221,12 @@ ssh unreachable
 cores
 VM 1
 VM 2
+host
 memory
-VM 1
-VM 2
-macOS
-Next
-Core release
-● 1.4.3, candidate CI ›
-Pull request 2041
-merged in about 31 min once merging resumes ›
-Pull request plugins #87
-merged in about 1 h 15 min once merging resumes ›
+7 GB
+7 GB
+18 GB
+0 GB of 32 GB reserved by VMs
 v0.9.84
 Updates, off
 0
