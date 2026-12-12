@@ -105,11 +105,11 @@ example-org/heinzel · runner-a · 2026-01-15T09:00:00Z · 14 min · waited 24 s
 macOS-specific tests
 ● success
 example-org/heinzel · GitHub Actions 12 · 2026-01-15T08:40:00Z · 21 min · waited 8 min
-v0.9.83
+v0.9.84
 Updates, off
 0
 System health, warning
 ?
-sm: 3 to check
+sm: 3 to check, error
 Background service not installed, off
 Audio

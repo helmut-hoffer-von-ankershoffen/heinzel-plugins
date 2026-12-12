@@ -124,8 +124,10 @@ Pull request 2041
 merged in about 31 min once main is green ›
 Pull request plugins #87
 merged in about 1 h 15 min once main is green ›
-v0.9.83
+v0.9.84
 Updates, off
+0
 System health, warning
 ?
-sm: 3 to check
+sm: 3 to check, error
+Background service not installed, off
