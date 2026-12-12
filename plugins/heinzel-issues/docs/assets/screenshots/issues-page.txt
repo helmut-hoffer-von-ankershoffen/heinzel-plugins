@@ -10,6 +10,7 @@ Mira
 · EM
 Today
 Today
+1
 Your reports and requests
 Add a dark theme to the printed agenda
 Received
@@ -18,12 +19,12 @@ Being worked on
 
 Nothing needs you right now. Ask anything below.
 
-v0.9.58
+v0.9.83
 Updates, off
 0
 System health, warning
 ?
-Daemon not installed, off
+Background service not installed, off
 Status
 All statuses
 Received
