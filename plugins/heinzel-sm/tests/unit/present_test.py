@@ -134,7 +134,7 @@ def test_the_runners_card_and_page(client):
         "Job history, last 24 hours",
     ]
     assert page.commands == ["sm status --runners"]
-    assert [(row.label, row.value) for row in page.sections[2].rows][0] == ("Registered", "2 online, 1 busy")
+    assert next((row.label, row.value) for row in page.sections[2].rows) == ("Registered", "2 online, 1 busy")
     detail = page.sections[-1].rows[1].detail or ""
     assert detail.startswith("sm · build-mac · 15 Jan ")
     assert detail.endswith("· took 3 min · waited 12 s")

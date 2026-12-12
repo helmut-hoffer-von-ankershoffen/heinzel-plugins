@@ -186,7 +186,7 @@ def _tail_row(version: str, state: str) -> PageRow:
 
 
 def _note_rows(notes: list[str]) -> list[PageRow]:
-    """sm's own lines: indented ones belong to the line above, and "no release in flight" is already the headline."""
+    """Sm's own lines: indented ones belong to the line above, and "no release in flight" is already the headline."""
     joined: list[str] = []
     for note in notes:
         if note.startswith(" ") and joined:
@@ -327,23 +327,26 @@ def _entry(item: QueueItem, eta: str = "") -> ListEntry:
 
 
 HEX = re.compile(r" ?\(?\b(?=[0-9a-f]*[0-9])[0-9a-f]{8,40}\b\)?")
-FAILING = re.compile(r"^checks (?P<checks>[^;]+?)(?:; (?:tests .*|no failing test found in the log))?$")
+FAILING = re.compile(r"^checks (?!pending)(?P<checks>[^;]+?)(?:; (?:tests .*|no failing test found in the log))?$")
+
+
+REASONS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"^.*is diverged against main.*$"), "main moved on: update the branch and let CI test it again"),
+    (re.compile(r"^.*main's latest run is not green.*$"), "waits until main is fixed"),
+    (re.compile(r"^.*(required checks not green: )"), r"\1"),
+    (FAILING, r"failing checks: \g<checks>"),
+    (re.compile(r"^(checks pending.*)$"), r"\1"),
+)
+"""sm's known reasons as patterns, each with its words; the first that fits wins."""
 
 
 def plain_reason(text: str) -> str:
-    """sm's reason without commit ids, test ids and rule names: what holds it and what to do."""
+    """The reason from sm without commit ids, test ids and rule names: what holds it and what to do."""
     if match := GREEN_FOR.match(text):
         return f"checks green, unmerged for {match['age']}: {plain_reason(match['why'])}"
-    if "is diverged against main" in text:
-        return "main moved on: update the branch and let CI test it again"
-    if "main's latest run is not green" in text:
-        return "waits until main is fixed"
-    if "required checks not green: " in text:
-        return "required checks not green: " + text.rsplit("required checks not green: ", 1)[1]
-    if text.startswith("checks pending"):
-        return text
-    if match := FAILING.match(text):
-        return f"failing checks: {match['checks']}"
+    for pattern, said in REASONS:
+        if pattern.search(text):
+            return pattern.sub(said, text)
     return HEX.sub("", text).replace("not armed: ", "auto-merge not set: ")
 
 
@@ -363,9 +366,7 @@ def queue_widget(value: Queue) -> ListWidget | CardWidget:
     if value.advice:
         entries.append(ListEntry(text="Main-red advice", detail=clip(value.advice[0], TEXT), tone="warn"))
     if text := _eta_words(value):
-        entries.append(
-            ListEntry(text=clip(f"ETA: {text}", TEXT), detail=clip(_stats_words(value) or "", TEXT) or None)
-        )
+        entries.append(ListEntry(text=clip(f"ETA: {text}", TEXT), detail=clip(_stats_words(value) or "", TEXT) or None))
     entries += [_entry(item, _eta_of(value, item.key)) for item in value.items[: LIST_ITEMS - len(entries)]]
     if not value.items:
         entries.append(ListEntry(text="Nothing queued", tone="ok"))
@@ -637,9 +638,7 @@ def _registration_rows(runners: list[Runner]) -> list[PageRow]:
         return []
     online = len(runners) - len(offline)
     busy = sum(runner.busy for runner in runners if runner.status == "online")
-    summary = PageRow(
-        label="Registered", value=f"{online} online, {busy} busy", tone="warn" if offline else "ok"
-    )
+    summary = PageRow(label="Registered", value=f"{online} online, {busy} busy", tone="warn" if offline else "ok")
     return [summary, *(_runner_row(runner) for runner in offline)]
 
 

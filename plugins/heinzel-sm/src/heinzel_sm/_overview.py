@@ -105,7 +105,7 @@ def short_repo(repo: str) -> str:
 
 
 def plain_blocker(blocker: str, main_green: bool) -> str:
-    """sm's blocker in words; a held queue beside a green main says both, so neither reads as wrong."""
+    """Sm's blocker in words; a held queue beside a green main says both, so neither reads as wrong."""
     found = re.fullmatch(r"main red: pinned failure run (\d+)", blocker)
     if not found:
         return blocker

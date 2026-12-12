@@ -9,8 +9,8 @@ One page per tab under `/plugins/sm/`; the view draws the tab bar, so the tabs n
 
 import subprocess
 from collections.abc import Callable
-from contextlib import suppress
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast

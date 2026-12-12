@@ -18,8 +18,7 @@ Queue
 Activity
 Runners
 Events
-Control Plane
-Chat
+Control
 
 ▲ Attention Core 1.4.2 live for 20 min. Core 1.4.3, candidate CI releasing.
 
@@ -64,6 +63,9 @@ Events
 Thu 10:45 AM
 ●
 Core 1.4.2 live
+Thu 10:14 AM
+■
+End-to-end web-1 failed on build-mac
 Mon 01:00 PM
 ●
 Core 1.4.1 live
@@ -129,10 +131,10 @@ Next
 Core release
 ● 1.4.3, candidate CI ›
 Pull request 2041
-merged in about 31 min once main is green ›
+merged in about 31 min once merging resumes ›
 Pull request plugins #87
-merged in about 1 h 15 min once main is green ›
-v0.9.83
+merged in about 1 h 15 min once merging resumes ›
+v0.9.84
 Updates, off
 0
 System health, warning
