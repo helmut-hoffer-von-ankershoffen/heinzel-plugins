@@ -1,0 +1,44 @@
+{
+ "live": "1.4.4",
+ "state": {
+  "live": "1.4.4",
+  "phase": "idle"
+ },
+ "tail_rows": [
+  {
+   "version": "1.4.0",
+   "state": "ACCEPTED",
+   "live_at": "2026-01-09T09:00:00Z",
+   "absorbed_by": "",
+   "acceptance_run": ""
+  },
+  {
+   "version": "1.4.1",
+   "state": "NOT ACCEPTED",
+   "live_at": "",
+   "absorbed_by": "",
+   "acceptance_run": ""
+  },
+  {
+   "version": "1.4.2",
+   "state": "ACCEPTED",
+   "live_at": "2026-01-12T12:00:00Z",
+   "absorbed_by": "",
+   "acceptance_run": ""
+  },
+  {
+   "version": "1.4.3",
+   "state": "ACCEPTED",
+   "live_at": "2026-01-14T14:00:00Z",
+   "absorbed_by": "",
+   "acceptance_run": ""
+  },
+  {
+   "version": "1.4.4",
+   "state": "tail running",
+   "live_at": "2026-01-15T08:00:00Z",
+   "absorbed_by": "",
+   "acceptance_run": ""
+  }
+ ]
+}

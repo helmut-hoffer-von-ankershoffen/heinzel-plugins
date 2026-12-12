@@ -55,10 +55,10 @@ Merged/day
 Open PRs
 3 ready
 2 work, 1 held
-Beads today
+Tickets today
 +5 -4
 opened, closed
-Open beads
+Open tickets
 P0 0 · P1 3
 11 feature, 8 b…
 

@@ -84,19 +84,19 @@ def test_the_activity_card_and_tab(client):
     assert [(row.label, row.value) for row in card.rows] == [
         ("Merged/day", "21 week"),
         ("Open PRs", "3 ready"),
-        ("Beads today", "+5 -4"),
-        ("Open beads", "P0 0 · P1 3"),
+        ("Tickets today", "+5 -4"),
+        ("Open tickets", "P0 0 · P1 3"),
     ]
     assert card.rows[0].spark is not None
     assert len(card.rows[0].spark.values) == 14
     page = activity_page(value)
     assert page.chart is not None
-    assert [series.name for series in page.chart.series] == ["Merged PRs", "Closed beads"]
+    assert [series.name for series in page.chart.series] == ["Merged PRs", "Closed tickets"]
     assert [section.title for section in page.sections] == [
-        "Pull requests", "Beads", "Per repository", "Open pull requests",
+        "Pull requests", "Tickets", "Per repository", "Open pull requests",
     ]  # fmt: skip
     plugins = next(row for row in page.sections[2].rows if row.label == "example-org/heinzel-plugins")
-    assert "beads: 7 open, +1 -1 today" in (plugins.detail or "")
+    assert "tickets: 7 open, +1 -1 today" in (plugins.detail or "")
     assert page.sections[3].rows[0].href == "https://github.com/example-org/heinzel/pull/412"
     assert page.sections[1].rows[-1].href is None
 

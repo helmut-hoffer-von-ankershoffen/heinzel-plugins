@@ -2,7 +2,7 @@
 
 Watch Heinzel's releases, merge queue, activity and CI runners in Heinzel itself: on Today, in the Mac's menu
 bar and on the iPhone. Every fact comes from [steuermaschine](https://pypi.org/project/steuermaschine/) (`sm`), the
-tool that ships Heinzel, through its own JSON output. The plugin only reads. Issues and beads are Heinzel's Tracker
+tool that ships Heinzel, through its own JSON output. The plugin only reads. Issues and tickets are Heinzel's Tracker
 (the heinzel-issues plugin), not a tab here.
 
 It is a developer plugin, not part of any profile: install it on purpose on each Mac that should show it
@@ -11,7 +11,7 @@ It is a developer plugin, not part of any profile: install it on purpose on each
 ```bash
 hz sm releases    # the release in flight, its next step, the last published, accepted and live versions
 hz sm queue       # each queued pull request with its reason, main's CI and the main-red advice
-hz sm activity    # pull requests merged and opened, open ones by state, bead flow and the oldest P0 or P1
+hz sm activity    # pull requests merged and opened, open ones by state, ticket flow and the oldest P0 or P1
 hz sm runners     # self-hosted runners, VM hosts, jobs, waits and the 7-day speed gain
 ```
 
@@ -25,7 +25,7 @@ One page with six tabs, each its own route under `/plugins/sm/`; each card's Ope
 | --- | --- | --- |
 | Heinzel releases | Release phase and version, the next command or blocker, published, accepted and live | `releases`: the stages of the newest version and sm's notes |
 | Merge queue | main's CI, the main-red advice, each pull request with its state and one-line reason | `queue`: every reason in full and the verdict |
-| Activity | Merged and opened today and this week, open pull requests ready, needing work or held, beads opened and closed today, open beads by priority and type, the oldest P0 or P1 | `activity`: per repository, a 14-day chart of merges and closed beads, open pull requests to tap through |
+| Activity | Merged and opened today and this week, open pull requests ready, needing work or held, tickets opened and closed today, open tickets by priority and type, the oldest P0 or P1 | `activity`: per repository, a 14-day chart of merges and closed tickets, open pull requests to tap through |
 | CI runners | Runners online and busy, jobs on the runner label now, the last 24 hours, the macOS queue wait | `runners`: VMs per host, job history with durations, hosted against self-hosted waits, the 7-day speed gain |
 | — | — | `chat`: a placeholder |
 
@@ -54,6 +54,7 @@ plugin's business: `driver` in `config/hosts.toml` says, and the header of the Q
 role ("This Mac: Air · CI runner · driver: Mini"). The Queue card and tab show the ETA (the whole queue and each pull
 request) and the stats; the Runners tab lists every Mac of `hosts.toml` with its availability (online, idle, busy 2/2,
 gated with the reason, offline) and the jobs on both labels `heinzel-mac` and `heinzel-mac-ci`.
+Once sm reports them, it also shows each Mac's golden VM image and flags the ones behind the newest.
 
 Optionally a Mac can read snapshots instead of asking sm on every read, because sm needs gh and gh keeps its token in
 the login keychain, which only the person's own session can open:
@@ -84,7 +85,7 @@ after `sm.stale_minutes` (5) it says **stale** and turns to attention.
   repo = "OWNER/heinzel"
 
   [heinzel]
-  queue_records_dir = "/Users/YOU/Code/RECORDS"          # a checkout of the records repository (notes, beads)
+  queue_records_dir = "/Users/YOU/Code/RECORDS"          # a checkout of the records repository (notes, tickets)
   coord_document = "/Users/YOU/Code/RECORDS/AGENTS.md"   # its tracking document
   ```
 
@@ -111,6 +112,18 @@ Under launchd hz's PATH is short: the plugin also looks in `~/.local/bin`, `/opt
 <!-- screenshots:start -->
 ## Screenshots
 
+<img src="docs/assets/screenshots/overview-tab.png" alt="The Overview tab: live release, throughput, lead time, quality, events, delivery and runners — fictional sm answers" width="960">
+
+The Overview tab: live release, throughput, lead time, quality, events, delivery and runners — fictional sm answers
+
+<img src="docs/assets/screenshots/phone-overview-tab.png" alt="The Overview tab on a phone — fictional sm answers" width="960">
+
+The Overview tab on a phone — fictional sm answers
+
+<img src="docs/assets/screenshots/phone-events-tab.png" alt="The Events tab: the releases that went live — fictional sm answers" width="960">
+
+The Events tab: the releases that went live — fictional sm answers
+
 <img src="docs/assets/screenshots/today-sm.png" alt="Releases, merge queue, CI runners and activity on Today — fictional sm answers" width="960">
 
 Releases, merge queue, CI runners and activity on Today — fictional sm answers
@@ -118,10 +131,6 @@ Releases, merge queue, CI runners and activity on Today — fictional sm answers
 <img src="docs/assets/screenshots/phone-today-sm.png" alt="The cards on a phone, each opening its own tab — fictional sm answers" width="960">
 
 The cards on a phone, each opening its own tab — fictional sm answers
-
-<img src="docs/assets/screenshots/phone-activity-tab.png" alt="The Activity tab: today, this week and 14 days of merges and closed beads — fictional sm answers" width="960">
-
-The Activity tab: today, this week and 14 days of merges and closed beads — fictional sm answers
 
 <img src="docs/assets/screenshots/runners-tab.png" alt="The Runners tab: speed gain, VM hosts, waits and job history — fictional sm answers" width="960">
 

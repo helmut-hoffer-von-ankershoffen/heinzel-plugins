@@ -1,0 +1,51 @@
+{
+ "hosts": [
+  {
+   "name": "mini",
+   "slots": 2,
+   "availability": "busy",
+   "roles": [
+    "runner-ci"
+   ],
+   "reasons": [],
+   "vms": [
+    {
+     "name": "vm-a",
+     "job": "unit tests"
+    },
+    {
+     "name": "vm-b",
+     "job": ""
+    }
+   ]
+  },
+  {
+   "name": "pro",
+   "slots": 2,
+   "availability": "idle",
+   "roles": [
+    "runner-ci"
+   ],
+   "reasons": [
+    "memory: not enough available for another VM"
+   ],
+   "vms": [
+    {
+     "name": "vm-c",
+     "job": ""
+    }
+   ]
+  },
+  {
+   "name": "air",
+   "slots": 2,
+   "availability": "offline",
+   "roles": [
+    "runner-ci"
+   ],
+   "reasons": [],
+   "error": "no answer over ssh",
+   "vms": []
+  }
+ ]
+}

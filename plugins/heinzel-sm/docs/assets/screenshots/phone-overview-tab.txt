@@ -1,0 +1,158 @@
+Skip to content
+M
+Overview
+
+Steuermaschine
+
+Overview
+Releases
+Queue
+Activity
+Runners
+Events
+Chat
+
+▲ Attention Core 1.4.2 live for 20 min. Core 1.4.3, candidate CI releasing.
+
+Merging is blocked: merge freeze is on.
+
+● All sources fresh, oldest under 1 min old
+Throughput
+7 d
+30 d
+90 d
+ⓘ
+
+0.5 releases/day
+
+3 live in 6 days, history starts 9 Jan
+
+9 Jan
+15 Jan
+Lead time
+7 d
+30 d
+90 d
+ⓘ
+
+1 h 20 min cut to live
+
+Wait for the cut: about 1 d 12 h, an estimate (half the median gap of 3 d).
+
+Cut to live: 1 h 20 min, median of 3 measured.
+
+Merge times are not measured yet, so the sum is not shown.
+
+Quality
+ⓘ
+
+8 open bugs
+
+P0 and P1 bugs: not available yet (sm gives priority and type apart, not crossed).
+
+Open tickets of any type: 0 P0, 3 P1.
+
+Releases accepted: 2 of 3 (the last 4).
+
+Events
+↗
+Thu 10:45 AM
+●
+Core 1.4.2 live
+Mon 01:00 PM
+●
+Core 1.4.1 live
+Fri 10:00 AM
+●
+Core 1.3.9 live
+Delivery
+↗
+Core
+3 PRs open, 1 need work
+Merged, not released
+not available yet
+Needs merge times from git.
+Next
+1.4.3, candidate CI
+Live
+1.4.2
+live for 20 min
+sm
+0 PRs open
+Merged, not released
+not available yet
+Next
+not available yet
+Live
+not available yet
+Plugins
+1 PRs open, 1 need work
+Merged, not released
+not available yet
+Next
+not available yet
+Live
+not available yet
+Runners
+↗
+
+30 cores: 8 in a job, 0 in idle VMs, 8 held, 0 free to start a VM.
+
+mini
+▲ gated
+CI · release
+▲ image hz-golden-v6, behind hz-golden-v7
+memory: 6 GB free, needs 12
+cores
+VM 1
+VM 2
+host
+memory
+VM 1
+VM 2
+macOS
+pro
+● busy
+CI · release
+image hz-golden-v7
+cores
+VM 1
+VM 2
+host
+memory
+VM 1
+VM 2
+macOS
+air
+■ offline
+CI
+ssh unreachable
+cores
+VM 1
+VM 2
+memory
+VM 1
+VM 2
+macOS
+in a job
+VM idle
+free
+held
+not known
+host
+
+Squares show what VMs reserve, not measured load. Sizes are from config until sm reports them.
+
+Next
+Core release
+● 1.4.3, candidate CI ›
+Pull request 2041
+merged in about 31 min once main is green ›
+Pull request plugins #87
+merged in about 1 h 15 min once main is green ›
+v0.9.83
+Updates, off
+0
+System health, warning
+?
+Background service not installed, off

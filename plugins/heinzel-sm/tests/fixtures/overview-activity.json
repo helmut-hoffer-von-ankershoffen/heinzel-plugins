@@ -1,0 +1,31 @@
+{
+ "beads": {
+  "open_by_kind": {
+   "bug": 7,
+   "feature": 3
+  },
+  "open_by_priority": {
+   "P0": 2,
+   "P1": 5
+  }
+ },
+ "prs": {
+  "open_list": [
+   {
+    "repo": "example-org/heinzel",
+    "number": 57,
+    "state": "ready"
+   },
+   {
+    "repo": "example-org/heinzel-plugins",
+    "number": 9,
+    "state": "needs work"
+   },
+   {
+    "repo": "example-org/steuermaschine",
+    "number": 3,
+    "state": "ready"
+   }
+  ]
+ }
+}

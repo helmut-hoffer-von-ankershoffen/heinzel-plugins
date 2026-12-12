@@ -25,8 +25,8 @@ from heinzel import (
 )
 from rich.table import Table
 
-from heinzel_sm import _present, _read, _snapshot
-from heinzel_sm._models import Activity, Page, Queue, Releases, Runners, SmSettings
+from heinzel_sm import _overview, _present, _read, _snapshot
+from heinzel_sm._models import Activity, Overview, Page, Queue, Releases, Runners, SmSettings
 from heinzel_sm._sm import (
     Answer,
     Runner,
@@ -64,8 +64,12 @@ class SmService:
         return self._stale(_read.runners(self.client, self.settings.runner_label))
 
     def activity(self) -> Activity:
-        """Pull request and bead statistics and the 14-day trend."""
+        """Pull request and ticket statistics and the 14-day trend."""
         return self._stale(_read.activity(self.client))
+
+    def overview(self) -> Overview:
+        """The Overview: verdict, three numbers, delivery matrix, runner squares, next and events."""
+        return _overview.build(self.client, self.settings, now())
 
 
 def now() -> datetime:
@@ -103,7 +107,7 @@ def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run) -> lis
 
 module.service(SmService)
 
-TABS = ("releases", "queue", "activity", "runners", "chat")
+TABS = ("overview", "releases", "queue", "activity", "runners", "events", "chat")
 ROUTES = {name: f"/plugins/sm/{name}" for name in TABS}
 """Each tab's page; a Today card's Open button goes to its own tab."""
 
@@ -140,8 +144,40 @@ def runners(service: SmService) -> Runners:
 
 @module.operation(render=lambda value: render(_present.activity_page(value)), audience="everyday")
 def activity(service: SmService) -> Activity:
-    """Show pull requests merged and opened today and this week, open ones by state, and bead flow and backlog."""
+    """Show pull requests merged and opened today and this week, open ones by state, and ticket flow and backlog."""
     return service.activity()
+
+
+def render_overview(value: Overview) -> Table:
+    """The Overview in the terminal: the verdict, the delivery matrix and the sources' freshness."""
+    table = Table("Overview", value.verdict.sentence)
+    for detail in value.verdict.details:
+        table.add_row("Note", detail)
+    for row in value.delivery:
+        table.add_row(
+            row.product, f"merged, not released: {row.merged.text}; next: {row.next.text}; live: {row.live.text}"
+        )
+    for source in value.sources:
+        table.add_row(source.name, f"{source.state}, {source.age}")
+    return table
+
+
+@module.operation(render=render_overview, audience="everyday")
+def overview(service: SmService) -> Overview:
+    """Show what you can use now, the next release, three numbers, the delivery per product and the runners."""
+    return service.overview()
+
+
+@module.operation(name="overview-page", audience="expert")
+def overview_page(service: SmService) -> Overview:
+    """The Overview tab as data."""
+    return service.overview()
+
+
+@module.operation(name="events-page", audience="expert")
+def events_page(service: SmService) -> Overview:
+    """The Events tab as data: releases that went live, newest first."""
+    return service.overview()
 
 
 @module.operation(audience="expert")
@@ -226,16 +262,18 @@ def runners_card(value: Runners) -> GraphicWidget | CardWidget:
     source="activity", name="activity", refresh="5m", order=653, menu_bar="medium", detail=ROUTES["activity"]
 )
 def activity_card(value: Activity) -> GraphicWidget | CardWidget:
-    """Pull requests merged and opened, open ones by state, bead flow today and the oldest P0 or P1."""
+    """Pull requests merged and opened, open ones by state, ticket flow today and the oldest P0 or P1."""
     return _present.aged(_present.activity_widget(value), value.read_at, now(), value.stale_minutes)
 
 
 VIEWS = Path(__file__).parent / "views"
 for _name, _title, _source, _refresh in (
+    ("overview", "Overview", "overview_page", 60),
     ("releases", "Releases", "releases_page", 60),
     ("queue", "Merge queue", "queue_page", 60),
     ("activity", "Activity", "activity_page", 300),
     ("runners", "Runners", "runners_page", 60),
+    ("events", "Events", "events_page", 60),
     ("chat", "Chat", "chat_page", 3600),
 ):
     module.view(
@@ -254,7 +292,7 @@ module.nav(
     title="Steuermaschine",
     icon="rocket",
     settings=NavSettings(sections=("sm",), group="computer"),
-    sidebar=Navigate(path=ROUTES["releases"]),
+    sidebar=Navigate(path=ROUTES["overview"]),
     order=650,
 )
 
@@ -269,4 +307,4 @@ def tools(settings: SmSettings) -> list[Check]:
     return [Check(name="sm", status=Status.UP, detail=" ".join(command))]
 
 
-__all__ = ["Activity", "Page", "Queue", "Releases", "Runners", "SmService", "SmSettings", "module"]
+__all__ = ["Activity", "Overview", "Page", "Queue", "Releases", "Runners", "SmService", "SmSettings", "module"]
