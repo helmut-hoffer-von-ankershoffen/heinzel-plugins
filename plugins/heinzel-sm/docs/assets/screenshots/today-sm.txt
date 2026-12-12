@@ -30,12 +30,12 @@ Main CI red
 End-to-end web-3 (ubuntu-24.04), CI OK
 Main-red advice
 no override: main's failing job End-to-end web-3 (ubuntu-24.04) is not infrastr…
-ETA: all merged in about 75 min after the blocker clears
+ETA: all merged in about 1 h 15 min after the blocker clears
 merged 5 in 24 h, 31 in 7 days · median 48 min queued to merged
 2041 · queued · ETA 31 min · green 22 min
-not armed: main's latest run is not green; only a PR that fixes it is armed
-plugins #87 · queued · ETA 75 min · green 81 min
-not armed: checks not settled
+waits until main is fixed
+plugins #87 · queued · ETA 1 h 15 min · green 81 min
+auto-merge not set: checks not settled
 sm #12 · needs work
 behind main: update it, then ship the new head
 CI runners

@@ -20,6 +20,7 @@ from heinzel_sm._models import (
     Runner,
     Runners,
     Series,
+    Stage,
     ThisHost,
     Tone,
     Wait,
@@ -27,6 +28,7 @@ from heinzel_sm._models import (
     image_note,
     newest_image,
 )
+from heinzel_sm._overview import plain_blocker, short_repo, words
 
 TEXT = 80
 VALUE = 16
@@ -68,6 +70,23 @@ def _known(value: Releases, version: str | None) -> str:
     if version is None and value.unread:
         return UNKNOWN
     return _v(version)
+
+
+def when(text: str) -> str:
+    """An ISO time of sm as `12 Dec 17:03` in this Mac's time; anything else stays as it is."""
+    try:
+        found = datetime.fromisoformat(text)
+    except ValueError:
+        return text
+    return f"{found.astimezone():%-d %b %H:%M}" if found.tzinfo else text
+
+
+def _took(start: str, end: str) -> str:
+    try:
+        minutes = (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds() / 60
+    except (ValueError, TypeError):
+        return ""
+    return f"took {words(minutes)}" if minutes >= 0 else ""
 
 
 def problem_card(title: str, problem: Problem) -> CardWidget:
@@ -131,6 +150,85 @@ def _version_row(value: Releases, label: str, version: str | None, detail: str, 
     return PageRow(label=label, value=_v(version), detail=detail, tone=tone)
 
 
+STAGE_TONES: dict[str, Tone] = {"success": "ok", "published": "ok", "merged": "ok", "failure": "bad"}
+SHARD = "shard "
+
+
+def _stage_row(stage: Stage) -> PageRow:
+    detail = " · ".join(part for part in (when(stage.end) if stage.end else "", _took(stage.start, stage.end)) if part)
+    result = stage.result or "not yet"
+    tone = STAGE_TONES.get(result.split()[0], "neutral")
+    return PageRow(label=stage.name, value=result, detail=detail or None, tone=tone)
+
+
+def _stage_rows(stages: list[Stage]) -> list[PageRow]:
+    """Each stage; the acceptance shards that passed are one line, so only a failing one takes room."""
+    shards = [stage for stage in stages if stage.name.startswith(SHARD)]
+    rows = [_stage_row(stage) for stage in stages if not stage.name.startswith(SHARD)]
+    if shards:
+        other = [stage for stage in shards if stage.result != "success"]
+        passed = len(shards) - len(other)
+        rows.append(
+            PageRow(
+                label="Acceptance shards",
+                value=f"{passed} of {len(shards)} passed",
+                tone="ok" if not other else "warn",
+            )
+        )
+        rows += [_stage_row(stage.model_copy(update={"name": stage.name.removeprefix(SHARD)})) for stage in other]
+    return rows
+
+
+def _tail_row(version: str, state: str) -> PageRow:
+    words_of = state.replace("NOT ACCEPTED", "not accepted").replace("ACCEPTED", "accepted")
+    tone: Tone = "ok" if words_of == "accepted" else "warn" if words_of.startswith("not") else "neutral"
+    return PageRow(label=_v(version), value=words_of, tone=tone)
+
+
+CHAIN = re.compile(r"^CI release chain: run \d+ (?P<what>[^:]+): (?P<result>\w+)(?P<steps>.*)$")
+SHOUTED = re.compile(r"\b[A-Z]{2,}(?:[_-][A-Z]+)+\b")
+"""A state code such as `IN_BETA_TESTING` or `NOT-CLEAN`."""
+
+
+def _ios_line(text: str) -> str:
+    """The TestFlight state of the newest build; builds it superseded say nothing any more."""
+    parts = [part.removeprefix("ios: ") for part in text.split("; ios: ") if " superseded by " not in part]
+    said = "; ".join(parts) or text
+    return SHOUTED.sub(lambda found: found[0].lower().replace("_", " ").replace("-", " "), said)
+
+
+def _note_row(line: str) -> PageRow:
+    if found := CHAIN.match(line):
+        steps = [step.strip() for step in found["steps"].split("·") if step.strip()]
+        failed = found["result"] == "failure"
+        return PageRow(
+            label="Release CI",
+            value=f"{found['what']} {'failed' if failed else found['result']}",
+            detail=", ".join(steps) or None,
+            tone="warn" if failed else "neutral",
+        )
+    if line.startswith("ios: "):
+        return PageRow(label="iOS", value=_ios_line(line.removeprefix("ios: ")))
+    return PageRow(label="Note", value=line)
+
+
+def _note_rows(notes: list[str]) -> list[PageRow]:
+    """The lines from sm: indented ones belong to the line above, and "no release in flight" is already the headline."""
+    joined: list[str] = []
+    for note in notes:
+        if note.startswith(" ") and joined:
+            joined[-1] += f" · {note.strip()}"
+        elif note.strip() != "no release in flight":
+            joined.append(note)
+    return [_note_row(line) for line in joined]
+
+
+def _live_row(value: Releases) -> PageRow:
+    if value.live is None and not value.unread:
+        return PageRow(label="Live", value="not recorded", detail="Live version not recorded on this Mac")
+    return _version_row(value, "Live", value.live, "Running on the Mini", _live_tone(value))
+
+
 def releases_page(value: Releases) -> Page:
     """Everything sm says about the releases, on one page."""
     commands = ["sm why", "sm release", *([f"sm why {value.newest}"] if value.newest else [])]
@@ -157,20 +255,20 @@ def releases_page(value: Releases) -> Page:
                 rows=[
                     _version_row(value, "Published", value.published, "Tagged and released", "neutral"),
                     PageRow(label="Accepted", value=_v(value.accepted), detail="Release tail accepted"),
-                    _version_row(value, "Live", value.live, "Running on the Mini", _live_tone(value)),
+                    _live_row(value),
                 ],
             ),
             PageSection(
                 title=f"Stages of {_v(value.newest)}",
-                rows=[
-                    PageRow(label=stage.name, value=stage.result or NONE, detail=stage.end or None)
-                    for stage in value.stages
-                ],
+                rows=_stage_rows(value.stages),
                 empty=f"Not read: {value.unread}" if value.unread else "sm reports no stages.",
             ),
             PageSection(
-                title="From sm", rows=[PageRow(label="Note", value=note) for note in value.notes], empty="No notes."
+                title="Recent releases",
+                rows=[_tail_row(version, state) for version, state in value.recent],
+                empty="sm reports no release.",
             ),
+            PageSection(title="From sm", rows=_note_rows(value.notes), empty="No notes."),
         ],
     )
 
@@ -248,11 +346,43 @@ def _entry(item: QueueItem, eta: str = "") -> ListEntry:
     text, reason = " · ".join(part for part in (item.key, item.state, eta) if part), item.reason
     if match := GREEN_FOR.match(reason):
         text, reason = f"{text} · green {match['age']}", match["why"]
+    reason = plain_reason(reason) if reason else ""
     return ListEntry(
         text=clip(text, TEXT),
         detail=clip(reason, TEXT) if reason else None,
         tone="neutral" if item.state == "queued" else "warn",
     )
+
+
+HEX = re.compile(r" ?\(?\b(?=[0-9a-f]*[0-9])(?=[0-9]*[a-f])[0-9a-f]{8,40}\b\)?")
+FAILING = re.compile(r"^checks (?!pending)(?P<checks>[^;]+?)(?:; (?:tests .*|no failing test found in the log))?$")
+
+
+REASONS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(
+            r"^BLOCKED with green checks for (?P<age>[^:]+): required check contexts missing from the PR rollup: "
+            r"(?P<missing>[^;]+).*$"
+        ),
+        r"blocked for \g<age> though checks are green: GitHub is missing the required check \g<missing>",
+    ),
+    (re.compile(r"^.*is diverged against main.*$"), "main moved on: update the branch and let CI test it again"),
+    (re.compile(r"^.*main's latest run is not green.*$"), "waits until main is fixed"),
+    (re.compile(r"^.*(required checks not green: )"), r"\1"),
+    (FAILING, r"failing checks: \g<checks>"),
+    (re.compile(r"^(checks pending.*)$"), r"\1"),
+)
+"""sm's known reasons as patterns, each with its words; the first that fits wins."""
+
+
+def plain_reason(text: str) -> str:
+    """The reason from sm without commit ids, test ids and rule names: what holds it and what to do."""
+    if match := GREEN_FOR.match(text):
+        return f"checks green, unmerged for {match['age']}: {plain_reason(match['why'])}"
+    for pattern, said in REASONS:
+        if pattern.search(text):
+            return pattern.sub(said, text)
+    return HEX.sub("", text).replace("not armed: ", "auto-merge not set: ")
 
 
 def queue_widget(value: Queue) -> ListWidget | CardWidget:
@@ -270,10 +400,8 @@ def queue_widget(value: Queue) -> ListWidget | CardWidget:
         entries.append(ListEntry(text="Merge freeze is on", tone="warn"))
     if value.advice:
         entries.append(ListEntry(text="Main-red advice", detail=clip(value.advice[0], TEXT), tone="warn"))
-    if words := _eta_words(value):
-        entries.append(
-            ListEntry(text=clip(f"ETA: {words}", TEXT), detail=clip(_stats_words(value) or "", TEXT) or None)
-        )
+    if text := _eta_words(value):
+        entries.append(ListEntry(text=clip(f"ETA: {text}", TEXT), detail=clip(_stats_words(value) or "", TEXT) or None))
     entries += [_entry(item, _eta_of(value, item.key)) for item in value.items[: LIST_ITEMS - len(entries)]]
     if not value.items:
         entries.append(ListEntry(text="Nothing queued", tone="ok"))
@@ -282,58 +410,83 @@ def queue_widget(value: Queue) -> ListWidget | CardWidget:
 
 def _eta_rows(value: Queue) -> list[PageRow]:
     rows: list[PageRow] = []
-    if words := _eta_words(value):
+    if text := _eta_words(value):
         basis = value.eta.basis if value.eta else ""
-        rows.append(PageRow(label="Queue", value=words, detail=basis or None))
+        rows.append(
+            PageRow(label="Queue", value=text, detail="Estimate from the last 7 days' CI times" if basis else None)
+        )
     if value.stats is not None:
         rows.append(PageRow(label="Merged", value=_stats_words(value) or NONE))
         rows.append(PageRow(label="In queue", value=f"{value.stats.queued} queued, {value.stats.needs_work} need work"))
-        rows += [PageRow(label="Blocker", value=blocker, tone="warn") for blocker in value.stats.blockers]
+        green = value.main is not None and value.main.last_completed == "green"
+        rows += [
+            PageRow(label="Blocker", value=plain_blocker(blocker, green), tone="warn")
+            for blocker in value.stats.blockers
+        ]
+    return rows
+
+
+def _pr_label(item: QueueItem) -> str:
+    return f"{short_repo(item.repo)} #{item.number}" if item.repo and item.number else item.key
+
+
+def _pr_row(value: Queue, item: QueueItem) -> PageRow:
+    eta = _eta_of(value, item.key)
+    reason = plain_reason(item.reason) if item.reason else ""
+    return PageRow(
+        label=_pr_label(item),
+        value=" · ".join(part for part in (item.state, eta) if part),
+        detail=" · ".join(part for part in (item.title, reason) if part) or None,
+        tone="neutral" if item.state == "queued" else "warn",
+        href=item.url or None,
+    )
+
+
+def _main_rows(value: Queue) -> list[PageRow]:
+    rows: list[PageRow] = []
+    if value.main is not None:
+        rows.append(PageRow(label="CI", value=_main_line(value), tone=MAIN_TONE[value.main.state]))
+        if value.main.run is not None:
+            repo = next((item.repo for item in value.items if item.repo.endswith("/heinzel")), "")
+            rows.append(
+                PageRow(
+                    label="Run",
+                    value="open on GitHub" if repo else str(value.main.run),
+                    detail=f"commit {value.main.head[:8]}" if value.main.head else None,
+                    href=f"https://github.com/{repo}/actions/runs/{value.main.run}" if repo else None,
+                )
+            )
+        rows += [PageRow(label="Failing", value=job, tone="bad") for job in value.main.failing]
+    rows.append(
+        PageRow(label="Merge freeze", value="on" if value.freeze else "off", tone="warn" if value.freeze else "ok")
+    )
     return rows
 
 
 def queue_page(value: Queue) -> Page:
-    """The queue with every reason in full, main's CI and the advice."""
+    """The queue with every reason in words, main's CI and the advice."""
     commands = ["sm why", "sm queue list", "sm why main"]
     if value.problem is not None:
         return problem_page(QUEUE, value.problem, commands)
-    main: list[PageRow] = []
-    if value.main is not None:
-        main.append(PageRow(label="CI", value=_main_line(value), tone=MAIN_TONE[value.main.state]))
-        if value.main.run is not None:
-            main.append(PageRow(label="Run", value=str(value.main.run), detail=value.main.head or None))
-        main += [PageRow(label="Failing", value=job, tone="bad") for job in value.main.failing]
-    main.append(
-        PageRow(label="Merge freeze", value="on" if value.freeze else "off", tone="warn" if value.freeze else "ok")
-    )
+    held = bool(value.stats and value.stats.blockers)
+    green = value.main is not None and value.main.last_completed == "green"
+    advice = [PageRow(label="Advice", value=HEX.sub("", line), tone="warn") for line in value.advice]
     return Page(
         title=QUEUE,
-        headline=f"{len(value.items)} in the queue · {_main_line(value)}",
-        tone=_queue_tone(value),
-        summary=_summary(this_host_line(value.this_host), value.verdict),
+        headline=f"{len(value.items)} in the queue · {_main_line(value)}" + (" · merging held" if held else ""),
+        tone="warn" if held and _queue_tone(value) != "bad" else _queue_tone(value),
+        summary=_summary(this_host_line(value.this_host)),
         read_at=value.read_at,
         commands=commands,
         sections=[
-            PageSection(title="main", rows=main),
-            *([PageSection(title="Expected and stats", rows=_eta_rows(value))] if value.eta or value.stats else []),
-            PageSection(
-                title="Main-red advice",
-                rows=[PageRow(label="Advice", value=line, tone="warn") for line in value.advice],
-                empty="No advice: main is not held red.",
-            ),
             PageSection(
                 title="Pull requests",
-                rows=[
-                    PageRow(
-                        label=item.key,
-                        value=item.state,
-                        detail=" · ".join(part for part in (_eta_of(value, item.key), item.reason) if part) or None,
-                        tone="neutral" if item.state == "queued" else "warn",
-                    )
-                    for item in value.items
-                ],
+                rows=[_pr_row(value, item) for item in value.items],
                 empty="Nothing is queued.",
             ),
+            *([PageSection(title="Expected and stats", rows=_eta_rows(value))] if value.eta or value.stats else []),
+            PageSection(title="main", rows=_main_rows(value)),
+            *([PageSection(title="Main-red advice", rows=advice)] if advice or not green else []),
         ],
     )
 
@@ -344,7 +497,7 @@ def queue_page(value: Queue) -> Page:
 def _minutes(value: float | None) -> str:
     if value is None:
         return NONE
-    return f"{value * 60:.0f} s" if value < 1 else f"{value:.0f} min"
+    return f"{value * 60:.0f} s" if value < 1 else words(value)
 
 
 def _runners_tone(value: Runners) -> Tone:
@@ -433,13 +586,18 @@ def _wait_row(label: str, wait: Wait | None) -> PageRow:
 
 def _job_row(job: Job) -> PageRow:
     took = _minutes(job.minutes)
-    waited = f"waited {_minutes(job.wait_minutes)}" if job.wait_minutes is not None else ""
-    where = job.runner or job.label
+    waited = f"waited {_minutes(job.wait_minutes)}" if job.wait_minutes else ""
+    parts = (
+        short_repo(job.repo),
+        job.host or job.runner or job.label,
+        when(job.started) if job.started else "",
+        f"took {took}" if took != NONE else "",
+        waited,
+    )
     return PageRow(
         label=job.job,
         value=job.conclusion or NONE,
-        detail=" · ".join(part for part in (job.repo, where, job.started, took if took != NONE else "", waited) if part)
-        or None,
+        detail=" · ".join(part for part in parts if part) or None,
         tone=CONCLUSION_TONES.get(job.conclusion, "neutral"),
     )
 
@@ -466,20 +624,58 @@ def _runner_row(runner: Runner) -> PageRow:
 
 
 def _host_row(host: Host, latest: str) -> PageRow:
-    """One Mac: its availability and why (online, idle, busy, gated with the reason, offline)."""
+    """One Mac: its availability, how many VMs are up, and why not more (gated, offline, a second VM not fitting)."""
     state = host.availability or "online"
     roles = ", ".join(ROLE_WORDS.get(role, role) for role in host.roles)
     busy = f" {host.busy_slots}/{host.slots}" if state == "busy" and host.busy_slots is not None and host.slots else ""
-    why = "; ".join(host.reasons or ([host.error] if host.error else []))
+    full = host.slots is not None and len(host.vms) >= host.slots
+    fine = full and state not in ("gated", "offline") and not host.error
+    why = "" if fine else "; ".join(host.reasons or ([host.error] if host.error else []))
     image, behind = host_image(host, latest)
-    parts = [roles, f"{host.slots} slots" if host.slots else "", image, why, *host.warnings]
+    parts = [
+        roles,
+        f"{len(host.vms)} of {host.slots} VMs up" if host.slots and state != "offline" and not host.error else "",
+        image,
+        "supervisor down" if host.supervisor == "down" else "",
+        "" if host.disk_gb is None else f"{host.disk_gb:.0f} GB free",
+        why,
+        *host.warnings,
+    ]
     tone = AVAILABILITY_TONES.get(state, "neutral")
     return PageRow(
         label=host.name,
         value=state + busy + (" · old image" if behind else ""),
         detail=" · ".join(part for part in parts if part) or None,
-        tone="warn" if behind and tone != "bad" else tone,
+        tone="bad" if host.supervisor == "down" else "warn" if behind and tone != "bad" else tone,
     )
+
+
+def _vm_rows(hosts: list[Host], latest: str) -> list[PageRow]:
+    rows: list[PageRow] = []
+    for host in hosts:
+        for number, vm in enumerate(host.vms, 1):
+            note, behind = image_note(vm.golden, latest)
+            up = f"up {_minutes(vm.age_minutes)}" if vm.age_minutes is not None else ""
+            rows.append(
+                PageRow(
+                    label=f"{host.name} VM {number}",
+                    value=vm.job or "idle",
+                    detail=" · ".join(part for part in (up, note) if part) or None,
+                    tone="warn" if behind else "ok" if vm.job else "neutral",
+                )
+            )
+    return rows
+
+
+def _registration_rows(runners: list[Runner]) -> list[PageRow]:
+    """One line for the runners that are fine; only an offline registration is listed by name."""
+    offline = [runner for runner in runners if runner.status != "online"]
+    if not runners:
+        return []
+    online = len(runners) - len(offline)
+    busy = sum(runner.busy for runner in runners if runner.status == "online")
+    summary = PageRow(label="Registered", value=f"{online} online, {busy} busy", tone="warn" if offline else "ok")
+    return [summary, *(_runner_row(runner) for runner in offline)]
 
 
 def runners_page(value: Runners) -> Page:
@@ -489,44 +685,15 @@ def runners_page(value: Runners) -> Page:
         return problem_page("Runners", value.problem, commands)
     speed = _speed_rows(value)
     latest = newest_image(value.hosts, value.golden_latest)
-    hosts = [
-        PageSection(
-            title=f"{host.name} · VMs",
-            rows=[
-                PageRow(
-                    label=vm.name,
-                    value=vm.job or "idle",
-                    detail=" · ".join(
-                        part
-                        for part in (
-                            f"up {_minutes(vm.age_minutes)}" if vm.age_minutes is not None else "",
-                            image_note(vm.golden, latest)[0],
-                        )
-                        if part
-                    )
-                    or None,
-                    tone="warn" if image_note(vm.golden, latest)[1] else "ok" if vm.job else "neutral",
-                )
-                for vm in host.vms
-            ]
-            + [
-                PageRow(
-                    label="Supervisor",
-                    value=host.supervisor or NONE,
-                    tone="ok" if host.supervisor == "up" else "bad" if host.supervisor == "down" else "neutral",
-                ),
-                *([PageRow(label="Not read", value=host.error, tone="warn")] if host.error else []),
-                PageRow(label="Free disk", value=NONE if host.disk_gb is None else f"{host.disk_gb:.0f} GB"),
-            ],
-        )
-        for host in value.hosts
-    ]
     return Page(
         title="Runners",
         headline=f"{sum(r.status == 'online' for r in value.runners)} of {len(value.runners)} online · "
         + _runners_line(value),
         tone=_runners_tone(value),
-        summary=this_host_line(value.this_host),
+        summary=_summary(
+            this_host_line(value.this_host),
+            f"{value.jobs_failed} of {value.jobs_total} jobs failed in 24 h" if value.jobs_failed else None,
+        ),
         read_at=value.read_at,
         commands=commands,
         sections=[
@@ -538,15 +705,17 @@ def runners_page(value: Runners) -> Page:
             *([PageSection(title="Speed gain, last 7 days", rows=speed)] if speed else []),
             PageSection(
                 title="Self-hosted runners",
-                rows=[_runner_row(runner) for runner in value.runners],
+                rows=_registration_rows(value.runners),
                 empty="sm reports no self-hosted runner.",
             ),
-            *hosts,
+            PageSection(title="VMs", rows=_vm_rows(value.hosts, latest), empty="No VM is up."),
             PageSection(
                 title=f"Running now on {value.label} and {value.label}-ci",
                 rows=[
                     PageRow(
-                        label=job.job, value=job.repo or NONE, detail=f"since {job.started}" if job.started else None
+                        label=job.job,
+                        value=short_repo(job.repo) or NONE,
+                        detail=f"since {when(job.started)}" if job.started else None,
                     )
                     for job in value.jobs_now
                 ],
@@ -580,7 +749,7 @@ def runners_page(value: Runners) -> Page:
                         f"{value.jobs_cancelled} cancelled",
                         tone="warn" if value.jobs_failed else "ok",
                     ),
-                    *[_job_row(job) for job in value.recent[:RECENT_JOBS]],
+                    *[_job_row(job) for job in value.recent if job.conclusion != "skipped"][:RECENT_JOBS],
                 ],
             ),
         ],
@@ -676,10 +845,11 @@ def activity_page(value: Activity) -> Page:
         PageRow(
             label="Closed", value=f"{value.beads_closed_today} today", detail=f"{value.beads_closed_week} this week"
         ),
-        *[
-            PageRow(label=f"Open {name}", value=str(count), tone="bad" if name == "P0" and count else "neutral")
-            for name, count in sorted(value.open_by_priority.items())
-        ],
+        PageRow(
+            label="Open by priority",
+            value=" · ".join(f"{name} {count}" for name, count in sorted(value.open_by_priority.items())) or NONE,
+            tone="bad" if _p(value, "P0") else "neutral",
+        ),
         PageRow(
             label="Open by type",
             value=", ".join(
@@ -699,8 +869,9 @@ def activity_page(value: Activity) -> Page:
         )
     return Page(
         title=ACTIVITY,
-        headline=f"{value.merged_today} merged and {value.opened_today} opened today",
-        tone="bad" if _p(value, "P0") else "ok",
+        headline=f"{value.merged_today} merged and {value.opened_today} opened today"
+        + (f" · {_p(value, 'P0')} open P0" if _p(value, "P0") else ""),
+        tone="warn" if _p(value, "P0") else "ok",
         summary=_urgent_line(value),
         read_at=value.read_at,
         commands=commands,
@@ -736,13 +907,14 @@ def activity_page(value: Activity) -> Page:
                 title="Per repository",
                 rows=[
                     PageRow(
-                        label=row.repo,
+                        label=short_repo(row.repo),
                         value=f"{row.merged_today} merged today, {row.merged_week} this week",
                         detail=f"PRs: {row.opened_today} opened today, {row.ready} ready, {row.needs_work} need work, "
-                        f"{row.held} held · tickets: {row.beads_open} open, +{row.beads_opened_today} "
-                        f"-{row.beads_closed_today} today",
+                        f"{row.held} held · tickets: {row.beads_open} open, {row.beads_opened_today} opened, "
+                        f"{row.beads_closed_today} closed today",
                     )
                     for row in value.repos
+                    if row.merged_week or row.opened_today or row.ready or row.needs_work or row.held or row.beads_open
                 ],
                 empty="sm reports no repository.",
             ),
@@ -750,7 +922,7 @@ def activity_page(value: Activity) -> Page:
                 title="Open pull requests",
                 rows=[
                     PageRow(
-                        label=f"{pr.repo} #{pr.number}",
+                        label=f"{short_repo(pr.repo)} #{pr.number}",
                         value=pr.state or NONE,
                         detail=" · ".join(part for part in (pr.title, pr.why) if part) or None,
                         tone="ok" if pr.state == "ready" else "warn" if pr.state == "needs work" else "neutral",
@@ -761,16 +933,6 @@ def activity_page(value: Activity) -> Page:
                 empty="No open pull request.",
             ),
         ],
-    )
-
-
-def chat_page() -> Page:
-    """The Chat tab, until the design of hz to sm to a Claude session is settled."""
-    return Page(
-        title="Chat",
-        headline="Chat with sm is coming",
-        summary="This tab will talk to sm through a Claude session; its design is being worked out.",
-        commands=[],
     )
 
 

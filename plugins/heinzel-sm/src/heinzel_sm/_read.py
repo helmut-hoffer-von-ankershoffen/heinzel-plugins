@@ -38,6 +38,7 @@ ADVICE = "advice: "
 OVERRIDE = "OVERRIDE main-red"
 PUBLISHED = "tag and release"
 LIVE = "Mini follow"
+RECENT_RELEASES = 8
 IN_QUEUE = ("queued", "needs work")
 """Queue-list states still in the queue; the list also keeps every merged entry."""
 
@@ -75,7 +76,12 @@ def tails(data: dict[str, Any]) -> dict[str, str]:
 def stages(data: dict[str, Any]) -> list[Stage]:
     """The stages of `sm why VERSION`."""
     return [
-        Stage(name=str(stage.get("name", "")), result=str(stage.get("result") or ""), end=str(stage.get("end") or ""))
+        Stage(
+            name=str(stage.get("name", "")).strip(),  # sm indents the shards under acceptance
+            result=str(stage.get("result") or ""),
+            start=str(stage.get("start") or ""),
+            end=str(stage.get("end") or ""),
+        )
         for stage in map(_dict, _list(data.get("stages")))
         if stage.get("name")
     ]
@@ -129,6 +135,7 @@ def releases(client: SmClient) -> Releases:
         blockers=blockers,
         notes=_strings(flight.get("lines")),
         newest=candidates[-1] if candidates else None,
+        recent=[(v, known[v]) for v in reversed(candidates) if v in known][:RECENT_RELEASES],
         stages=newest_stages,
         published=published,
         accepted=accepted,
@@ -158,6 +165,17 @@ def main_ci(data: dict[str, Any]) -> MainCi:
     )
 
 
+def _titles(client: SmClient) -> dict[tuple[str, int], tuple[str, str]]:
+    """Open pull requests' titles and links from the activity statistics; none when sm cannot count them."""
+    data = client.read("status", "--activity").data or {}
+    found: dict[tuple[str, int], tuple[str, str]] = {}
+    for row in map(_dict, _list(_dict(data.get("prs")).get("open_list"))):
+        number = row.get("number")
+        if isinstance(number, int):
+            found[str(row.get("repo")), number] = (str(row.get("title") or ""), str(row.get("url") or ""))
+    return found
+
+
 def queue(client: SmClient) -> Queue:
     """The queue and its reasons (`sm why`), each entry's state (`sm queue list`) and main's CI (`sm why main`)."""
     why, listed, main = client.read("why"), client.read("queue", "list"), client.read("why", "main")
@@ -179,16 +197,30 @@ def queue(client: SmClient) -> Queue:
     entries = {str(entry.get("key")): entry for entry in map(_dict, _list(listed.data.get("entries")))}
     keys = _strings(state.get("queued"))
     keys += [key for key, entry in entries.items() if entry.get("status") in IN_QUEUE and key not in keys]
-    items = [
-        QueueItem(
-            key=key,
-            state=str(entries.get(key, {}).get("status") or "queued"),
-            reason=reasons.get(key)
-            or str(entries.get(key, {}).get("wait_reason") or "")
-            or str(entries.get(key, {}).get("detail") or ""),
+    titles = _titles(client)
+    items: list[QueueItem] = []
+    seen: set[tuple[str, str]] = set()
+    for key in keys:
+        entry = entries.get(key, {})
+        repo, pr = str(entry.get("repo") or ""), str(entry.get("pr") or "")
+        if pr and (repo, pr) in seen:  # sm can hold one pull request under two keys, e.g. `1179` and `core #1179`
+            continue
+        seen.add((repo, pr))
+        number = int(pr) if pr.isdecimal() else None
+        title, url = titles.get((repo, number or 0), ("", ""))
+        if not url and repo and number:
+            url = f"https://github.com/{repo}/pull/{number}"
+        items.append(
+            QueueItem(
+                key=key,
+                state=str(entry.get("status") or "queued"),
+                reason=reasons.get(key) or str(entry.get("wait_reason") or "") or str(entry.get("detail") or ""),
+                repo=repo,
+                number=number,
+                title=title,
+                url=url,
+            )
         )
-        for key in keys
-    ]
     try:
         eta = QueueEta.model_validate(listed.data["eta"]) if isinstance(listed.data.get("eta"), dict) else None
         stats = QueueStats.model_validate(listed.data["stats"]) if isinstance(listed.data.get("stats"), dict) else None

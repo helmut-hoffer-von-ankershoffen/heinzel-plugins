@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.5
+
+The tabs read in words. A freshly started Heinzel shows the last answers at once, with their age, instead of waiting
+for sm. Queue: pull requests first, with title and link, one row each; reasons without commit and test ids; a queue
+held for an earlier failure says so beside a green main. Releases: times and durations, passed acceptance shards in one
+line, the recent releases. Runners: one line per Mac, VMs together, only offline registrations listed. Events also show
+failed runner jobs. A live version this Mac has no record of says so, never "not live". Every tab is visible on a phone. The Chat tab is
+gone: Heinzel's own chat panel reads these operations.
+
 ## 0.3.4
 
 The footer item is an icon like the other footer items, no longer a line of text. Its colour says the state, and a

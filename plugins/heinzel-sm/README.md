@@ -27,9 +27,8 @@ One page with seven tabs, each its own route under `/plugins/sm/`; each card's O
 | Merge queue | main's CI, the main-red advice, each pull request with its state and one-line reason | `queue`: every reason in full and the verdict |
 | Activity | Merged and opened today and this week, open pull requests ready, needing work or held, tickets opened and closed today, open tickets by priority and type, the oldest P0 or P1 | `activity`: per repository, a 14-day chart of merges and closed tickets, open pull requests to tap through |
 | CI runners | Runners online and busy, jobs on the runner label now, the last 24 hours, the macOS queue wait | `runners`: VMs per host, job history with durations, hosted against self-hosted waits, the 7-day speed gain |
-| — | — | `overview`, `events`: releases, delivery and runners at a glance |
+| — | — | `overview`, `events`: releases, delivery and runners at a glance; releases that went live and failed runner jobs |
 | Footer item | Health, driver, queue and release in one line; opens the Steuermaschine page | `control`: the VMs each Mac offers (read only until sm can change it) and each part's state |
-| — | — | `chat`: a placeholder |
 
 The cards are offered in the Mac's menu bar window too. The tabs need nothing from Heinzel beyond plugin SDK 1.
 

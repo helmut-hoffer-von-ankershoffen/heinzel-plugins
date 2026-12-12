@@ -18,23 +18,22 @@ Queue
 Activity
 Runners
 Events
-Control Plane
-Chat
+Control
 
 ▲ Attention 2 of 3 online · 1 busy · 2 jobs on heinzel-mac now
 
-This Mac: Air · CI runner · driver: Mini
+This Mac: Air · CI runner · driver: Mini · 3 of 41 jobs failed in 24 h
 
 Hosts
 mini
 ▲ gated · old image
-CI runner, release runner · 2 slots · image hz-golden-v6, behind hz-golden-v7 · memory: 6 GB free, needs 12
+CI runner, release runner · 0 of 2 VMs up · image hz-golden-v6, behind hz-golden-v7 · 212 GB free · memory: 6 GB free, needs 12
 pro
 busy 2/2
-CI runner, release runner · 2 slots · image hz-golden-v7
+CI runner, release runner · 2 of 2 VMs up · image hz-golden-v7 · 180 GB free
 air
 ■ offline
-CI runner · 2 slots · ssh unreachable
+CI runner · ssh unreachable
 Speed gain, last 7 days
 macOS job wait
 ● 21.7x faster (18 s vs 6 min)
@@ -43,45 +42,25 @@ Full macOS run
 ● 2.2x faster (11 min vs 24 min)
 Median run time · 148 self-hosted, 31 hosted runs
 Self-hosted runners
-runner-a
-● busy
-build-mac · self-hosted, macOS, heinzel-mac
-runner-b
-● idle
-build-mac · self-hosted, macOS, heinzel-mac
+Registered
+▲ 2 online, 1 busy
 runner-c
 ▲ offline, stale registration
 GitHub still lists this runner, but its VM is gone (drained, finished or restarted); the host's supervisor removes it at its next start · build-linux · self-hosted, linux
-mini · VMs
-Supervisor
-● up
-Free disk
-212 GB
-pro · VMs
-vm-1
+VMs
+pro VM 1
 ● macOS-specific tests
 up 12 min · image hz-golden-v7
-vm-2
+pro VM 2
 ● Test (macOS)
 up 3 min · image hz-golden-v7
-Supervisor
-● up
-Free disk
-180 GB
-air · VMs
-Supervisor
-—
-Not read
-▲ ssh unreachable
-Free disk
-—
 Running now on heinzel-mac and heinzel-mac-ci
 macOS-specific tests
-example-org/heinzel
-since 2026-01-15T10:02:00Z
+Core
+since 15 Jan 10:02
 Test (macOS, CI)
-example-org/heinzel
-since 2026-01-02T10:00:00Z
+Core
+since 2 Jan 10:00
 Waiting for a runner
 Hosted macOS now
 2 waiting
@@ -98,13 +77,13 @@ Jobs
 37 succeeded, 3 failed, 1 cancelled
 Unit
 ● success
-example-org/steuermaschine · runner-b · 2026-01-15T09:30:00Z · 3 min · waited 12 s
+sm · build-mac · 15 Jan 09:30 · took 3 min · waited 12 s
 End-to-end web-1
 ■ failure
-example-org/heinzel · runner-a · 2026-01-15T09:00:00Z · 14 min · waited 24 s
+Core · build-mac · 15 Jan 09:00 · took 14 min · waited 24 s
 macOS-specific tests
 ● success
-example-org/heinzel · GitHub Actions 12 · 2026-01-15T08:40:00Z · 21 min · waited 8 min
+Core · GitHub Actions 12 · 15 Jan 08:40 · took 21 min · waited 8 min
 v0.9.84
 Updates, off
 0
