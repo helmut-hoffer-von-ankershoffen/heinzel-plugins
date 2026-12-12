@@ -185,20 +185,48 @@ def _tail_row(version: str, state: str) -> PageRow:
     return PageRow(label=_v(version), value=words_of, tone=tone)
 
 
+CHAIN = re.compile(r"^CI release chain: run \d+ (?P<what>[^:]+): (?P<result>\w+)(?P<steps>.*)$")
+SHOUTED = re.compile(r"\b[A-Z]{2,}(?:[_-][A-Z]+)+\b")
+"""A state code such as `IN_BETA_TESTING` or `NOT-CLEAN`."""
+
+
+def _ios_line(text: str) -> str:
+    """The TestFlight state of the newest build; builds it superseded say nothing any more."""
+    parts = [part.removeprefix("ios: ") for part in text.split("; ios: ") if " superseded by " not in part]
+    said = "; ".join(parts) or text
+    return SHOUTED.sub(lambda found: found[0].lower().replace("_", " ").replace("-", " "), said)
+
+
+def _note_row(line: str) -> PageRow:
+    if found := CHAIN.match(line):
+        steps = [step.strip() for step in found["steps"].split("·") if step.strip()]
+        failed = found["result"] == "failure"
+        return PageRow(
+            label="Release CI",
+            value=f"{found['what']} {'failed' if failed else found['result']}",
+            detail=", ".join(steps) or None,
+            tone="warn" if failed else "neutral",
+        )
+    if line.startswith("ios: "):
+        return PageRow(label="iOS", value=_ios_line(line.removeprefix("ios: ")))
+    return PageRow(label="Note", value=line)
+
+
 def _note_rows(notes: list[str]) -> list[PageRow]:
-    """Sm's own lines: indented ones belong to the line above, and "no release in flight" is already the headline."""
+    """The lines from sm: indented ones belong to the line above, and "no release in flight" is already the headline."""
     joined: list[str] = []
     for note in notes:
         if note.startswith(" ") and joined:
             joined[-1] += f" · {note.strip()}"
         elif note.strip() != "no release in flight":
             joined.append(note)
-    rows: list[PageRow] = []
-    for line in joined:
-        label, _, rest = line.partition(": ")
-        label, rest = {"ios": "iOS", "CI release chain": "Release CI"}.get(label, ""), rest if label else line
-        rows.append(PageRow(label=label or "Note", value=rest if label else line))
-    return rows
+    return [_note_row(line) for line in joined]
+
+
+def _live_row(value: Releases) -> PageRow:
+    if value.live is None and not value.unread:
+        return PageRow(label="Live", value="not recorded", detail="Live version not recorded on this Mac")
+    return _version_row(value, "Live", value.live, "Running on the Mini", _live_tone(value))
 
 
 def releases_page(value: Releases) -> Page:
@@ -227,7 +255,7 @@ def releases_page(value: Releases) -> Page:
                 rows=[
                     _version_row(value, "Published", value.published, "Tagged and released", "neutral"),
                     PageRow(label="Accepted", value=_v(value.accepted), detail="Release tail accepted"),
-                    _version_row(value, "Live", value.live, "Running on the Mini", _live_tone(value)),
+                    _live_row(value),
                 ],
             ),
             PageSection(
@@ -326,11 +354,18 @@ def _entry(item: QueueItem, eta: str = "") -> ListEntry:
     )
 
 
-HEX = re.compile(r" ?\(?\b(?=[0-9a-f]*[0-9])[0-9a-f]{8,40}\b\)?")
+HEX = re.compile(r" ?\(?\b(?=[0-9a-f]*[0-9])(?=[0-9]*[a-f])[0-9a-f]{8,40}\b\)?")
 FAILING = re.compile(r"^checks (?!pending)(?P<checks>[^;]+?)(?:; (?:tests .*|no failing test found in the log))?$")
 
 
 REASONS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(
+            r"^BLOCKED with green checks for (?P<age>[^:]+): required check contexts missing from the PR rollup: "
+            r"(?P<missing>[^;]+).*$"
+        ),
+        r"blocked for \g<age> though checks are green: GitHub is missing the required check \g<missing>",
+    ),
     (re.compile(r"^.*is diverged against main.*$"), "main moved on: update the branch and let CI test it again"),
     (re.compile(r"^.*main's latest run is not green.*$"), "waits until main is fixed"),
     (re.compile(r"^.*(required checks not green: )"), r"\1"),
@@ -594,7 +629,8 @@ def _host_row(host: Host, latest: str) -> PageRow:
     roles = ", ".join(ROLE_WORDS.get(role, role) for role in host.roles)
     busy = f" {host.busy_slots}/{host.slots}" if state == "busy" and host.busy_slots is not None and host.slots else ""
     full = host.slots is not None and len(host.vms) >= host.slots
-    why = "" if full else "; ".join(host.reasons or ([host.error] if host.error else []))
+    fine = full and state not in ("gated", "offline") and not host.error
+    why = "" if fine else "; ".join(host.reasons or ([host.error] if host.error else []))
     image, behind = host_image(host, latest)
     parts = [
         roles,

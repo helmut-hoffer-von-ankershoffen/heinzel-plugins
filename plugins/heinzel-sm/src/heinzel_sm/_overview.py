@@ -41,6 +41,8 @@ from heinzel_sm._models import (
 from heinzel_sm._sm import Answer, SmClient
 
 NOT_YET = "not available yet"
+NOT_RECORDED = "live version not recorded on this Mac"
+"""sm names a live version only from this Mac's own records: an empty one says nothing about the Mini."""
 RANGES = ((7, "7 d"), (30, "30 d"), (90, "90 d"))
 LEAD_TARGET_MINUTES = 60
 """The owner's target for merge to live."""
@@ -332,10 +334,10 @@ def _verdict(releases: Reading, why: Reading, queue: Reading, main: Answer, now:
     tone: Tone = "ok"
     if version:
         use = f"Core {version} live {_since(at, now)}.".replace("live .", "live.")
-    elif releases.usable and (published := _published(releases)):
-        use = f"Core {published} is released, not live on the Mini yet."
     elif releases.usable:
-        use, tone = "Live version: unknown, sm names none.", "warn"
+        published = _published(releases)
+        use = f"{f'Core {published} is released; ' if published else ''}{NOT_RECORDED}."
+        use, tone = use[:1].upper() + use[1:], "neutral"
     else:
         use, tone = f"Live version unknown: {releases.why_not}.", "warn"
         last = str(_dict(releases.data.get("state")).get("live") or "")
@@ -354,7 +356,7 @@ def _verdict(releases: Reading, why: Reading, queue: Reading, main: Answer, now:
     blockers = [str(item) for item in _list(stats.get("blockers"))]
     if blockers:
         details.append(f"Merging is blocked: {plain_blocker(blockers[0], main_green(main))}.")
-        tone = "warn" if tone == "ok" else tone
+        tone = "warn" if tone in ("ok", "neutral") else tone
     return Verdict(tone=tone, sentence=f"{use} {following}", details=details)
 
 
@@ -402,8 +404,8 @@ def _delivery(releases: Reading, why: Reading, activity: Reading, now: datetime)
     version, at = core_live(releases)
     if version:
         live = Cell(text=version, detail=f"live {_since(at, now)}".strip(), tone="ok")
-    elif releases.usable and (published := _published(releases)):
-        live = Cell(text="not yet", detail=f"{published} released", tone="neutral")
+    elif releases.usable:
+        live = Cell(text="not recorded", state="unknown", detail=NOT_RECORDED)
     else:
         live = Cell(text="unknown", state="unknown", detail=releases.why_not)
     headline, detail, tone = core_next(why)

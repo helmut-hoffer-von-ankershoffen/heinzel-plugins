@@ -72,6 +72,23 @@ def _offer(host: Host) -> VmOffer:
     return VmOffer(host=host.name, offered=offered, usable=usable, note=note, tone=tone)
 
 
+def _said_once(offers: list[VmOffer]) -> tuple[list[VmOffer], str]:
+    """A reason several Macs share is said once below the offers, not on each of their lines."""
+    hosts: dict[str, list[str]] = {}
+    for offer in offers:
+        reason = offer.note.partition("; ")[0]
+        if "; " in offer.note:
+            hosts.setdefault(reason, []).append(offer.host)
+    shared = {reason: names for reason, names in hosts.items() if len(names) > 1}
+    shortened = [
+        offer.model_copy(update={"note": offer.note.partition("; ")[2]})
+        if offer.note.partition("; ")[0] in shared
+        else offer
+        for offer in offers
+    ]
+    return shortened, "".join(f" {', '.join(names)}: {reason}." for reason, names in shared.items())
+
+
 def _consequence(offers: list[VmOffer]) -> str:
     known = [(offer.offered, offer.usable) for offer in offers if offer.offered is not None]
     if not known:
@@ -114,10 +131,14 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane
 
     headline = _overview.core_next(why)[0]
     version = _overview.core_live(releases)[0]
-    published = str(releases.data.get("published") or "") if releases.usable else ""
-    live = f"Core {version} live" if version else f"Core {published} not live yet" if published else "Core unknown"
+    if version:
+        live = f"Core {version} live"
+    elif releases.usable:
+        live = f"Core {_overview.NOT_RECORDED}"
+    else:
+        live = "Core unknown"
     release = f"{live}; {headline}"
-    release_tone: Tone = "ok" if (version or published) and headline != "unknown" else "warn"
+    release_tone: Tone = "warn" if headline == "unknown" or not releases.usable else "ok" if version else "neutral"
 
     hosts = _hosts(runners.data) if runners.usable else []
     latest = newest_image(hosts, str(runners.data.get("golden_latest") or ""))
@@ -130,12 +151,14 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane
         *(_host_part(host, latest) for host in hosts),
     ]
     wrong = [part for part in parts if part.tone in {"warn", "bad"}]
+    consequence = _consequence(offers) if runners.usable else f"Runners unknown: {runners.why_not}."
+    offers, shared = _said_once(offers)
     tone: Tone = "bad" if any(part.tone == "bad" for part in wrong) else "warn" if wrong else "ok"
     sentence = f"Check {', '.join(part.label for part in wrong)}." if wrong else "All parts answer."
     return ControlPlane(
         verdict=Verdict(tone=tone, sentence=sentence),
         offers=offers,
-        consequence=_consequence(offers) if runners.usable else f"Runners unknown: {runners.why_not}.",
+        consequence=consequence + shared,
         parts=parts,
         driver=driver,
         queue=queued,
