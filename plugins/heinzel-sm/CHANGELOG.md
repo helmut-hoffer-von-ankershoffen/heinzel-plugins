@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.6
+
+Far fewer GitHub requests. sm is asked every five minutes instead of every minute, and facts count as stale after 15
+minutes. One Mac can now produce the snapshots for all: set `sm.snapshot_host` on the other Macs to its SSH name, and
+they read its files instead of asking GitHub themselves.
+
 ## 0.3.5
 
 The tabs read in words. A freshly started Heinzel shows the last answers at once, with their age, instead of waiting
