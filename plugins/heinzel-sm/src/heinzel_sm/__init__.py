@@ -8,7 +8,9 @@ One page per tab under `/plugins/sm/`; the view draws the tab bar, so the tabs n
 """
 
 import subprocess
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
@@ -16,17 +18,19 @@ from typing import cast
 from heinzel import (
     CardWidget,
     Check,
+    DetailLine,
     GraphicWidget,
     ListWidget,
     Module,
     Navigate,
     NavSettings,
     Status,
+    StatusItem,
 )
 from rich.table import Table
 
-from heinzel_sm import _overview, _present, _read, _snapshot
-from heinzel_sm._models import Activity, Overview, Page, Queue, Releases, Runners, SmSettings
+from heinzel_sm import _control, _overview, _present, _read, _snapshot
+from heinzel_sm._models import Activity, ControlPlane, Overview, Page, Queue, Releases, Runners, SmSettings, Tone
 from heinzel_sm._sm import (
     Answer,
     Runner,
@@ -39,14 +43,27 @@ module = Module("sm", "Watch Heinzel releases, merge queue, activity and CI runn
 module.settings(SmSettings)
 
 
+def _keeper(settings: SmSettings) -> Callable[[tuple[str, ...], Answer], None]:
+    """Write each live answer to the snapshot folder; a folder that cannot be written changes nothing."""
+
+    def keep(args: tuple[str, ...], answer: Answer) -> None:
+        with suppress(OSError):
+            _snapshot.save(_snapshot.directory(settings), args, answer.data, answer.problem, answer.read_at)
+
+    return keep
+
+
 class SmService:
-    """One cached sm client per process: phone, Mac and menu bar views share each answer for a minute."""
+    """One cached sm client per process: phone, Mac and menu bar views share each answer for five minutes."""
 
     def __init__(self, settings: SmSettings) -> None:
         """Nothing runs until a view asks; with snapshots, reads come from the producer's files."""
         self.settings = settings
         self.snapshots = _snapshot.Snapshots(settings) if reads_snapshots(settings) else None
-        self.client = SmClient(settings, snapshots=self.snapshots)
+        if self.snapshots is None:  # every answer is kept, so the next start has facts to show at once
+            self.client = SmClient(settings, recall=_snapshot.Snapshots(settings), record=_keeper(settings))
+        else:
+            self.client = SmClient(settings, snapshots=self.snapshots)
 
     def _stale[M: Releases | Queue | Runners | Activity](self, value: M) -> M:
         return cast("M", value.model_copy(update={"stale_minutes": self.settings.stale_minutes}))
@@ -71,6 +88,10 @@ class SmService:
         """The Overview: verdict, three numbers, delivery matrix, runner squares, next and events."""
         return _overview.build(self.client, self.settings, now())
 
+    def control(self) -> ControlPlane:
+        """The Control Plane: the VM offer per Mac and whether each part answers."""
+        return _control.build(self.client, self.settings, now())
+
 
 def now() -> datetime:
     """The time cards and pages are aged against; documentation capture fixes it."""
@@ -78,14 +99,19 @@ def now() -> datetime:
 
 
 def reads_snapshots(settings: SmSettings) -> bool:
-    """Snapshots when asked for, or (`auto`) once this Mac runs the producer."""
-    if settings.read_from == "snapshots":
+    """Snapshots when asked for, or (`auto`) once this Mac runs the producer or names the Mac that does."""
+    if settings.read_from == "snapshots" or (settings.read_from == "auto" and settings.snapshot_host):
         return True
     return settings.read_from == "auto" and _snapshot.agent_path().exists()
 
 
 def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run) -> list[str]:
-    """One producer round: every read-only command the cards need, run live, each answer written to its file."""
+    """One producer round: every read-only command the cards need, run live, each answer written to its file.
+
+    A Mac that reads another Mac's snapshots (`snapshot_host`) runs none, even with its agent still installed.
+    """
+    if settings.snapshot_host:
+        return []
     folder = _snapshot.directory(settings)
     written_files: list[str] = []
 
@@ -107,7 +133,7 @@ def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run) -> lis
 
 module.service(SmService)
 
-TABS = ("overview", "releases", "queue", "activity", "runners", "events", "chat")
+TABS = ("overview", "releases", "queue", "activity", "runners", "events", "control")
 ROUTES = {name: f"/plugins/sm/{name}" for name in TABS}
 """Each tab's page; a Today card's Open button goes to its own tab."""
 
@@ -154,9 +180,8 @@ def render_overview(value: Overview) -> Table:
     for detail in value.verdict.details:
         table.add_row("Note", detail)
     for row in value.delivery:
-        table.add_row(
-            row.product, f"merged, not released: {row.merged.text}; next: {row.next.text}; live: {row.live.text}"
-        )
+        cells = [f"{name}: {cell.text}" for name, cell in (("next", row.next), ("live", row.live)) if cell]
+        table.add_row(row.product, "; ".join([*cells, row.sub]))
     for source in value.sources:
         table.add_row(source.name, f"{source.state}, {source.age}")
     return table
@@ -180,16 +205,62 @@ def events_page(service: SmService) -> Overview:
     return service.overview()
 
 
+def render_control(value: ControlPlane) -> Table:
+    """The Control Plane in the terminal: the verdict, each Mac's VM offer and each part."""
+    table = Table("Control Plane", value.verdict.sentence)
+    for offer in value.offers:
+        offered = "unknown" if offer.offered is None else f"{offer.offered} of {offer.most} VMs offered"
+        table.add_row(offer.host, offered + (f" ({offer.note})" if offer.note else ""))
+    for part in value.parts:
+        table.add_row(part.label, part.value)
+    return table
+
+
+@module.operation(render=render_control, audience="everyday")
+def control(service: SmService) -> ControlPlane:
+    """Show the VMs each Mac offers to CI and release jobs, and the driver, queue, release and runner state."""
+    return service.control()
+
+
+@module.operation(name="control-page", audience="expert")
+def control_page(service: SmService) -> ControlPlane:
+    """The Control Plane tab as data."""
+    return service.control()
+
+
+def _line(text: str, tone: Tone = "neutral") -> DetailLine:
+    """One clipped detail line of the footer item."""
+    return DetailLine(text=_present.clip(text, _present.TEXT), tone=tone)
+
+
+@module.status(source="control", name="health", order=650, refresh="1m", slots={"footer": True})
+def health_item(value: ControlPlane) -> StatusItem:
+    """Health, driver, queue and release in one footer item that opens the Steuermaschine page."""
+    wrong = [part for part in value.parts if part.tone in {"warn", "bad"}]
+    lines = [
+        _line(value.verdict.sentence, value.verdict.tone),
+        _line(f"Driver: {value.driver or 'unknown'}"),
+        _line(f"Queue: {value.queue}"),
+        _line(f"Release: {value.release}"),
+        *(
+            DetailLine(text=_present.clip(f"{part.label}: {part.value}", _present.TEXT), tone=part.tone)
+            for part in wrong
+        ),
+    ]
+    return StatusItem(
+        text=f"sm: {len(wrong)} to check" if wrong else "sm: all good",
+        icon="rocket",
+        presentation="icon",
+        tone=value.verdict.tone,
+        detail=lines[:8],
+        effect=Navigate(path=ROUTES["overview"]),
+    )
+
+
 @module.operation(audience="expert")
 def activity_page(service: SmService) -> Page:
     """The Activity tab as data."""
     return _aged_page(_present.activity_page(value := service.activity()), value.stale_minutes)
-
-
-@module.operation(audience="expert")
-def chat_page() -> Page:
-    """The Chat tab as data: a placeholder."""
-    return _present.chat_page()
 
 
 def _aged_page(page: Page, stale_minutes: int) -> Page:
@@ -200,16 +271,16 @@ def _aged_page(page: Page, stale_minutes: int) -> Page:
 def snapshot(settings: SmSettings) -> list[str]:
     """Run one snapshot round: the read-only sm commands, each answer written to the snapshot folder.
 
-    The producer agent runs this once a minute; run it by hand to fill the folder at once.
+    The producer agent runs this every five minutes; run it by hand to fill the folder at once.
     """
     return snapshot_round(settings)
 
 
 @module.operation(name="producer-install", read_only=False, heads={"cli"}, agents="never", audience="expert")
 def producer_install(settings: SmSettings) -> str:
-    """Install the snapshot producer: a launchd agent in your session that runs `hz sm snapshot` once a minute.
+    """Install the snapshot producer: a launchd agent in your session that runs `hz sm snapshot` every five minutes.
 
-    Install it on each Mac, in the session where gh is signed in; every Mac reads its own snapshots.
+    Install it in the session where gh is signed in. One producer is enough: set `sm.snapshot_host` on the other Macs.
     """
     return str(_snapshot.install(settings))
 
@@ -274,7 +345,7 @@ for _name, _title, _source, _refresh in (
     ("activity", "Activity", "activity_page", 300),
     ("runners", "Runners", "runners_page", 60),
     ("events", "Events", "events_page", 60),
-    ("chat", "Chat", "chat_page", 3600),
+    ("control", "Control Plane", "control_page", 60),
 ):
     module.view(
         VIEWS,
@@ -284,7 +355,7 @@ for _name, _title, _source, _refresh in (
         slot="page",
         route=ROUTES[_name],
         title=_title,
-        fallback=f"Run hz sm {_name} for the text view." if _name != "chat" else "Chat is not built yet.",
+        fallback=f"Run hz sm {_name} for the text view.",
         refresh=_refresh,
     )
 
@@ -307,4 +378,15 @@ def tools(settings: SmSettings) -> list[Check]:
     return [Check(name="sm", status=Status.UP, detail=" ".join(command))]
 
 
-__all__ = ["Activity", "Overview", "Page", "Queue", "Releases", "Runners", "SmService", "SmSettings", "module"]
+__all__ = [
+    "Activity",
+    "ControlPlane",
+    "Overview",
+    "Page",
+    "Queue",
+    "Releases",
+    "Runners",
+    "SmService",
+    "SmSettings",
+    "module",
+]

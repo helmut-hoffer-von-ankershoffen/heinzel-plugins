@@ -56,6 +56,7 @@ def test_the_releases_page_lists_flight_versions_stages_and_notes(client):
         "Release in flight",
         "Versions",
         "Stages of v1.4.3",
+        "Recent releases",
         "From sm",
     ]
     assert page.commands == ["sm why", "sm release", "sm why 1.4.3"]
@@ -76,12 +77,12 @@ def test_the_queue_card_puts_main_and_the_advice_before_the_pull_requests(client
     assert [entry.text for entry in card.items] == [
         "Main CI red",
         "Main-red advice",
-        "ETA: all merged in about 75 min after the blocker clears",
+        "ETA: all merged in about 1 h 15 min after the blocker clears",
         "2041 · queued · ETA 31 min · green 22 min",
-        "plugins #87 · queued · ETA 75 min · green 81 min",
+        "plugins #87 · queued · ETA 1 h 15 min · green 81 min",
         "sm #12 · needs work",
     ]
-    assert card.items[3].detail == "not armed: main's latest run is not green; only a PR that fixes it is armed"
+    assert card.items[3].detail == "waits until main is fixed"
     assert card.items[5].detail == "behind main: update it, then ship the new head"
     assert card.items[0].tone == "bad"
     assert all(len(entry.detail or "") <= 80 for entry in card.items)
@@ -97,10 +98,11 @@ def test_the_queue_page_keeps_every_reason_whole(client):
     long = QueueItem(key="2099", state="queued", reason="x " * 200)
     page = queue_page(value.model_copy(update={"items": [*value.items, long]}))
     rows = next(section for section in page.sections if section.title == "Pull requests").rows
-    assert rows[-1].detail == long.reason
-    assert page.headline == "4 in the queue · main CI red"
+    assert rows[-1].detail == long.reason.strip() or rows[-1].detail == long.reason
+    assert page.headline == "4 in the queue · main CI red · merging held"
     assert page.tone == "bad"
-    assert [row.label for row in page.sections[0].rows] == ["CI", "Run", "Failing", "Failing", "Merge freeze"]
+    main = next(section for section in page.sections if section.title == "main")
+    assert [row.label for row in main.rows] == ["CI", "Run", "Failing", "Failing", "Merge freeze"]
 
 
 def test_queue_tones():
@@ -126,20 +128,16 @@ def test_the_runners_card_and_page(client):
         "Hosts",
         "Speed gain, last 7 days",
         "Self-hosted runners",
-        "mini \u00b7 VMs",
-        "pro \u00b7 VMs",
-        "air \u00b7 VMs",
+        "VMs",
         "Running now on heinzel-mac and heinzel-mac-ci",
         "Waiting for a runner",
         "Job history, last 24 hours",
     ]
     assert page.commands == ["sm status --runners"]
-    assert page.sections[2].rows[0].value == "busy"
-    assert page.sections[2].rows[0].detail == "build-mac · self-hosted, macOS, heinzel-mac"
-    assert (
-        page.sections[-1].rows[1].detail
-        == "example-org/steuermaschine · runner-b · 2026-01-15T09:30:00Z · 3 min · waited 12 s"
-    )
+    assert next((row.label, row.value) for row in page.sections[2].rows) == ("Registered", "2 online, 1 busy")
+    detail = page.sections[-1].rows[1].detail or ""
+    assert detail.startswith("sm · build-mac · 15 Jan ")
+    assert detail.endswith("· took 3 min · waited 12 s")
     assert runners_widget(Runners()).tone == "bad"
 
 
@@ -197,13 +195,12 @@ def test_an_offline_runner_is_a_stale_registration_with_its_reason_never_a_red_b
     page = runners_page(value.model_copy(update={"runners": [*value.runners[:2], gone]}))
     rows = page.sections[2].rows
     assert [(row.value, row.tone) for row in rows] == [
-        ("busy", "ok"),
-        ("idle", "ok"),
+        ("2 online, 1 busy", "warn"),
         ("offline, stale registration", "warn"),
     ]
-    assert rows[2].detail is not None
-    assert "VM is gone" in rows[2].detail
-    assert "GitHub still marks it busy" in rows[2].detail
+    assert rows[1].detail is not None
+    assert "VM is gone" in rows[1].detail
+    assert "GitHub still marks it busy" in rows[1].detail
 
 
 @pytest.mark.parametrize(

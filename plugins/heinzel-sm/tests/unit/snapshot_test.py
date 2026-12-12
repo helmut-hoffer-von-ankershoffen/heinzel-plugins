@@ -106,7 +106,7 @@ def test_the_agent_runs_a_round_every_minute_and_on_refresh(tmp_path):
     plist = _snapshot.agent(settings, ["/opt/hz/python", "-m", "heinzel", "sm", "snapshot"])
     assert plist["Label"] == "app.heinzel.sm.snapshots"
     assert plist["ProgramArguments"][-2:] == ["sm", "snapshot"]
-    assert (plist["StartInterval"], plist["RunAtLoad"]) == (60, True)
+    assert (plist["StartInterval"], plist["RunAtLoad"]) == (300, True)
     assert plist["WatchPaths"] == [str(tmp_path / "s" / "refresh")]
 
 
@@ -214,3 +214,46 @@ def test_the_producer_runs_the_slow_statistics_only_when_their_file_is_older_tha
     run = FakeRun()
     snapshot_round(settings, run=run)
     assert ["status", "--activity"] in run.sm_calls()
+
+
+def over_ssh(settings, *answers):
+    calls, ticks = [], [0.0]
+    pending = list(answers)
+
+    def run(line, **_):
+        calls.append(line)
+        code, text = pending.pop(0)
+        return subprocess.CompletedProcess(line, code, text, "")
+
+    remote = settings.model_copy(update={"snapshot_host": "build-mac", "snapshot_dir": "~/Library/Caches/heinzel-sm"})
+    return Snapshots(remote, run=run, clock=lambda: ticks[0]), calls, ticks
+
+
+def test_a_mac_reads_another_macs_snapshot_over_ssh_and_keeps_it_while_that_mac_is_away(settings):
+    text = _snapshot.save(_snapshot.directory(settings), ("why",), {"queue": None}, None, NOW).read_text()
+    snapshots, calls, ticks = over_ssh(settings, (0, text), (255, ""))
+    assert snapshots.load(("why",), NOW) == ({"queue": None}, None, NOW)
+    assert calls[0][-2:] == ["build-mac", "cat -- Library/Caches/heinzel-sm/why.json"]
+    snapshots.load(("why",), NOW)  # within a minute: no second connection
+    assert len(calls) == 1
+    ticks[0] = 61.0
+    assert snapshots.load(("why",), NOW) == ({"queue": None}, None, NOW)  # its old time: it ages into stale
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize(("code", "kind"), [(255, "failed"), (1, "no-snapshot")])
+def test_without_a_snapshot_from_the_other_mac_the_card_says_why(settings, code, kind):
+    data, problem, _ = over_ssh(settings, (code, ""))[0].load(("why",), NOW)
+    assert data is None
+    assert (problem.kind, "build-mac" in problem.message) == (kind, True)
+
+
+def test_a_mac_that_reads_another_mac_runs_no_round(settings):
+    remote = settings.model_copy(update={"snapshot_host": "build-mac"})
+    assert reads_snapshots(remote)
+    assert snapshot_round(remote, run=FakeRun()) == []
+
+
+def test_a_host_that_ssh_would_read_as_an_option_is_refused():
+    with pytest.raises(ValueError, match="snapshot_host"):
+        SmSettings(snapshot_host="-oProxyCommand=x")

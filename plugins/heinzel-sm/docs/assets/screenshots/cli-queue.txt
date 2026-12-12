@@ -1,24 +1,23 @@
 ┏━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Merge queue        ┃ 3 in the queue · main CI red                                                          ┃
+┃ Merge queue        ┃ 3 in the queue · main CI red · merging held                                           ┃
 ┡━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│ main               │                                                                                       │
-│ CI                 │ main CI red                                                                           │
-│ Run                │ 9100000201 (fedcba98)                                                                 │
-│ Failing            │ End-to-end web-3 (ubuntu-24.04)                                                       │
-│ Failing            │ CI OK                                                                                 │
-│ Merge freeze       │ off                                                                                   │
+│ Pull requests      │                                                                                       │
+│ Core #2041         │ queued · ETA 31 min (checks green, unmerged for 22 min: waits until main is fixed)    │
+│ Plugins #87        │ queued · ETA 1 h 15 min (checks green, unmerged for 81 min: auto-merge not set:       │
+│                    │ checks not settled)                                                                   │
+│ sm #12             │ needs work (behind main: update it, then ship the new head)                           │
 │ Expected and stats │                                                                                       │
-│ Queue              │ all merged in about 75 min after the blocker clears (median main CI 22 min, cadence   │
-│                    │ 31 min)                                                                               │
+│ Queue              │ all merged in about 1 h 15 min after the blocker clears (Estimate from the last 7     │
+│                    │ days' CI times)                                                                       │
 │ Merged             │ merged 5 in 24 h, 31 in 7 days · median 48 min queued to merged                       │
 │ In queue           │ 2 queued, 1 need work                                                                 │
 │ Blocker            │ merge freeze is on                                                                    │
+│ main               │                                                                                       │
+│ CI                 │ main CI red                                                                           │
+│ Run                │ open on GitHub (commit fedcba98)                                                      │
+│ Failing            │ End-to-end web-3 (ubuntu-24.04)                                                       │
+│ Failing            │ CI OK                                                                                 │
+│ Merge freeze       │ off                                                                                   │
 │ Main-red advice    │                                                                                       │
 │ Advice             │ no override: main's failing job End-to-end web-3 (ubuntu-24.04) is not infrastructure │
-│ Pull requests      │                                                                                       │
-│ 2041               │ queued (ETA 31 min · green checks and unmerged for 22 min: not armed: main's latest   │
-│                    │ run is not green; only a PR that fixes it is armed)                                   │
-│ plugins #87        │ queued (ETA 75 min · green checks and unmerged for 81 min: not armed: checks not      │
-│                    │ settled)                                                                              │
-│ sm #12             │ needs work (behind main: update it, then ship the new head)                           │
 └────────────────────┴───────────────────────────────────────────────────────────────────────────────────────┘

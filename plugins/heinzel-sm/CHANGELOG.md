@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.3.6
+
+Far fewer GitHub requests. sm is asked every five minutes instead of every minute, and facts count as stale after 15
+minutes. One Mac can now produce the snapshots for all: set `sm.snapshot_host` on the other Macs to its SSH name, and
+they read its files instead of asking GitHub themselves.
+
+## 0.3.5
+
+The tabs read in words. A freshly started Heinzel shows the last answers at once, with their age, instead of waiting
+for sm. Queue: pull requests first, with title and link, one row each; reasons without commit and test ids; a queue
+held for an earlier failure says so beside a green main. Releases: times and durations, passed acceptance shards in one
+line, the recent releases. Runners: one line per Mac, VMs together, only offline registrations listed. Events also show
+failed runner jobs. A live version this Mac has no record of says so, never "not live". Every tab is visible on a phone. The Chat tab is
+gone: Heinzel's own chat panel reads these operations.
+
+## 0.3.4
+
+The footer item is an icon like the other footer items, no longer a line of text. Its colour says the state, and a
+click opens a pane with the headline, driver, queue, release and whatever needs a look, with a button that opens the
+Steuermaschine page.
+
+## 0.3.3
+
+New Control Plane tab: the VMs each Mac offers to CI and release jobs with how many can take a job now, and whether
+the readings, driver, merge queue, release and runner hosts are fine. The VM steppers are read only: sm has no command
+that changes the offer yet. One item in the footer says health, driver, queue and release and opens the Steuermaschine
+page. Less fixed text: definitions and the runner legend sit behind an info button, pages no longer print a footer of
+sm commands, and the Delivery card only shows cells sm has a source for, plus pull requests merged in 7 days.
+
 ## 0.3.2
 
 New Overview tab, first in the tab bar: one sentence about the live Core release with its age, a freshness chip for the

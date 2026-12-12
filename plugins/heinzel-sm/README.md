@@ -19,7 +19,7 @@ Add `--json` for scripts and agents.
 
 ## Today cards and tabs
 
-One page with six tabs, each its own route under `/plugins/sm/`; each card's Open button goes to its tab.
+One page with seven tabs, each its own route under `/plugins/sm/`; each card's Open button goes to its tab.
 
 | Card | Shows | Its tab |
 | --- | --- | --- |
@@ -27,7 +27,8 @@ One page with six tabs, each its own route under `/plugins/sm/`; each card's Ope
 | Merge queue | main's CI, the main-red advice, each pull request with its state and one-line reason | `queue`: every reason in full and the verdict |
 | Activity | Merged and opened today and this week, open pull requests ready, needing work or held, tickets opened and closed today, open tickets by priority and type, the oldest P0 or P1 | `activity`: per repository, a 14-day chart of merges and closed tickets, open pull requests to tap through |
 | CI runners | Runners online and busy, jobs on the runner label now, the last 24 hours, the macOS queue wait | `runners`: VMs per host, job history with durations, hosted against self-hosted waits, the 7-day speed gain |
-| — | — | `chat`: a placeholder |
+| — | — | `overview`, `events`: releases, delivery and runners at a glance; releases that went live and failed runner jobs |
+| Footer item | Health, driver, queue and release in one line; opens the Steuermaschine page | `control`: the VMs each Mac offers (read only until sm can change it) and each part's state |
 
 The cards are offered in the Mac's menu bar window too. The tabs need nothing from Heinzel beyond plugin SDK 1.
 
@@ -40,7 +41,7 @@ The cards are offered in the Mac's menu bar window too. The tabs need nothing fr
 | Activity | `sm status --activity` |
 | Runners | `sm status --runners` |
 
-Each answer is reused for a minute (`cache_seconds`; the activity statistics for `stats_cache_seconds`), so a phone
+Each answer is reused for five minutes (`cache_seconds`; the activity statistics for `stats_cache_seconds`), so a phone
 and a Mac looking at the same card run `sm` once. An older answer is shown at once while a fresh one is read.
 
 When something is missing, the card says so in words instead of failing: `sm` not found (with the install command),
@@ -60,7 +61,7 @@ Optionally a Mac can read snapshots instead of asking sm on every read, because 
 the login keychain, which only the person's own session can open:
 
 ```bash
-hz sm producer-install   # a launchd agent in your session, `hz sm snapshot` once a minute
+hz sm producer-install   # a launchd agent in your session, `hz sm snapshot` every five minutes
 hz sm snapshot           # one round by hand
 hz sm producer-remove    # stop it; the files stay
 ```
@@ -68,7 +69,14 @@ hz sm producer-remove    # stop it; the files stay
 Each round runs the read-only commands above and writes each answer atomically to
 `~/Library/Caches/heinzel-sm/<command>.json` as `{format, generated_at, command, exit_code, data | error}`
 (`sm.read_from = "auto"` switches to them once the agent is installed). Every card shows how old its facts are, and
-after `sm.stale_minutes` (5) it says **stale** and turns to attention.
+after `sm.stale_minutes` (15) it says **stale** and turns to attention.
+
+One producer serves every Mac, so GitHub is asked once. Install it on one Mac (best the one that drives the queue)
+and on every other Mac name that one; its files are then read over SSH (key-based, `ssh NAME true` must work):
+
+```bash
+hz system config set sm.snapshot_host build-mac
+```
 
 ## What a Mac needs
 
@@ -102,9 +110,10 @@ Under launchd hz's PATH is short: the plugin also looks in `~/.local/bin`, `/opt
 | `sm.executable` | empty | Path to `sm`; empty: `sm` on PATH, else `uvx --from steuermaschine --with steuermaschine-heinzel sm` |
 | `sm.read_from` | `auto` | `snapshots`, `sm` (run sm on every read) or `auto` (snapshots once this Mac runs the producer) |
 | `sm.snapshot_dir` | `~/Library/Caches/heinzel-sm` | Where the producer writes |
-| `sm.stale_minutes` | `5` | After how many minutes a card says its facts are stale |
+| `sm.snapshot_host` | empty | SSH name of the Mac whose snapshots this Mac reads (same `snapshot_dir`); empty: its own |
+| `sm.stale_minutes` | `15` | After how many minutes a card says its facts are stale |
 | `sm.runner_label` | `heinzel-mac` | The self-hosted runner label whose running jobs the Runners tab lists, together with `LABEL-ci` (`heinzel-mac-ci`) |
-| `sm.cache_seconds` | `60` | How long one `sm` answer is reused |
+| `sm.cache_seconds` | `300` | How long one `sm` answer is reused |
 | `sm.stats_cache_seconds` | `600` | How long the activity statistics are reused |
 
 `hz system doctor` reports which `sm` the plugin found.
@@ -120,9 +129,13 @@ The Overview tab: live release, throughput, lead time, quality, events, delivery
 
 The Overview tab on a phone — fictional sm answers
 
-<img src="docs/assets/screenshots/phone-events-tab.png" alt="The Events tab: the releases that went live — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/control-tab.png" alt="The Control Plane: the VMs each Mac offers and the state of each part — fictional sm answers" width="960">
 
-The Events tab: the releases that went live — fictional sm answers
+The Control Plane: the VMs each Mac offers and the state of each part — fictional sm answers
+
+<img src="docs/assets/screenshots/phone-control-tab.png" alt="The Control Plane on a phone — fictional sm answers" width="960">
+
+The Control Plane on a phone — fictional sm answers
 
 <img src="docs/assets/screenshots/today-sm.png" alt="Releases, merge queue, CI runners and activity on Today — fictional sm answers" width="960">
 
@@ -135,10 +148,6 @@ The cards on a phone, each opening its own tab — fictional sm answers
 <img src="docs/assets/screenshots/runners-tab.png" alt="The Runners tab: speed gain, VM hosts, waits and job history — fictional sm answers" width="960">
 
 The Runners tab: speed gain, VM hosts, waits and job history — fictional sm answers
-
-<img src="docs/assets/screenshots/phone-queue-page.png" alt="Every queued pull request with its reason, main&#x27;s CI and the advice on a phone — fictional sm answers" width="960">
-
-Every queued pull request with its reason, main&#x27;s CI and the advice on a phone — fictional sm answers
 
 <details>
 <summary>Command line</summary>

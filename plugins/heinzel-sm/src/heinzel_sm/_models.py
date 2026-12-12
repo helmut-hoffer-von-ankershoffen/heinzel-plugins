@@ -48,11 +48,16 @@ class SmSettings(ModuleSettings):
         default="~/Library/Caches/heinzel-sm",
         description="Where the producer writes its snapshots on this Mac.",
     )
+    snapshot_host: str = Field(
+        default="",
+        pattern=r"^([A-Za-z0-9_][A-Za-z0-9._@-]*)?$",
+        description="SSH name of the Mac whose producer's snapshots this Mac reads; empty: this Mac's own.",
+    )
     stale_minutes: int = Field(
-        default=5, ge=2, le=120, description="After how many minutes a snapshot is shown as stale."
+        default=15, ge=2, le=120, description="After how many minutes a snapshot is shown as stale."
     )
     cache_seconds: int = Field(
-        default=60, ge=15, le=3600, description="How long one sm answer is reused before sm runs again."
+        default=300, ge=15, le=3600, description="How long one sm answer is reused before sm runs again."
     )
     stats_cache_seconds: int = Field(
         default=600,
@@ -87,6 +92,7 @@ class Stage(_Frozen):
 
     name: str
     result: str = ""
+    start: str = ""
     end: str = ""
 
 
@@ -103,6 +109,9 @@ class Releases(_Frozen):
     blockers: list[str] = Field(default_factory=list[str])
     notes: list[str] = Field(default_factory=list[str], description="sm's own lines about the release.")
     newest: str | None = Field(default=None, description="The newest version sm knows a release tail of.")
+    recent: list[tuple[str, str]] = Field(
+        default_factory=list[tuple[str, str]], description="The newest releases and their tail states, newest first."
+    )
     stages: list[Stage] = Field(default_factory=list[Stage], description="The stages of the newest version.")
     published: str | None = None
     accepted: str | None = None
@@ -119,6 +128,10 @@ class QueueItem(_Frozen):
     key: str = Field(description="The queue's name of it, e.g. `1148` or `plugins #155`.")
     state: str = Field(description="Its queue state, e.g. `queued` or `needs work`.")
     reason: str = Field(default="", description="Why it does not merge yet, one line.")
+    repo: str = Field(default="", description="`owner/name` of its repository.")
+    number: int | None = None
+    title: str = ""
+    url: str = ""
 
 
 class MainCi(_Frozen):
@@ -343,12 +356,24 @@ def host_image(host: "Host", latest: str) -> tuple[str, bool]:
     return " · ".join(notes), behind
 
 
+# sm separates the parts of a job with two spaces.
+VM_JOB = re.compile(
+    r"^(?P<job>.+?)\s+(?:pull_request|push|workflow_dispatch)\s+(?P<branch>\S+)\s+by\s+\S+\s+run\s+\d+$"
+)
+
+
+def _job_words(job: str) -> str:
+    """A VM's job as its name and branch; the event, person and run id say nothing on a phone."""
+    found = VM_JOB.match(job)
+    return f"{found['job']} on {found['branch']}" if found else job
+
+
 class Vm(_Loose):
     """A runner VM on a self-hosted host."""
 
     name: str
     age_minutes: float | None = None
-    job: str = ""
+    job: Annotated[str, BeforeValidator(_job_words)] = ""
     golden: Image = Field(default="", description="The golden image this VM was cloned from.")
 
 
@@ -525,13 +550,12 @@ class Cell(_Frozen):
 
 
 class DeliveryRow(_Frozen):
-    """One product's line: what is merged and not released, what is next, and what is live."""
+    """One product's line: what is next and what is live, only where sm has a source for it."""
 
     product: str
     sub: str = ""
-    merged: Cell
-    next: Cell
-    live: Cell
+    next: Cell | None = None
+    live: Cell | None = None
 
 
 class Box(_Frozen):
@@ -587,5 +611,34 @@ class Overview(_Frozen):
     runners: RunnersGlance = Field(default_factory=RunnersGlance)
     next: list[PageRow] = Field(default_factory=list[PageRow])
     events: list[Event] = Field(default_factory=list[Event])
+    read_at: AwareDatetime | None = Field(default=None, description="When the oldest used snapshot was read.")
+    plugin_version: str = Field(default_factory=plugin_version, description="This plugin's version, for the header.")
+
+
+# The Control Plane page: what sm offers and whether its parts answer
+
+
+class VmOffer(_Frozen):
+    """The VMs one Mac offers to CI and release jobs."""
+
+    host: str
+    offered: int | None = Field(default=None, description="VM slots the Mac offers; None while sm does not say.")
+    most: int = Field(default=2, description="macOS runs at most two macOS guests per Mac.")
+    usable: int | None = Field(default=None, description="How many can take a job now; None while unknown.")
+    note: str = Field(default="", description="Why fewer can take a job than are offered.")
+    tone: Tone = "neutral"
+
+
+class ControlPlane(_Frozen):
+    """The Control Plane page as data: the VM offer per Mac, each part's state, driver, queue and release."""
+
+    verdict: Verdict
+    offers: list[VmOffer] = Field(default_factory=list[VmOffer])
+    consequence: str = Field(default="", description="What the offer means for jobs now.")
+    parts: list[PageRow] = Field(default_factory=list[PageRow], description="Each part, with its tone.")
+    driver: str = Field(default="", description="The Mac whose sm runs the writing loops.")
+    queue: str = ""
+    release: str = ""
+    sources: list[Source] = Field(default_factory=list[Source])
     read_at: AwareDatetime | None = Field(default=None, description="When the oldest used snapshot was read.")
     plugin_version: str = Field(default_factory=plugin_version, description="This plugin's version, for the header.")
