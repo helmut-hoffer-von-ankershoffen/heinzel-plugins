@@ -9,6 +9,12 @@ line, the recent releases. Runners: one line per Mac, VMs together, only offline
 failed runner jobs. A release that is not on the Mini yet says so. Every tab is visible on a phone. The Chat tab is
 gone: Heinzel's own chat panel reads these operations.
 
+## 0.3.4
+
+The footer item is an icon like the other footer items, no longer a line of text. Its colour says the state, and a
+click opens a pane with the headline, driver, queue, release and whatever needs a look, with a button that opens the
+Steuermaschine page.
+
 ## 0.3.3
 
 New Control Plane tab: the VMs each Mac offers to CI and release jobs with how many can take a job now, and whether

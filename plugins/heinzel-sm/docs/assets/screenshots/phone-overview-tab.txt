@@ -128,6 +128,8 @@ Pull request plugins #87
 merged in about 1 h 15 min once merging resumes ›
 v0.9.84
 Updates, off
+0
 System health, warning
 ?
-sm: 3 to check
+sm: 3 to check, error
+Background service not installed, off

@@ -250,6 +250,7 @@ def test_the_driver_and_a_blocked_queue_come_from_sm():
 def test_the_footer_item_is_one_line_with_health_driver_queue_and_release():
     item = health_item(control())
     assert item.text == "sm: 2 to check"
+    assert (item.presentation, item.icon) == ("icon", "rocket")
     assert item.tone == "bad"
     assert item.effect.path == ROUTES["overview"]
     assert [line.text.split(":")[0] for line in item.detail[1:4]] == ["Driver", "Queue", "Release"]
