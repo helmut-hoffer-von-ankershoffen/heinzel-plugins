@@ -1,11 +1,13 @@
 """sm's JSON becomes the three subjects without any GitHub logic of the plugin's own."""
 
 import json
+import subprocess
 
 import pytest
 from sm_fakes import FIXTURES, FakeRun
 
 from heinzel_sm._models import SmSettings
+from heinzel_sm._present import releases_page, releases_widget
 from heinzel_sm._read import main_ci, queue, releases, runners, tails
 from heinzel_sm._sm import SmClient
 
@@ -94,3 +96,22 @@ def test_a_problem_of_any_command_is_the_subjects_problem(fake_sm, subject):
     run = FakeRun({("why",): (75, "", "")})
     value = subject(SmClient(SmSettings(executable=str(fake_sm)), run=run))
     assert value.problem.kind == "busy"
+
+
+def test_a_newest_version_sm_could_not_read_is_unknown_never_the_older_one(fake_sm):
+    run = FakeRun({("why", "1.4.3"): subprocess.TimeoutExpired(["sm"], 180)})
+    value = releases(SmClient(SmSettings(executable=str(fake_sm)), run=run, background=False))
+    assert (value.published, value.live, value.accepted) == (None, None, "1.4.1")
+    assert value.unread == "sm why 1.4.3: sm why 1.4.3 gave no answer within 180 s."
+    assert ["why", "1.4.2"] not in run.sm_calls()
+    page = releases_page(value)
+    versions = {row.label: row for row in page.sections[1].rows}
+    assert (versions["Published"].value, versions["Live"].value) == ("unknown", "unknown")
+    assert versions["Live"].tone == "warn"
+    assert versions["Live"].detail == f"Not read: {value.unread}"
+    assert page.tone == "warn"
+    assert "1.4.2" not in releases_page(value).model_dump_json()
+    assert [(row.label, row.value) for row in releases_widget(value).rows][::2] == [
+        ("Published", "unknown"),
+        ("Live", "unknown"),
+    ]

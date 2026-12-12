@@ -120,15 +120,18 @@ class SmClient:
         background: bool = True,
         snapshots: "Snapshots | None" = None,
         record: Callable[[tuple[str, ...], Answer], object] | None = None,
+        reuse: "Snapshots | None" = None,
     ) -> None:
         """Nothing runs until a command is asked for.
 
         With `snapshots`, reads come from the producer's files; `record` gets every live answer
-        (the producer writes it to a file).
+        (the producer writes it to a file); with `reuse` (the producer), a slow command whose file is still
+        fresh is not run again.
         """
         self._settings = settings
         self._snapshots = snapshots
         self._record = record
+        self._reuse = reuse
         self._run = run
         self._clock = clock
         self._background = background
@@ -145,6 +148,8 @@ class SmClient:
         if not allowed(args):
             msg = f"sm {' '.join(args)} is not a read-only command this plugin may run"
             raise ValueError(msg)
+        if self._snapshots is not None:  # a file read is cheap: every view gets the producer's newest answer
+            return self._store(args)
         with self._lock:
             cached = self._answers.get(args)
             gate = self._running.setdefault(args, threading.Lock())
@@ -174,6 +179,8 @@ class SmClient:
         if self._snapshots is not None:
             now = datetime.now(UTC)
             answer = Answer(*self._snapshots.load(args, now))
+        elif (kept := self._recent(args)) is not None:
+            answer = kept
         else:
             answer = self._ask(args)
             if self._record is not None:
@@ -181,6 +188,19 @@ class SmClient:
         with self._lock:
             self._answers[args] = (self._clock(), answer)
         return answer
+
+    def _recent(self, args: tuple[str, ...]) -> Answer | None:
+        """The producer's cadence per command: a good answer on file younger than the command's ttl is not re-read.
+
+        So a slow read (the activity statistics) runs every `stats_cache_seconds`, not in every round.
+        """
+        if self._reuse is None or args not in SLOW:
+            return None
+        now = datetime.now(UTC)
+        data, problem, at = self._reuse.load(args, now)
+        if problem is None and data is not None and (now - at).total_seconds() < self._ttl(args):
+            return Answer(data, None, at)
+        return None
 
     def _ask(self, args: tuple[str, ...]) -> Answer:
         now = datetime.now(UTC)

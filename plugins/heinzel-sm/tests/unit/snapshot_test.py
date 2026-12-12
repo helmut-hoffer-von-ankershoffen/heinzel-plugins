@@ -167,3 +167,50 @@ def test_a_stale_page_says_so_first():
         "Stale: these facts are from 7 min ago; the snapshot producer may have stopped. Main is green."
     )
     assert aged_page(page, NOW, 10) is page
+
+
+@pytest.mark.parametrize("kind", ["timeout", "busy"])
+def test_a_transient_problem_keeps_the_last_good_answer_and_records_the_problem(settings, kind):
+    folder = _snapshot.directory(settings)
+    _snapshot.save(folder, ("why", "1.4.3"), {"stages": []}, None, NOW)
+    later = NOW + timedelta(minutes=4)
+    problem = Problem(kind=kind, message="sm why 1.4.3 gave no answer within 180 s.")
+    path = _snapshot.save(folder, ("why", "1.4.3"), None, problem, later)
+    document = json.loads(path.read_text())
+    assert document["last_error"] == {"at": later.isoformat(), "problem": problem.model_dump()}
+    assert local(settings).load(("why", "1.4.3"), later) == ({"stages": []}, None, NOW)  # true facts, honestly aged
+
+
+def test_a_lasting_problem_or_no_earlier_answer_is_written_as_the_problem(settings):
+    folder = _snapshot.directory(settings)
+    timeout = Problem(kind="timeout", message="slow")
+    _snapshot.save(folder, ("why", "main"), None, timeout, NOW)
+    assert local(settings).load(("why", "main"), NOW) == (None, timeout, NOW)
+    _snapshot.save(folder, ("why",), {"queue": None}, None, NOW)
+    signed_out = Problem(kind="signed-out", message="The GitHub CLI (gh) is signed out on this Mac.")
+    _snapshot.save(folder, ("why",), None, signed_out, NOW)
+    assert local(settings).load(("why",), NOW) == (None, signed_out, NOW)
+
+
+def test_a_view_in_snapshot_mode_reads_the_newest_file_every_time(settings):
+    folder = _snapshot.directory(settings)
+    reader = SmClient(settings, run=FakeRun(), snapshots=local(settings))  # background, as in the app
+    _snapshot.save(folder, ("why",), {"n": 1}, None, NOW)
+    assert reader.read("why").data == {"n": 1}
+    _snapshot.save(folder, ("why",), {"n": 2}, None, NOW + timedelta(seconds=5))
+    assert reader.read("why").data == {"n": 2}
+
+
+def test_the_producer_runs_the_slow_statistics_only_when_their_file_is_older_than_their_cadence(settings):
+    snapshot_round(settings, run=FakeRun())
+    run = FakeRun()
+    snapshot_round(settings, run=run)
+    assert ["status", "--activity"] not in run.sm_calls()
+    assert ["status", "--runners"] in run.sm_calls()  # every other read runs in every round
+    path = _snapshot.directory(settings) / "status-activity.json"
+    document = json.loads(path.read_text())
+    old = datetime.now(UTC) - timedelta(seconds=settings.stats_cache_seconds + 1)
+    path.write_text(json.dumps(document | {"generated_at": old.isoformat()}))
+    run = FakeRun()
+    snapshot_round(settings, run=run)
+    assert ["status", "--activity"] in run.sm_calls()

@@ -88,7 +88,7 @@ def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run) -> lis
     def record(args: tuple[str, ...], answer: Answer) -> None:
         written_files.append(_snapshot.save(folder, args, answer.data, answer.problem, answer.read_at).name)
 
-    client = SmClient(settings, run=run, background=False, record=record)
+    client = SmClient(settings, run=run, background=False, record=record, reuse=_snapshot.Snapshots(settings))
     reads = (
         lambda: _read.releases(client),
         lambda: _read.queue(client),
