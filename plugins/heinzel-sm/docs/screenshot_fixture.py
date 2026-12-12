@@ -39,9 +39,79 @@ ANSWERS["release"].update(
         )
     ],
 )
-for version, started in (("1.3.9", "2026-01-09T07:40:00Z"), ("1.4.1", "2026-01-12T10:50:00Z")):
-    ANSWERS[f"why {version}"] = {"stages": [{"name": "candidate CI", "start": started, "end": "", "result": "success"}]}
+for version, day, started in (
+    ("1.3.9", 9, "07:40"),
+    ("1.4.0", 10, "15:05"),
+    ("1.4.1", 12, "10:50"),
+    ("1.4.2", 15, "07:45"),
+):
+    hour, minute = map(int, started.split(":"))
+    at = datetime(2026, 1, day, hour, minute, tzinfo=UTC).timestamp()
+    stages = []
+    for name, minutes in (("candidate CI", 42), ("merge", 1), ("tag and release", 27), ("PyPI", 2), ("acceptance", 11)):
+        stages.append(
+            {
+                "name": name,
+                "result": "success",
+                "start": datetime.fromtimestamp(at, UTC).isoformat(),
+                "end": datetime.fromtimestamp(at + minutes * 60, UTC).isoformat(),
+            }
+        )
+        at += minutes * 60
+    ANSWERS[f"why {version}"] = {"stages": stages}
 READ_AT = datetime(2026, 1, 15, 10, 5, tzinfo=UTC)
+
+# Published releases and merged pull requests: the history the three galleries read.
+RELEASED = [
+    ("heinzel", f"v1.{minor}.{patch}", day, hour)
+    for minor, patch, day, hour in (
+        (3, 7, 2, 11),
+        (3, 8, 3, 15),
+        (3, 9, 9, 9),
+        (4, 0, 10, 16),
+        (4, 1, 12, 12),
+        (4, 2, 15, 9),
+    )
+]
+RELEASED += [("steuermaschine", f"v0.{n}.0", day, 14) for n, day in enumerate((5, 8, 11, 13, 14), 20)]
+RELEASED += [("heinzel-plugins", f"tides/v0.{n}.0", day, 17) for n, day in enumerate((4, 9, 10, 14), 11)]
+ANSWERS["status --activity"]["releases"] = [
+    {"repo": f"example-org/{repo}", "tag": tag, "published_at": f"2026-01-{day:02d}T{hour:02d}:30:00Z", "url": ""}
+    for repo, tag, day, hour in RELEASED
+]
+ANSWERS["status --activity"]["prs"]["merged_list"] = [
+    {"repo": f"example-org/{repo}", "number": number, "title": title, "url": "", "merged_at": f"2026-01-{at}:00Z"}
+    for repo, number, title, at in (
+        ("heinzel", 411, "Show tides in the calendar", "15T08:05"),
+        ("heinzel", 408, "Keep the reply box on screen", "14T16:40"),
+        ("steuermaschine", 11, "Say why a pull request waits", "14T11:00"),
+        ("heinzel", 404, "Faster start on a phone", "12T09:10"),
+        ("steuermaschine", 9, "Count slots per Mac", "11T10:00"),
+        ("heinzel", 398, "Quieter notifications at night", "10T11:30"),
+    )
+]
+
+# Each Mac's sizes and a day of VM slots.
+SIZES = {"mini": (10, 24.0, 3), "pro": (18, 48.0, 6), "air": (10, 32.0, 3)}
+for host in ANSWERS["status --runners"]["hosts"]:
+    cores, gigabytes, vm_cpu = SIZES[host["name"]]
+    host.update(cores=cores, mem_gb=gigabytes, vm_cpu=vm_cpu, vm_mem_gb=7.0, history=[])
+    for quarter in range(96):
+        hours = 10 + quarter / 4  # the chart ends now, at 10:05
+        open_slots = (
+            0 if host["name"] == "air" and quarter > 70 else 1 if host["name"] == "mini" and quarter % 17 > 11 else 2
+        )
+        used = min(open_slots, (quarter * 7 // 11) % 3)
+        at = datetime.fromtimestamp(datetime(2026, 1, 14, 10, 15, tzinfo=UTC).timestamp() + quarter * 900, UTC)
+        host["history"].append(
+            {
+                "at": at.isoformat(),
+                "slots": 2,
+                "available": open_slots,
+                "used": used,
+                "busy": max(0, used - quarter % 2),
+            }
+        )
 
 
 def ask(self, args, *, stdin=None):

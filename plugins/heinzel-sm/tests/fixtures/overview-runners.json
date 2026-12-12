@@ -18,6 +18,19 @@
      "name": "vm-b",
      "job": ""
     }
+   ],
+   "cores": 10,
+   "mem_gb": 24,
+   "vm_cpu": 3,
+   "vm_mem_gb": 7.0,
+   "history": [
+    {
+     "at": "2026-01-15T09:45:00Z",
+     "slots": 2,
+     "available": 2,
+     "used": 1,
+     "busy": 1
+    }
    ]
   },
   {
@@ -35,6 +48,19 @@
      "name": "vm-c",
      "job": ""
     }
+   ],
+   "cores": 18,
+   "mem_gb": 48,
+   "vm_cpu": 6,
+   "vm_mem_gb": 7.0,
+   "history": [
+    {
+     "at": "2026-01-15T09:45:00Z",
+     "slots": 2,
+     "available": 2,
+     "used": 1,
+     "busy": 1
+    }
    ]
   },
   {
@@ -46,7 +72,20 @@
    ],
    "reasons": [],
    "error": "no answer over ssh",
-   "vms": []
+   "vms": [],
+   "cores": 10,
+   "mem_gb": 32,
+   "vm_cpu": 3,
+   "vm_mem_gb": 7.0,
+   "history": [
+    {
+     "at": "2026-01-15T09:45:00Z",
+     "slots": 2,
+     "available": 2,
+     "used": 1,
+     "busy": 1
+    }
+   ]
   }
  ]
 }

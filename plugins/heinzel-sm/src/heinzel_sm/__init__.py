@@ -260,7 +260,9 @@ def health_item(value: ControlPlane) -> StatusItem:
 @module.operation(audience="expert")
 def activity_page(service: SmService) -> Page:
     """The Activity tab as data."""
-    return _aged_page(_present.activity_page(value := service.activity()), value.stale_minutes)
+    page = _present.activity_page(value := service.activity())
+    quality = [tile for tile in service.overview().tiles if tile.key == "quality"]
+    return _aged_page(page.model_copy(update={"tiles": quality}), value.stale_minutes)
 
 
 def _aged_page(page: Page, stale_minutes: int) -> Page:
@@ -294,19 +296,25 @@ def producer_remove() -> bool:
 @module.operation(audience="expert")
 def releases_page(service: SmService) -> Page:
     """The Releases detail page as data."""
-    return _aged_page(_present.releases_page(value := service.releases()), value.stale_minutes)
+    page = _present.releases_page(value := service.releases())
+    over = service.overview()
+    shown = {"tiles": over.tiles, "delivery": over.delivery, "next": over.next[:1]}
+    return _aged_page(page.model_copy(update=shown), value.stale_minutes)
 
 
 @module.operation(audience="expert")
 def queue_page(service: SmService) -> Page:
     """The Merge queue detail page as data."""
-    return _aged_page(_present.queue_page(value := service.queue()), value.stale_minutes)
+    page = _present.queue_page(value := service.queue())
+    return _aged_page(page.model_copy(update={"next": service.overview().next}), value.stale_minutes)
 
 
 @module.operation(audience="expert")
 def runners_page(service: SmService) -> Page:
     """The Runners detail page as data."""
-    return _aged_page(_present.runners_page(value := service.runners()), value.stale_minutes)
+    page = _present.runners_page(value := service.runners())
+    drawn = None if value.problem else _overview.glance(value.hosts, value.golden_latest)
+    return _aged_page(page.model_copy(update={"runners": drawn}), value.stale_minutes)
 
 
 @module.widget(

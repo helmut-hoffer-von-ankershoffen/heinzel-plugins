@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+Every tab shows at least what its Overview card shows. Throughput, lead time and quality are galleries of several views,
+read from the published releases and merged pull requests. Next has an ETA on every row and says why merging is held.
+Events tell merges, releases and green runs, not only failures. Delivery lists the pull requests on their way. Cores are
+squares and memory is a bar in GB, in the sizes each Mac reports; the Runners tab shows both VM slots per Mac and their
+use over the last 24 hours. The new history needs an sm that reports it.
+
 ## 0.3.6
 
 Far fewer GitHub requests. sm is asked every five minutes instead of every minute, and facts count as stale after 15
