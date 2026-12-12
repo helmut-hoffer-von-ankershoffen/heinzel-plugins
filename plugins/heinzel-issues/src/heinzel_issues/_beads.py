@@ -29,6 +29,9 @@ from heinzel_issues._schema import INCOMPLETE, Filing
 REFUSED = "The tracker refused"
 TIMEOUT = 30
 """Seconds one `bd` call may take."""
+GOGC = "20"
+"""`bd` is a Go program whose memory counts against the background job that runs it, so it collects garbage sooner
+than Go's default of 100. A `GOGC` you set yourself wins."""
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
 _LABEL = re.compile(r"^[a-z0-9][a-z0-9:_-]{0,40}$")
 _NAME = re.compile(r"[^A-Za-z0-9._-]+")
@@ -417,7 +420,7 @@ class BeadsTracker:
         Raises:
             TrackerError: If it cannot start, times out or refuses.
         """
-        environment = {**os.environ, "BD_NON_INTERACTIVE": "1", "NO_COLOR": "1"}
+        environment = {"GOGC": GOGC, **os.environ, "BD_NON_INTERACTIVE": "1", "NO_COLOR": "1"}
         folder = self.folder  # a missing database is what setup fixes; say that before a missing program
         program = self.program()
         try:

@@ -1,5 +1,7 @@
 """State mapping, release resolution and change notices, with fixtures instead of a tracker or git."""
 
+import subprocess
+import sys
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -21,7 +23,7 @@ from heinzel_issues import (
     released_text,
     state_of,
 )
-from heinzel_issues._beads import BeadsSettings
+from heinzel_issues._beads import BeadsSettings, BeadsTracker
 from heinzel_issues._identity import authenticated
 from heinzel_issues._releases import references
 from heinzel_issues._service import history, read_attachment, title_of, upload
@@ -449,3 +451,20 @@ def test_a_tracker_method_whose_parameters_cannot_be_read_takes_no_fields():
     assert takes(FakeTracker().submit, "attachments")
     assert not takes(FakeTracker().submit, "filing")
     assert not takes(int, "filing")
+
+
+@pytest.mark.parametrize(("own", "expected"), [(None, "20"), ("75", "75")])
+def test_bd_collects_garbage_early_unless_the_owner_says_otherwise(tmp_path, monkeypatch, own, expected):
+    (tmp_path / ".beads").mkdir()
+    seen: dict[str, str] = {}
+
+    def run(command, **options):
+        seen.update(options["env"])
+        return subprocess.CompletedProcess(command, 0, "[]", "")
+
+    monkeypatch.delenv("GOGC", raising=False)
+    if own:
+        monkeypatch.setenv("GOGC", own)
+    monkeypatch.setattr(subprocess, "run", run)
+    BeadsTracker(BeadsSettings(path=str(tmp_path), bd=sys.executable)).list()
+    assert seen["GOGC"] == expected
