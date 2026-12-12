@@ -4,18 +4,18 @@
   "core_version": "0.9.84",
   "inputs_sha256": "2187f982f4c038355ca6e71e969907c33dda74be3dd64e0309819ae80e041ac2",
   "images": {
-    "docs/assets/screenshots/overview-tab.png": "eecd1d496e826c92f19a00aeb347b0c515c7defa8bd917182aaa2533cc48023f",
-    "docs/assets/screenshots/phone-overview-tab.png": "c6e34ee3a789b49f81a691f3dbe1e0fe4f19ba8f702d6bbee8742a7744760563",
+    "docs/assets/screenshots/overview-tab.png": "eadc5b68b9c4c5c7e05f66ba6dbecaea16c9226826420ccff01c1d86f0abe8af",
+    "docs/assets/screenshots/phone-overview-tab.png": "bf6ba0c411b2d2a4520b936f6657e4d71b999c7e1527a8019780c6bffdc15ae2",
     "docs/assets/screenshots/control-tab.png": "fe34d5ee0869bed3b78411363d2063d23e88ad8cb03b7c0ce0f006226dea9379",
     "docs/assets/screenshots/today-sm.png": "d981d7c02deb28f791aed07eea60edd13b15beef5b791e41dd1d27d9431f83c5",
-    "docs/assets/screenshots/phone-today-sm.png": "b8207544331d4cbb5f897c43ac2e7b6aa4fdeb90efe794967dd672685d1708e7",
+    "docs/assets/screenshots/phone-today-sm.png": "fd03842aa2c8a374cd572d836bb635891502f10157d5c465f74f8e0b5c053ae0",
     "docs/assets/screenshots/runners-tab.png": "667238bf704789539f0a757331d610aba5c36f480a6f4dad35ec94648e3a3fc2",
     "docs/assets/screenshots/phone-runners-tab.png": "5934fc994374fd74681a1e294d6048f8dff51cee0095a3091b17e6515bb06f4b",
     "docs/assets/screenshots/cli-queue.png": "331796d7fb01900eec2a1818cfee4380a3d86627e37252b1f16b551b7c05d21c"
   },
   "transcripts": {
-    "overview-tab.txt": "c935701b87f9559aefde9cdc5c4c7ec983ed93d9a47164a43fec5eef80572176",
-    "phone-overview-tab.txt": "51b9bf8b2d68d7e30642fe0a7d725634556b883d68afadeeed869f2c1ae3ffae",
+    "overview-tab.txt": "36fb7b1139346a3c468805b2e1a39b7a1d1e879ae174add4964a799e2b3cbae0",
+    "phone-overview-tab.txt": "786d9a1a674a19a7c69bfa0668bf25d3c1585176205f1f1c630aa57d6a1b8fe0",
     "control-tab.txt": "cf4a29227d839b5df82ca464dc642b4f46f68f2d344f8d586f3bdc47c861692b",
     "today-sm.txt": "14bbdb31f9e307d5efb59b64e8a9cda167658cafe80d9702d434eb38cf73bd62",
     "phone-today-sm.txt": "0f571f6b7e34bd5a17d0c233cd774058c676e04d04275feca73ba32024fc525c",

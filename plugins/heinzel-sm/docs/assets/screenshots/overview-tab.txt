@@ -112,7 +112,7 @@ P2
 P3
 9
 
-Open tickets: 0 P0, 3 P1.
+Bars: all 26 open tickets by priority, not only bugs.
 
 Releases accepted: 2 of 3.
 

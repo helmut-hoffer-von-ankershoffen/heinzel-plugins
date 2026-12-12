@@ -308,12 +308,12 @@ def quality(releases: Reading, activity: Reading, rows: Sequence[TailRow]) -> Ti
         by_kind, by_priority = dict_of(beads.get("open_by_kind")), dict_of(beads.get("open_by_priority"))
         count = int_of(by_kind.get("bug"))
         priorities = [(name, int_of(by_priority.get(name))) for name in ("P0", "P1", "P2", "P3")]
-        p0, p1 = priorities[0][1], priorities[1][1]
+        total = sum(n for _, n in priorities if n is not None)
         bugs = Slide(
             name="Bugs",
             value=NOT_YET if count is None else f"{count} open bugs",
             state="placeholder" if count is None else "known",
-            lines=[] if p0 is None or p1 is None else [f"Open tickets: {p0} P0, {p1} P1."],
+            lines=[f"Bars: all {total} open tickets by priority, not only bugs."] if total else [],
             meters=[
                 Meter(
                     label=name,
