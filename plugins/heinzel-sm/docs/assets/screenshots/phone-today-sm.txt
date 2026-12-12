@@ -64,8 +64,10 @@ P0 0 · P1 3
 
 Nothing needs you right now. Ask anything below.
 
-v0.9.83
+v0.9.84
 Updates, off
+0
 System health, warning
 ?
-sm: 3 to check
+sm: 3 to check, error
+Background service not installed, off

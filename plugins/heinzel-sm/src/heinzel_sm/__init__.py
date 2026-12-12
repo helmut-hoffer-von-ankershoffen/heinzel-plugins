@@ -229,8 +229,8 @@ def health_item(value: ControlPlane) -> StatusItem:
     ]
     return StatusItem(
         text=f"sm: {len(wrong)} to check" if wrong else "sm: all good",
-        icon="activity",
-        presentation="value",
+        icon="rocket",
+        presentation="icon",
         tone=value.verdict.tone,
         detail=lines[:8],
         effect=Navigate(path=ROUTES["overview"]),
