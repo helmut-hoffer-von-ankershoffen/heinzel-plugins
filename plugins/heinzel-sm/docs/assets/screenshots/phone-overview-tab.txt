@@ -10,6 +10,7 @@ Queue
 Activity
 Runners
 Events
+Control Plane
 Chat
 
 ▲ Attention Core 1.4.2 live for 20 min. Core 1.4.3, candidate CI releasing.
@@ -37,20 +38,16 @@ Lead time
 
 1 h 20 min cut to live
 
-Wait for the cut: about 1 d 12 h, an estimate (half the median gap of 3 d).
+Wait for the cut: about 1 d 12 h (estimate).
 
-Cut to live: 1 h 20 min, median of 3 measured.
-
-Merge times are not measured yet, so the sum is not shown.
+Cut to live: median of 3 releases.
 
 Quality
 ⓘ
 
 8 open bugs
 
-P0 and P1 bugs: not available yet (sm gives priority and type apart, not crossed).
-
-Open tickets of any type: 0 P0, 3 P1.
+Open tickets: 0 P0, 3 P1.
 
 Releases accepted: 2 of 3 (the last 4).
 
@@ -68,32 +65,18 @@ Core 1.3.9 live
 Delivery
 ↗
 Core
-3 PRs open, 1 need work
-Merged, not released
-not available yet
-Needs merge times from git.
+3 PRs open, 1 need work, 15 merged in 7 d
 Next
 1.4.3, candidate CI
 Live
 1.4.2
 live for 20 min
 sm
-0 PRs open
-Merged, not released
-not available yet
-Next
-not available yet
-Live
-not available yet
+0 PRs open, 2 merged in 7 d
 Plugins
-1 PRs open, 1 need work
-Merged, not released
-not available yet
-Next
-not available yet
-Live
-not available yet
+1 PRs open, 1 need work, 4 merged in 7 d
 Runners
+ⓘ
 ↗
 
 30 cores: 8 in a job, 0 in idle VMs, 8 held, 0 free to start a VM.
@@ -134,15 +117,6 @@ memory
 VM 1
 VM 2
 macOS
-in a job
-VM idle
-free
-held
-not known
-host
-
-Squares show what VMs reserve, not measured load. Sizes are from config until sm reports them.
-
 Next
 Core release
 ● 1.4.3, candidate CI ›
@@ -152,7 +126,6 @@ Pull request plugins #87
 merged in about 1 h 15 min once main is green ›
 v0.9.83
 Updates, off
-0
 System health, warning
 ?
-Background service not installed, off
+sm: 3 to check

@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sm_fakes import FIXTURES
 
-from heinzel_sm import ROUTES, TABS, _overview
+from heinzel_sm import ROUTES, TABS, _control, _overview, health_item, render_control
 from heinzel_sm._models import Host, Problem, SmSettings, host_image, newest_image
 from heinzel_sm._sm import Answer
 
@@ -86,7 +86,7 @@ def test_lead_time_shows_both_parts_and_never_a_sum():
     view = tile(build(), "lead").views[0]
     assert view.value == "1 h 30 min cut to live"
     assert any(line.startswith("Wait for the cut: about") and "estimate" in line for line in view.lines)
-    assert any("not shown" in line for line in view.lines)
+    assert "no sum is shown" in tile(build(), "lead").definition
 
 
 def test_lead_time_says_not_available_without_stage_data():
@@ -97,7 +97,7 @@ def test_lead_time_says_not_available_without_stage_data():
 def test_quality_counts_bugs_under_one_rule_and_accepted_releases():
     view = tile(build(), "quality").views[0]
     assert view.value == "7 open bugs"
-    assert any("P0 and P1 bugs: not available yet" in line for line in view.lines)
+    assert not any(_overview.NOT_YET in line for line in view.lines)
     assert any("3 of 4" in line for line in view.lines)
 
 
@@ -106,8 +106,23 @@ def test_delivery_has_one_row_per_product():
     assert [row.product for row in rows] == ["Core", "sm", "Plugins"]
     assert rows[0].live.text == "1.4.4"
     assert rows[0].sub == "1 PRs open"
-    assert rows[1].merged.state == "placeholder"
+    assert rows[1].next is None
+    assert rows[1].live is None
     assert rows[2].sub == "1 PRs open, 1 need work"
+    assert _overview.NOT_YET not in build().model_dump_json(include={"delivery"})
+
+
+def test_delivery_counts_the_week_of_a_repository_when_sm_does():
+    class Merged(Stub):
+        def read(self, *args):
+            if args != ("status", "--activity"):
+                return super().read(*args)
+            prs = {"open_list": [], "repos": [{"repo": "example-org/steuermaschine", "merged_week": 4}]}
+            return Answer({"prs": prs}, None, NOW)
+
+    rows = _overview.build(Merged(), SmSettings(), NOW).delivery
+    assert rows[1].sub == "0 PRs open, 4 merged in 7 d"
+    assert rows[2].sub == "0 PRs open"
 
 
 def test_runner_squares_per_vm_with_held_and_unknown_states():
@@ -183,3 +198,72 @@ def test_no_image_fields_show_nothing():
     assert newest_image(hosts) == ""
     assert host_image(hosts[0], "") == ("", False)
     assert all(not host.image and not host.behind for host in build().runners.hosts)
+
+
+# The Control Plane and the footer item
+
+
+def control(**options):
+    return _control.build(Stub(**options), SmSettings(), NOW)
+
+
+def test_each_mac_shows_its_offer_and_how_many_can_take_a_job():
+    page = control()
+    mini, pro, air = page.offers
+    assert (mini.offered, mini.usable, mini.note) == (2, 2, "")
+    assert (pro.offered, pro.usable, pro.tone) == (2, 1, "warn")
+    assert pro.note.startswith("memory")
+    assert pro.note.endswith("1 can take jobs")
+    assert (air.offered, air.usable, air.tone) == (2, 0, "bad")
+    assert page.consequence == "3 of 6 offered VMs can take jobs now."
+
+
+def test_the_verdict_names_what_needs_a_look():
+    page = control()
+    assert page.verdict.tone == "bad"
+    assert page.verdict.sentence == "Check Driver, Runner air."
+    parts = {part.label: part for part in page.parts}
+    assert parts["Readings"].value == "5 of 5 fresh"
+    assert parts["Merge queue"].value == "1 pull request queued, all merged in about 30 min"
+
+
+def test_unreadable_runners_offer_nothing_and_say_why():
+    page = control(ages={("status", "--runners"): 60})
+    assert page.offers == []
+    assert page.consequence.startswith("Runners unknown: runners are")
+    assert {part.label: part.value for part in page.parts}["Readings"] == "4 of 5 fresh"
+
+
+def test_the_driver_and_a_blocked_queue_come_from_sm():
+    class Blocked(Stub):
+        def read(self, *args):
+            if args != ("queue", "list"):
+                return super().read(*args)
+            data = {"stats": {"queued": 2, "blockers": ["main red"]}, "this_host": {"name": "air", "driver": "pro"}}
+            return Answer(data, None, NOW - timedelta(minutes=1))
+
+    page = _control.build(Blocked(), SmSettings(), NOW)
+    assert page.driver == "pro"
+    assert page.queue == "blocked: main red"
+
+
+def test_the_footer_item_is_one_line_with_health_driver_queue_and_release():
+    item = health_item(control())
+    assert item.text == "sm: 2 to check"
+    assert item.tone == "bad"
+    assert item.effect.path == ROUTES["overview"]
+    assert [line.text.split(":")[0] for line in item.detail[1:4]] == ["Driver", "Queue", "Release"]
+    assert len(item.detail) <= 8
+
+
+def test_many_problems_still_fit_the_footer_item():
+    page = control(broken={("release",), ("why",), ("queue", "list"), ("status", "--activity")})
+    item = health_item(page)
+    assert len(item.detail) <= 8
+    assert render_control(page).row_count == len(page.offers) + len(page.parts)
+
+
+def test_an_unknown_offer_is_said_not_guessed():
+    offer = _control._offer(Host.model_validate({"name": "air", "error": "ssh timed out"}))
+    assert offer.offered is None
+    assert _control._consequence([offer]) == "The offer is unknown."

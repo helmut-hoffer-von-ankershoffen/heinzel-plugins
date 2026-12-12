@@ -1,0 +1,71 @@
+Skip to content
+Heinzelmännchen
+Contracts
+Team graph
+Organisation
+Team roster
+Steuermaschine
+M
+Mira
+· EM
+Control Plane
+
+Steuermaschine
+
+Overview
+Releases
+Queue
+Activity
+Runners
+Events
+Control Plane
+Chat
+
+■ Problem Check Merge queue, Runner mini, Runner air.
+
+● All sources fresh, oldest under 1 min old
+VMs offered
+ⓘ
+↗
+mini
+−
+2 of 2
++
+memory: 6 GB free, needs 12; 0 can take jobs
+pro
+−
+2 of 2
++
+air
+−
+2 of 2
++
+ssh unreachable; 0 can take jobs
+
+2 of 6 offered VMs can take jobs now.
+
+Parts
+Readings
+● 5 of 5 fresh
+Driver
+● mini
+Merge queue
+▲ blocked: merge freeze is on ›
+Release
+● Core 1.4.2 live; 1.4.3, candidate CI ›
+Runner mini
+▲ gated ›
+image hz-golden-v6, behind hz-golden-v7
+Runner pro
+● busy ›
+image hz-golden-v7
+Runner air
+■ ssh unreachable ›
+v0.9.83
+Updates, off
+0
+System health, warning
+?
+sm: 3 to check
+Background service not installed, off
+Audio

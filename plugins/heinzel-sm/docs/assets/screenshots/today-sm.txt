@@ -77,5 +77,6 @@ Updates, off
 0
 System health, warning
 ?
+sm: 3 to check
 Background service not installed, off
 Audio

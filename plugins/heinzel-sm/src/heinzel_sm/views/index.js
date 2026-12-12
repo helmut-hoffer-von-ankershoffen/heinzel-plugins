@@ -1,4 +1,4 @@
-// The Steuermaschine pages: one route per tab (Overview, Releases, Queue, Activity, Runners, Chat), each with its own
+// The Steuermaschine pages: one route per tab (Overview, Releases, Queue, Activity, Runners, Events, Control Plane, Chat), each with its own
 // source, and a tab bar drawn here with the SDK's router, so the tabs need nothing from Core beyond ABI 1.
 // Every tab reads the same `Page` data (see _models.py); the plugin writes nothing.
 // Phone first: one column, values wrap instead of being cut, the page owns its scroll.
@@ -11,7 +11,7 @@ const TONES = {
 };
 const TABS = [
   ["overview", "Overview"], ["releases", "Releases"], ["queue", "Queue"], ["activity", "Activity"],
-  ["runners", "Runners"], ["events", "Events"], ["chat", "Chat"],
+  ["runners", "Runners"], ["events", "Events"], ["control", "Control Plane"], ["chat", "Chat"],
 ];
 const BASE = "/plugins/sm/";
 const REPO = "https://github.com/helmut-hoffer-von-ankershoffen/steuermaschine";
@@ -118,13 +118,6 @@ export default function createView(sdk) {
       }));
   }
 
-  function Footer({read_at, commands}) {
-    if (!commands.length) return null;
-    return h("p", {style: {...WRAP, ...MUTED}},
-      read_at ? `Read ${new Date(read_at).toLocaleString()} · ` : "",
-      "From ", commands.join(", "), " (read only)");
-  }
-
   // The Overview: verdict, three numbers, delivery matrix, runner squares, next and events. Read only: nothing here acts.
   const FACT = {known: "inherit", unknown: "var(--color-warn)", placeholder: "var(--color-muted-foreground)"};
   const FRESH = {fresh: ["ok", "fresh"], stale: ["warn", "stale"], missing: ["bad", "not read"]};
@@ -137,6 +130,14 @@ export default function createView(sdk) {
     host: {background: "color-mix(in srgb, var(--color-muted-foreground) 45%, transparent)", border: "1px solid var(--color-muted-foreground)"},
   };
   const STATE_WORD = {busy: "in a job", idle: "VM idle", free: "free", held: "held", unknown: "not known", host: "host"};
+
+  // Unchanging text (definitions, legends) sits behind a button, never in front.
+  function Info({title, children}) {
+    return h("details", {style: {position: "relative", fontWeight: 400}},
+      h("summary", {"aria-label": `What is behind ${title}`, style: {cursor: "pointer", listStyle: "none", ...MUTED, minWidth: "1.75rem", textAlign: "center"}}, "ⓘ"),
+      h("div", {style: {...MUTED, position: "absolute", right: 0, zIndex: 2, width: "min(18rem, 70vw)", margin: "0.25rem 0 0", padding: "0.5rem 0.75rem",
+        background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: "0.5rem"}}, children));
+  }
 
   function Head({title, to, children}) {
     const go = useGo();
@@ -181,10 +182,7 @@ export default function createView(sdk) {
         ranged ? tile.views.map((v) => h("button", {key: v.label, type: "button", "aria-pressed": v.label === view.label, onClick: () => setRange(v.label),
           style: {...MUTED, whiteSpace: "nowrap", minHeight: "1.75rem", padding: "0 0.5rem", borderRadius: "999px", cursor: "pointer", color: "inherit",
             background: v.label === view.label ? "var(--color-muted)" : "transparent", border: "1px solid var(--color-border)"}}, v.label)) : null,
-        h("details", {style: {position: "relative"}},
-          h("summary", {"aria-label": `What is behind ${tile.title}`, style: {cursor: "pointer", listStyle: "none", ...MUTED, minWidth: "1.75rem", textAlign: "center"}}, "ⓘ"),
-          h("p", {style: {...MUTED, position: "absolute", right: 0, zIndex: 2, width: "min(18rem, 70vw)", margin: "0.25rem 0 0", padding: "0.5rem 0.75rem",
-            background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: "0.5rem"}}, tile.definition))),
+        h(Info, {title: tile.title}, tile.definition)),
       h("p", {style: {fontSize: "1.25rem", fontWeight: 650, margin: "0.25rem 0", color: FACT[view.state], ...WRAP}}, view.value),
       view.lines.map((line, i) => h("p", {key: i, style: {...WRAP, ...MUTED, margin: "0 0 0.25rem"}}, line)),
       h(Bars, {view}));
@@ -198,12 +196,14 @@ export default function createView(sdk) {
   }
 
   function Delivery({rows}) {
-    const cols = {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(10rem, 1fr))", gap: "0.25rem 0.75rem"};
-    return h("div", {role: "table", "aria-label": "Delivery per product"},
-      rows.map((row) => h("div", {key: row.product, role: "row", style: {...cols, padding: "0.5rem 0", borderTop: "1px solid var(--color-border)"}},
-        h("div", {role: "rowheader"}, h("div", {style: {fontWeight: 600}}, row.product), h("div", {style: MUTED}, row.sub)),
-        [["Merged, not released", row.merged], ["Next", row.next], ["Live", row.live]].map(([label, cell]) =>
-          h("div", {key: label, role: "cell"}, h("div", {style: {...MUTED, fontSize: "0.7rem"}}, label), h(Cellv, {cell}))))));
+    return h("div", {role: "list", "aria-label": "Delivery per product"},
+      rows.map((row) => {
+        const cells = [["Next", row.next], ["Live", row.live]].filter(([, cell]) => cell);
+        return h("div", {key: row.product, role: "listitem", style: {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(10rem, 1fr))",
+          gap: "0.25rem 0.75rem", padding: "0.5rem 0", borderTop: "1px solid var(--color-border)"}},
+          h("div", null, h("div", {style: {fontWeight: 600}}, row.product), h("div", {style: MUTED}, row.sub)),
+          cells.map(([label, cell]) => h("div", {key: label}, h("div", {style: {...MUTED, fontSize: "0.7rem"}}, label), h(Cellv, {cell}))));
+      }));
   }
 
   function Squares({boxes, size}) {
@@ -218,7 +218,7 @@ export default function createView(sdk) {
   function Runners({glance}) {
     const size = 12;
     return h("div", null,
-      h("p", {style: {...WRAP, margin: "0 0 0.5rem"}}, glance.line),
+      glance.line ? h("p", {style: {...WRAP, margin: "0 0 0.5rem"}}, glance.line) : null,
       glance.hosts.map((host) => h("div", {key: host.name, role: "group", "aria-label": host.summary,
         style: {borderTop: "1px solid var(--color-border)", padding: "0.5rem 0"}},
         h("div", {style: {display: "flex", flexWrap: "wrap", gap: "0 0.5rem", alignItems: "baseline"}},
@@ -228,11 +228,15 @@ export default function createView(sdk) {
           host.reason ? h("span", {style: {...WRAP, ...MUTED}}, host.reason) : null),
         h("div", {style: {display: "grid", gridTemplateColumns: "4.5rem 1fr", gap: "0.25rem 0.5rem", marginTop: "0.25rem", alignItems: "start"}},
           h("span", {style: MUTED}, "cores"), h(Squares, {boxes: host.cores, size}),
-          h("span", {style: MUTED}, "memory"), h(Squares, {boxes: host.memory, size})))),
-      h("div", {style: {display: "flex", flexWrap: "wrap", gap: "0.25rem 0.75rem", ...MUTED, marginTop: "0.25rem"}},
+          h("span", {style: MUTED}, "memory"), h(Squares, {boxes: host.memory, size})))));
+  }
+
+  function Legend({caption}) {
+    return h(React.Fragment, null,
+      h("div", {style: {display: "flex", flexWrap: "wrap", gap: "0.25rem 0.75rem"}},
         Object.keys(SQUARE).map((state) => h("span", {key: state, style: {display: "inline-flex", alignItems: "center", gap: "0.25rem"}},
           h("span", {"aria-hidden": "true", style: {width: 10, height: 10, borderRadius: 2, display: "inline-block", ...SQUARE[state]}}), STATE_WORD[state]))),
-      h("p", {style: {...WRAP, ...MUTED, margin: "0.25rem 0 0"}}, glance.caption));
+      h("p", {style: {...WRAP, margin: "0.25rem 0 0"}}, caption));
   }
 
   function EventList({events}) {
@@ -261,13 +265,45 @@ export default function createView(sdk) {
         page.tiles.map((tile) => h(TileCard, {key: tile.key, tile, range, setRange}))),
       h("section", {"aria-label": "Events", style: CARD}, h(Head, {title: "Events", to: BASE + "events"}), h(EventList, {events: page.events.slice(0, 5)})),
       h("section", {"aria-label": "Delivery", style: CARD}, h(Head, {title: "Delivery", to: BASE + "releases"}), h(Delivery, {rows: page.delivery})),
-      h("section", {"aria-label": "Runners", style: CARD}, h(Head, {title: "Runners", to: BASE + "runners"}), h(Runners, {glance: page.runners})),
+      h("section", {"aria-label": "Runners", style: CARD}, h(Head, {title: "Runners", to: BASE + "runners"},
+        h(Info, {title: "Runners"}, h(Legend, {caption: page.runners.caption}))), h(Runners, {glance: page.runners})),
       h("section", {"aria-label": "Next", style: CARD}, h(Head, {title: "Next"}),
         h("div", {role: "list"}, page.next.map((row, i) => h(Row, {key: i, row})))));
   }
 
   function EventsBody({page}) {
     return h("section", {"aria-label": "Events", style: CARD}, h(Head, {title: "Events"}), h(EventList, {events: page.events}));
+  }
+
+  // Read only: sm has no command that changes the offer yet, so the buttons of the stepper are disabled.
+  function Stepper({offer}) {
+    const button = (label, sign) => h("button", {type: "button", disabled: true, "aria-label": `${label} on ${offer.host}`,
+      title: "sm cannot change the offer yet", style: {width: "2.75rem", height: "2.75rem", borderRadius: "999px", fontSize: "1.125rem",
+        border: "1px solid var(--color-border)", background: "transparent", color: "var(--color-muted-foreground)", opacity: 0.6}}, sign);
+    return h("div", {role: "group", "aria-label": `VMs offered by ${offer.host}`, style: {display: "flex", alignItems: "center", gap: "0.5rem"}},
+      button("One VM less", "−"),
+      h("span", {style: {fontWeight: 650, fontSize: "1.25rem", minWidth: "3.5rem", textAlign: "center", whiteSpace: "nowrap"}},
+        offer.offered === null ? "?" : `${offer.offered} of ${offer.most}`),
+      button("One VM more", "+"));
+  }
+
+  function ControlBody({page}) {
+    const v = page.verdict;
+    return h(React.Fragment, null,
+      h("div", {style: {...CARD, display: "flex", flexDirection: "column", gap: "0.375rem"}},
+        h("p", {role: "status", style: {...WRAP, fontSize: "1.125rem", fontWeight: 600, margin: 0}}, h(Tone, {tone: v.tone}), " ", v.sentence),
+        h(Chips, {sources: page.sources})),
+      h("section", {"aria-label": "VMs offered", style: CARD},
+        h(Head, {title: "VMs offered", to: BASE + "runners"},
+          h(Info, {title: "VMs offered"}, "What each Mac offers to CI and release jobs; macOS allows two VMs per Mac. "
+            + "Read only until sm has a command to change it.")),
+        page.offers.map((offer) => h("div", {key: offer.host, style: {display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.25rem 0.75rem",
+          padding: "0.5rem 0", borderTop: "1px solid var(--color-border)"}},
+          h("strong", {style: {flex: "1 1 6rem"}}, offer.host), h(Stepper, {offer}),
+          offer.note ? h("span", {style: {...WRAP, ...MUTED, flexBasis: "100%", color: offer.tone === "neutral" ? MUTED.color : TONES[offer.tone].color}}, offer.note) : null)),
+        h("p", {style: {...WRAP, margin: "0.5rem 0 0", fontWeight: 600}}, page.consequence)),
+      h("section", {"aria-label": "Parts", style: CARD}, h(Head, {title: "Parts"}),
+        h("div", {role: "list"}, page.parts.map((row, i) => h(Row, {key: i, row})))));
   }
 
   function PageBody({page}) {
@@ -278,8 +314,7 @@ export default function createView(sdk) {
         page.summary ? h("p", {style: {...WRAP, ...MUTED, margin: 0}}, page.summary) : null,
         page.problem?.fix ? h("p", {style: {...WRAP, margin: 0}}, page.problem.fix) : null),
       page.chart ? h(Chart, {chart: page.chart}) : null,
-      page.sections.map((section) => h(Section, {key: section.title, section})),
-      h(Footer, {read_at: page.read_at, commands: page.commands}));
+      page.sections.map((section) => h(Section, {key: section.title, section})));
   }
 
   return function SmPage({data, loading, flowing}) {
@@ -293,6 +328,7 @@ export default function createView(sdk) {
     if (!data) body = h("p", {role: "status", style: MUTED}, loading ? "Asking sm…" : "No answer from sm yet.");
     else if (tab === "overview" && data.verdict) body = h(OverviewBody, {page: data});
     else if (tab === "events" && data.verdict) body = h(EventsBody, {page: data});
+    else if (tab === "control" && data.verdict) body = h(ControlBody, {page: data});
     else body = h(PageBody, {page: data});
     return h("section", {ref: top, "aria-label": `Steuermaschine: ${title}`,
       style: flowing ? {} : {display: "flex", flexDirection: "column", height: "100%", minHeight: 0}},

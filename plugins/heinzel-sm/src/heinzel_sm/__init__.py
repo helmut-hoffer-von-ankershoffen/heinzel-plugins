@@ -16,17 +16,19 @@ from typing import cast
 from heinzel import (
     CardWidget,
     Check,
+    DetailLine,
     GraphicWidget,
     ListWidget,
     Module,
     Navigate,
     NavSettings,
     Status,
+    StatusItem,
 )
 from rich.table import Table
 
-from heinzel_sm import _overview, _present, _read, _snapshot
-from heinzel_sm._models import Activity, Overview, Page, Queue, Releases, Runners, SmSettings
+from heinzel_sm import _control, _overview, _present, _read, _snapshot
+from heinzel_sm._models import Activity, ControlPlane, Overview, Page, Queue, Releases, Runners, SmSettings, Tone
 from heinzel_sm._sm import (
     Answer,
     Runner,
@@ -71,6 +73,10 @@ class SmService:
         """The Overview: verdict, three numbers, delivery matrix, runner squares, next and events."""
         return _overview.build(self.client, self.settings, now())
 
+    def control(self) -> ControlPlane:
+        """The Control Plane: the VM offer per Mac and whether each part answers."""
+        return _control.build(self.client, self.settings, now())
+
 
 def now() -> datetime:
     """The time cards and pages are aged against; documentation capture fixes it."""
@@ -107,7 +113,7 @@ def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run) -> lis
 
 module.service(SmService)
 
-TABS = ("overview", "releases", "queue", "activity", "runners", "events", "chat")
+TABS = ("overview", "releases", "queue", "activity", "runners", "events", "control", "chat")
 ROUTES = {name: f"/plugins/sm/{name}" for name in TABS}
 """Each tab's page; a Today card's Open button goes to its own tab."""
 
@@ -154,9 +160,8 @@ def render_overview(value: Overview) -> Table:
     for detail in value.verdict.details:
         table.add_row("Note", detail)
     for row in value.delivery:
-        table.add_row(
-            row.product, f"merged, not released: {row.merged.text}; next: {row.next.text}; live: {row.live.text}"
-        )
+        cells = [f"{name}: {cell.text}" for name, cell in (("next", row.next), ("live", row.live)) if cell]
+        table.add_row(row.product, "; ".join([*cells, row.sub]))
     for source in value.sources:
         table.add_row(source.name, f"{source.state}, {source.age}")
     return table
@@ -178,6 +183,58 @@ def overview_page(service: SmService) -> Overview:
 def events_page(service: SmService) -> Overview:
     """The Events tab as data: releases that went live, newest first."""
     return service.overview()
+
+
+def render_control(value: ControlPlane) -> Table:
+    """The Control Plane in the terminal: the verdict, each Mac's VM offer and each part."""
+    table = Table("Control Plane", value.verdict.sentence)
+    for offer in value.offers:
+        offered = "unknown" if offer.offered is None else f"{offer.offered} of {offer.most} VMs offered"
+        table.add_row(offer.host, offered + (f" ({offer.note})" if offer.note else ""))
+    for part in value.parts:
+        table.add_row(part.label, part.value)
+    return table
+
+
+@module.operation(render=render_control, audience="everyday")
+def control(service: SmService) -> ControlPlane:
+    """Show the VMs each Mac offers to CI and release jobs, and the driver, queue, release and runner state."""
+    return service.control()
+
+
+@module.operation(name="control-page", audience="expert")
+def control_page(service: SmService) -> ControlPlane:
+    """The Control Plane tab as data."""
+    return service.control()
+
+
+def _line(text: str, tone: Tone = "neutral") -> DetailLine:
+    """One clipped detail line of the footer item."""
+    return DetailLine(text=_present.clip(text, _present.TEXT), tone=tone)
+
+
+@module.status(source="control", name="health", order=650, refresh="1m", slots={"footer": True})
+def health_item(value: ControlPlane) -> StatusItem:
+    """Health, driver, queue and release in one footer item that opens the Steuermaschine page."""
+    wrong = [part for part in value.parts if part.tone in {"warn", "bad"}]
+    lines = [
+        _line(value.verdict.sentence, value.verdict.tone),
+        _line(f"Driver: {value.driver or 'unknown'}"),
+        _line(f"Queue: {value.queue}"),
+        _line(f"Release: {value.release}"),
+        *(
+            DetailLine(text=_present.clip(f"{part.label}: {part.value}", _present.TEXT), tone=part.tone)
+            for part in wrong
+        ),
+    ]
+    return StatusItem(
+        text=f"sm: {len(wrong)} to check" if wrong else "sm: all good",
+        icon="activity",
+        presentation="value",
+        tone=value.verdict.tone,
+        detail=lines[:8],
+        effect=Navigate(path=ROUTES["overview"]),
+    )
 
 
 @module.operation(audience="expert")
@@ -274,6 +331,7 @@ for _name, _title, _source, _refresh in (
     ("activity", "Activity", "activity_page", 300),
     ("runners", "Runners", "runners_page", 60),
     ("events", "Events", "events_page", 60),
+    ("control", "Control Plane", "control_page", 60),
     ("chat", "Chat", "chat_page", 3600),
 ):
     module.view(
@@ -307,4 +365,15 @@ def tools(settings: SmSettings) -> list[Check]:
     return [Check(name="sm", status=Status.UP, detail=" ".join(command))]
 
 
-__all__ = ["Activity", "Overview", "Page", "Queue", "Releases", "Runners", "SmService", "SmSettings", "module"]
+__all__ = [
+    "Activity",
+    "ControlPlane",
+    "Overview",
+    "Page",
+    "Queue",
+    "Releases",
+    "Runners",
+    "SmService",
+    "SmSettings",
+    "module",
+]

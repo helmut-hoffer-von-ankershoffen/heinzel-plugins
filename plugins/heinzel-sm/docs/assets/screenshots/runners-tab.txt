@@ -18,6 +18,7 @@ Queue
 Activity
 Runners
 Events
+Control Plane
 Chat
 
 ▲ Attention 2 of 3 online · 1 busy · 2 jobs on heinzel-mac now
@@ -104,13 +105,11 @@ example-org/heinzel · runner-a · 2026-01-15T09:00:00Z · 14 min · waited 24 s
 macOS-specific tests
 ● success
 example-org/heinzel · GitHub Actions 12 · 2026-01-15T08:40:00Z · 21 min · waited 8 min
-
-Read 1/15/2026, 11:05:00 AM · From sm status --runners (read only)
-
 v0.9.83
 Updates, off
 0
 System health, warning
 ?
+sm: 3 to check
 Background service not installed, off
 Audio
