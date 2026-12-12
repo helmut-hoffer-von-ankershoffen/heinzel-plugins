@@ -9,7 +9,7 @@ from sm_fakes import FIXTURES, FakeRun
 from heinzel_sm import _control, _overview
 from heinzel_sm._models import Host, Releases, SmSettings, Stage
 from heinzel_sm._overview import plain_blocker
-from heinzel_sm._present import _host_row, plain_reason, releases_page
+from heinzel_sm._present import _host_row, _vm_job, plain_reason, releases_page
 from heinzel_sm._read import queue
 from heinzel_sm._read import stages as read_stages
 from heinzel_sm._sm import RECALL_SECONDS, SmClient
@@ -156,3 +156,9 @@ def test_a_reason_two_macs_share_is_said_once(fake_sm):
     plane = _control.build(SmClient(settings, run=run, background=False), settings, datetime.now(UTC))
     assert plane.consequence.endswith(" mini, pro: memory: low.")
     assert [offer.note for offer in plane.offers][:2] == ["1 can take jobs", "1 can take jobs"]
+
+
+def test_a_vm_job_reads_as_name_and_branch():
+    assert _vm_job("CI / build pull_request feat/x by someone run 12") == "CI / build on feat/x"
+    assert _vm_job("Unit") == "Unit"
+    assert _vm_job("") == "idle"

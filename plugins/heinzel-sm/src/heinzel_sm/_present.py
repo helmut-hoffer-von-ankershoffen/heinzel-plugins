@@ -650,6 +650,15 @@ def _host_row(host: Host, latest: str) -> PageRow:
     )
 
 
+VM_JOB = re.compile(r"^(?P<job>.+?) (?:pull_request|push|workflow_dispatch) (?P<branch>\S+) by \S+ run \d+$")
+
+
+def _vm_job(job: str) -> str:
+    """A VM's job as its name and branch; the event, person and run id say nothing on a phone."""
+    found = VM_JOB.match(job)
+    return f"{found['job']} on {found['branch']}" if found else job or "idle"
+
+
 def _vm_rows(hosts: list[Host], latest: str) -> list[PageRow]:
     rows: list[PageRow] = []
     for host in hosts:
@@ -659,7 +668,7 @@ def _vm_rows(hosts: list[Host], latest: str) -> list[PageRow]:
             rows.append(
                 PageRow(
                     label=f"{host.name} VM {number}",
-                    value=vm.job or "idle",
+                    value=_vm_job(vm.job),
                     detail=" · ".join(part for part in (up, note) if part) or None,
                     tone="warn" if behind else "ok" if vm.job else "neutral",
                 )
