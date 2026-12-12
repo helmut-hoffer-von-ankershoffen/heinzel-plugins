@@ -31,7 +31,8 @@ LEAD_TARGET_MINUTES = 60
 ACCEPTED_WINDOW = 30
 PER_RELEASE = 12
 """Releases drawn one bar each."""
-LISTED = 100
+# sm lists a repository's newest 100 releases and drops drafts after that cut, so a list this long may be cut
+CUT_FROM = 90
 """sm reads this many releases per repository; a full list may not reach back to the range's start."""
 PRODUCTS = ("Core", "sm", "Plugins")
 
@@ -53,23 +54,23 @@ def published_in(data: dict[str, object]) -> list[Published]:
             str(row.get("tag") or ""),
             time_of(row.get("published_at")),
         )
-        if at is None or product not in PRODUCTS or (product == "Plugins" and "/v" not in tag):
+        # `v1.2.3` for Core and sm, `name/v1.2.3` for a plugin: edge channels and app mirrors are not releases
+        version = tag.partition("/")[2] if product == "Plugins" else tag
+        if at is None or product not in PRODUCTS or not (version[:1] == "v" and version[1:2].isdigit()):
             continue
         found.append((product, tag, at))
     return sorted(found, key=lambda item: item[2])
 
 
-def _window_start(activity: Reading, found: Sequence[Published], now: datetime, days: int) -> tuple[datetime, bool]:
+def _window_start(activity: Reading, now: datetime, days: int) -> tuple[datetime, bool]:
     """The range's start, later when a full list of a repository does not reach that far back."""
     wanted = now - timedelta(days=days)
     listed: dict[str, list[datetime]] = {}
     for row in map(dict_of, list_of(activity.data.get("releases"))):
         if (at := time_of(row.get("published_at"))) is not None:
             listed.setdefault(str(row.get("repo")), []).append(at)
-    reach = [min(times) for times in listed.values() if len(times) >= LISTED]
+    reach = [min(times) for times in listed.values() if len(times) >= CUT_FROM]
     start = max([wanted, *reach])
-    if found:
-        start = max(start, found[0][2]) if reach else start
     return start, start > wanted
 
 
@@ -126,7 +127,7 @@ def throughput(activity: Reading, now: datetime) -> Tile:
         if not found:
             views.append(TileView(label=label, slides=[_empty(name, NEEDS_SM) for name in names]))
             continue
-        start, clipped = _window_start(activity, found, now, days)
+        start, clipped = _window_start(activity, now, days)
         inside = [(product, at) for product, _, at in found if at >= start]
         span = max(1.0, (now - start).total_seconds() / (DAY * HOUR * MINUTE))
         counts = _buckets([at for _, at in inside], start, now)
@@ -144,6 +145,7 @@ def throughput(activity: Reading, now: datetime) -> Tile:
                     Slide(
                         name="By product",
                         value=f"{len(inside)} releases",
+                        lines=lines,
                         meters=[
                             Meter(label=name, value=count, text=str(count))
                             for name, count in zip(PRODUCTS, by_product, strict=True)

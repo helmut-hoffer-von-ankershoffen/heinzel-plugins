@@ -91,6 +91,57 @@ def test_throughput_counts_published_releases_not_only_those_this_mac_saw():
     assert len(slide(page, "throughput", "Calendar", "30 d").marks) == 31
 
 
+class Listed(Stub):
+    """sm's activity answer with `releases` in place of the fixture's."""
+
+    def __init__(self, releases):
+        super().__init__()
+        self.releases = releases
+
+    def read(self, *args):
+        answer = super().read(*args)
+        if args != ("status", "--activity"):
+            return answer
+        return Answer({**answer.data, "releases": self.releases}, None, NOW)
+
+
+def releases_every_two_hours(count, repo="example-org/heinzel-plugins", tag="tides/v0.{}.0"):
+    return [
+        {"repo": repo, "tag": tag.format(i), "published_at": (NOW - timedelta(hours=2 * i + 1)).isoformat()}
+        for i in range(count)
+    ]
+
+
+def test_a_cut_release_list_starts_the_range_where_it_reaches_and_says_so():
+    # sm lists the newest 100 and then drops a draft: 99 rows are still a cut list
+    page = _overview.build(Listed(releases_every_two_hours(99)), SmSettings(), NOW)
+    since = f"{(NOW - timedelta(hours=197)).astimezone():%-d %b}"
+    for name in ("Calendar", "Timeline", "By product"):
+        month = slide(page, "throughput", name, "30 d")
+        assert month.lines == [f"99 published in 8 days, history read from {since}"]
+    assert slide(page, "throughput", "Calendar", "30 d").value == "12.1 releases/day"
+    assert slide(page, "throughput", "Timeline", "90 d").bar_labels[0] == since
+
+
+def test_a_short_release_list_covers_the_whole_range():
+    page = _overview.build(Listed(releases_every_two_hours(40)), SmSettings(), NOW)
+    assert slide(page, "throughput", "Calendar", "30 d").lines == ["40 published in 30 days"]
+
+
+def test_edge_channels_are_not_releases():
+    rows = releases_every_two_hours(1, "example-org/heinzel", "v1.4.{}")
+    rows += releases_every_two_hours(1, "example-org/heinzel", "edge-channel")
+    rows += releases_every_two_hours(1, "example-org/heinzel", "edge-v0.9.11.dev{}")
+    page = _overview.build(Listed(rows), SmSettings(), NOW)
+    assert slide(page, "throughput", "By product").value == "1 releases"
+
+
+def test_by_stage_is_empty_when_no_release_stages_are_read():
+    page = build(broken={args for args in FILES if args[0] == "why" and args[1:] not in ((), ("main",))})
+    stages = slide(page, "lead", "By stage")
+    assert (stages.state, stages.meters, stages.lines) == ("placeholder", [], ["No release stages were read."])
+
+
 def test_lead_time_is_merge_to_the_next_release_of_the_product():
     page = build()
     assert [s.name for s in tile(page, "lead").views[0].slides] == ["Now", "Per release", "By stage", "By lane"]
@@ -118,9 +169,7 @@ def test_quality_counts_bugs_under_one_rule_and_accepted_releases():
     bugs = slide(page, "quality", "Bugs")
     assert bugs.value == "7 open bugs"
     assert any("3 of 4" in line for line in bugs.lines)
-    assert [m.tone for m in slide(page, "quality", "Accepted").marks] == ["ok", "bad", "ok", "ok"] or len(
-        slide(page, "quality", "Accepted").marks
-    ) == 4
+    assert [m.tone for m in slide(page, "quality", "Accepted").marks] == ["ok", "bad", "ok", "ok"]
     assert slide(page, "quality", "Tickets closed").value == "5 closed in 2 days"
 
 
