@@ -6,16 +6,38 @@ import { chromium } from "playwright-core";
 
 const ORIGIN = "https://workstation.tail-example.ts.net";
 
+// The footer measures itself some frames after a resize, later on a loaded runner. It is settled once the width it
+// last measured is its width now (cores that publish it) and no control has moved for ten frames in a row.
+async function footerSettled(page) {
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => {
+    window.__footerSeen = { layout: "", frames: 0 };
+  });
+  await page.waitForFunction(() => {
+    const footer = document.querySelector("[data-footer-part]")?.closest("footer");
+    if (!footer) return false;
+    const style = getComputedStyle(footer);
+    const width = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce(
+      (rest, side) => rest - (Number.parseFloat(style[side]) || 0),
+      footer.getBoundingClientRect().width,
+    );
+    const measured = footer.dataset.footerWidth;
+    const parts = [...footer.querySelectorAll("[data-footer-part]")];
+    const layout = JSON.stringify([width, ...parts.map((part) => [part.dataset.footerPart, part.dataset.footerHidden])]);
+    const seen = window.__footerSeen;
+    seen.frames = layout === seen.layout ? seen.frames + 1 : 0;
+    seen.layout = layout;
+    const current = measured === undefined || Math.abs(Number(measured) - width) < 0.5;
+    return current && !parts.some((part) => part.dataset.footerHidden === "measuring") && seen.frames >= 10;
+  });
+}
+
 async function openSharing(page) {
   const trigger = page.locator('[data-footer-content="tailscale:sharing"] button').first();
   const more = page.getByRole("button", { name: "More status items", exact: true });
   const popup = page.getByRole("region", { name: "More status items", exact: true });
-  // Footer widths are measured after fonts and viewport changes settle. Wait for that pass before deciding
-  // whether the control is inline or in More, then wait for the portal to move the same live control there.
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  });
+  // Deciding between inline and More on a stale layout leaves the click waiting on a control that has since moved.
+  await footerSettled(page);
   if (!(await trigger.isVisible()) && !(await popup.isVisible())) {
     await more.click();
     await trigger.waitFor({ state: "visible" });
