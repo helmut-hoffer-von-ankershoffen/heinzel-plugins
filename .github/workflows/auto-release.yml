@@ -1,12 +1,20 @@
 name: Release bumped plugins
 
-# After a green main, release every plugin whose version has no tag yet and is not on PyPI yet, so a version bump is
-# published when it merges and app composition never finds a version that was never released (ADR 0114; owner decision
-# 2026-11-22: CI publishes on merge). Each release goes through the reviewed Release one plugin workflow (trusted
-# publishing). Publishers serialize on the verified version tag.
+# Release every plugin whose version has no tag yet and is not on PyPI yet, so a version bump is published when it
+# merges and app composition never finds a version that was never released (ADR 0114; owner decision 2026-11-22: CI
+# publishes on merge). Each release goes through the reviewed Release one plugin workflow (trusted publishing, which
+# checks, builds and tests the exact tree again). Publishers serialize on the verified version tag.
+#
+# Two triggers, one proof per plugin (scripts/release_proof.py):
+#   push to main   release at once when the merged pull request's own CI run tested this exact tree and its jobs for
+#                  the plugin passed (no second full CI run on the same tree; merge to PyPI in about 5 minutes);
+#   Plugin CI end  otherwise, after main's own CI run: green, or at least green for the plugin's own jobs, so a failure
+#                  in shared tooling no longer blocks a plugin whose tree it did not touch (heinzel-sm 0.3.0).
 
 on:
-  workflow_run: # zizmor: ignore[dangerous-triggers] the job admits only a green push to this repository's main
+  push:
+    branches: [main]
+  workflow_run: # zizmor: ignore[dangerous-triggers] the job admits only a finished push run of this repository's main
     workflows: [Plugin CI]
     types: [completed]
     branches: [main]
@@ -20,40 +28,63 @@ concurrency:
 jobs:
   release:
     if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.head_sha == github.sha
+      github.event_name == 'push' ||
+      (
+        contains(fromJSON('["success", "failure"]'), github.event.workflow_run.conclusion) &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.head_sha == github.sha
+      )
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     permissions:
       contents: read
-      actions: write # dispatch the reviewed release workflow
+      pull-requests: read # the pull request a commit merged
+      actions: write # read the pull request's CI run and artifact, dispatch the reviewed release workflow
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      # A workflow_run checks out the default branch's tip, never the triggering ref, and runs only when that tip is
-      # the commit that just went green. Release one plugin builds main's tip too, so both see the same commit. If main
-      # has moved on, the newer commit's own green run releases what is still untagged.
-      - name: Dispatch a release for each version not released yet
+      # Both triggers check out the commit that is main's tip now (a workflow_run checks out the default branch, never
+      # the triggering ref). Release one plugin builds main's tip too, so both see the same commit. If main has moved
+      # on, the newer commit's own run releases what is still untagged.
+      - name: Dispatch a release for each proven version not released yet
         env:
-          GREEN_SHA: ${{ github.event.workflow_run.head_sha }}
+          GREEN_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          CI_RUN: ${{ github.event.workflow_run.id }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          PROOF_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
+          test "$GREEN_SHA" = "$(git rev-parse HEAD)"
           plugins="$(python3 scripts/plugin_versions.py unreleased --skip-published --tags)"
           if [ -z "$plugins" ]; then
             echo "Every plugin version is released."
             exit 0
           fi
           while read -r tag; do
+            plugin="${tag%/v*}"
+            if [ -n "$CI_RUN" ]; then
+              proof=(main "$CI_RUN" "$plugin")
+            else
+              proof=(pr "$GREEN_SHA" "$plugin")
+            fi
+            if ! verdict="$(python3 scripts/release_proof.py "${proof[@]}")"; then
+              echo "::notice::$tag waits for main's CI: $verdict"
+              continue
+            fi
+            echo "$tag: $verdict"
+            running="$(gh run list --workflow release.yml --limit 50 --json displayTitle,status,conclusion,headSha --jq "[.[] | select(.displayTitle == \"Release $plugin\" and (.status != \"completed\" or (.conclusion == \"success\" and .headSha == \"$GREEN_SHA\")))] | length")"
+            if [ "$running" != 0 ]; then
+              echo "$tag: a release run is under way or done for this commit."
+              continue
+            fi
             recovery=()
             if git show-ref --verify --quiet "refs/tags/$tag"; then
               revision="$(git rev-parse --verify "refs/tags/$tag^{commit}")"
               git merge-base --is-ancestor "$revision" "$GREEN_SHA"
               recovery=(-f resume_tag="$tag" -f expected_tag_revision="$revision")
             fi
-            gh workflow run release.yml --ref main -f plugin="${tag%/v*}" -f publish=true -f expected_sha="$GREEN_SHA" -f expected_tag="$tag" "${recovery[@]}"
+            gh workflow run release.yml --ref main -f plugin="$plugin" -f publish=true -f expected_sha="$GREEN_SHA" -f expected_tag="$tag" "${recovery[@]}"
           done <<< "$plugins"

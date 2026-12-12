@@ -220,10 +220,12 @@ def test_a_tls_handshake_timeout_is_retried_and_the_newest_core_is_still_resolve
     waits = []
     _registry(monkeypatch, lambda url: payload, failures)
     monkeypatch.setattr(cli.time, "sleep", waits.append)
+    # Fix the jitter: with random jitter the first wait (0.5 to 1.5 s) can exceed the second (1 to 3 s), so main's CI
+    # failed one run in a few and blocked heinzel-sm 0.3.0.
+    monkeypatch.setattr(cli.publishing.secrets, "randbelow", lambda bound: bound // 2)
 
     assert cli.released_core(project) == "https://files.example/0.9.4"
-    assert len(waits) == 2
-    assert waits[0] < waits[1]
+    assert waits == [1.0, 2.0]
 
 
 def test_no_compatible_release_asks_for_an_explicit_candidate(project, monkeypatch):

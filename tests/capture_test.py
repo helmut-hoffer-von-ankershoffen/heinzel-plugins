@@ -165,7 +165,7 @@ def test_protected_release_gallery_guard_scans_the_exact_committed_gallery(owner
     sha = subprocess.check_output([git, "rev-parse", "HEAD"], cwd=owner, text=True).strip()  # noqa: S603
     root = Path(__file__).resolve().parents[1]
     workflow = yaml.safe_load((root / ".github/workflows/release.yml").read_text())
-    scan = workflow["jobs"]["private-gallery"]["steps"][-1]
+    scan = next(step for step in workflow["jobs"]["build"]["steps"] if step.get("id") == "scan")
     if source == "dirty":
         (owner / "untracked").touch()
     output = owner.with_suffix(".private-scan-output")
