@@ -58,20 +58,39 @@ def test_latest_policy_check_rejects_a_plugin_writer_without_explicit_policy():
     assert latest_policy_violations("release", workflow) == ["publish"]
 
 
-def test_auto_release_runs_only_trusted_code_from_a_green_main_tip():
+def test_auto_release_runs_only_trusted_code_for_main_and_proves_each_plugin():
     workflow = yaml.safe_load((ROOT / ".github/workflows/auto-release.yml").read_text())
+    assert workflow[True]["push"] == {"branches": ["main"]}  # PyYAML reads the key `on` as True
+    assert workflow[True]["workflow_run"]["branches"] == ["main"]
     job = workflow["jobs"]["release"]
+    condition = " ".join(job["if"].split())
     for guard in (
-        "workflow_run.conclusion == 'success'",
+        "github.event_name == 'push'",
+        'contains(fromJSON(\'["success", "failure"]\'), github.event.workflow_run.conclusion)',
         "workflow_run.event == 'push'",
         "workflow_run.head_repository.full_name == github.repository",
         "workflow_run.head_sha == github.sha",
     ):
-        assert guard in job["if"]
+        assert guard in condition
     checkout = job["steps"][0]
     assert "actions/checkout" in checkout["uses"]
     assert "ref" not in checkout["with"]
-    assert job["permissions"] == {"contents": "read", "actions": "write"}
+    assert job["permissions"] == {"contents": "read", "pull-requests": "read", "actions": "write"}
+    run = job["steps"][-1]["run"]
+    assert 'test "$GREEN_SHA" = "$(git rev-parse HEAD)"' in run
+    # a plugin that is not proven waits for main's CI; it is never released unproven
+    assert 'proof=(pr "$GREEN_SHA" "$plugin")' in run and 'proof=(main "$CI_RUN" "$plugin")' in run
+    assert run.index("release_proof.py") < run.index("gh workflow run")
+    assert "continue" in run.split("release_proof.py")[1].split("gh workflow run")[0]
+
+
+def test_pull_request_ci_records_the_tree_that_release_on_merge_compares():
+    plan = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]["plan"]["steps"]
+    record = next(step for step in plan if step.get("name") == "Record the tested tree")
+    assert record["run"] == "git rev-parse 'HEAD^{tree}' > tested-tree.txt"
+    upload = next(step for step in plan if step.get("uses", "").startswith("actions/upload-artifact"))
+    assert upload["with"]["name"] == "work-plan" and "tested-tree.txt" in upload["with"]["path"]
+    assert "actions/checkout" in plan[0]["uses"] and "ref" not in plan[0]["with"]  # the merge commit CI tests
 
 
 def test_auto_release_publishes_every_merged_bump_and_never_twice():
@@ -81,6 +100,7 @@ def test_auto_release_publishes_every_merged_bump_and_never_twice():
     assert "RELEASE_CHANNELS" not in text
     assert "plugin_versions.py unreleased --skip-published" in run
     assert "gh workflow run release.yml --ref main" in run and '-f expected_sha="$GREEN_SHA"' in run
+    assert "release run is under way or done for this commit" in run  # the two triggers never dispatch twice
     release = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
     assert release["run-name"] == "Release ${{ inputs.plugin }}"
 
@@ -132,42 +152,42 @@ def test_confidential_terms_are_scoped_to_real_gallery_and_policy_steps():
     assert "sonar-ratings" in jobs["ok"]["needs"]
 
 
-def test_fresh_plugin_publication_requires_an_isolated_private_gallery_job_at_its_exact_sha():
+def test_fresh_plugin_publication_scans_the_private_gallery_in_the_build_before_any_plugin_code_runs():
     workflow = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
     jobs = workflow["jobs"]
+    assert "private-gallery" not in jobs  # folded into the build: one runner start less on the critical path
     keys = {"CONFIDENTIAL_TERMS", "CONFIDENTIAL_TERMS_FILE"}
     assert not keys.intersection(workflow.get("env", {}))
     scoped = []
     for name, job in jobs.items():
         assert not keys.intersection(job.get("env", {}))
-        for step in job.get("steps", []):
+        for index, step in enumerate(job.get("steps", [])):
             if keys.intersection(step.get("env", {})):
-                scoped.append((name, step))
-    [(name, scan)] = scoped
-    assert (name, scan["id"]) == ("private-gallery", "scan")
+                scoped.append((name, index, step))
+    [(name, index, scan)] = scoped  # the private terms reach exactly one step
+    assert (name, scan["id"]) == ("build", "scan")
     assert scan["env"]["CONFIDENTIAL_TERMS"] == "${{ secrets.CONFIDENTIAL_TERMS }}"
     assert scan["env"]["CONFIDENTIALITY_REQUIRED"] == "true"
-    assert jobs[name]["if"] == "inputs.publish && inputs.resume_tag == '' && github.ref == 'refs/heads/main'"
-    assert jobs[name]["permissions"] == {"contents": "read"}
-    assert jobs[name]["outputs"] == {"source": "${{ steps.scan.outputs.source }}"}
-    assert jobs[name]["steps"][-2]["run"] == "uv sync --frozen --no-build --no-install-project --group tooling"
-    assert jobs[name]["steps"][-1] == scan
+    assert scan["if"] == "inputs.publish && inputs.resume_tag == ''"
+    assert jobs["build"]["if"] == "${{ !inputs.publish || github.ref == 'refs/heads/main' }}"
+    steps = jobs["build"]["steps"]
+    assert steps[index - 1]["run"] == "uv sync --frozen --no-build --no-install-project --group tooling"
+    assert steps[index - 1]["if"] == scan["if"]
     assert ".venv/bin/python - <<" in scan["run"]
-    for job in ("private-gallery", "build"):
-        checkout = jobs[job]["steps"][0]
-        assert checkout["uses"].startswith("actions/checkout@")
-        assert checkout["with"] == {"ref": "${{ github.sha }}", "persist-credentials": False}
-    assert jobs["build"]["needs"] == "private-gallery"
-    assert " ".join(jobs["build"]["if"].split()) == (
-        "${{ !cancelled() && (!inputs.publish || github.ref == 'refs/heads/main') && ( "
-        "(inputs.publish && inputs.resume_tag == '' && needs.private-gallery.result == 'success' && "
-        "needs.private-gallery.outputs.source == github.sha) || "
-        "((!inputs.publish || inputs.resume_tag != '') && needs.private-gallery.result == 'skipped') ) }}"
-    )
-    verify = next(step for step in jobs["build"]["steps"] if step.get("id") == "verify")
+    checkout = steps[0]
+    assert checkout["uses"].startswith("actions/checkout@")
+    assert checkout["with"] == {"ref": "${{ github.sha }}", "persist-credentials": False}
+    # nothing that builds, tests or uploads runs before the scan; the verified build runs after it
+    ids = [step.get("id") for step in steps]
+    assert ids.index("scan") < ids.index("core") < ids.index("verify")
+    assert not any("hz-plugin" in step.get("run", "") for step in steps[:index])
+    verify = next(step for step in steps if step.get("id") == "verify")
     assert verify["env"]["CONFIDENTIALITY_REQUIRED"] == "false"
     assert 'hz-plugin verify-release "$PLUGIN" --core "$CORE" --output release-dist' in verify["run"]
     assert jobs["publish"]["needs"] == jobs["github-publish"]["needs"] == "build"
+    assert jobs["publish"]["environment"] == "pypi"  # trusted publishing and provenance are unchanged
+    assert jobs["build"]["permissions"]["attestations"] == "write"
+    assert any("attest-build-provenance" in step.get("uses", "") for step in steps)
 
 
 @pytest.mark.parametrize("drift", ["none", "sha", "tag"])

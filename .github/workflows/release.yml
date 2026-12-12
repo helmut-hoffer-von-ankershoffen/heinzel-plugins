@@ -30,14 +30,21 @@ on:
         type: string
 permissions: {}
 jobs:
-  private-gallery:
-    if: inputs.publish && inputs.resume_tag == '' && github.ref == 'refs/heads/main'
+  build:
+    if: ${{ !inputs.publish || github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
+    env:
+      PLUGIN_PRIVATE: ${{ github.event.repository.private }}
     permissions:
       contents: read
+      actions: read
+      id-token: write
+      attestations: write
     outputs:
-      source: ${{ steps.scan.outputs.source }}
+      tag: ${{ steps.verify.outputs.tag || steps.resume.outputs.tag }}
+      name: ${{ steps.verify.outputs.name || steps.resume.outputs.name }}
+      revision: ${{ steps.verify.outputs.revision || steps.resume.outputs.revision }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,10 +53,14 @@ jobs:
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           enable-cache: false
+      # The private gallery scan runs inside the build job (a runner start less on the critical path). The terms
+      # exist only in this one step's environment; the steps that build and test plugin code run after it with none.
       - name: Install locked scan tooling without the project
+        if: inputs.publish && inputs.resume_tag == ''
         run: uv sync --frozen --no-build --no-install-project --group tooling
       - name: Check committed owner gallery with private policy
         id: scan
+        if: inputs.publish && inputs.resume_tag == ''
         env:
           PLUGIN: ${{ inputs.plugin }}
           PYTHONPATH: src
@@ -78,36 +89,6 @@ jobs:
               raise SystemExit("The required private gallery check failed.") from None
           PYTHON
           echo "source=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-  build:
-    needs: private-gallery
-    if: >-
-      ${{
-        !cancelled() &&
-        (!inputs.publish || github.ref == 'refs/heads/main') &&
-        (
-          (inputs.publish && inputs.resume_tag == '' &&
-            needs.private-gallery.result == 'success' && needs.private-gallery.outputs.source == github.sha) ||
-          ((!inputs.publish || inputs.resume_tag != '') && needs.private-gallery.result == 'skipped')
-        )
-      }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      PLUGIN_PRIVATE: ${{ github.event.repository.private }}
-    permissions:
-      contents: read
-      actions: read
-      id-token: write
-      attestations: write
-    outputs:
-      tag: ${{ steps.verify.outputs.tag || steps.resume.outputs.tag }}
-      name: ${{ steps.verify.outputs.name || steps.resume.outputs.name }}
-      revision: ${{ steps.verify.outputs.revision || steps.resume.outputs.revision }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
       - name: Verify the automatic release source
         if: inputs.expected_sha != '' || inputs.expected_tag != '' || inputs.expected_tag_revision != ''
         env:
@@ -127,7 +108,6 @@ jobs:
           test "$EXPECTED" = "$GITHUB_SHA"
           test "$EXPECTED" = "$(git rev-parse HEAD)"
           test -n "$TAG" && test "${TAG%/v*}" = "$PLUGIN"
-      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
       - name: Restore the original verified artifact set
         id: resume
         if: inputs.resume_tag != ''
