@@ -44,11 +44,11 @@ runner-a
 ● busy
 build-mac · self-hosted, macOS, heinzel-mac
 runner-b
-● online
+● idle
 build-mac · self-hosted, macOS, heinzel-mac
 runner-c
-■ offline
-build-linux · self-hosted, linux
+▲ offline, stale registration
+GitHub still lists this runner, but its VM is gone (drained, finished or restarted); the host's supervisor removes it at its next start · build-linux · self-hosted, linux
 mini · VMs
 Supervisor
 ● up
@@ -105,7 +105,7 @@ example-org/heinzel · GitHub Actions 12 · 2026-01-15T08:40:00Z · 21 min · wa
 
 Read 1/15/2026, 11:05:00 AM · From sm status --runners (read only)
 
-v0.9.82
+v0.9.83
 Updates, off
 0
 System health, warning

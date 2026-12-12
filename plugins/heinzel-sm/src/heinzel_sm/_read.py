@@ -104,9 +104,13 @@ def releases(client: SmClient) -> Releases:
     newest_stages: list[Stage] = []
     published: str | None = None
     live: str | None = None
+    unread: str | None = None
     for candidate in reversed(candidates[-2:]):  # the newest, else the one before it
         answer = client.read("why", candidate)
         answers.append(answer)
+        if answer.problem is not None:  # never fall back to an older version: what is not known stays unknown
+            unread = f"sm why {candidate}: {answer.problem.message}"
+            break
         found = stages(answer.data or {})
         if candidate == candidates[-1]:
             newest_stages = found
@@ -129,6 +133,7 @@ def releases(client: SmClient) -> Releases:
         published=published,
         accepted=accepted,
         live=live,
+        unread=unread,
     )
 
 

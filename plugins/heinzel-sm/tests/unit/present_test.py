@@ -5,7 +5,7 @@ from heinzel import CardWidget, GraphicWidget, ListWidget, ViewLet, WidgetLet
 from sm_fakes import FakeRun
 
 from heinzel_sm import ROUTES, module, render
-from heinzel_sm._models import MainCi, Problem, Queue, QueueItem, Releases, Runners, SmSettings
+from heinzel_sm._models import MainCi, Problem, Queue, QueueItem, Releases, Runners, SmSettings, Speed
 from heinzel_sm._present import (
     clip,
     queue_page,
@@ -189,3 +189,34 @@ def test_the_terminal_render_shows_fix_sections_and_details(client):
     assert table.row_count > 10
     problem = Problem(kind="busy", message="sm is busy.", fix="Later.")
     assert render(releases_page(Releases(problem=problem))).row_count == 1
+
+
+def test_an_offline_runner_is_a_stale_registration_with_its_reason_never_a_red_busy(client):
+    value = runners(client, "heinzel-mac")
+    gone = value.runners[2].model_copy(update={"busy": True})
+    page = runners_page(value.model_copy(update={"runners": [*value.runners[:2], gone]}))
+    rows = page.sections[2].rows
+    assert [(row.value, row.tone) for row in rows] == [
+        ("busy", "ok"),
+        ("idle", "ok"),
+        ("offline, stale registration", "warn"),
+    ]
+    assert rows[2].detail is not None
+    assert "VM is gone" in rows[2].detail
+    assert "GitHub still marks it busy" in rows[2].detail
+
+
+@pytest.mark.parametrize(
+    ("hosted", "own", "tone"),
+    [(5.0, 12.0, "warn"), (12.0, 5.0, "ok"), (5.0, 5.0, "neutral"), (None, 5.0, "neutral")],
+)
+def test_the_speed_rows_are_green_only_when_self_hosted_is_faster(client, hosted, own, tone):
+    value = runners(client, "heinzel-mac").model_copy(
+        update={
+            "speed_hosted": Speed(wait_median_minutes=hosted, run_median_minutes=hosted, runs=1),
+            "speed_self_hosted": Speed(wait_median_minutes=own, run_median_minutes=own, runs=1),
+        }
+    )
+    speed = runners_page(value).sections[1]
+    assert speed.title == "Speed gain, last 7 days"
+    assert [row.tone for row in speed.rows] == [tone, tone]

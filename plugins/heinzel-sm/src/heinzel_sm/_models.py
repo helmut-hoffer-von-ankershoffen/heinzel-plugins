@@ -94,6 +94,10 @@ class Releases(_Frozen):
     published: str | None = None
     accepted: str | None = None
     live: str | None = None
+    unread: str | None = Field(
+        default=None,
+        description="Why the newest version's stages could not be read; published and live not found are unknown.",
+    )
 
 
 class QueueItem(_Frozen):

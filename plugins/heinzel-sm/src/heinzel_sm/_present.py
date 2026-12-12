@@ -17,6 +17,7 @@ from heinzel_sm._models import (
     Queue,
     QueueItem,
     Releases,
+    Runner,
     Runners,
     Series,
     ThisHost,
@@ -56,6 +57,16 @@ def _v(version: str | None) -> str:
     return f"v{version}" if version else NONE
 
 
+UNKNOWN = "unknown"
+
+
+def _known(value: Releases, version: str | None) -> str:
+    """A version, or `unknown` when sm could not be read for it: never an older version in its place."""
+    if version is None and value.unread:
+        return UNKNOWN
+    return _v(version)
+
+
 def problem_card(title: str, problem: Problem) -> CardWidget:
     """A widget that says plainly why there is nothing to show, and what to do."""
     body = problem.message if problem.kind == "outdated" else f"{problem.message} {problem.fix or ''}".strip()
@@ -75,7 +86,7 @@ def problem_page(title: str, problem: Problem, commands: list[str]) -> Page:
 def _release_tone(value: Releases) -> Tone:
     if value.blockers:
         return "bad"
-    if value.active or (value.published and value.live != value.published):
+    if value.unread or value.active or (value.published and value.live != value.published):
         return "warn"
     return "ok"
 
@@ -88,7 +99,7 @@ def _release_line(value: Releases) -> str:
 
 def _live_tone(value: Releases) -> Tone:
     if value.live is None:
-        return "neutral"
+        return "warn" if value.unread else "neutral"
     return "ok" if value.live == value.published else "warn"
 
 
@@ -98,16 +109,23 @@ def releases_widget(value: Releases) -> GraphicWidget | CardWidget:
         return problem_card(RELEASES, value.problem)
     return GraphicWidget(
         label=RELEASES,
-        value=clip(_v(value.version) if value.active else _v(value.published), VALUE),
+        value=clip(_v(value.version) if value.active else _known(value, value.published), VALUE),
         caption=clip(_release_line(value), TEXT),
         detail=clip(f"Next: {value.next}", DETAIL) if value.next else None,
         rows=[
-            GraphicRow(label="Published", value=clip(_v(value.published), VALUE)),
+            GraphicRow(label="Published", value=clip(_known(value, value.published), VALUE)),
             GraphicRow(label="Accepted", value=clip(_v(value.accepted), VALUE)),
-            GraphicRow(label="Live", value=clip(_v(value.live), VALUE), tone=_live_tone(value)),
+            GraphicRow(label="Live", value=clip(_known(value, value.live), VALUE), tone=_live_tone(value)),
         ],
         tone=_release_tone(value),
     )
+
+
+def _version_row(value: Releases, label: str, version: str | None, detail: str, tone: Tone) -> PageRow:
+    """A version row; one sm could not read says so, with the reason, instead of naming an older version."""
+    if version is None and value.unread:
+        return PageRow(label=label, value=UNKNOWN, detail=f"Not read: {value.unread}", tone="warn")
+    return PageRow(label=label, value=_v(version), detail=detail, tone=tone)
 
 
 def releases_page(value: Releases) -> Page:
@@ -134,9 +152,9 @@ def releases_page(value: Releases) -> Page:
             PageSection(
                 title="Versions",
                 rows=[
-                    PageRow(label="Published", value=_v(value.published), detail="Tagged and released"),
+                    _version_row(value, "Published", value.published, "Tagged and released", "neutral"),
                     PageRow(label="Accepted", value=_v(value.accepted), detail="Release tail accepted"),
-                    PageRow(label="Live", value=_v(value.live), detail="Running on the Mini", tone=_live_tone(value)),
+                    _version_row(value, "Live", value.live, "Running on the Mini", _live_tone(value)),
                 ],
             ),
             PageSection(
@@ -145,7 +163,7 @@ def releases_page(value: Releases) -> Page:
                     PageRow(label=stage.name, value=stage.result or NONE, detail=stage.end or None)
                     for stage in value.stages
                 ],
-                empty="sm reports no stages.",
+                empty=f"Not read: {value.unread}" if value.unread else "sm reports no stages.",
             ),
             PageSection(
                 title="From sm", rows=[PageRow(label="Note", value=note) for note in value.notes], empty="No notes."
@@ -372,6 +390,13 @@ def _gain(hosted: float | None, own: float | None) -> str:
     return f"{hosted / own:.1f}x faster ({_minutes(own)} vs {_minutes(hosted)})"
 
 
+def _faster_tone(hosted: float | None, own: float | None) -> Tone:
+    """Self-hosted against hosted: ok when ours is faster, attention when slower, info when unknown or equal."""
+    if hosted is None or own is None or hosted == own:
+        return "neutral"
+    return "ok" if own < hosted else "warn"
+
+
 def _speed_rows(value: Runners) -> list[PageRow]:
     hosted, own = value.speed_hosted, value.speed_self_hosted
     if hosted is None and own is None:
@@ -381,14 +406,14 @@ def _speed_rows(value: Runners) -> list[PageRow]:
             label="macOS job wait",
             value=_gain(hosted.wait_median_minutes if hosted else None, own.wait_median_minutes if own else None),
             detail="Median wait for a runner, self-hosted against hosted",
-            tone="ok",
+            tone=_faster_tone(hosted.wait_median_minutes if hosted else None, own.wait_median_minutes if own else None),
         ),
         PageRow(
             label="Full macOS run",
             value=_gain(hosted.run_median_minutes if hosted else None, own.run_median_minutes if own else None),
             detail=f"Median run time · {(own and own.runs) or 0} self-hosted, "
             f"{(hosted and hosted.runs) or 0} hosted runs",
-            tone="ok",
+            tone=_faster_tone(hosted.run_median_minutes if hosted else None, own.run_median_minutes if own else None),
         ),
     ]
 
@@ -414,6 +439,27 @@ def _job_row(job: Job) -> PageRow:
         or None,
         tone=CONCLUSION_TONES.get(job.conclusion, "neutral"),
     )
+
+
+STALE_REGISTRATION = "offline, stale registration"
+STALE_WHY = (
+    "GitHub still lists this runner, but its VM is gone (drained, finished or restarted); "
+    "the host's supervisor removes it at its next start"
+)
+
+
+def _runner_row(runner: Runner) -> PageRow:
+    """One GitHub runner registration; an offline one is a leftover of an ended VM, never a busy runner."""
+    labels = " · ".join(part for part in (runner.host, ", ".join(runner.labels)) if part)
+    if runner.status != "online":
+        busy = " (GitHub still marks it busy)" if runner.busy else ""
+        return PageRow(
+            label=runner.name,
+            value=STALE_REGISTRATION,
+            detail=f"{STALE_WHY}{busy}" + (f" · {labels}" if labels else ""),
+            tone="warn",
+        )
+    return PageRow(label=runner.name, value="busy" if runner.busy else "idle", detail=labels or None, tone="ok")
 
 
 def _host_row(host: Host) -> PageRow:
@@ -474,15 +520,7 @@ def runners_page(value: Runners) -> Page:
             *([PageSection(title="Speed gain, last 7 days", rows=speed)] if speed else []),
             PageSection(
                 title="Self-hosted runners",
-                rows=[
-                    PageRow(
-                        label=runner.name,
-                        value="busy" if runner.busy else runner.status,
-                        detail=" · ".join(part for part in (runner.host, ", ".join(runner.labels)) if part) or None,
-                        tone="ok" if runner.status == "online" else "bad",
-                    )
-                    for runner in value.runners
-                ],
+                rows=[_runner_row(runner) for runner in value.runners],
                 empty="sm reports no self-hosted runner.",
             ),
             *hosts,

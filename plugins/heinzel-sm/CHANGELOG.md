@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1
+
+No confident wrong fact from a slow sm. A read that times out or finds sm busy keeps the last good answer in its
+snapshot, with the problem recorded next to it, so the page shows true facts that age into "stale" instead of a gap.
+When the newest version's `sm why` cannot be read, Releases shows Published and Live as "unknown" with the reason,
+never an older version. Every view reads the newest snapshot file (no cached copy), and the producer refreshes the slow
+activity statistics only when their file is older than their cadence, so a round is shorter. Runners: an offline
+runner reads "offline, stale registration" with why (its VM is gone; GitHub still lists it), never a red "busy"; the
+speed rows are green only when self-hosted is faster than hosted.
+
 ## 0.3.0
 
 The plugin calls the local sm on every Mac: the settings `sm.remote` and `sm.hosts` and all ssh are gone. The Queue card

@@ -85,7 +85,7 @@ Rework the settings search · held for the release
 
 Read 1/15/2026, 11:05:00 AM · From sm status --activity (read only)
 
-v0.9.82
+v0.9.83
 Updates, off
 0
 System health, warning

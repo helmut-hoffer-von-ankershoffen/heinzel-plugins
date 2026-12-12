@@ -17,7 +17,7 @@ import tempfile
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from heinzel_sm._models import Problem, SmSettings
 
@@ -27,6 +27,8 @@ REFRESH = "refresh"
 LABEL = "app.heinzel.sm.snapshots"
 """The launchd label of the producer agent."""
 INTERVAL_SECONDS = 60
+TRANSIENT = frozenset({"timeout", "busy"})
+"""Problems that say nothing about the facts: the last good answer stays, with the problem recorded next to it."""
 
 type Runner = Callable[..., subprocess.CompletedProcess[str]]
 type Clock = Callable[[], datetime]
@@ -42,17 +44,37 @@ def directory(settings: SmSettings) -> Path:
     return Path(settings.snapshot_dir).expanduser()
 
 
+def _last_good(target: Path) -> dict[str, Any] | None:
+    """The file's earlier good answer, if it holds one."""
+    try:
+        found: object = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(found, dict):
+        return None
+    document = cast("dict[str, Any]", found)
+    return document if document.get("exit_code") == 0 and isinstance(document.get("data"), dict) else None
+
+
 def save(folder: Path, args: Sequence[str], data: dict[str, Any] | None, problem: Problem | None, at: datetime) -> Path:
-    """Write one answer atomically: a reader sees the old file or the new one, never half of one."""
+    """Write one answer atomically: a reader sees the old file or the new one, never half of one.
+
+    A transient problem (sm too slow or busy) keeps the last good answer with its own, older time, and records the
+    problem next to it: the page then shows true facts that age into stale, never a gap or an older version's facts.
+    """
     folder.mkdir(parents=True, exist_ok=True)
-    document = {
-        "format": FORMAT,
-        "generated_at": at.astimezone(UTC).isoformat(),
-        "command": shlex.join(["sm", "--format", "json", *args]),
-        "exit_code": 0 if problem is None else 1,
-        **({"data": data} if problem is None else {"error": problem.message, "problem": problem.model_dump()}),
-    }
     target = folder / file_name(args)
+    kept = _last_good(target) if problem is not None and problem.kind in TRANSIENT else None
+    if kept is not None and problem is not None:
+        document = kept | {"last_error": {"at": at.astimezone(UTC).isoformat(), "problem": problem.model_dump()}}
+    else:
+        document = {
+            "format": FORMAT,
+            "generated_at": at.astimezone(UTC).isoformat(),
+            "command": shlex.join(["sm", "--format", "json", *args]),
+            "exit_code": 0 if problem is None else 1,
+            **({"data": data} if problem is None else {"error": problem.message, "problem": problem.model_dump()}),
+        }
     handle, temporary = tempfile.mkstemp(dir=folder, prefix=".", suffix=".tmp")
     with os.fdopen(handle, "w", encoding="utf-8") as stream:
         json.dump(document, stream)
