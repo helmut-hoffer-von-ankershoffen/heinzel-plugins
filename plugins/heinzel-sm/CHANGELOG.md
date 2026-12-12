@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+The 30 and 90 day release counts cover the whole range: sm says which release lists are cut, so a long list that is
+complete is no longer shortened.
+
 ## 0.4.0
 
 Every tab shows at least what its Overview card shows. Throughput, lead time and quality are galleries of several views,

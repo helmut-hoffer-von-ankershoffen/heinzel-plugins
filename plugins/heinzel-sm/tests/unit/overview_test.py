@@ -94,15 +94,16 @@ def test_throughput_counts_published_releases_not_only_those_this_mac_saw():
 class Listed(Stub):
     """sm's activity answer with `releases` in place of the fixture's."""
 
-    def __init__(self, releases):
+    def __init__(self, releases, cut=None):
         super().__init__()
-        self.releases = releases
+        self.releases, self.cut = releases, cut
 
     def read(self, *args):
         answer = super().read(*args)
         if args != ("status", "--activity"):
             return answer
-        return Answer({**answer.data, "releases": self.releases}, None, NOW)
+        named = {} if self.cut is None else {"releases_cut": self.cut}
+        return Answer({**answer.data, "releases": self.releases, **named}, None, NOW)
 
 
 def releases_every_two_hours(count, repo="example-org/heinzel-plugins", tag="tides/v0.{}.0"):
@@ -126,6 +127,16 @@ def test_a_cut_release_list_starts_the_range_where_it_reaches_and_says_so():
 def test_a_short_release_list_covers_the_whole_range():
     page = _overview.build(Listed(releases_every_two_hours(40)), SmSettings(), NOW)
     assert slide(page, "throughput", "Calendar", "30 d").lines == ["40 published in 30 days"]
+
+
+def test_sm_naming_the_cut_lists_overrides_the_length_of_a_list():
+    rows = releases_every_two_hours(99)
+    whole = _overview.build(Listed(rows, cut=[]), SmSettings(), NOW)
+    assert slide(whole, "throughput", "Calendar", "30 d").lines == ["99 published in 30 days"]
+    cut = _overview.build(Listed(rows[:40], cut=["example-org/heinzel-plugins"]), SmSettings(), NOW)
+    assert (
+        slide(cut, "throughput", "Calendar", "30 d").lines[0].startswith("40 published in 3 days, history read from ")
+    )
 
 
 def test_edge_channels_are_not_releases():
