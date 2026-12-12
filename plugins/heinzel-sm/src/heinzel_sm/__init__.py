@@ -54,7 +54,7 @@ def _keeper(settings: SmSettings) -> Callable[[tuple[str, ...], Answer], None]:
 
 
 class SmService:
-    """One cached sm client per process: phone, Mac and menu bar views share each answer for a minute."""
+    """One cached sm client per process: phone, Mac and menu bar views share each answer for five minutes."""
 
     def __init__(self, settings: SmSettings) -> None:
         """Nothing runs until a view asks; with snapshots, reads come from the producer's files."""
@@ -266,14 +266,14 @@ def _aged_page(page: Page, stale_minutes: int) -> Page:
 def snapshot(settings: SmSettings) -> list[str]:
     """Run one snapshot round: the read-only sm commands, each answer written to the snapshot folder.
 
-    The producer agent runs this once a minute; run it by hand to fill the folder at once.
+    The producer agent runs this every five minutes; run it by hand to fill the folder at once.
     """
     return snapshot_round(settings)
 
 
 @module.operation(name="producer-install", read_only=False, heads={"cli"}, agents="never", audience="expert")
 def producer_install(settings: SmSettings) -> str:
-    """Install the snapshot producer: a launchd agent in your session that runs `hz sm snapshot` once a minute.
+    """Install the snapshot producer: a launchd agent in your session that runs `hz sm snapshot` every five minutes.
 
     Install it on each Mac, in the session where gh is signed in; every Mac reads its own snapshots.
     """

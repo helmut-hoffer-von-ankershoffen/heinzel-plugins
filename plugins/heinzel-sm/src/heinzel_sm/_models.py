@@ -49,10 +49,10 @@ class SmSettings(ModuleSettings):
         description="Where the producer writes its snapshots on this Mac.",
     )
     stale_minutes: int = Field(
-        default=5, ge=2, le=120, description="After how many minutes a snapshot is shown as stale."
+        default=15, ge=2, le=120, description="After how many minutes a snapshot is shown as stale."
     )
     cache_seconds: int = Field(
-        default=60, ge=15, le=3600, description="How long one sm answer is reused before sm runs again."
+        default=300, ge=15, le=3600, description="How long one sm answer is reused before sm runs again."
     )
     stats_cache_seconds: int = Field(
         default=600,

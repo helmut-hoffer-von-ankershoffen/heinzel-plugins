@@ -106,7 +106,7 @@ def test_the_agent_runs_a_round_every_minute_and_on_refresh(tmp_path):
     plist = _snapshot.agent(settings, ["/opt/hz/python", "-m", "heinzel", "sm", "snapshot"])
     assert plist["Label"] == "app.heinzel.sm.snapshots"
     assert plist["ProgramArguments"][-2:] == ["sm", "snapshot"]
-    assert (plist["StartInterval"], plist["RunAtLoad"]) == (60, True)
+    assert (plist["StartInterval"], plist["RunAtLoad"]) == (300, True)
     assert plist["WatchPaths"] == [str(tmp_path / "s" / "refresh")]
 
 

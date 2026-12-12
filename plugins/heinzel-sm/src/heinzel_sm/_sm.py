@@ -1,4 +1,4 @@
-"""Run the local sm and reuse each read for a minute; every command is read-only.
+"""Run the local sm and reuse each read for five minutes; every command is read-only.
 
 Only the commands in `READ_ONLY` (and `why X.Y.Z`) run, each with `--format json`, sm's own machine output. A failure
 becomes a `Problem` a person can act on: sm or gh missing, gh signed out, sm without a Heinzel project, sm busy or too

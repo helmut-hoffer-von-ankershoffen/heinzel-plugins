@@ -1,6 +1,6 @@
 """Snapshots: sm's answers written to files by a producer on the Mac that drives Heinzel, read on every Mac.
 
-The producer (`hz sm snapshot`, run about once a minute by a launchd agent in the person's session, where gh can read
+The producer (`hz sm snapshot`, run every five minutes by a launchd agent in the person's session, where gh can read
 the keychain) runs the read-only commands and writes each answer atomically to `<dir>/<command>.json`:
 `{format, generated_at, command, exit_code, data | error, problem}`. Every Mac runs its own sm and reads its own files,
 so sm's 40 to 100 s answers never hold up a card. A bead write asks for a fresh round by touching `<dir>/refresh`.
@@ -26,7 +26,7 @@ REFRESH = "refresh"
 """Touched after a bead write; the agent watches it and runs a round at once."""
 LABEL = "app.heinzel.sm.snapshots"
 """The launchd label of the producer agent."""
-INTERVAL_SECONDS = 60
+INTERVAL_SECONDS = 300
 TRANSIENT = frozenset({"timeout", "busy"})
 """Problems that say nothing about the facts: the last good answer stays, with the problem recorded next to it."""
 
@@ -135,7 +135,7 @@ def agent_path(home: Path | None = None) -> Path:
 
 
 def agent(settings: SmSettings, program: Sequence[str] | None = None) -> dict[str, Any]:
-    """The launchd agent: `hz sm snapshot` once a minute, at login, and whenever `refresh` is touched."""
+    """The launchd agent: `hz sm snapshot` every five minutes, at login, and whenever `refresh` is touched."""
     folder = directory(settings)
     return {
         "Label": LABEL,
