@@ -185,6 +185,7 @@ def test_every_tab_has_a_page_and_the_plugin_declares_no_write():
     views = {let.route: let for let in module.lets if isinstance(let, ViewLet)}
     assert set(views) == {ROUTES[tab] for tab in TABS}
     assert "beads" not in TABS
+    assert "control" in TABS
     assert not [view.name for view in views.values() if view.actions]
     writing = {let.name for let in module.lets if isinstance(let, OperationLet) and not let.read_only}
     assert writing <= {"snapshot", "producer-install", "producer-remove"}  # the producer agent, never a bead

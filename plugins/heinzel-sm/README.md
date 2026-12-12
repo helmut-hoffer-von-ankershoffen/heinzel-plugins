@@ -19,7 +19,7 @@ Add `--json` for scripts and agents.
 
 ## Today cards and tabs
 
-One page with six tabs, each its own route under `/plugins/sm/`; each card's Open button goes to its tab.
+One page with seven tabs, each its own route under `/plugins/sm/`; each card's Open button goes to its tab.
 
 | Card | Shows | Its tab |
 | --- | --- | --- |
@@ -27,6 +27,8 @@ One page with six tabs, each its own route under `/plugins/sm/`; each card's Ope
 | Merge queue | main's CI, the main-red advice, each pull request with its state and one-line reason | `queue`: every reason in full and the verdict |
 | Activity | Merged and opened today and this week, open pull requests ready, needing work or held, tickets opened and closed today, open tickets by priority and type, the oldest P0 or P1 | `activity`: per repository, a 14-day chart of merges and closed tickets, open pull requests to tap through |
 | CI runners | Runners online and busy, jobs on the runner label now, the last 24 hours, the macOS queue wait | `runners`: VMs per host, job history with durations, hosted against self-hosted waits, the 7-day speed gain |
+| — | — | `overview`, `events`: releases, delivery and runners at a glance |
+| Footer item | Health, driver, queue and release in one line; opens the Steuermaschine page | `control`: the VMs each Mac offers (read only until sm can change it) and each part's state |
 | — | — | `chat`: a placeholder |
 
 The cards are offered in the Mac's menu bar window too. The tabs need nothing from Heinzel beyond plugin SDK 1.
@@ -120,9 +122,13 @@ The Overview tab: live release, throughput, lead time, quality, events, delivery
 
 The Overview tab on a phone — fictional sm answers
 
-<img src="docs/assets/screenshots/phone-events-tab.png" alt="The Events tab: the releases that went live — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/control-tab.png" alt="The Control Plane: the VMs each Mac offers and the state of each part — fictional sm answers" width="960">
 
-The Events tab: the releases that went live — fictional sm answers
+The Control Plane: the VMs each Mac offers and the state of each part — fictional sm answers
+
+<img src="docs/assets/screenshots/phone-control-tab.png" alt="The Control Plane on a phone — fictional sm answers" width="960">
+
+The Control Plane on a phone — fictional sm answers
 
 <img src="docs/assets/screenshots/today-sm.png" alt="Releases, merge queue, CI runners and activity on Today — fictional sm answers" width="960">
 
@@ -135,10 +141,6 @@ The cards on a phone, each opening its own tab — fictional sm answers
 <img src="docs/assets/screenshots/runners-tab.png" alt="The Runners tab: speed gain, VM hosts, waits and job history — fictional sm answers" width="960">
 
 The Runners tab: speed gain, VM hosts, waits and job history — fictional sm answers
-
-<img src="docs/assets/screenshots/phone-queue-page.png" alt="Every queued pull request with its reason, main&#x27;s CI and the advice on a phone — fictional sm answers" width="960">
-
-Every queued pull request with its reason, main&#x27;s CI and the advice on a phone — fictional sm answers
 
 <details>
 <summary>Command line</summary>

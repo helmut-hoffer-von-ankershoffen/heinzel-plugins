@@ -525,13 +525,12 @@ class Cell(_Frozen):
 
 
 class DeliveryRow(_Frozen):
-    """One product's line: what is merged and not released, what is next, and what is live."""
+    """One product's line: what is next and what is live, only where sm has a source for it."""
 
     product: str
     sub: str = ""
-    merged: Cell
-    next: Cell
-    live: Cell
+    next: Cell | None = None
+    live: Cell | None = None
 
 
 class Box(_Frozen):
@@ -587,5 +586,34 @@ class Overview(_Frozen):
     runners: RunnersGlance = Field(default_factory=RunnersGlance)
     next: list[PageRow] = Field(default_factory=list[PageRow])
     events: list[Event] = Field(default_factory=list[Event])
+    read_at: AwareDatetime | None = Field(default=None, description="When the oldest used snapshot was read.")
+    plugin_version: str = Field(default_factory=plugin_version, description="This plugin's version, for the header.")
+
+
+# The Control Plane page: what sm offers and whether its parts answer
+
+
+class VmOffer(_Frozen):
+    """The VMs one Mac offers to CI and release jobs."""
+
+    host: str
+    offered: int | None = Field(default=None, description="VM slots the Mac offers; None while sm does not say.")
+    most: int = Field(default=2, description="macOS runs at most two macOS guests per Mac.")
+    usable: int | None = Field(default=None, description="How many can take a job now; None while unknown.")
+    note: str = Field(default="", description="Why fewer can take a job than are offered.")
+    tone: Tone = "neutral"
+
+
+class ControlPlane(_Frozen):
+    """The Control Plane page as data: the VM offer per Mac, each part's state, driver, queue and release."""
+
+    verdict: Verdict
+    offers: list[VmOffer] = Field(default_factory=list[VmOffer])
+    consequence: str = Field(default="", description="What the offer means for jobs now.")
+    parts: list[PageRow] = Field(default_factory=list[PageRow], description="Each part, with its tone.")
+    driver: str = Field(default="", description="The Mac whose sm runs the writing loops.")
+    queue: str = ""
+    release: str = ""
+    sources: list[Source] = Field(default_factory=list[Source])
     read_at: AwareDatetime | None = Field(default=None, description="When the oldest used snapshot was read.")
     plugin_version: str = Field(default_factory=plugin_version, description="This plugin's version, for the header.")

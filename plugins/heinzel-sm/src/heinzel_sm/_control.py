@@ -1,0 +1,142 @@
+"""The Control Plane page from the same five read-only answers as the Overview.
+
+The VM offer is `slots` of `sm status --runners`, what each Mac's supervisor is set to; sm has no command that changes
+it, so the page only shows it. How many can take a job now follows from the host's availability and its gates.
+"""
+
+from datetime import datetime
+from typing import cast
+
+from pydantic import ValidationError
+
+from heinzel_sm import _overview
+from heinzel_sm._models import (
+    ControlPlane,
+    Host,
+    PageRow,
+    SmSettings,
+    Source,
+    Tone,
+    Verdict,
+    VmOffer,
+    host_image,
+    newest_image,
+)
+from heinzel_sm._sm import SmClient
+
+
+def _object(value: object) -> dict[str, object]:
+    return cast("dict[str, object]", value) if isinstance(value, dict) else {}
+
+
+def _queue_state(queue: _overview.Reading) -> tuple[str, Tone]:
+    """The merge queue in a clause and its tone; a blocker is named first."""
+    if not queue.usable:
+        return f"unknown, {queue.why_not}", "warn"
+    blockers = _object(queue.data.get("stats")).get("blockers")
+    if isinstance(blockers, list) and blockers:
+        return f"blocked: {cast('list[object]', blockers)[0]}", "warn"
+    return _overview.queue_words(queue) or "nothing queued", "ok"
+
+
+def _hosts(data: dict[str, object]) -> list[Host]:
+    raw = data.get("hosts") or ([data["host"]] if data.get("host") else [])
+    if not isinstance(raw, list):
+        return []
+    try:
+        return [Host.model_validate(item) for item in cast("list[object]", raw)]
+    except ValidationError:
+        return []
+
+
+def _offline(host: Host) -> bool:
+    return host.availability == "offline" or bool(host.error)
+
+
+def _offer(host: Host) -> VmOffer:
+    """The offer of one Mac, and how much of it can take a job now."""
+    reason = host.error or "; ".join(host.reasons)
+    if _offline(host):
+        usable: int | None = 0
+        tone: Tone = "bad"
+        reason = reason or "offline"
+    elif host.availability == "gated" or host.reasons:
+        usable, tone = len(host.vms), "warn"  # running VMs go on; a gate stops new ones
+    else:
+        usable, tone = host.slots, "neutral"
+    offered = host.slots
+    if usable is not None and offered is not None:
+        usable = min(usable, offered)
+    note = f"{reason}; {usable} can take jobs" if reason and usable is not None else reason
+    return VmOffer(host=host.name, offered=offered, usable=usable, note=note, tone=tone)
+
+
+def _consequence(offers: list[VmOffer]) -> str:
+    known = [(offer.offered, offer.usable) for offer in offers if offer.offered is not None]
+    if not known:
+        return "The offer is unknown."
+    offered = sum(pair[0] for pair in known)
+    usable = sum(pair[1] or 0 for pair in known)
+    text = f"{usable} of {offered} offered VMs can take jobs now."
+    unknown = [offer.host for offer in offers if offer.offered is None]
+    return f"{text} Not known: {', '.join(unknown)}." if unknown else text
+
+
+def _host_part(host: Host, latest: str) -> PageRow:
+    image, behind = host_image(host, latest)
+    tone: Tone = "bad" if _offline(host) else "warn" if host.availability == "gated" or behind else "ok"
+    state = host.error or host.availability or "unknown"
+    return PageRow(
+        label=f"Runner {host.name}",
+        value=state,
+        detail=image or None,
+        tone=tone,
+        href="/plugins/sm/runners",
+    )
+
+
+def _data_part(sources: list[Source]) -> PageRow:
+    old = [source.name for source in sources if source.state != "fresh"]
+    tone: Tone = "ok" if not old else "bad" if len(old) == len(sources) else "warn"
+    value = f"{len(sources) - len(old)} of {len(sources)} fresh"
+    return PageRow(label="Readings", value=value, detail=", ".join(old) or None, tone=tone)
+
+
+def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane:
+    """The Control Plane, aged against `now`; a part that cannot be read says unknown."""
+    readings = _overview.read_sources(client, settings, now)
+    releases, why, queue, _, runners = readings
+    sources = [reading.source for reading in readings]
+
+    driver = str(_object(queue.data.get("this_host") or runners.data.get("this_host")).get("driver") or "")
+    queued, queue_tone = _queue_state(queue)
+
+    headline = _overview.core_next(why)[0]
+    version = _overview.core_live(releases)[0]
+    release = f"Core {version or 'unknown'} live; {headline}"
+    release_tone: Tone = "ok" if version and headline != "unknown" else "warn"
+
+    hosts = _hosts(runners.data) if runners.usable else []
+    latest = newest_image(hosts, str(runners.data.get("golden_latest") or ""))
+    offers = [_offer(host) for host in hosts]
+    parts = [
+        _data_part(sources),
+        PageRow(label="Driver", value=driver or "unknown", tone="ok" if driver else "warn"),
+        PageRow(label="Merge queue", value=queued, tone=queue_tone, href="/plugins/sm/queue"),
+        PageRow(label="Release", value=release, tone=release_tone, href="/plugins/sm/releases"),
+        *(_host_part(host, latest) for host in hosts),
+    ]
+    wrong = [part for part in parts if part.tone in {"warn", "bad"}]
+    tone: Tone = "bad" if any(part.tone == "bad" for part in wrong) else "warn" if wrong else "ok"
+    sentence = f"Check {', '.join(part.label for part in wrong)}." if wrong else "All parts answer."
+    return ControlPlane(
+        verdict=Verdict(tone=tone, sentence=sentence),
+        offers=offers,
+        consequence=_consequence(offers) if runners.usable else f"Runners unknown: {runners.why_not}.",
+        parts=parts,
+        driver=driver,
+        queue=queued,
+        release=release,
+        sources=sources,
+        read_at=min(reading.answer.read_at for reading in readings),
+    )

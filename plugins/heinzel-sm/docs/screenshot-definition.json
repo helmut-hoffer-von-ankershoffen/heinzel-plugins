@@ -48,18 +48,40 @@
       ]
     },
     {
-      "name": "phone-events-tab",
+      "name": "control-tab",
       "surface": "ui",
-      "route": "/plugins/sm/events",
-      "caption": "The Events tab: the releases that went live \u2014 fictional sm answers",
+      "route": "/plugins/sm/control",
+      "caption": "The Control Plane: the VMs each Mac offers and the state of each part \u2014 fictional sm answers",
       "viewport": {
-        "width": 390,
-        "height": 844
+        "width": 1280,
+        "height": 1000
       },
       "steps": [
         {
           "action": "wait",
-          "text": "Core 1.4.2 live"
+          "text": "VMs offered"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "phone-control-tab",
+      "surface": "ui",
+      "route": "/plugins/sm/control",
+      "caption": "The Control Plane on a phone \u2014 fictional sm answers",
+      "viewport": {
+        "width": 390,
+        "height": 1100
+      },
+      "steps": [
+        {
+          "action": "wait",
+          "text": "VMs offered"
         },
         {
           "action": "click",
@@ -119,28 +141,6 @@
         {
           "action": "wait",
           "text": "Speed gain, last 7 days"
-        },
-        {
-          "action": "click",
-          "role": "button",
-          "name_regex": "^Dismiss Doctor",
-          "optional": true
-        }
-      ]
-    },
-    {
-      "name": "phone-queue-page",
-      "surface": "ui",
-      "route": "/plugins/sm/queue",
-      "caption": "Every queued pull request with its reason, main's CI and the advice on a phone \u2014 fictional sm answers",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "steps": [
-        {
-          "action": "wait",
-          "text": "Pull requests"
         },
         {
           "action": "click",

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.3
+
+New Control Plane tab: the VMs each Mac offers to CI and release jobs with how many can take a job now, and whether
+the readings, driver, merge queue, release and runner hosts are fine. The VM steppers are read only: sm has no command
+that changes the offer yet. One item in the footer says health, driver, queue and release and opens the Steuermaschine
+page. Less fixed text: definitions and the runner legend sit behind an info button, pages no longer print a footer of
+sm commands, and the Delivery card only shows cells sm has a source for, plus pull requests merged in 7 days.
+
 ## 0.3.2
 
 New Overview tab, first in the tab bar: one sentence about the live Core release with its age, a freshness chip for the
