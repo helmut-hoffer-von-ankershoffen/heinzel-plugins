@@ -542,6 +542,20 @@ def _runners(runners: Reading) -> RunnersGlance:
 # The page
 
 
+def recent_versions(activity: dict[str, Any]) -> list[str]:
+    """The newest published Core versions, oldest first: the ones whose stages are read."""
+    found = [tag.removeprefix("v") for product, tag, _ in _metrics.published_in(activity) if product == "Core"]
+    return found[-STAGE_VERSIONS:]
+
+
+def published_stage(why: dict[str, Any]) -> bool:
+    """Whether `sm why VERSION` names the time the release was published."""
+    return any(
+        stage.get("name") == "tag and release" and time_of(stage.get("end")) is not None
+        for stage in map(dict_of, list_of(why.get("stages")))
+    )
+
+
 def _fetch(client: SmClient, commands: Sequence[tuple[str, ...]]) -> dict[tuple[str, ...], Answer]:
     with ThreadPoolExecutor(max_workers=len(commands)) as pool:
         futures = {command: pool.submit(client.read, *command) for command in commands}
@@ -568,8 +582,7 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
     """The Overview from the five read-only answers, aged against `now`."""
     releases, why, queue, tickets, runners = read_sources(client, settings, now)
     rows = release_rows(releases) if releases.usable else []
-    recent = [tag.removeprefix("v") for product, tag, _ in _metrics.published(tickets) if product == "Core"]
-    recent = recent[-STAGE_VERSIONS:] if tickets.usable else []
+    recent = recent_versions(tickets.data) if tickets.usable else []
     recent = recent or [row.version for row, _ in live_rows(rows)[-STAGE_VERSIONS:]]
     stages = _fetch_stages(client, recent) if recent else {}
     readings = (releases, why, queue, tickets, runners)

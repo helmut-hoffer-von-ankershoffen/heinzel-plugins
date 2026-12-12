@@ -41,8 +41,13 @@ type Published = tuple[str, str, datetime]
 
 def published(activity: Reading) -> list[Published]:
     """Published releases of the three products, oldest first; app mirror releases are not one."""
+    return published_in(activity.data)
+
+
+def published_in(data: dict[str, object]) -> list[Published]:
+    """The published releases in an answer of `sm status --activity`."""
     found: list[Published] = []
-    for row in map(dict_of, list_of(activity.data.get("releases"))):
+    for row in map(dict_of, list_of(data.get("releases"))):
         product, tag, at = (
             short_repo(str(row.get("repo") or "")),
             str(row.get("tag") or ""),

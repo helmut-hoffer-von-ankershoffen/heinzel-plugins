@@ -128,7 +128,19 @@ def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run) -> lis
     with ThreadPoolExecutor(max_workers=len(reads)) as pool:
         for future in [pool.submit(read) for read in reads]:
             future.result()
+    _read_release_stages(client, _snapshot.Snapshots(settings))
     return sorted(set(written_files))
+
+
+def _read_release_stages(client: SmClient, files: _snapshot.Snapshots) -> None:
+    """The stages of the newest published releases: the lead time and the release ETA come from them.
+
+    A published release's stages do not change, so one whose file already names its publish is not read again.
+    """
+    for version in _overview.recent_versions(client.read("status", "--activity").data or {}):
+        kept = files.load(("why", version), now())[0]
+        if kept is None or not _overview.published_stage(kept):
+            client.read("why", version)
 
 
 module.service(SmService)
