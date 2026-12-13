@@ -10,12 +10,12 @@
       "caption": "The Overview tab: live release, throughput, lead time, quality, events, delivery and runners \u2014 fictional sm answers",
       "viewport": {
         "width": 1280,
-        "height": 1600
+        "height": 1920
       },
       "steps": [
         {
           "action": "wait",
-          "text": "Throughput"
+          "text": "Delivery"
         },
         {
           "action": "click",
@@ -37,7 +37,7 @@
       "steps": [
         {
           "action": "wait",
-          "text": "Throughput"
+          "text": "Delivery"
         },
         {
           "action": "click",
@@ -55,28 +55,6 @@
       "viewport": {
         "width": 1280,
         "height": 1000
-      },
-      "steps": [
-        {
-          "action": "wait",
-          "text": "VMs offered"
-        },
-        {
-          "action": "click",
-          "role": "button",
-          "name_regex": "^Dismiss Doctor",
-          "optional": true
-        }
-      ]
-    },
-    {
-      "name": "phone-control-tab",
-      "surface": "ui",
-      "route": "/plugins/sm/control",
-      "caption": "The Control Plane on a phone \u2014 fictional sm answers",
-      "viewport": {
-        "width": 390,
-        "height": 1100
       },
       "steps": [
         {
@@ -136,7 +114,7 @@
       "name": "runners-tab",
       "surface": "ui",
       "route": "/plugins/sm/runners",
-      "caption": "The Runners tab: speed gain, VM hosts, waits and job history \u2014 fictional sm answers",
+      "caption": "The Runners tab: each Mac's cores, memory, VMs and last 24 hours of slots \u2014 fictional sm answers",
       "steps": [
         {
           "action": "wait",
@@ -148,7 +126,33 @@
           "name_regex": "^Dismiss Doctor",
           "optional": true
         }
-      ]
+      ],
+      "viewport": {
+        "width": 1280,
+        "height": 1500
+      }
+    },
+    {
+      "name": "phone-runners-tab",
+      "surface": "ui",
+      "route": "/plugins/sm/runners",
+      "caption": "The Runners tab on a phone \u2014 fictional sm answers",
+      "steps": [
+        {
+          "action": "wait",
+          "text": "Speed gain, last 7 days"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ],
+      "viewport": {
+        "width": 390,
+        "height": 1920
+      }
     },
     {
       "name": "cli-queue",

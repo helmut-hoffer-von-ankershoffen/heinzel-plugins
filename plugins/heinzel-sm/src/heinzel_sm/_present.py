@@ -5,6 +5,7 @@ from datetime import datetime
 
 from heinzel import CardWidget, ChartRange, GraphicRow, GraphicWidget, ListEntry, ListWidget, Sparkline
 
+from heinzel_sm._facts import short_repo, words
 from heinzel_sm._models import (
     Activity,
     Chart,
@@ -28,7 +29,7 @@ from heinzel_sm._models import (
     image_note,
     newest_image,
 )
-from heinzel_sm._overview import plain_blocker, short_repo, words
+from heinzel_sm._overview import plain_blocker
 
 TEXT = 80
 VALUE = 16

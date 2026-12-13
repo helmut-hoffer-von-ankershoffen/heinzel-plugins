@@ -1,0 +1,121 @@
+"""Shared reading helpers: one sm answer judged for freshness, and facts in words."""
+
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+from typing import Any, cast
+
+from pydantic import ValidationError
+
+from heinzel_sm._models import Freshness, Source, TailRow
+from heinzel_sm._sm import Answer
+
+MINUTE = 60
+HOUR = 60
+DAY = 24
+
+
+def dict_of(value: object) -> dict[str, Any]:
+    return cast("dict[str, Any]", value) if isinstance(value, dict) else {}
+
+
+def list_of(value: object) -> list[Any]:
+    return list(value) if isinstance(value, list) else []  # pyright: ignore[reportUnknownArgumentType]
+
+
+def int_of(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def time_of(text: object) -> datetime | None:
+    try:
+        found = datetime.fromisoformat(str(text)) if text else None
+    except ValueError:
+        return None
+    return found.astimezone(UTC) if found is not None and found.tzinfo is not None else None
+
+
+def words(minutes: float) -> str:
+    """A duration in words: `47 min`, `1 h 16 min`, `5 h`, `2 d 3 h`."""
+    total = round(minutes)
+    if total < 1:
+        return "under 1 min"
+    if total < HOUR:
+        return f"{total} min"
+    hours, rest = divmod(total, HOUR)
+    if hours < DAY:
+        return f"{hours} h {rest} min" if rest else f"{hours} h"
+    days, hours = divmod(hours, DAY)
+    return f"{days} d {hours} h" if hours else f"{days} d"
+
+
+PRODUCTS = {"heinzel": "Core", "steuermaschine": "sm", "heinzel-plugins": "Plugins"}
+
+
+def short_repo(repo: str) -> str:
+    """`owner/heinzel` as `Core`, the two other products by name, else the repository without its owner."""
+    name = repo.rsplit("/", 1)[-1]
+    return PRODUCTS.get(name, name)
+
+
+def _age(read_at: datetime, now: datetime) -> str:
+    return f"{words(max(0.0, (now - read_at).total_seconds() / MINUTE))} old"
+
+
+class Reading:
+    """One answer, judged: usable only while fresh."""
+
+    def __init__(self, name: str, command: str, answer: Answer, now: datetime, budget_minutes: float) -> None:
+        self.answer = answer
+        self.data: dict[str, Any] = {}
+        minutes = (now - answer.read_at).total_seconds() / MINUTE
+        state: Freshness
+        problem: str | None
+        if answer.problem is not None or answer.data is None:
+            state, problem = "missing", (answer.problem.message if answer.problem else "No answer.")
+        elif minutes > budget_minutes:
+            state, problem = "stale", None
+        else:
+            state, problem = "fresh", None
+        if answer.data is not None:
+            self.data = answer.data
+        self.source = Source(
+            name=name,
+            command=command,
+            state=state,
+            read_at=answer.read_at,
+            age=_age(answer.read_at, now),
+            problem=problem,
+        )
+
+    @property
+    def usable(self) -> bool:
+        return self.source.state == "fresh"
+
+    @property
+    def why_not(self) -> str:
+        """Why its facts are unknown, in a few words."""
+        if self.source.state == "missing":
+            return f"{self.source.name.lower()} could not be read"
+        return f"{self.source.name.lower()} are {self.source.age}"
+
+
+def release_rows(reading: Reading) -> list[TailRow]:
+    rows: list[TailRow] = []
+    for row in list_of(reading.data.get("tail_rows")):
+        try:
+            rows.append(TailRow.model_validate(row))
+        except ValidationError:
+            continue
+    return rows
+
+
+def live_rows(rows: Sequence[TailRow]) -> list[tuple[TailRow, datetime]]:
+    found = [(row, at) for row in rows if (at := time_of(row.live_at)) is not None]
+    return sorted(found, key=lambda pair: pair[1])
+
+
+def span_start(live: Sequence[tuple[TailRow, datetime]], now: datetime, days: int) -> tuple[datetime, bool]:
+    """The window's start and whether history, not the range, set it."""
+    wanted = now - timedelta(days=days)
+    first = live[0][1] if live else wanted
+    return (first, True) if first > wanted else (wanted, False)

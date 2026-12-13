@@ -1,0 +1,153 @@
+Skip to content
+M
+Runners
+
+Steuermaschine
+
+Overview
+Releases
+Queue
+Activity
+Runners
+Events
+Control
+
+▲ Attention 2 of 3 online · 1 busy · 2 jobs on heinzel-mac now
+
+This Mac: Air · CI runner · driver: Mini · 3 of 41 jobs failed in 24 h
+
+Macs, VMs and the last 24 h
+ⓘ
+
+38 cores: 12 in a job, 0 in idle VMs, 6 held, 0 free to start a VM.
+
+mini
+▲ gated
+CI · release
+▲ image hz-golden-v6, behind hz-golden-v7
+memory: 6 GB free, needs 12
+cores
+VM 1
+VM 2
+host
+memory
+7 GB
+7 GB
+10 GB
+0 GB of 24 GB reserved by VMs
+VM 1
+held: no VM
+memory: 6 GB free, needs 12
+VM 2
+held: no VM
+memory: 6 GB free, needs 12
+11:05
+23:05
+now
+Average of 1.7 slots open: 0.9 VMs up, 0.6 in a job.
+pro
+● busy
+CI · release
+image hz-golden-v7
+cores
+VM 1
+VM 2
+host
+memory
+7 GB
+7 GB
+34 GB
+14 GB of 48 GB reserved by VMs
+VM 1
+in a job: macOS-specific tests
+up 12 min · image hz-golden-v7
+VM 2
+in a job: Test (macOS)
+up 3 min · image hz-golden-v7
+11:05
+23:05
+now
+Average of 2.0 slots open: 1.0 VMs up, 0.7 in a job.
+air
+■ offline
+CI
+ssh unreachable
+cores
+VM 1
+VM 2
+host
+memory
+7 GB
+7 GB
+18 GB
+0 GB of 32 GB reserved by VMs
+VM 1
+not known: no VM
+host not read
+VM 2
+not known: no VM
+host not read
+11:05
+23:05
+now
+Average of 1.5 slots open: 0.7 VMs up, 0.5 in a job.
+Hosts
+mini
+▲ gated · old image
+CI runner, release runner · 0 of 2 VMs up · image hz-golden-v6, behind hz-golden-v7 · 212 GB free · memory: 6 GB free, needs 12
+pro
+busy 2/2
+CI runner, release runner · 2 of 2 VMs up · image hz-golden-v7 · 180 GB free
+air
+■ offline
+CI runner · ssh unreachable
+Speed gain, last 7 days
+macOS job wait
+● 21.7x faster (18 s vs 6 min)
+Median wait for a runner, self-hosted against hosted
+Full macOS run
+● 2.2x faster (11 min vs 24 min)
+Median run time · 148 self-hosted, 31 hosted runs
+Self-hosted runners
+Registered
+▲ 2 online, 1 busy
+runner-c
+▲ offline, stale registration
+GitHub still lists this runner, but its VM is gone (drained, finished or restarted); the host's supervisor removes it at its next start · build-linux · self-hosted, linux
+Running now on heinzel-mac and heinzel-mac-ci
+macOS-specific tests
+Core
+since 15 Jan 10:02
+Test (macOS, CI)
+Core
+since 2 Jan 10:00
+Waiting for a runner
+Hosted macOS now
+2 waiting
+median 6 min, longest 19 min
+Hosted, 7 days
+median 6 min
+p90 17 min · 64 jobs
+Self-hosted, 7 days
+median 18 s
+p90 1 min · 212 jobs
+Job history, last 24 hours
+Jobs
+▲ 41
+37 succeeded, 3 failed, 1 cancelled
+Unit
+● success
+sm · build-mac · 15 Jan 09:30 · took 3 min · waited 12 s
+End-to-end web-1
+■ failure
+Core · build-mac · 15 Jan 09:00 · took 14 min · waited 24 s
+macOS-specific tests
+● success
+Core · GitHub Actions 12 · 15 Jan 08:40 · took 21 min · waited 8 min
+v0.9.84
+Updates, off
+0
+System health, warning
+?
+sm: 3 to check, error
+Background service not installed, off

@@ -24,6 +24,81 @@ Control
 
 This Mac: Air · CI runner · driver: Mini · 3 of 41 jobs failed in 24 h
 
+Macs, VMs and the last 24 h
+ⓘ
+
+38 cores: 12 in a job, 0 in idle VMs, 6 held, 0 free to start a VM.
+
+mini
+▲ gated
+CI · release
+▲ image hz-golden-v6, behind hz-golden-v7
+memory: 6 GB free, needs 12
+cores
+VM 1
+VM 2
+host
+memory
+7 GB
+7 GB
+10 GB
+0 GB of 24 GB reserved by VMs
+VM 1
+held: no VM
+memory: 6 GB free, needs 12
+VM 2
+held: no VM
+memory: 6 GB free, needs 12
+11:05
+23:05
+now
+Average of 1.7 slots open: 0.9 VMs up, 0.6 in a job.
+pro
+● busy
+CI · release
+image hz-golden-v7
+cores
+VM 1
+VM 2
+host
+memory
+7 GB
+7 GB
+34 GB
+14 GB of 48 GB reserved by VMs
+VM 1
+in a job: macOS-specific tests
+up 12 min · image hz-golden-v7
+VM 2
+in a job: Test (macOS)
+up 3 min · image hz-golden-v7
+11:05
+23:05
+now
+Average of 2.0 slots open: 1.0 VMs up, 0.7 in a job.
+air
+■ offline
+CI
+ssh unreachable
+cores
+VM 1
+VM 2
+host
+memory
+7 GB
+7 GB
+18 GB
+0 GB of 32 GB reserved by VMs
+VM 1
+not known: no VM
+host not read
+VM 2
+not known: no VM
+host not read
+11:05
+23:05
+now
+Average of 1.5 slots open: 0.7 VMs up, 0.5 in a job.
 Hosts
 mini
 ▲ gated · old image
@@ -47,13 +122,6 @@ Registered
 runner-c
 ▲ offline, stale registration
 GitHub still lists this runner, but its VM is gone (drained, finished or restarted); the host's supervisor removes it at its next start · build-linux · self-hosted, linux
-VMs
-pro VM 1
-● macOS-specific tests
-up 12 min · image hz-golden-v7
-pro VM 2
-● Test (macOS)
-up 3 min · image hz-golden-v7
 Running now on heinzel-mac and heinzel-mac-ci
 macOS-specific tests
 Core

@@ -12,5 +12,13 @@
     "minutes": 30
    }
   ]
- }
+ },
+ "entries": [
+  {
+   "key": "57",
+   "pr": "57",
+   "repo": "example-org/heinzel",
+   "status": "queued"
+  }
+ ]
 }

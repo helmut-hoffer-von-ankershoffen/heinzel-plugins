@@ -26,6 +26,73 @@
     "number": 3,
     "state": "ready"
    }
+  ],
+  "merged_list": [
+   {
+    "repo": "example-org/heinzel",
+    "number": 56,
+    "title": "Change 56",
+    "url": "https://github.com/example-org/heinzel/pull/56",
+    "merged_at": "2026-01-15T09:00:00Z"
+   },
+   {
+    "repo": "example-org/heinzel",
+    "number": 55,
+    "title": "Change 55",
+    "url": "https://github.com/example-org/heinzel/pull/55",
+    "merged_at": "2026-01-15T07:00:00Z"
+   },
+   {
+    "repo": "example-org/steuermaschine",
+    "number": 2,
+    "title": "Change 2",
+    "url": "https://github.com/example-org/steuermaschine/pull/2",
+    "merged_at": "2026-01-14T11:30:00Z"
+   }
   ]
- }
+ },
+ "releases": [
+  {
+   "repo": "example-org/heinzel",
+   "tag": "v1.4.4",
+   "published_at": "2026-01-15T07:30:00Z"
+  },
+  {
+   "repo": "example-org/heinzel",
+   "tag": "v1.4.3",
+   "published_at": "2026-01-14T13:30:00Z"
+  },
+  {
+   "repo": "example-org/heinzel",
+   "tag": "v1.4.2",
+   "published_at": "2026-01-10T09:00:00Z"
+  },
+  {
+   "repo": "example-org/steuermaschine",
+   "tag": "v0.3.0",
+   "published_at": "2026-01-14T12:00:00Z"
+  },
+  {
+   "repo": "example-org/heinzel-plugins",
+   "tag": "tides/v0.2.0",
+   "published_at": "2026-01-12T12:00:00Z"
+  },
+  {
+   "repo": "example-org/heinzel-plugins",
+   "tag": "app-v1.4.4",
+   "published_at": "2026-01-15T07:40:00Z"
+  }
+ ],
+ "trend": [
+  {
+   "date": "2026-01-14",
+   "merged": 1,
+   "beads_closed": 2
+  },
+  {
+   "date": "2026-01-15",
+   "merged": 2,
+   "beads_closed": 3
+  }
+ ]
 }

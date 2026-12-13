@@ -56,6 +56,15 @@ role ("This Mac: Air · CI runner · driver: Mini"). The Queue card and tab show
 request) and the stats; the Runners tab lists every Mac of `hosts.toml` with its availability (online, idle, busy 2/2,
 gated with the reason, offline) and the jobs on both labels `heinzel-mac` and `heinzel-mac-ci`.
 Once sm reports them, it also shows each Mac's golden VM image and flags the ones behind the newest.
+Cores are squares and memory is a bar in GB, in the sizes each Mac reports; the Runners tab adds both VM slots per Mac
+and a chart of slots open, VMs up and VMs in a job over the last 24 hours.
+
+## Overview and tabs
+
+A tab shows at least what its Overview card shows. Throughput (calendar, timeline, by product), lead time from merge to
+published release (now, per release, by stage, by lane) and quality (bugs, accepted releases, tickets closed) are
+galleries: swipe or use the dots. Their history comes from `sm status --activity` (published GitHub releases and merged
+pull requests), so it does not depend on what one Mac recorded. Next shows an estimated time on every row.
 
 Optionally a Mac can read snapshots instead of asking sm on every read, because sm needs gh and gh keeps its token in
 the login keychain, which only the person's own session can open:
@@ -133,10 +142,6 @@ The Overview tab on a phone — fictional sm answers
 
 The Control Plane: the VMs each Mac offers and the state of each part — fictional sm answers
 
-<img src="docs/assets/screenshots/phone-control-tab.png" alt="The Control Plane on a phone — fictional sm answers" width="960">
-
-The Control Plane on a phone — fictional sm answers
-
 <img src="docs/assets/screenshots/today-sm.png" alt="Releases, merge queue, CI runners and activity on Today — fictional sm answers" width="960">
 
 Releases, merge queue, CI runners and activity on Today — fictional sm answers
@@ -145,9 +150,13 @@ Releases, merge queue, CI runners and activity on Today — fictional sm answers
 
 The cards on a phone, each opening its own tab — fictional sm answers
 
-<img src="docs/assets/screenshots/runners-tab.png" alt="The Runners tab: speed gain, VM hosts, waits and job history — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/runners-tab.png" alt="The Runners tab: each Mac&#x27;s cores, memory, VMs and last 24 hours of slots — fictional sm answers" width="960">
 
-The Runners tab: speed gain, VM hosts, waits and job history — fictional sm answers
+The Runners tab: each Mac&#x27;s cores, memory, VMs and last 24 hours of slots — fictional sm answers
+
+<img src="docs/assets/screenshots/phone-runners-tab.png" alt="The Runners tab on a phone — fictional sm answers" width="960">
+
+The Runners tab on a phone — fictional sm answers
 
 <details>
 <summary>Command line</summary>
