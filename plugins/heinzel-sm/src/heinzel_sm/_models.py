@@ -585,7 +585,7 @@ class TileView(_Frozen):
 class Tile(_Frozen):
     """One of the three headline galleries; `definition` says exactly what is counted."""
 
-    key: Literal["throughput", "lead", "quality"]
+    key: Literal["throughput", "lead", "quality", "acceleration"]
     title: str
     definition: str
     views: list[TileView]
@@ -722,6 +722,9 @@ class ControlPlane(_Frozen):
     driver: str = Field(default="", description="The Mac whose sm runs the writing loops.")
     queue: str = ""
     release: str = ""
+    cards: list[PageRow] = Field(
+        default_factory=list[PageRow], description="The headline of each Overview card: Throughput, Lead time, Quality."
+    )
     sources: list[Source] = Field(default_factory=list[Source])
     read_at: AwareDatetime | None = Field(default=None, description="When the oldest used snapshot was read.")
     plugin_version: str = Field(default_factory=plugin_version, description="This plugin's version, for the header.")

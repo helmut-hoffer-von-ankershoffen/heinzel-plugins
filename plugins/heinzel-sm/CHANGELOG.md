@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.3
+
+The goals are on the Overview cards (needs an sm with `sm status --metrics`): Lead time shows G1, request to a release signed for Mac and iOS
+TestFlight (at most 30 min, stretch 20), and G2, plugin merge to the wheel on PyPI (at most 10 min), each with its last samples; Throughput shows
+the last 24 hours beside the daily average and G3, the share of VM time in a job in working hours (at least 70 %). A fourth card, Acceleration, shows
+the five lead-time and throughput metrics. The lead time target is 30 min. The footer pane starts with the headlines of Throughput, Lead time and
+Quality, says Core's published and live versions apart, and no longer lists the merge queue twice. Quality says "N open tickets, M bugs", as its bars count all tickets.
+
 ## 0.4.2
 
 The figures on the pages agree with each other. The version the Mini runs is shown (needs an sm that reports it), as

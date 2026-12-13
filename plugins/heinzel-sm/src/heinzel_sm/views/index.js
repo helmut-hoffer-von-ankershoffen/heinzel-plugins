@@ -204,7 +204,7 @@ export default function createView(sdk) {
     const [at, setAt] = React.useState(0);
     const strip = React.useRef(null);
     const to = (i) => { setAt(i); strip.current?.scrollTo?.({left: i * (strip.current.clientWidth + 16), behavior: "smooth"}); };
-    const tab = {throughput: "releases", lead: "releases", quality: "activity"}[tile.key];
+    const tab = {acceleration: "releases", throughput: "releases", lead: "releases", quality: "activity"}[tile.key];
     return h("section", {"aria-label": tile.title, style: {...CARD, minWidth: 0, display: "flex", flexDirection: "column"}},
       h("div", {style: {display: "flex", alignItems: "center", gap: "0.375rem", flexWrap: "wrap"}},
         h("h3", {style: {fontWeight: 600, margin: 0, flex: "1 1 auto"}}, tile.title, " ",

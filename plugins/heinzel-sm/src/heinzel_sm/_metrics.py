@@ -26,8 +26,8 @@ from heinzel_sm._sm import Answer
 NOT_YET = "not available yet"
 NEEDS_SM = "This sm does not list published releases yet; update sm."
 RANGES = ((7, "7 d"), (30, "30 d"), (90, "90 d"))
-LEAD_TARGET_MINUTES = 60
-"""The owner's target for merge to live."""
+LEAD_TARGET_MINUTES = 30
+"""The owner's target for merge to release (13 Dec: 30 min, as the goal G1 is)."""
 ACCEPTED_WINDOW = 30
 PER_RELEASE = 12
 """Releases drawn one bar each."""
@@ -116,12 +116,15 @@ def _unknown(label: str, names: Sequence[str], why: str) -> TileView:
     )
 
 
-def throughput(activity: Reading, now: datetime) -> Tile:
+def throughput(activity: Reading, now: datetime, goals: Reading) -> Tile:
     definition = (
         "Published GitHub releases of Core, sm and the plugins, per day of the range. "
-        "A release counts when it is published, whether or not a Mac recorded it going live."
+        "A release counts when it is published, whether or not a Mac recorded it going live. The headline is "
+        "the average per day of the range, "
+        "then the last 24 hours. G3, the share of VM time spent in a job in working hours (goal: at least 70 "
+        "%), is the last view."
     )
-    names = ("Calendar", "Timeline", "By product")
+    names = ("Calendar", "Timeline", "By product", "G3")
     found = published(activity) if activity.usable else []
     views: list[TileView] = []
     for days, label in RANGES:
@@ -129,13 +132,18 @@ def throughput(activity: Reading, now: datetime) -> Tile:
             views.append(_unknown(label, names, activity.why_not))
             continue
         if not found:
-            views.append(TileView(label=label, slides=[_empty(name, NEEDS_SM) for name in names]))
+            views.append(
+                TileView(
+                    label=label, slides=[*[_empty(name, NEEDS_SM) for name in names[:3]], *goal_slides(goals, "g3")]
+                )
+            )
             continue
         start, clipped = _window_start(activity, now, days)
         inside = [(product, at) for product, _, at in found if at >= start]
         span = max(1.0, (now - start).total_seconds() / (DAY * HOUR * MINUTE))
         counts = _buckets([at for _, at in inside], start, now)
-        value = f"{len(inside) / span:.1f} releases/day"
+        last_day = sum(at >= now - timedelta(days=1) for _, at in inside)
+        value = f"{len(inside) / span:.1f} releases/day, {last_day} in 24 h"
         lines = [
             f"{len(inside)} published in {span:.0f} days" + (f", history read from {_day(start)}" if clipped else "")
         ]
@@ -155,6 +163,7 @@ def throughput(activity: Reading, now: datetime) -> Tile:
                             for name, count in zip(PRODUCTS, by_product, strict=True)
                         ],
                     ),
+                    *goal_slides(goals, "g3"),
                 ],
             )
         )
@@ -215,13 +224,17 @@ def _stage_meters(stages: dict[str, Answer]) -> tuple[list[Meter], list[str]]:
     return [Meter(label=name, value=median(all_), text=words(median(all_))) for name, all_ in spent.items()], versions
 
 
-def lead(activity: Reading, stages: dict[str, Answer], now: datetime) -> Tile:
+def lead(activity: Reading, stages: dict[str, Answer], now: datetime, goals: Reading) -> Tile:
     definition = (
         f"From a pull request's merge to the next published release of its product (Core and sm), median; "
         f"target {words(LEAD_TARGET_MINUTES)}. Going live on a Mac comes after the publish and is not included. "
-        "sm lists the merges of the last 14 days."
+        "sm lists the merges of the last 14 days. G1 (request to a release signed for Mac and iOS "
+        "TestFlight, at most 30 min, stretch 20) and "
+        "G2 (plugin merge to the wheel on PyPI, at most 10 min) follow, each with its last samples. The "
+        "request time is not measured yet: "
+        "G1 starts when the release pull request opens."
     )
-    names = ("Now", "Per release", "By stage", "By lane")
+    names = ("Now", "Per release", "By stage", "By lane", "G1", "G2")
     found = published(activity) if activity.usable else []
     done, waiting = _leads(activity, found)
     stage_meters, versions = _stage_meters(stages)
@@ -230,6 +243,7 @@ def lead(activity: Reading, stages: dict[str, Answer], now: datetime) -> Tile:
         if not activity.usable:
             views.append(_unknown(label, names, activity.why_not))
             continue
+        extra = goal_slides(goals, "g1", "g2")
         inside = [item for item in done if item[2] >= now - timedelta(days=days)]
         by_stage = (
             Slide(
@@ -243,7 +257,7 @@ def lead(activity: Reading, stages: dict[str, Answer], now: datetime) -> Tile:
         )
         if not inside:
             text = NEEDS_SM if not found else "No merge of the range is in a published release."
-            slides = [_empty("Now", text), _empty("Per release", text), by_stage, _empty("By lane", text)]
+            slides = [_empty("Now", text), _empty("Per release", text), by_stage, _empty("By lane", text), *extra]
             views.append(TileView(label=label, slides=slides))
             continue
         minutes = [item[3] for item in inside]
@@ -299,6 +313,7 @@ def lead(activity: Reading, stages: dict[str, Answer], now: datetime) -> Tile:
                         ]
                         + [Meter(label="Plugins", value=None, text="not measured")],
                     ),
+                    *extra,
                 ],
             )
         )
@@ -317,9 +332,11 @@ def quality(releases: Reading, activity: Reading, rows: Sequence[TailRow]) -> Ti
         total = sum(n for _, n in priorities if n is not None)
         bugs = Slide(
             name="Bugs",
-            value=NOT_YET if count is None else f"{count} open bugs",
+            value=NOT_YET if count is None else f"{total} open tickets, {count} bugs",
             state="placeholder" if count is None else "known",
-            lines=[f"Bars: all {total} open tickets by priority, not only bugs."] if total else [],
+            lines=[f"Bars: all {total} open tickets by priority; {count} of them are bugs."]
+            if total and count is not None
+            else [],
             meters=[
                 Meter(
                     label=name,
@@ -369,3 +386,145 @@ def quality(releases: Reading, activity: Reading, rows: Sequence[TailRow]) -> Ti
         acceptance = Slide(name="Accepted", value="unknown", state="unknown", lines=[releases.why_not])
     view = TileView(label="", slides=[bugs, acceptance, closed])
     return Tile(key="quality", title="Quality", definition=definition, views=[view])
+
+
+GOAL_NOTE = "Met when the median of the last 5 samples is on the right side of the target."
+NO_METRICS = "No goal figures: sm status --metrics is not fresh or this sm lacks it; update sm."
+
+
+def _number(value: object) -> float | None:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def _shown(value: float | None, unit: str) -> str:
+    return "not measured" if value is None else f"{value:.0f} %" if unit == "%" else words(value)
+
+
+def _goal_slide(goal: dict[str, object]) -> Slide:
+    """One objective of `sm status --metrics` as a slide.
+
+    Its figures against the target, then the last samples one per line.
+    """
+    unit = str(goal.get("unit") or "min")
+    higher = unit == "%"
+    met = goal["met"] if isinstance(goal.get("met"), bool) else None
+    mark = {True: "met", False: "not met", None: "no data"}[met]
+    target, stretch = _number(goal.get("target")), _number(goal.get("stretch"))
+    tone = "ok" if met is True else "bad" if met is False else "neutral"
+    figures = (("Latest", "latest"), ("Median of 5", "median5"), ("Median of 10", "median10"))
+    meters = [
+        Meter(label=name, value=_number(goal.get(key)), text=_shown(_number(goal.get(key)), unit), tone=tone)
+        for name, key in figures
+    ]
+    meters.append(
+        Meter(label="Target", value=target, text=f"{'at least' if higher else 'at most'} {_shown(target, unit)}")
+    )
+    if stretch is not None:
+        meters.append(
+            Meter(
+                label="Stretch",
+                value=stretch,
+                text=f"at most {_shown(stretch, unit)}",
+                tone="ok" if goal.get("stretch_met") else "neutral",
+            )
+        )
+    samples = [dict_of(row) for row in list_of(goal.get("samples"))]
+    marks = []
+    lines = [f"{mark}; due {goal.get('due')}", *[str(n) for n in list_of(goal.get("notes"))][:1]]
+    if higher:
+        lines += [
+            f"{row.get('host')}: {_shown(_number(row.get('utilization')), '%')} of "
+            f"{_number(row.get('up_minutes')) or 0:.0f} VM-min up, "
+            f"{_number(row.get('idle_core_minutes')) or 0:.0f} idle core-min in 24 h"
+            for row in map(dict_of, list_of(goal.get("window_24h")))
+        ]
+    for row in samples:
+        value = _number(row.get("value")) if higher else _number(row.get("minutes"))
+        good = value is not None and target is not None and (value >= target if higher else value <= target)
+        text = (
+            f"{row.get('id')}: {_shown(value, unit)}, "
+            f"{str(row.get('start') or '')[5:16]} to {str(row.get('end') or '')[5:16]}"
+            + (f" ({row['note']})" if row.get("note") else "")
+        )
+        marks.append(Mark(title=text, level=3, tone="ok" if good else "bad" if value is not None else "neutral"))
+        lines.append(text)
+    return Slide(
+        name=str(goal.get("label") or ""),
+        value=f"{mark}: {_shown(_number(goal.get('latest')), unit)}, "
+        f"median of 5 {_shown(_number(goal.get('median5')), unit)}",
+        lines=lines,
+        meters=meters,
+        marks=marks,
+    )
+
+
+def goal_slides(reading: Reading, *keys: str) -> list[Slide]:
+    """One slide per goal of KEYS (g1, g2, g3).
+
+    An unreadable or missing `sm status --metrics` is an unknown slide for each, never a gap.
+    """
+    if not reading.usable:
+        return [
+            Slide(name=key.upper(), value="unknown", state="unknown", lines=[reading.source.problem or NO_METRICS])
+            for key in keys
+        ]
+    found = {str(goal.get("key")): dict_of(goal) for goal in list_of(reading.data.get("goals"))}
+    return [_goal_slide(found[key]) if key in found else _empty(key.upper(), NO_METRICS) for key in keys]
+
+
+def _metric_slide(row: dict[str, object]) -> Slide:
+    unit = str(row.get("unit") or "")
+    value, week, target = _number(row.get("value")), _number(row.get("week")), _number(row.get("target"))
+    higher = row.get("better") == "higher"
+    as_text = (
+        (lambda v: "not measured" if v is None else words(v))
+        if unit == "min"
+        else (lambda v: "not measured" if v is None else f"{v:.1f} {unit}")
+    )
+    tone = "ok" if row.get("met") is True else "bad" if row.get("met") is False else "neutral"
+    wanted = f"target {'at least' if higher else 'at most'} {as_text(target)}"
+    lines = [f"7 days: {as_text(week)}; trend: {row.get('trend')}; {wanted}; {row.get('n')} samples"]
+    stages = [dict_of(st) for st in list_of(row.get("stages"))]
+    if stages:
+        lines.append(
+            "Median per stage: " + ", ".join(f"{st.get('name')} {as_text(_number(st.get('minutes')))}" for st in stages)
+        )
+    if list_of(row.get("not_measured")):
+        lines.append("Not measured yet: " + "; ".join(str(x) for x in list_of(row.get("not_measured"))))
+    if row.get("note"):
+        lines.append(str(row["note"]))
+    return Slide(
+        name=str(row.get("title") or ""),
+        value=as_text(value),
+        lines=lines,
+        meters=[
+            Meter(label="Now", value=value, text=as_text(value), tone=tone),
+            Meter(label="7 days", value=week, text=as_text(week)),
+            Meter(label="Target", value=target, text=as_text(target)),
+        ],
+    )
+
+
+def acceleration(reading: Reading) -> Tile:
+    definition = (
+        "Is development accelerating? Request to release, PR open to merge, green to merged, CI runs per PR, "
+        "merges and releases per 24 h; "
+        "each with its value, 7-day figure, trend and target, from `sm status --metrics`."
+    )
+    if not reading.usable:
+        slide = Slide(
+            name="Acceleration",
+            value="unknown",
+            state="unknown",
+            lines=[reading.source.problem or "sm status --metrics is not fresh. Update sm."],
+        )
+        return Tile(
+            key="acceleration", title="Acceleration", definition=definition, views=[TileView(label="", slides=[slide])]
+        )
+    slides = [_metric_slide(dict_of(row)) for row in list_of(reading.data.get("metrics"))]
+    return Tile(
+        key="acceleration",
+        title="Acceleration",
+        definition=definition,
+        views=[TileView(label="", slides=slides or [_empty("Acceleration", NEEDS_SM)])],
+    )
