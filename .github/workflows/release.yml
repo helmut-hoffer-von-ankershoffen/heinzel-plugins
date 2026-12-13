@@ -28,6 +28,9 @@ on:
       resume_tag:
         description: Existing plugin tag to verify and upload without rebuilding
         type: string
+      tested_run:
+        description: Pull request CI run whose tested artifacts to promote when a build here equals them by sha256
+        type: string
 permissions: {}
 jobs:
   private-gallery:
@@ -96,13 +99,14 @@ jobs:
       PLUGIN_PRIVATE: ${{ github.event.repository.private }}
     permissions:
       contents: read
-      actions: read
+      actions: read # download the tested artifacts of the pull request's CI run
+      pull-requests: read # prove that run tested this commit's tree
       id-token: write
       attestations: write
     outputs:
-      tag: ${{ steps.verify.outputs.tag || steps.resume.outputs.tag }}
-      name: ${{ steps.verify.outputs.name || steps.resume.outputs.name }}
-      revision: ${{ steps.verify.outputs.revision || steps.resume.outputs.revision }}
+      tag: ${{ steps.verify.outputs.tag || steps.promote.outputs.tag || steps.resume.outputs.tag }}
+      name: ${{ steps.verify.outputs.name || steps.promote.outputs.name || steps.resume.outputs.name }}
+      revision: ${{ steps.verify.outputs.revision || steps.promote.outputs.revision || steps.resume.outputs.revision }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -143,8 +147,37 @@ jobs:
             echo "::error::Could not restore the original verified assets for $TAG. Inspect the original release run and resume its publication with those assets."
             exit 1
           }
+      # Built once: the merged pull request's CI checked, audited and accepted this plugin's wheel on the very tree
+      # this commit holds. Promote those bytes when release_proof.py proves the run again here and a reproducible
+      # build of this commit equals them by sha256; otherwise check, build and test again below. Provenance and
+      # trusted publishing are unchanged: the attestation and upload below take exactly the staged bytes.
+      - name: Promote the bytes the pull request's CI tested
+        id: promote
+        if: inputs.tested_run != '' && inputs.resume_tag == ''
+        env:
+          PLUGIN: ${{ inputs.plugin }}
+          TESTED_RUN: ${{ inputs.tested_run }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PROOF_SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
+        run: |
+          test "$REF" = refs/heads/main
+          [[ "$TESTED_RUN" =~ ^[0-9]+$ ]]
+          if ! verdict="$(python3 scripts/release_proof.py pr "$PROOF_SHA" "$PLUGIN")" || [ "$verdict" != "proven run=$TESTED_RUN" ]; then
+            echo "::warning::Run $TESTED_RUN does not prove this commit ($verdict); checking, building and testing again."
+            exit 0
+          fi
+          tested="$RUNNER_TEMP/tested"
+          if gh run download "$TESTED_RUN" --name "$PLUGIN" --dir "$tested" &&
+            uv run --frozen --no-build --group tooling hz-plugin promote-release "$PLUGIN" --tested "$tested" --output release-dist; then
+            echo "promoted=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The tested artifacts of run $TESTED_RUN could not be promoted; checking, building and testing again."
+            rm -rf release-dist
+          fi
       - id: core
-        if: inputs.resume_tag == ''
+        if: inputs.resume_tag == '' && steps.promote.outputs.promoted != 'true'
         env:
           CORE_URL: ${{ vars.CORE_ARTIFACT }}
           CORE_RUN: ${{ vars.CORE_CANDIDATE_RUN }}
@@ -152,7 +185,7 @@ jobs:
         run: uv run --frozen --no-build --group tooling python scripts/core_artifact.py
       - name: Check, build and test this exact owning release
         id: verify
-        if: inputs.resume_tag == ''
+        if: inputs.resume_tag == '' && steps.promote.outputs.promoted != 'true'
         env:
           PLUGIN: ${{ inputs.plugin }}
           CORE: ${{ steps.core.outputs.wheel }}
@@ -173,8 +206,8 @@ jobs:
       - name: Verify the selected automatic version
         if: inputs.expected_sha != '' || inputs.expected_tag != '' || inputs.expected_tag_revision != ''
         env:
-          TAG: ${{ steps.verify.outputs.tag || steps.resume.outputs.tag }}
-          REVISION: ${{ steps.verify.outputs.revision || steps.resume.outputs.revision }}
+          TAG: ${{ steps.verify.outputs.tag || steps.promote.outputs.tag || steps.resume.outputs.tag }}
+          REVISION: ${{ steps.verify.outputs.revision || steps.promote.outputs.revision || steps.resume.outputs.revision }}
           SELECTED: ${{ inputs.expected_tag }}
           EXPECTED: ${{ inputs.expected_tag_revision || inputs.expected_sha }}
         run: test "$TAG" = "$SELECTED" && test "$REVISION" = "$EXPECTED"

@@ -132,10 +132,16 @@ jobs:
             echo "tooling=$(python -c 'import json; print(json.load(open("plan.json"))["tooling"])')"
           } >> "$GITHUB_OUTPUT"
           cat plan.json >> "$GITHUB_STEP_SUMMARY"
+      # The tree this run tests (a pull request's merge commit). Release on merge accepts the squash commit only when
+      # its tree equals this one (scripts/release_proof.py), so the same tree is never tested twice before release.
+      - name: Record the tested tree
+        run: git rev-parse 'HEAD^{tree}' > tested-tree.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: work-plan
-          path: plan.json
+          path: |
+            plan.json
+            tested-tree.txt
   screenshots:
     needs: plan
     if: needs.plan.outputs.tooling == 'True'

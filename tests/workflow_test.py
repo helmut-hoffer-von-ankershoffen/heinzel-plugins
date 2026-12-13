@@ -58,20 +58,64 @@ def test_latest_policy_check_rejects_a_plugin_writer_without_explicit_policy():
     assert latest_policy_violations("release", workflow) == ["publish"]
 
 
-def test_auto_release_runs_only_trusted_code_from_a_green_main_tip():
+def test_auto_release_runs_only_trusted_code_for_main_and_proves_each_plugin():
     workflow = yaml.safe_load((ROOT / ".github/workflows/auto-release.yml").read_text())
+    assert workflow[True]["push"] == {"branches": ["main"]}  # PyYAML reads the key `on` as True
+    assert workflow[True]["workflow_run"]["branches"] == ["main"]
     job = workflow["jobs"]["release"]
+    condition = " ".join(job["if"].split())
     for guard in (
-        "workflow_run.conclusion == 'success'",
+        "github.event_name == 'push'",
+        'contains(fromJSON(\'["success", "failure"]\'), github.event.workflow_run.conclusion)',
         "workflow_run.event == 'push'",
         "workflow_run.head_repository.full_name == github.repository",
         "workflow_run.head_sha == github.sha",
     ):
-        assert guard in job["if"]
+        assert guard in condition
     checkout = job["steps"][0]
     assert "actions/checkout" in checkout["uses"]
     assert "ref" not in checkout["with"]
-    assert job["permissions"] == {"contents": "read", "actions": "write"}
+    assert job["permissions"] == {"contents": "read", "pull-requests": "read", "actions": "write"}
+    run = job["steps"][-1]["run"]
+    assert 'test "$GREEN_SHA" = "$(git rev-parse HEAD)"' in run
+    # a plugin that is not proven waits for main's CI; it is never released unproven
+    assert 'proof=(pr "$GREEN_SHA" "$plugin")' in run and 'proof=(main "$CI_RUN" "$plugin")' in run
+    assert run.index("release_proof.py") < run.index("gh workflow run")
+    assert "continue" in run.split("release_proof.py")[1].split("gh workflow run")[0]
+
+
+def test_a_proven_release_promotes_the_tested_bytes_and_otherwise_tests_again():
+    auto = yaml.safe_load((ROOT / ".github/workflows/auto-release.yml").read_text())["jobs"]["release"]["steps"][-1]
+    assert "tested=(-f tested_run=" in auto["run"] and '"${tested[@]}"' in auto["run"]
+    workflow = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
+    assert workflow[True]["workflow_dispatch"]["inputs"]["tested_run"]["type"] == "string"
+    build = workflow["jobs"]["build"]
+    assert build["permissions"]["pull-requests"] == "read" and build["permissions"]["actions"] == "read"
+    steps = {step.get("id"): step for step in build["steps"]}
+    promote = steps["promote"]
+    assert promote["if"] == "inputs.tested_run != '' && inputs.resume_tag == ''"
+    assert "CONFIDENTIAL_TERMS" not in promote["env"]
+    run = promote["run"]
+    # the run is proven again here, its artifact is compared by sha256 with a build of this commit, else fall back
+    assert run.index("release_proof.py pr") < run.index("gh run download") < run.index("hz-plugin promote-release")
+    assert 'test "$REF" = refs/heads/main' in run and '[[ "$TESTED_RUN" =~ ^[0-9]+$ ]]' in run
+    assert '!= "proven run=$TESTED_RUN"' in run and 'echo "promoted=true"' in run and "rm -rf release-dist" in run
+    for fallback in ("core", "verify"):
+        assert steps[fallback]["if"] == "inputs.resume_tag == '' && steps.promote.outputs.promoted != 'true'"
+    assert "steps.promote.outputs.tag" in build["outputs"]["tag"]
+    ids = [step.get("id") for step in build["steps"]]
+    attest = next(i for i, step in enumerate(build["steps"]) if "attest-build-provenance" in step.get("uses", ""))
+    assert ids.index("promote") < ids.index("verify") < attest  # provenance covers the promoted bytes too
+    assert workflow["jobs"]["publish"]["environment"] == "pypi"  # trusted publishing unchanged
+
+
+def test_pull_request_ci_records_the_tree_that_release_on_merge_compares():
+    plan = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]["plan"]["steps"]
+    record = next(step for step in plan if step.get("name") == "Record the tested tree")
+    assert record["run"] == "git rev-parse 'HEAD^{tree}' > tested-tree.txt"
+    upload = next(step for step in plan if step.get("uses", "").startswith("actions/upload-artifact"))
+    assert upload["with"]["name"] == "work-plan" and "tested-tree.txt" in upload["with"]["path"]
+    assert "actions/checkout" in plan[0]["uses"] and "ref" not in plan[0]["with"]  # the merge commit CI tests
 
 
 def test_auto_release_publishes_every_merged_bump_and_never_twice():
@@ -81,6 +125,7 @@ def test_auto_release_publishes_every_merged_bump_and_never_twice():
     assert "RELEASE_CHANNELS" not in text
     assert "plugin_versions.py unreleased --skip-published" in run
     assert "gh workflow run release.yml --ref main" in run and '-f expected_sha="$GREEN_SHA"' in run
+    assert "release run is under way or done for this commit" in run  # the two triggers never dispatch twice
     release = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
     assert release["run-name"] == "Release ${{ inputs.plugin }}"
 
