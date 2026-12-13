@@ -16,6 +16,12 @@ REVISION = re.compile(r"[0-9A-Za-z][0-9A-Za-z_./~^-]*")
 NOT_SHIPPED = ("tests", "docs", "media", "screenshots")
 # The hash lock and its record make the plugin's own CI reproducible; no wheel carries them (ADR 0003).
 TOOLING = ("requirements.lock", "plugin-lock.json")
+CORE = "heinzel"
+# The lower bound a plugin puts on Core: `heinzel>=0.9.59`, `heinzel==0.9.59` or `heinzel~=0.9.59`.
+CORE_FLOOR = re.compile(
+    r"^\s*heinzel(?![-_.A-Za-z0-9])\s*(?:\[[^\]]*\])?\s*(?:[^;]*?,\s*)?(?:>=|==|~=)\s*([0-9][0-9A-Za-z.!+-]*)"
+)
+PRE_RELEASE = re.compile(r"(?:a|b|rc|c|alpha|beta|pre|preview|dev)[0-9]*", re.IGNORECASE)
 
 
 def _git(*arguments: str) -> str:
@@ -131,6 +137,47 @@ def unbumped_changes(base: str, head: str = "HEAD") -> list[str]:
     return stale
 
 
+def core_floor(text: str) -> str | None:
+    """The Core version a plugin's project file requires at least, or None when it names no lower bound."""
+    if not text:
+        return None
+    for requirement in tomllib.loads(text).get("project", {}).get("dependencies", []):
+        if (match := CORE_FLOOR.match(requirement)) is not None:
+            return match[1]
+    return None
+
+
+def unreleased_core_floors(
+    base: str, head: str = "HEAD", published: Callable[[str, str], bool] | None = None
+) -> list[tuple[str, str]]:
+    """Plugins whose Core floor changed in `base..head` to a version that is no final release on PyPI (ADR 0114).
+
+    A floor on a release candidate, or on a Core not yet released, would make a resolver pull a candidate into a
+    stable installation, or make the plugin uninstallable. Only a changed floor is asked, so a PR that leaves every
+    floor alone needs no network. A final release has an sdist; a release candidate is a wheel only.
+
+    Raises:
+        ValueError: If a revision could be read as a git option.
+    """
+    if not (REVISION.fullmatch(base) and REVISION.fullmatch(head)):
+        msg = "A revision must be a plain commit or ref name."
+        raise ValueError(msg)
+    published = published or on_pypi
+    plugins = {
+        PurePosixPath(path).parts[1]
+        for path in _git("diff", "--name-only", f"{base}...{head}").splitlines()
+        if len(PurePosixPath(path).parts) > 2 and PurePosixPath(path).parts[0] == PLUGINS  # noqa: PLR2004
+    }
+    refused = []
+    for plugin in sorted(plugins):
+        floor = core_floor(_pyproject(head, plugin))
+        if floor is None or floor == core_floor(_pyproject(base, plugin)):
+            continue
+        if PRE_RELEASE.search(floor) or not published(CORE, floor):
+            refused.append((plugin, floor))
+    return refused
+
+
 def missing_changelogs(base: str, head: str = "HEAD") -> list[str]:
     """Plugins bumped in `base..head` whose changelog does not open with a non-empty `## <new version>` section.
 
@@ -203,12 +250,20 @@ def unreleased(
 
 
 def main(arguments: list[str]) -> int:
-    """`check <base>` refuses a bump that ships nothing or lacks its changelog section, or a shipped change without a
-    bump; `unreleased [--skip-published]` lists the rest (without the versions PyPI serves already)."""
+    """`check <base>` refuses a bump that ships nothing or lacks its changelog section, a shipped change without a
+    bump, or a Core floor that is no final release; `unreleased [--skip-published]` lists the rest (without the
+    versions PyPI serves already)."""
     if arguments[:1] == ["check"] and len(arguments) == 2:  # noqa: PLR2004
         bumps = unjustified_bumps(arguments[1])
         stale = unbumped_changes(arguments[1])
         undocumented = missing_changelogs(arguments[1])
+        floors = unreleased_core_floors(arguments[1])
+        for plugin, floor in floors:
+            print(
+                f"{plugin}: it requires heinzel {floor}, which is no final release on PyPI; require a released stable "
+                "Core, or a stable install would pull a release candidate (ADR 0114).",
+                file=sys.stderr,
+            )
         for plugin in undocumented:
             print(
                 f"{plugin}: the version changed but CHANGELOG.md does not open with a non-empty `## <new version>` "
@@ -227,7 +282,7 @@ def main(arguments: list[str]) -> int:
                 "must become a release.",
                 file=sys.stderr,
             )
-        return 1 if bumps or stale or undocumented else 0
+        return 1 if bumps or stale or undocumented or floors else 0
     if arguments in (["unreleased"], ["unreleased", "--skip-published"], ["unreleased", "--skip-published", "--tags"]):
         published = on_pypi if "--skip-published" in arguments else None
         print(
