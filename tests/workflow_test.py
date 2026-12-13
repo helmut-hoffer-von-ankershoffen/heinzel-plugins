@@ -98,6 +98,7 @@ def test_a_proven_release_promotes_the_tested_bytes_and_otherwise_tests_again():
     run = promote["run"]
     # the run is proven again here, its artifact is compared by sha256 with a build of this commit, else fall back
     assert run.index("release_proof.py pr") < run.index("gh run download") < run.index("hz-plugin promote-release")
+    assert 'test "$REF" = refs/heads/main' in run and '[[ "$TESTED_RUN" =~ ^[0-9]+$ ]]' in run
     assert '!= "proven run=$TESTED_RUN"' in run and 'echo "promoted=true"' in run and "rm -rf release-dist" in run
     for fallback in ("core", "verify"):
         assert steps[fallback]["if"] == "inputs.resume_tag == '' && steps.promote.outputs.promoted != 'true'"

@@ -28,7 +28,8 @@ def test_ci_and_release_share_setup_before_installed_acceptance():
     assert steps.index(setup) < steps.index(acceptance)
     assert setup["env"]["PLUGIN"] == "${{ matrix.name }}"
     release = next(step for step in workflow("release")["jobs"]["build"]["steps"] if step.get("id") == "verify")
-    assert release["if"] == "inputs.resume_tag == ''"
+    # a release that promoted the pull request's tested bytes does not test them again
+    assert release["if"] == "inputs.resume_tag == '' && steps.promote.outputs.promoted != 'true'"
     assert release["env"]["PLUGIN"] == "${{ inputs.plugin }}"
     assert release["run"].index(COMMAND) < release["run"].index('hz-plugin verify-release "$PLUGIN"')
     assert release["run"].index('test "$PUBLISH" != true || test "$REF" = refs/heads/main') < release["run"].index(

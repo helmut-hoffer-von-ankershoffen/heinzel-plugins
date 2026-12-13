@@ -36,7 +36,8 @@ def pull(**changes):
         "merged_at": "2026-12-12T00:00:00Z",
         "merge_commit_sha": SHA,
         "base": {"ref": "main"},
-        "head": {"sha": HEAD, "repo": {"full_name": REPO}},
+        "number": 5,
+        "head": {"sha": HEAD, "ref": "feature", "repo": {"full_name": REPO}},
     }
     return row | changes
 
@@ -45,6 +46,8 @@ def run(**changes):
     row = {
         "id": 7,
         "path": proof.CI_PATH,
+        "event": "pull_request",
+        "head_branch": "feature",
         "status": "completed",
         "head_sha": HEAD,
         "head_repository": {"full_name": REPO},
@@ -54,10 +57,13 @@ def run(**changes):
     return row | changes
 
 
-def answers(pulls=None, runs=None, job_rows=None):
+def answers(pulls=None, runs=None, job_rows=None, siblings=None):
     def api(path):
         if path.endswith("/pulls"):
             return [pull()] if pulls is None else pulls
+        if "/pulls?" in path:
+            assert "head=owner:feature" in path
+            return [pull()] if siblings is None else siblings
         if "/runs?" in path:
             return {"workflow_runs": [run()] if runs is None else runs}
         return {"jobs": jobs() if job_rows is None else job_rows}
@@ -90,8 +96,15 @@ def test_the_squash_of_a_green_up_to_date_pull_request_is_proven_and_names_its_r
         (answers(pulls=[]), TREE, "exactly one pull request"),
         (answers(pulls=[pull(merge_commit_sha="d" * 40)]), TREE, "exactly one pull request"),
         (answers(pulls=[pull(base={"ref": "other"})]), TREE, "exactly one pull request"),
-        (answers(pulls=[pull(head={"sha": HEAD, "repo": {"full_name": "fork/plugins"}})]), TREE, "fork"),
-        (answers(pulls=[pull(head={"sha": HEAD, "repo": None})]), TREE, "fork"),
+        (
+            answers(pulls=[pull(head={"sha": HEAD, "ref": "feature", "repo": {"full_name": "fork/plugins"}})]),
+            TREE,
+            "fork",
+        ),
+        (answers(pulls=[pull(head={"sha": HEAD, "ref": "feature", "repo": None})]), TREE, "fork"),
+        (answers(siblings=[pull(), pull(number=6, base={"ref": "other"})]), TREE, "another pull request"),
+        (answers(runs=[run(head_branch="other")]), TREE, "no finished CI run"),
+        (answers(runs=[run(event="push")]), TREE, "no finished CI run"),
         (answers(runs=[]), TREE, "no finished CI run"),
         (answers(runs=[run(path=".github/workflows/other.yml")]), TREE, "no finished CI run"),
         (answers(runs=[run(status="in_progress")]), TREE, "no finished CI run"),
@@ -118,6 +131,26 @@ def test_the_newest_attempt_of_the_head_decides():
 
     assert proof.prove_pull_request(REPO, SHA, "heinzel-sm", TREE, answers(runs=[older, newer]), download) == (None, 2)
     assert seen == [2]
+
+
+def test_a_failed_newest_run_is_not_rescued_by_an_older_green_one():
+    older = run(id=1, created_at="2026-12-11T00:00:00Z")
+    newer = run(id=2, created_at="2026-12-12T00:00:00Z")
+
+    def api(path):
+        if path.endswith("/runs/1/jobs?filter=latest&per_page=100"):
+            return {"jobs": jobs()}
+        if "/jobs" in path:
+            return {"jobs": jobs(plugin="failure")}
+        return answers(runs=[older, newer])(path)
+
+    reason, run_id = proof.prove_pull_request(REPO, SHA, "heinzel-sm", TREE, api, tree_download(TREE))
+    assert "ended with ['failure']" in reason and run_id is None
+
+
+def test_a_sibling_pull_request_with_another_head_does_not_block():
+    other = pull(number=6, head={"sha": "e" * 40, "ref": "feature", "repo": {"full_name": REPO}})
+    assert prove(answers(siblings=[pull(), other])) is None
 
 
 def test_coverage_and_other_plugins_do_not_gate_a_plugin():

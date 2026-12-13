@@ -80,6 +80,15 @@ def prove_pull_request(
     head = pulls[0]["head"]
     if head["repo"] is None or head["repo"]["full_name"] != repository:
         return "the pull request comes from a fork", None
+    # A run is bound by head sha; another pull request with the same head (for example from the same branch into
+    # another base) could supply a run that did not test main's tree. Refuse to choose between them.
+    owner = repository.split("/")[0]
+    siblings = api(f"repos/{repository}/pulls?state=all&head={owner}:{head['ref']}&per_page=100")
+    if any(
+        other["number"] != pulls[0]["number"] and other["head"]["sha"] == head["sha"]
+        for other in siblings  # type: ignore[union-attr]
+    ):
+        return "another pull request has the same head; its CI run could stand in for this one", None
     runs = api(
         f"repos/{repository}/actions/workflows/ci.yml/runs?event=pull_request&head_sha={head['sha']}&per_page=100"
     )["workflow_runs"]  # type: ignore[index]
@@ -87,6 +96,8 @@ def prove_pull_request(
         run
         for run in runs
         if run["path"] == CI_PATH
+        and run["event"] == "pull_request"
+        and run["head_branch"] == head["ref"]
         and run["status"] == "completed"
         and run["head_sha"] == head["sha"]
         and run["head_repository"]["full_name"] == repository
