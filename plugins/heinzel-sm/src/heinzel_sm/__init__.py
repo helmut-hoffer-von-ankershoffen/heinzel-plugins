@@ -255,8 +255,8 @@ def health_item(value: ControlPlane) -> StatusItem:
     """Health, driver, queue and release in one footer item that opens the Steuermaschine page."""
     wrong = [part for part in value.parts if part.tone in {"warn", "bad"}]
     shown = {"Merge queue", "Release"}  # said by their own lines below, so not again among the parts that need a look
-    queue_tone = next((part.tone for part in value.parts if part.label == "Merge queue"), "neutral")
-    release_tone = next((part.tone for part in value.parts if part.label == "Release"), "neutral")
+    tones: dict[str, Tone] = {part.label: part.tone for part in value.parts}
+    queue_tone, release_tone = tones.get("Merge queue", "neutral"), tones.get("Release", "neutral")
     lines = [
         *(_line(f"{row.label}: {row.value}", row.tone) for row in value.cards),
         _line(value.verdict.sentence, value.verdict.tone),

@@ -20,7 +20,7 @@ from heinzel_sm._facts import (
     time_of,
     words,
 )
-from heinzel_sm._models import Mark, Meter, Slide, TailRow, Tile, TileView
+from heinzel_sm._models import Mark, Meter, Slide, TailRow, Tile, TileView, Tone
 from heinzel_sm._sm import Answer
 
 NOT_YET = "not available yet"
@@ -407,10 +407,11 @@ def _goal_slide(goal: dict[str, object]) -> Slide:
     """
     unit = str(goal.get("unit") or "min")
     higher = unit == "%"
-    met = goal["met"] if isinstance(goal.get("met"), bool) else None
+    raw = goal.get("met")
+    met: bool | None = raw if isinstance(raw, bool) else None
     mark = {True: "met", False: "not met", None: "no data"}[met]
     target, stretch = _number(goal.get("target")), _number(goal.get("stretch"))
-    tone = "ok" if met is True else "bad" if met is False else "neutral"
+    tone: Tone = "ok" if met is True else "bad" if met is False else "neutral"
     figures = (("Latest", "latest"), ("Median of 5", "median5"), ("Median of 10", "median10"))
     meters = [
         Meter(label=name, value=_number(goal.get(key)), text=_shown(_number(goal.get(key)), unit), tone=tone)
@@ -429,7 +430,7 @@ def _goal_slide(goal: dict[str, object]) -> Slide:
             )
         )
     samples = [dict_of(row) for row in list_of(goal.get("samples"))]
-    marks = []
+    marks: list[Mark] = []
     lines = [f"{mark}; due {goal.get('due')}", *[str(n) for n in list_of(goal.get("notes"))][:1]]
     if higher:
         lines += [
@@ -476,12 +477,13 @@ def _metric_slide(row: dict[str, object]) -> Slide:
     unit = str(row.get("unit") or "")
     value, week, target = _number(row.get("value")), _number(row.get("week")), _number(row.get("target"))
     higher = row.get("better") == "higher"
-    as_text = (
-        (lambda v: "not measured" if v is None else words(v))
-        if unit == "min"
-        else (lambda v: "not measured" if v is None else f"{v:.1f} {unit}")
-    )
-    tone = "ok" if row.get("met") is True else "bad" if row.get("met") is False else "neutral"
+
+    def as_text(v: float | None) -> str:
+        if v is None:
+            return "not measured"
+        return words(v) if unit == "min" else f"{v:.1f} {unit}"
+
+    tone: Tone = "ok" if row.get("met") is True else "bad" if row.get("met") is False else "neutral"
     wanted = f"target {'at least' if higher else 'at most'} {as_text(target)}"
     lines = [f"7 days: {as_text(week)}; trend: {row.get('trend')}; {wanted}; {row.get('n')} samples"]
     stages = [dict_of(st) for st in list_of(row.get("stages"))]
