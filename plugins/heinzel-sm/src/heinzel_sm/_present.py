@@ -5,7 +5,7 @@ from datetime import datetime
 
 from heinzel import CardWidget, ChartRange, GraphicRow, GraphicWidget, ListEntry, ListWidget, Sparkline
 
-from heinzel_sm._facts import short_repo, words
+from heinzel_sm._facts import proof_words, short_repo, words
 from heinzel_sm._models import (
     Activity,
     Chart,
@@ -110,7 +110,7 @@ def problem_page(title: str, problem: Problem, commands: list[str]) -> Page:
 def _release_tone(value: Releases) -> Tone:
     if value.blockers:
         return "bad"
-    if value.unread or value.active or (value.published and value.live != value.published):
+    if value.unread or value.active or value.unproven or (value.published and value.live != value.published):
         return "warn"
     return "ok"
 
@@ -127,6 +127,16 @@ def _live_tone(value: Releases) -> Tone:
     return "ok" if value.live == value.published else "warn"
 
 
+def _running_row(value: Releases) -> GraphicRow:
+    """The running version without a health proof: never labelled live, never ok."""
+    return GraphicRow(
+        label="Running",
+        value=clip(_v(value.unproven), VALUE),
+        detail=clip(f"proof: {_v(value.live)}" if value.live else "no health proof", VALUE),
+        tone="warn",
+    )
+
+
 def releases_widget(value: Releases) -> GraphicWidget | CardWidget:
     """The release in flight, or the latest published version, with the next step and the three versions."""
     if value.problem is not None:
@@ -139,7 +149,9 @@ def releases_widget(value: Releases) -> GraphicWidget | CardWidget:
         rows=[
             GraphicRow(label="Published", value=clip(_known(value, value.published), VALUE)),
             GraphicRow(label="Accepted", value=clip(_v(value.accepted), VALUE)),
-            GraphicRow(label="Live", value=clip(_known(value, value.live), VALUE), tone=_live_tone(value)),
+            _running_row(value)
+            if value.unproven
+            else GraphicRow(label="Live", value=clip(_known(value, value.live), VALUE), tone=_live_tone(value)),
         ],
         tone=_release_tone(value),
     )
@@ -226,12 +238,12 @@ def _note_rows(notes: list[str]) -> list[PageRow]:
 
 
 def _live_row(value: Releases) -> PageRow:
+    if value.unproven:
+        detail = f"On the Mini; {proof_words(_v(value.live) if value.live else '')}"
+        return PageRow(label="Running", value=_v(value.unproven), detail=detail, tone="warn")
     if value.live is None and not value.unread:
         return PageRow(label="Live", value="not recorded", detail="Live version not recorded on this Mac")
-    detail = "Running on the Mini"
-    if value.proven:
-        detail += f"; health proof last recorded for {_v(value.proven)}"
-    return _version_row(value, "Live", value.live, detail, _live_tone(value))
+    return _version_row(value, "Live", value.live, "Running on the Mini", _live_tone(value))
 
 
 def releases_page(value: Releases) -> Page:

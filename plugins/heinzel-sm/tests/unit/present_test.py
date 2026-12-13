@@ -1,8 +1,10 @@
 """Widgets and detail pages read well on a phone: key facts whole, problems in words, every card opens its page."""
 
+import json
+
 import pytest
 from heinzel import CardWidget, GraphicWidget, ListWidget, ViewLet, WidgetLet
-from sm_fakes import FakeRun
+from sm_fakes import FIXTURES, FakeRun
 
 from heinzel_sm import ROUTES, module, render
 from heinzel_sm._models import MainCi, Problem, Queue, QueueEta, QueueItem, Releases, Runners, SmSettings, Speed
@@ -233,3 +235,22 @@ def test_an_empty_queue_names_no_eta_and_needs_work_shows_its_failure():
     entry = {"status": "needs work", "detail": "checks Coverage", "wait_reason": "checks pending: plugin"}
     assert _reason(entry) == "checks Coverage"
     assert _reason(entry | {"status": "queued"}) == "checks pending: plugin"
+
+
+@pytest.mark.parametrize(("recorded", "detail"), [("1.4.2", "proof: v1.4.2"), ("", "no health proof")])
+def test_the_releases_card_and_page_say_running_but_unproven(fake_sm, recorded, detail):
+    release = json.loads((FIXTURES / "release.json").read_text())
+    release["state"] = {**release.get("state", {}), "live": recorded, "running": "1.4.9"}
+    unproven_stages = (FIXTURES / "why-1.4.3.json").read_text()  # no stage of either version has a health proof
+    answers = {("release",): (0, json.dumps(release), "")}
+    if not recorded:
+        answers[("why", "1.4.2")] = (0, unproven_stages, "")
+    value = releases(SmClient(SmSettings(executable=str(fake_sm)), run=FakeRun(answers), background=False))
+    assert (value.unproven, value.live) == ("1.4.9", recorded or None)
+    card = releases_widget(value)
+    row = card.rows[-1]
+    assert (row.label, row.value, row.detail, row.tone) == ("Running", "v1.4.9", detail, "warn")
+    assert card.tone != "ok"
+    versions = next(s for s in releases_page(value).sections if s.title == "Versions").rows
+    assert (versions[-1].label, versions[-1].value, versions[-1].tone) == ("Running", "v1.4.9", "warn")
+    assert "Live" not in [r.label for r in versions]

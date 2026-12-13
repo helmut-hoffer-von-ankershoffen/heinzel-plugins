@@ -238,18 +238,45 @@ def test_a_release_in_flight_counts_down_and_says_when_it_runs_long():
     assert late.detail.startswith("Running longer than the usual ")
 
 
-def test_the_version_running_on_the_mini_is_live_with_or_without_a_health_proof():
-    class Running(Stub):
-        def read(self, *args):
-            answer = super().read(*args)
-            if args == ("release",):
-                answer.data["state"] = {**answer.data.get("state", {}), "live": "1.4.2", "running": "1.4.9"}
-            return answer
+class Running(Stub):
+    """The Mini runs `running`; `recorded` is the newest version sm has a health proof on record for."""
 
-    page = _overview.build(Running(), SmSettings(), NOW)
-    assert page.verdict.sentence.startswith("Core 1.4.9 running; health proof last recorded for 1.4.2.")
-    live = page.delivery[0].live
-    assert (live.text, live.detail) == ("1.4.9", "running; health proof last recorded for 1.4.2")
+    def __init__(self, running, recorded):
+        super().__init__()
+        self.running, self.recorded = running, recorded
+
+    def read(self, *args):
+        answer = super().read(*args)
+        if args == ("release",):
+            data = answer.data
+            data["live"] = self.recorded
+            data["state"] = {**data.get("state", {}), "live": self.recorded, "running": self.running}
+            if not self.recorded:
+                data["tail_rows"] = [row | {"live_at": ""} for row in data["tail_rows"]]
+        return answer
+
+
+@pytest.mark.parametrize(
+    ("recorded", "words"), [("1.4.2", "health proof last recorded for 1.4.2"), ("", "no health proof")]
+)
+def test_a_running_version_without_a_health_proof_is_not_called_live(recorded, words):
+    page = _overview.build(Running("1.4.9", recorded), SmSettings(), NOW)
+    assert page.verdict.sentence.startswith(f"Core 1.4.9 running, {words}.")
+    assert page.verdict.tone == "warn"
+    cell = page.delivery[0].live
+    assert (cell.text, cell.detail, cell.tone, cell.heading) == ("1.4.9", f"running, {words}", "warn", "Running")
+    control = _control.build(Running("1.4.9", recorded), SmSettings(), NOW)
+    part = next(part for part in control.parts if part.label == "Release")
+    assert part.value.startswith(f"Core 1.4.9 running, {words};")
+    assert part.tone == "warn"
+    assert "1.4.9 live" not in page.model_dump_json() + control.model_dump_json()
+
+
+def test_a_running_version_with_a_health_proof_is_live():
+    page = _overview.build(Running("1.4.4", "1.4.4"), SmSettings(), NOW)
+    assert page.verdict.sentence.startswith("Core 1.4.4 live")
+    cell = page.delivery[0].live
+    assert (cell.tone, cell.heading) == ("ok", "")
 
 
 def test_the_cores_add_up_to_the_total():

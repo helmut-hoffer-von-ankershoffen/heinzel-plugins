@@ -23,6 +23,8 @@ from heinzel_sm._facts import (
     int_of,
     list_of,
     live_rows,
+    proof_gap,
+    proof_words,
     release_rows,
     running_version,
     short_repo,
@@ -86,12 +88,10 @@ def _recorded(releases: Reading) -> str:
 
 def _live_note(releases: Reading, at: datetime | None, now: datetime) -> str:
     """Since when it is live, or that the version running now has no recorded health proof."""
-    if at is not None:
-        return f"live {_since(at, now)}"
-    recorded = _recorded(releases)
-    if recorded and recorded != running_version(releases.data) and running_version(releases.data):
-        return f"running; health proof last recorded for {recorded}"
-    return "live"
+    gap = proof_gap(releases.data)
+    if gap is not None:
+        return f"running, {proof_words(gap)}"
+    return f"live {_since(at, now)}".strip()
 
 
 def core_live(releases: Reading) -> tuple[str | None, datetime | None]:
@@ -140,8 +140,8 @@ def _verdict(releases: Reading, why: Reading, queue: Reading, main: Answer, now:
     tone: Tone = "ok"
     if version:
         use = f"Core {version} live {_since(at, now)}.".replace("live .", "live.")
-        if at is None and (note := _live_note(releases, at, now)) != "live":
-            use, tone = f"Core {version} {note}.", "neutral"
+        if proof_gap(releases.data) is not None:
+            use, tone = f"Core {version} {_live_note(releases, at, now)}.", "warn"
     elif releases.usable:
         published = _published(releases)
         use = f"{f'Core {published} is released; ' if published else ''}{NOT_RECORDED}."
@@ -244,7 +244,13 @@ def _delivery(releases: Reading, why: Reading, queue: Reading, activity: Reading
     """One row per product: the next release, what is live, and the pull requests on their way."""
     version, at = core_live(releases)
     if version:
-        live = Cell(text=version, detail=_live_note(releases, at, now).strip(), tone="ok")
+        unproven = proof_gap(releases.data) is not None
+        live = Cell(
+            text=version,
+            detail=_live_note(releases, at, now),
+            tone="warn" if unproven else "ok",
+            heading="Running" if unproven else "",
+        )
     elif releases.usable:
         live = Cell(text="not recorded", state="unknown", detail=NOT_RECORDED)
     else:

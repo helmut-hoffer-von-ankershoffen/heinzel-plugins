@@ -116,8 +116,8 @@ class Releases(_Frozen):
     published: str | None = None
     accepted: str | None = None
     live: str | None = None
-    proven: str | None = Field(
-        default=None, description="The newest version with a recorded health proof, when it is not the running one."
+    unproven: str | None = Field(
+        default=None, description="The version running on the Mini when it has no recorded health proof; never `live`."
     )
     unread: str | None = Field(
         default=None,
@@ -598,6 +598,7 @@ class Cell(_Frozen):
     state: Fact = "known"
     tone: Tone = "neutral"
     detail: str = ""
+    heading: str = Field(default="", description="The column's name when its usual one would claim too much.")
 
 
 class PullLine(_Frozen):

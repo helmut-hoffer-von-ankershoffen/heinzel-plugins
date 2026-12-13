@@ -6,7 +6,7 @@ from typing import Any, Literal, cast
 
 from pydantic import ValidationError
 
-from heinzel_sm._facts import running_version
+from heinzel_sm._facts import proof_gap, running_version
 from heinzel_sm._models import (
     Activity,
     Host,
@@ -92,6 +92,15 @@ def _result(found: list[Stage], name: str) -> str:
     return next((stage.result for stage in found if stage.name == name), "")
 
 
+def _proven_live(data: dict[str, Any], staged: str | None) -> tuple[str | None, str | None]:
+    """`(live, unproven)`: what runs now is live only with a recorded health proof, else it is named apart."""
+    running = running_version(data)
+    if not running:
+        return staged, None
+    gap = proof_gap(data, staged)
+    return (running, None) if gap is None else (gap or None, running)
+
+
 def releases(client: SmClient) -> Releases:
     """The release in flight (`sm why`), the tails (`sm release`) and the newest version's stages (`sm why X.Y.Z`)."""
     why, release = client.read("why"), client.read("release")
@@ -127,10 +136,7 @@ def releases(client: SmClient) -> Releases:
             live = candidate
         if published and live:
             break
-    proven = None
-    if running := running_version(release.data):  # what runs now beats the newest recorded proof
-        recorded = str(_dict(release.data.get("state")).get("live") or release.data.get("live") or "") or live
-        live, proven = running, recorded if recorded and recorded != running else None
+    live, unproven = _proven_live(release.data, live)
     return Releases(
         read_at=read_at(*answers),
         active=bool(flight.get("active")),
@@ -145,7 +151,7 @@ def releases(client: SmClient) -> Releases:
         published=published,
         accepted=accepted,
         live=live,
-        proven=proven,
+        unproven=unproven,
         unread=unread,
     )
 
