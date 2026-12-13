@@ -164,46 +164,73 @@ export default function createView(sdk) {
         ` ${source.name} (${source.command}): ${FRESH[source.state][1]}, ${source.age}${source.problem ? ", " + source.problem : ""}`))));
   }
 
+  // A bar or square says its value on hover, keyboard focus and tap; the sentence of the last one is shown until another is chosen.
+  function Readout({text}) {
+    return h("p", {"aria-live": "polite", style: {...WRAP, ...MUTED, margin: "0.25rem 0 0", minHeight: "1.25rem"}}, text);
+  }
+
   function Bars({slide}) {
+    const [at, setAt] = React.useState(null);
     if (!slide.bars.length) return null;
     const top = Math.max(1, ...slide.bars);
+    const titles = slide.bar_titles || [];
+    const layers = slide.layers || [];
+    const shown = at === null ? slide.bars.length - 1 : at;
+    const say = (i) => titles[i] || String(slide.bars[i]);
     return h("div", null,
-      h("div", {role: "img", "aria-label": `Bars: ${slide.bars.join(", ")}`,
+      h("div", {role: "list", "aria-label": `Bars: ${slide.bars.join(", ")}`, onMouseLeave: () => setAt(null),
         style: {display: "flex", alignItems: "flex-end", gap: "1px", height: "3rem", marginTop: "0.5rem"}},
-        slide.bars.map((v, i) => h("div", {key: i, title: String(v), style: {flex: "1 1 0", minWidth: 0, height: `${Math.max(4, (v / top) * 100)}%`,
-          background: "var(--color-ok)", opacity: v ? 1 : 0.25, borderRadius: "1px 1px 0 0"}}))),
+        slide.bars.map((v, i) => h("div", {key: i, role: "listitem", tabIndex: 0, "aria-label": say(i), title: say(i),
+          onMouseEnter: () => setAt(i), onFocus: () => setAt(i), onBlur: () => setAt(null), onClick: () => setAt(i),
+          style: {flex: "1 1 0", minWidth: 0, height: `${Math.max(4, (v / top) * 100)}%`, display: "flex", flexDirection: "column-reverse",
+            outline: i === shown ? "1px solid var(--color-foreground)" : "none", cursor: "pointer",
+            background: layers.length ? "none" : "var(--color-ok)", opacity: v || layers.length ? 1 : 0.25, borderRadius: "1px 1px 0 0"}},
+          layers.map((layer) => h("div", {key: layer.label, style: {height: `${v ? (layer.values[i] / v) * 100 : 0}%`, background: FILL[layer.tone]}})))),
+      ),
       h("div", {"aria-hidden": "true", style: {display: "flex", justifyContent: "space-between", gap: "0.5rem", ...MUTED}},
-        h("span", null, slide.bar_labels[0]), h("span", null, slide.bar_labels[1])));
+        h("span", null, slide.bar_labels[0]), h("span", null, slide.bar_labels[1])),
+      titles.length ? h(Readout, {text: say(shown)}) : null,
+      layers.length ? h("div", {"aria-hidden": "true", style: {display: "flex", gap: "0.75rem", ...MUTED}},
+        layers.map((layer) => h("span", {key: layer.label}, h("span", {style: {color: FILL[layer.tone]}}, "■ "), layer.label))) : null);
   }
 
   const FILL = {ok: "var(--color-ok)", warn: "var(--color-warn)", bad: "var(--color-bad)", neutral: "var(--color-muted-foreground)"};
 
   function Meters({meters}) {
     if (!meters.length) return null;
-    const top = Math.max(1, ...meters.map((m) => m.value || 0));
+    const top = Math.max(1, ...meters.flatMap((m) => [m.value || 0, m.target || 0, m.stretch || 0]));
+    const at = (v) => `${(v / top) * 100}%`;
+    const tick = (v, label, strong) => h("span", {key: label, title: `${label} ${v}`, style: {position: "absolute", top: -2, bottom: -2, left: at(v),
+      width: strong ? 2 : 1, background: "var(--color-foreground)", opacity: strong ? 0.9 : 0.5}});
     return h("div", {role: "list", style: {display: "grid", gridTemplateColumns: "minmax(0, 6.5rem) 1fr auto", gap: "0.25rem 0.5rem",
       alignItems: "center", marginTop: "0.5rem", ...MUTED}},
       meters.map((m) => [
         h("span", {key: m.label + "l", role: "listitem", style: WRAP}, m.label),
-        h("span", {key: m.label + "b", "aria-hidden": "true", style: {height: "0.5rem", background: "var(--color-muted)", borderRadius: 2}},
-          h("span", {style: {display: "block", height: "100%", width: `${m.value === null ? 0 : (m.value / top) * 100}%`, background: FILL[m.tone], borderRadius: 2}})),
-        h("span", {key: m.label + "v", style: {whiteSpace: "nowrap"}}, m.text)]));
+        h("span", {key: m.label + "b", "aria-hidden": "true", style: {position: "relative", height: "0.5rem", background: "var(--color-muted)", borderRadius: 2}},
+          h("span", {style: {display: "block", height: "100%", width: `${m.value === null ? 0 : (m.value / top) * 100}%`, background: FILL[m.tone], borderRadius: 2}}),
+          m.target ? tick(m.target, "target", true) : null, m.stretch ? tick(m.stretch, "stretch", false) : null),
+        h("span", {key: m.label + "v", style: {whiteSpace: m.target ? "normal" : "nowrap"}}, m.text)]));
   }
 
   function Marks({marks}) {
+    const [at, setAt] = React.useState(null);
     if (!marks.length) return null;
-    return h("div", {role: "img", "aria-label": marks.map((m) => m.title).join("; "),
-      style: {display: "grid", gridTemplateColumns: "repeat(auto-fill, 0.875rem)", gap: 3, marginTop: "0.5rem"}},
-      marks.map((m, i) => h("span", {key: i, title: m.title, style: {width: "0.875rem", height: "0.875rem", borderRadius: 2,
-        background: m.level ? `color-mix(in srgb, ${FILL[m.tone]} ${25 + m.level * 25}%, transparent)` : "var(--color-muted)"}})));
+    const shown = at === null ? marks.length - 1 : at;
+    return h("div", null,
+      h("div", {role: "list", onMouseLeave: () => setAt(null),
+        style: {display: "grid", gridTemplateColumns: "repeat(auto-fill, 0.875rem)", gap: 3, marginTop: "0.5rem"}},
+        marks.map((m, i) => h("span", {key: i, role: "listitem", tabIndex: 0, "aria-label": m.title, title: m.title,
+          onMouseEnter: () => setAt(i), onFocus: () => setAt(i), onBlur: () => setAt(null), onClick: () => setAt(i),
+          style: {width: "0.875rem", height: "0.875rem", borderRadius: 2, cursor: "pointer", outline: i === shown ? "1px solid var(--color-foreground)" : "none",
+            background: m.level ? `color-mix(in srgb, ${FILL[m.tone]} ${25 + m.level * 25}%, transparent)` : "var(--color-muted)"}}))),
+      h(Readout, {text: marks[shown].title}));
   }
 
-  // One view at a time; swipe, or tap a dot. Every view has the same height, so paging never moves the page.
   function Gallery({tile, range, setRange}) {
     const view = tile.views.find((v) => v.label === range) || tile.views[0];
     const [at, setAt] = React.useState(0);
     const strip = React.useRef(null);
-    const to = (i) => { setAt(i); strip.current?.scrollTo?.({left: i * (strip.current.clientWidth + 16), behavior: "smooth"}); };
+    const to = (i) => { setAt(i); strip.current?.scrollTo?.({left: i * (strip.current.clientWidth + 16), behavior: "auto"}); };
     const tab = {acceleration: "releases", throughput: "releases", lead: "releases", quality: "activity"}[tile.key];
     return h("section", {"aria-label": tile.title, style: {...CARD, minWidth: 0, display: "flex", flexDirection: "column"}},
       h("div", {style: {display: "flex", alignItems: "center", gap: "0.375rem", flexWrap: "wrap"}},

@@ -552,6 +552,16 @@ class Meter(_Frozen):
     value: float | None = None
     text: str = ""
     tone: Tone = "neutral"
+    target: float | None = Field(default=None, description="Drawn as a tick on the bar, in the bar's unit.")
+    stretch: float | None = Field(default=None, description="A second, stricter tick.")
+
+
+class Layer(_Frozen):
+    """One series of a stacked bar chart: a value per bar, bottom first."""
+
+    label: str
+    values: list[float]
+    tone: Tone = "neutral"
 
 
 class Mark(_Frozen):
@@ -571,6 +581,13 @@ class Slide(_Frozen):
     lines: list[str] = Field(default_factory=list[str])
     bars: list[float] = Field(default_factory=list[float])
     bar_labels: list[str] = Field(default_factory=list[str], description="First and last label of the bars.")
+    bar_titles: list[str] = Field(
+        default_factory=list[str], description="One sentence per bar (or stacked bar), shown on hover, focus and tap."
+    )
+    layers: list[Layer] = Field(
+        default_factory=list[Layer],
+        description="Stacked bars: the series, bottom first; `bars` is then each bar's total.",
+    )
     meters: list[Meter] = Field(default_factory=list[Meter])
     marks: list[Mark] = Field(default_factory=list[Mark])
 

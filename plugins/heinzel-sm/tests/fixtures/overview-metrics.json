@@ -52,7 +52,12 @@
     "request time not measured yet: the clock starts when the release pull request opens, not when the ticket is created"
    ],
    "window_24h": [],
-   "window_1h": []
+   "window_1h": [],
+   "medians": {
+    "7d": 41.0,
+    "30d": 45.0,
+    "90d": null
+   }
   },
   {
    "key": "g2",
@@ -60,13 +65,13 @@
    "title": "plugin merge to installable (wheel on PyPI)",
    "unit": "min",
    "target": 10.0,
-   "stretch": null,
+   "stretch": 5.0,
    "latest": 6.0,
    "median5": 6.0,
    "median10": 6.0,
    "n": 1,
    "met": true,
-   "stretch_met": null,
+   "stretch_met": false,
    "due": "2026-12-15 15:30",
    "due_at": "2026-12-15T15:30:00+01:00",
    "samples": [
@@ -82,7 +87,12 @@
    ],
    "notes": [],
    "window_24h": [],
-   "window_1h": []
+   "window_1h": [],
+   "medians": {
+    "7d": 6.0,
+    "30d": 6.0,
+    "90d": null
+   }
   },
   {
    "key": "g3",
@@ -137,7 +147,8 @@
      "utilization": 42.0,
      "idle_core_minutes": 232.0
     }
-   ]
+   ],
+   "medians": {}
   }
  ],
  "metrics": [

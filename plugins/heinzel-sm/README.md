@@ -130,9 +130,9 @@ Under launchd hz's PATH is short: the plugin also looks in `~/.local/bin`, `/opt
 <!-- screenshots:start -->
 ## Screenshots
 
-<img src="docs/assets/screenshots/overview-tab.png" alt="The Overview tab: live release, throughput, lead time, quality, events, delivery and runners — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/overview-tab.png" alt="The Overview tab: three lead times with target ticks, the throughput timeline, the bug history per priority; bars name their value — fictional sm answers" width="960">
 
-The Overview tab: live release, throughput, lead time, quality, events, delivery and runners — fictional sm answers
+The Overview tab: three lead times with target ticks, the throughput timeline, the bug history per priority; bars name their value — fictional sm answers
 
 <img src="docs/assets/screenshots/phone-overview-tab.png" alt="The Overview tab on a phone — fictional sm answers" width="960">
 
