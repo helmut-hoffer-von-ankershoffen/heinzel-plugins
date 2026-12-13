@@ -138,7 +138,11 @@ def test_the_runners_tab_shows_each_mac_its_availability_waits_and_the_speed_gai
     speed = next(section for section in page.sections if section.title.startswith("Speed")).rows
     assert speed[0].value == "21.7x faster (18 s vs 6 min)"
     waits = next(section for section in page.sections if section.title == "Waiting for a runner").rows
-    assert [row.label for row in waits] == ["Hosted macOS now", "Hosted, 7 days", "Self-hosted, 7 days"]
+    assert [row.label for row in waits] == [
+        "Hosted macOS now",
+        "All hosted jobs, 7 days",
+        "All self-hosted jobs, 7 days",
+    ]
     assert "waited 12 s" in " ".join(row.detail or "" for row in page.sections[-1].rows)
 
 

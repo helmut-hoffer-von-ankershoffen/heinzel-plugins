@@ -99,6 +99,11 @@ class Reading:
         return f"{self.source.name.lower()} are {self.source.age}"
 
 
+def running_version(data: dict[str, Any]) -> str:
+    """The version the live service runs as `sm release` read it now; empty from an sm that does not say."""
+    return str(dict_of(data.get("state")).get("running") or data.get("running") or "")
+
+
 def release_rows(reading: Reading) -> list[TailRow]:
     rows: list[TailRow] = []
     for row in list_of(reading.data.get("tail_rows")):

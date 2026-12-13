@@ -19,7 +19,7 @@ This Mac: Air · CI runner · driver: Mini · 3 of 41 jobs failed in 24 h
 Macs, VMs and the last 24 h
 ⓘ
 
-38 cores: 12 in a job, 0 in idle VMs, 6 held, 0 free to start a VM.
+38 cores: 12 in a job, 0 in idle VMs, 6 held, 0 free to start a VM, 14 kept by the Macs, 6 not known.
 
 mini
 ▲ gated
@@ -41,9 +41,14 @@ memory: 6 GB free, needs 12
 VM 2
 held: no VM
 memory: 6 GB free, needs 12
+2
+0
 11:05
 23:05
 now
+VM slots open
+VMs up
+VMs in a job
 Average of 1.7 slots open: 0.9 VMs up, 0.6 in a job.
 pro
 ● busy
@@ -64,9 +69,14 @@ up 12 min · image hz-golden-v7
 VM 2
 in a job: Test (macOS)
 up 3 min · image hz-golden-v7
+2
+0
 11:05
 23:05
 now
+VM slots open
+VMs up
+VMs in a job
 Average of 2.0 slots open: 1.0 VMs up, 0.7 in a job.
 air
 ■ offline
@@ -87,9 +97,14 @@ host not read
 VM 2
 not known: no VM
 host not read
+2
+0
 11:05
 23:05
 now
+VM slots open
+VMs up
+VMs in a job
 Average of 1.5 slots open: 0.7 VMs up, 0.5 in a job.
 Hosts
 mini
@@ -104,7 +119,7 @@ CI runner · ssh unreachable
 Speed gain, last 7 days
 macOS job wait
 ● 21.7x faster (18 s vs 6 min)
-Median wait for a runner, self-hosted against hosted
+Median wait for a runner of the jobs that ran green on both sides
 Full macOS run
 ● 2.2x faster (11 min vs 24 min)
 Median run time · 148 self-hosted, 31 hosted runs
@@ -125,10 +140,10 @@ Waiting for a runner
 Hosted macOS now
 2 waiting
 median 6 min, longest 19 min
-Hosted, 7 days
+All hosted jobs, 7 days
 median 6 min
 p90 17 min · 64 jobs
-Self-hosted, 7 days
+All self-hosted jobs, 7 days
 median 18 s
 p90 1 min · 212 jobs
 Job history, last 24 hours
@@ -144,7 +159,7 @@ Core · build-mac · 15 Jan 09:00 · took 14 min · waited 24 s
 macOS-specific tests
 ● success
 Core · GitHub Actions 12 · 15 Jan 08:40 · took 21 min · waited 8 min
-v0.9.84
+v0.9.87
 Updates, off
 0
 System health, warning

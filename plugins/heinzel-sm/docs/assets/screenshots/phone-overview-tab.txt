@@ -17,6 +17,26 @@ Control
 Merging is blocked: merge freeze is on.
 
 ● All sources fresh, oldest under 1 min old
+Delivery
+↗
+Core
+3 PRs open, 1 need work, 15 merged in 7 d
+Next release
+1.4.3, candidate CI
+2 PRs in flight
+Live
+1.4.2
+live for 20 min
+queued
+#2041
+ready
+#412 Show the forecast as a chart
+sm
+0 PRs open, 2 merged in 7 d
+Plugins
+1 PRs open, 1 need work, 4 merged in 7 d
+queued
+#87
 Throughput Calendar
 ⓘ
 ↗
@@ -128,16 +148,16 @@ in 1 h 25 min
 A release takes about 1 h 42 min from its start.
 
 
-≈ 11:36
-in 31 min
+—
+no ETA
 	Core #2041 · merge
-Held: merge freeze is on; the time assumes it clears now.
+Held: merge freeze is on.
 
 
-≈ 12:20
-in 1 h 15 min
+—
+no ETA
 	Plugins #87 · merge
-Held: merge freeze is on; the time assumes it clears now.
+Held: merge freeze is on.
 Events
 ↗
 Thu 10:45 AM
@@ -164,31 +184,11 @@ sm v0.24.0 released
 Wed 12:00 PM
 ●
 Merged sm #11: Say why a pull request waits
-Delivery
-↗
-Core
-3 PRs open, 1 need work, 15 merged in 7 d
-Next release
-1.4.3, candidate CI
-2 PRs ready or queued
-Live
-1.4.2
-live for 20 min
-queued
-#2041
-ready or in CI
-#412 Show the forecast as a chart
-sm
-0 PRs open, 2 merged in 7 d
-Plugins
-1 PRs open, 1 need work, 4 merged in 7 d
-queued
-#87
 Runners
 ⓘ
 ↗
 
-38 cores: 12 in a job, 0 in idle VMs, 6 held, 0 free to start a VM.
+38 cores: 12 in a job, 0 in idle VMs, 6 held, 0 free to start a VM, 14 kept by the Macs, 6 not known.
 
 mini
 ▲ gated
@@ -230,7 +230,7 @@ memory
 7 GB
 18 GB
 0 GB of 32 GB reserved by VMs
-v0.9.84
+v0.9.87
 Updates, off
 0
 System health, warning
