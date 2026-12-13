@@ -69,8 +69,10 @@ def _window_start(activity: Reading, now: datetime, days: int) -> tuple[datetime
     for row in map(dict_of, list_of(activity.data.get("releases"))):
         if (at := time_of(row.get("published_at"))) is not None:
             listed.setdefault(str(row.get("repo")), []).append(at)
-    named = activity.data.get("releases_cut")  # an older sm does not name them: a long list may be cut
-    cut = named if isinstance(named, list) else [repo for repo, times in listed.items() if len(times) >= CUT_FROM]
+    if "releases_cut" in activity.data:
+        cut = [str(repo) for repo in list_of(activity.data.get("releases_cut"))]
+    else:  # an older sm does not name them: a long list may be cut
+        cut = [repo for repo, times in listed.items() if len(times) >= CUT_FROM]
     reach = [min(times) for repo, times in listed.items() if repo in cut]
     start = max([wanted, *reach])
     return start, start > wanted
