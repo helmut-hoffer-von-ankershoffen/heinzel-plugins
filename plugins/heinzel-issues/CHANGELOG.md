@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.3
+
+`bd` collects its garbage sooner (`GOGC=20` unless you set `GOGC`), so the five-minute check for news needs less
+memory and stays within the background service's limit more easily.
+
 ## 0.3.2
 
 The Issues card opens the Issues page from an Open button in its corner (Heinzel 0.9.78 and later; older cores show no button).
