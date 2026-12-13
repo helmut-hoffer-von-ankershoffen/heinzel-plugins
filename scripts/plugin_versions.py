@@ -1,5 +1,6 @@
 """A plugin version bump must ship something, carry its changelog section, and get released (ADR 0114)."""
 
+import http.client
 import json
 import re
 import subprocess
@@ -16,6 +17,13 @@ REVISION = re.compile(r"[0-9A-Za-z][0-9A-Za-z_./~^-]*")
 NOT_SHIPPED = ("tests", "docs", "media", "screenshots")
 # The hash lock and its record make the plugin's own CI reproducible; no wheel carries them (ADR 0003).
 TOOLING = ("requirements.lock", "plugin-lock.json")
+CORE = "heinzel"
+# The operators that put a lower bound on Core.
+LOWER_BOUNDS = (">=", ">", "==", "===", "~=")
+
+
+class PyPIUnreachable(Exception):
+    """PyPI could not be read, so whether it serves a version is unknown."""
 
 
 def _git(*arguments: str) -> str:
@@ -131,6 +139,73 @@ def unbumped_changes(base: str, head: str = "HEAD") -> list[str]:
     return stale
 
 
+def core_floor(text: str) -> str | None:
+    """The highest lower bound a plugin's project file puts on Core, or None when it names none."""
+    # `unreleased` runs on a bare python3 in auto-release.yml, so only the floor check may need `packaging`.
+    from packaging.requirements import Requirement
+    from packaging.utils import canonicalize_name
+    from packaging.version import InvalidVersion, Version
+
+    def normalized(version: str) -> tuple[Version, str]:
+        try:
+            return Version(version), str(Version(version))
+        except InvalidVersion:  # `==1.*` or an arbitrary `===` string: kept as written, so PyPI refuses it
+            try:
+                return Version(version.removesuffix(".*")), version
+            except InvalidVersion:
+                return Version("0"), version
+
+    if not text:
+        return None
+    floors = []
+    for line in tomllib.loads(text).get("project", {}).get("dependencies", []):
+        requirement = Requirement(line)
+        if canonicalize_name(requirement.name) == CORE:
+            floors += [normalized(s.version) for s in requirement.specifier if s.operator in LOWER_BOUNDS]
+    return max(floors)[1] if floors else None
+
+
+def _final(version: str) -> bool:
+    from packaging.version import InvalidVersion, Version
+
+    try:
+        return not Version(version).is_prerelease
+    except InvalidVersion:
+        return False
+
+
+def unreleased_core_floors(
+    base: str, head: str = "HEAD", published: Callable[[str, str], bool] | None = None
+) -> list[tuple[str, str]]:
+    """Plugins whose Core floor changed in `base..head` to a version that is no final release on PyPI (ADR 0114).
+
+    A floor on a release candidate, or on a Core not yet released, would make a resolver pull a candidate into a
+    stable installation, or make the plugin uninstallable. Only a changed floor is asked, so a PR that leaves every
+    floor alone needs no network. A final release has an sdist; a release candidate is a wheel only.
+
+    Raises:
+        ValueError: If a revision could be read as a git option.
+        PyPIUnreachable: If PyPI could not be read for a changed floor.
+    """
+    if not (REVISION.fullmatch(base) and REVISION.fullmatch(head)):
+        msg = "A revision must be a plain commit or ref name."
+        raise ValueError(msg)
+    published = published or served
+    plugins = {
+        PurePosixPath(path).parts[1]
+        for path in _git("diff", "--name-only", f"{base}...{head}").splitlines()
+        if len(PurePosixPath(path).parts) > 2 and PurePosixPath(path).parts[0] == PLUGINS  # noqa: PLR2004
+    }
+    refused = []
+    for plugin in sorted(plugins):
+        floor = core_floor(_pyproject(head, plugin))
+        if floor is None or floor == core_floor(_pyproject(base, plugin)):
+            continue
+        if not _final(floor) or not published(CORE, floor):
+            refused.append((plugin, floor))
+    return refused
+
+
 def missing_changelogs(base: str, head: str = "HEAD") -> list[str]:
     """Plugins bumped in `base..head` whose changelog does not open with a non-empty `## <new version>` section.
 
@@ -162,28 +237,42 @@ def missing_changelogs(base: str, head: str = "HEAD") -> list[str]:
     return missing
 
 
-def on_pypi(name: str, version: str) -> bool:
-    """Whether PyPI serves `name` at exactly `version`. Unreadable counts as not published: the release then refuses a
-    duplicate upload itself, so a PyPI outage never hides a release."""
+def served(name: str, version: str) -> bool:
+    """Whether PyPI serves `name` at exactly `version`, wheel and sdist. A 404 is a plain no.
+
+    Raises:
+        PyPIUnreachable: If PyPI gave no readable answer.
+    """
     url = PYPI.format(name=name, version=version)
     try:
         with urllib.request.urlopen(url, timeout=20) as reply:  # noqa: S310 - a fixed https URL
             data = json.load(reply)
-            prefix = f"{name.replace('-', '_')}-{version}"
-            files = data.get("urls", [])
-            return (
-                data.get("info", {}).get("version") == version
-                and any(
-                    row.get("packagetype") == "bdist_wheel"
-                    and row.get("filename", "").startswith(prefix + "-")
-                    and row["filename"].endswith(".whl")
-                    for row in files
-                )
-                and any(
-                    row.get("packagetype") == "sdist" and row.get("filename") == prefix + ".tar.gz" for row in files
-                )
-            )
-    except (OSError, ValueError, urllib.error.URLError):
+    except urllib.error.HTTPError as error:  # a subclass of OSError, so it comes first
+        if error.code == 404:  # noqa: PLR2004
+            return False
+        raise PyPIUnreachable(f"HTTP {error.code}") from error
+    except (OSError, ValueError, http.client.HTTPException) as error:
+        raise PyPIUnreachable(str(error)) from error
+    prefix = f"{name.replace('-', '_')}-{version}"
+    files = data.get("urls", [])
+    return (
+        data.get("info", {}).get("version") == version
+        and any(
+            row.get("packagetype") == "bdist_wheel"
+            and row.get("filename", "").startswith(prefix + "-")
+            and row["filename"].endswith(".whl")
+            for row in files
+        )
+        and any(row.get("packagetype") == "sdist" and row.get("filename") == prefix + ".tar.gz" for row in files)
+    )
+
+
+def on_pypi(name: str, version: str) -> bool:
+    """`served`, with unreadable counted as not published: the release then refuses a duplicate upload itself, so a
+    PyPI outage never hides a release."""
+    try:
+        return served(name, version)
+    except PyPIUnreachable:
         return False
 
 
@@ -203,12 +292,26 @@ def unreleased(
 
 
 def main(arguments: list[str]) -> int:
-    """`check <base>` refuses a bump that ships nothing or lacks its changelog section, or a shipped change without a
-    bump; `unreleased [--skip-published]` lists the rest (without the versions PyPI serves already)."""
+    """`check <base>` refuses a bump that ships nothing or lacks its changelog section, a shipped change without a
+    bump, or a Core floor that is no final release; `unreleased [--skip-published]` lists the rest (without the
+    versions PyPI serves already)."""
     if arguments[:1] == ["check"] and len(arguments) == 2:  # noqa: PLR2004
         bumps = unjustified_bumps(arguments[1])
         stale = unbumped_changes(arguments[1])
         undocumented = missing_changelogs(arguments[1])
+        unreachable = None
+        floors = []
+        try:
+            floors = unreleased_core_floors(arguments[1])
+        except PyPIUnreachable as error:
+            unreachable = error
+            print(f"PyPI unreachable, floor not checked ({error}); run again.", file=sys.stderr)
+        for plugin, floor in floors:
+            print(
+                f"{plugin}: it requires heinzel {floor}, which is no final release on PyPI; require a released stable "
+                "Core, or a stable install would pull a release candidate (ADR 0114).",
+                file=sys.stderr,
+            )
         for plugin in undocumented:
             print(
                 f"{plugin}: the version changed but CHANGELOG.md does not open with a non-empty `## <new version>` "
@@ -227,7 +330,7 @@ def main(arguments: list[str]) -> int:
                 "must become a release.",
                 file=sys.stderr,
             )
-        return 1 if bumps or stale or undocumented else 0
+        return 1 if bumps or stale or undocumented or floors or unreachable else 0
     if arguments in (["unreleased"], ["unreleased", "--skip-published"], ["unreleased", "--skip-published", "--tags"]):
         published = on_pypi if "--skip-published" in arguments else None
         print(
