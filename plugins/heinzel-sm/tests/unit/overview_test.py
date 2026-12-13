@@ -1,6 +1,7 @@
 """The Overview: honest verdict, three tiles, delivery matrix and runner squares from the five snapshot files."""
 
 import json
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -71,7 +72,7 @@ def test_a_stale_release_source_never_shows_a_version():
     assert "unknown" in page.verdict.sentence
     assert page.sources[0].state == "stale"
     assert page.delivery[0].live.state == "unknown"
-    assert tile(page, "quality").views[0].slides[1].value == "unknown"
+    assert tile(page, "quality").views[0].slides[2].value == "unknown"  # Accepted
 
 
 def test_a_failed_why_makes_the_release_state_unknown_but_keeps_the_live_version():
@@ -157,16 +158,25 @@ def test_by_stage_is_empty_when_no_release_stages_are_read():
 def test_lead_time_is_merge_to_the_next_release_of_the_product():
     page = build()
     assert [s.name for s in tile(page, "lead").views[0].slides] == [
-        "Now",
+        "Lead times",
         "Per release",
         "By stage",
         "By lane",
         "G1",
         "G2",
     ]
-    now = slide(page, "lead", "Now")
-    assert now.value == "30 min merge to release"  # 30 min each: #55 to 1.4.4, sm #2 to 0.3.0
-    assert now.lines == ["2 merged pull requests, 1 wait for a release"]
+    now = slide(page, "lead", "Lead times")
+    assert now.value == "RC 41 min, not met"  # the headline is the RC lead time (G1)
+    assert [(m.label, m.target, m.stretch) for m in now.meters] == [
+        ("RC", 30.0, 20.0),
+        ("Plugin", 10.0, 5.0),
+        ("Release", 60.0, None),
+    ]
+    assert [m.value for m in now.meters] == [41.0, 6.0, 30.0]  # 30 min each: #55 to 1.4.4, sm #2 to 0.3.0
+    assert [m.tone for m in now.meters] == ["bad", "ok", "ok"]
+    assert "met; target 1 h" in now.meters[2].text
+    assert "stretch 5 min" in now.meters[1].text
+    assert now.lines[1] == "2 merged pull requests in a release"
     assert [m.label for m in slide(page, "lead", "By lane").meters] == ["Core", "sm", "Plugins"]
     assert slide(page, "lead", "By stage").meters
 
@@ -180,14 +190,21 @@ def test_the_galleries_say_what_is_missing():
 
     page = _overview.build(Old(broken={("why", "1.4.3")}), SmSettings(), NOW)
     assert slide(page, "throughput", "Calendar").value == _metrics.NOT_YET
-    assert slide(page, "lead", "Now").lines == [_metrics.NEEDS_SM]
+    assert slide(page, "lead", "Per release").lines == [_metrics.NEEDS_SM]
 
 
 def test_quality_counts_bugs_under_one_rule_and_accepted_releases():
     page = build()
     bugs = slide(page, "quality", "Bugs")
-    assert bugs.value == "7 open tickets, 7 bugs"
-    assert any("3 of 4" in line for line in bugs.lines)
+    assert bugs.value == "7 open bugs"  # the bars count the same bugs
+    assert [(m.label, m.value) for m in bugs.meters] == [
+        ("P0", 1),
+        ("P1", 2),
+        ("P2", 3),
+        ("P3", 1),
+        ("Releases accepted", 3),
+    ]
+    assert bugs.meters[-1].text == "3 of 4"
     assert [m.tone for m in slide(page, "quality", "Accepted").marks] == ["ok", "bad", "ok", "ok"]
     assert slide(page, "quality", "Tickets closed").value == "5 closed in 2 days"
 
@@ -560,7 +577,7 @@ def test_the_goals_sit_in_the_lead_and_throughput_cards_with_target_and_samples(
     assert g3.value.startswith("not met: 48 %")
     assert g3.meters[3].text == "at least 70 %"
     assert any("alpha" in line for line in g3.lines)
-    assert _metrics.LEAD_TARGET_MINUTES == 30
+    assert _metrics.LEAD_TARGET_MINUTES == 60
     assert next(s.name for s in tile(page, "acceleration").views[0].slides).startswith("request to RC published")
     assert slide(page, "acceleration", "PR open to merge (24 h median)").meters[0].tone == "bad"
 
@@ -570,3 +587,60 @@ def test_without_sm_status_metrics_each_goal_says_unknown_and_the_cards_still_bu
     assert slide(page, "lead", "G1").state == "unknown"
     assert slide(page, "throughput", "G3").state == "unknown"
     assert tile(page, "acceleration").views[0].slides[0].state == "unknown"
+
+
+def test_every_bar_and_square_says_its_value_with_the_split_by_product():
+    page = build()
+    timeline, calendar = slide(page, "throughput", "Timeline"), slide(page, "throughput", "Calendar")
+    assert len(timeline.bar_titles) == len(timeline.bars) == len(calendar.marks)
+    assert [m.title for m in calendar.marks] == timeline.bar_titles
+    for title, count in zip(timeline.bar_titles, timeline.bars, strict=True):
+        assert f": {count:.0f} published" in title
+        if count:
+            assert "Core" in title or "sm" in title or "Plugins" in title
+    assert re.match(r"^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}: ", timeline.bar_titles[-1])
+    per_release = slide(page, "lead", "Per release")
+    assert len(per_release.bar_titles) == len(per_release.bars)
+    assert "from merge to publish" in per_release.bar_titles[0]
+    closed = slide(page, "quality", "Tickets closed")
+    assert len(closed.bar_titles) == len(closed.bars)
+    assert closed.bar_titles[-1].endswith("tickets closed")
+
+
+def test_the_quality_card_has_a_bug_history_per_priority_for_each_range():
+    page = build()
+    assert [v.label for v in tile(page, "quality").views] == ["7 d", "30 d", "90 d"]
+    for label, days in (("7 d", 7), ("30 d", 30), ("90 d", 90)):
+        chart = slide(page, "quality", "Bug history", label)
+        assert len(chart.bars) == days
+        assert [layer.label for layer in chart.layers] == ["P0", "P1", "P2", "P3"]
+        assert all(len(layer.values) == days for layer in chart.layers)
+        assert len(chart.bar_titles) == days
+        assert chart.bars[-1] == sum(layer.values[-1] for layer in chart.layers)
+    last = slide(page, "quality", "Bug history", "7 d").bar_titles[-1]
+    assert re.match(r"^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}: P0 \d, P1 \d+, P2 \d+, P3 \d \(\d+ open bugs\)$", last)
+    assert "tracker" in slide(page, "quality", "Bug history").lines[0]
+
+
+def test_an_sm_without_the_bug_history_says_so_and_never_mixes_tickets_with_bugs():
+    class Old(Stub):
+        def read(self, *args):
+            answer = super().read(*args)
+            if args == ("status", "--activity"):
+                beads = {
+                    k: v
+                    for k, v in answer.data["beads"].items()
+                    if k not in {"open_bugs_by_priority", "bug_history", "bug_history_note"}
+                }
+                return Answer({**answer.data, "beads": beads}, None, answer.read_at)
+            return answer
+
+    page = _overview.build(Old(), SmSettings(), NOW)
+    assert slide(page, "quality", "Bugs").value == "7 open bugs"
+    assert "update sm" in slide(page, "quality", "Bugs").lines[0]
+    assert slide(page, "quality", "Bug history").state == "placeholder"
+
+
+def test_the_pane_shows_the_rc_lead_time_first():
+    cards = {row.label: row.value for row in control().cards}
+    assert cards["Lead time"] == "RC 41 min, not met"

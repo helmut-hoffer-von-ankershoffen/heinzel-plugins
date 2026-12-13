@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.4
+
+The Lead time card shows three lead times, each as a bar with a target tick and a stricter stretch tick and a met or not met mark: RC (request to a
+release signed for Mac and iOS TestFlight, at most 30 min, stretch 20, the card's headline), Plugin (merge to the wheel on PyPI, at most 10 min,
+stretch 5) and Release (merge to the stable release, at most 1 h); the 7, 30 and 90 day pills work for all three. Every bar and square of the
+cards says its value on hover, keyboard focus and tap, with the day's releases split by product. The Quality card counts only bugs in its bars
+and headline, shows the accepted releases as a labeled row, and has a bug history view: open bugs per priority per day over 7, 30 and 90 days,
+rebuilt by sm from the tracker. The pane's Lead time line shows the RC value first.
+
 ## 0.4.3
 
 The goals are on the Overview cards (needs an sm with `sm status --metrics`): Lead time shows G1, request to a release signed for Mac and iOS

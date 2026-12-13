@@ -46,12 +46,16 @@ Throughput Calendar
 
 1.6 releases/day, 3 in 24 h
 
+Thu 15 Jan: 1 published (Core 1)
+
 11 published in 7 days
 
 1.6 releases/day, 3 in 24 h
 
 8 Jan
 15 Jan
+
+Thu 15 Jan: 1 published (Core 1)
 
 11 published in 7 days
 
@@ -77,6 +81,8 @@ Median of 10
 Target
 at least 70 %
 
+hour Wed 10:00: 55 %, 06-10T08:00 to 06-10T09:00 (110.0 of 200.0 VM-minutes in a job)
+
 not met; due 2026-12-15 15:30
 
 working hours 07:00-23:00 Europe/Berlin only
@@ -87,26 +93,32 @@ total: 48 % of 1600 VM-min up, 3296 idle core-min in 24 h
 
 hour Wed 10:00: 55 %, 06-10T08:00 to 06-10T09:00 (110.0 of 200.0 VM-minutes in a job)
 
-Lead time Now
+Lead time Lead times
 ⓘ
 ↗
 7 d
 30 d
 90 d
 
-4 h merge to release
+RC 41 min, not met
 
-Median
-4 h
-Target
-30 min
+RC
+41 min, not met; target 30 min, stretch 20 min
+Plugin
+6 min, met; target 10 min, stretch 5 min
+Release
+4 h, not met; target 1 h
 
-6 merged pull requests
+RC: request to a release signed for Mac and iOS TestFlight. Plugin: merge to the wheel on PyPI. Release: merge to the stable release.
+
+6 merged pull requests in a release
 
 last 5 releases
 
 Core v1.4.0
 Core v1.4.2
+
+Core v1.4.2: 9 h 8 min from merge to publish
 
 Median minutes from merge to publish, one bar per release.
 
@@ -147,6 +159,8 @@ at most 30 min
 Stretch
 at most 20 min
 
+v1.4.1: 25 min, 06-08T09:00 to 06-08T09:25 (waiting for TestFlight)
+
 met; due 2026-12-15 15:30
 
 request time not measured yet: the clock starts when the release pull request opens, not when the ticket is created
@@ -167,6 +181,10 @@ Median of 10
 6 min
 Target
 at most 10 min
+Stretch
+at most 5 min
+
+heinzel-demo 0.2.0 (#9): 6 min, 06-10T08:00 to 06-10T08:06
 
 met; due 2026-12-15 15:30
 
@@ -175,23 +193,42 @@ heinzel-demo 0.2.0 (#9): 6 min, 06-10T08:00 to 06-10T08:06
 Quality Bugs
 ⓘ
 ↗
+7 d
+30 d
+90 d
 
-26 open tickets, 8 bugs
+10 open bugs
 
 P0
-0
+1
 P1
 3
 P2
-14
+4
 P3
-9
+2
+Releases accepted
+2 of 3
 
-Bars: all 26 open tickets by priority; 8 of them are bugs.
+Bars: the open bugs by priority.
 
-Releases accepted: 2 of 3.
+9 open bugs, +0 in 7 days
+
+01-09
+01-15
+
+Thu 15 Jan: P0 1, P1 2, P2 4, P3 2 (9 open bugs)
+
+■ P0
+■ P1
+■ P2
+■ P3
+
+Open bugs per priority, one bar per day, P0 at the bottom. rebuilt from the tracker's created and closed times
 
 2 of 3 releases accepted
+
+1.4.1: accepted
 
 The last 4 Core releases, oldest first.
 
@@ -199,6 +236,9 @@ The last 4 Core releases, oldest first.
 
 01-02
 01-15
+
+Thu 15 Jan: 5 tickets closed
+
 Acceleration request to RC published (median of last 10)
 ⓘ
 ↗
