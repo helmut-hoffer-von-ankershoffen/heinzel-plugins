@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.2
+
+The figures on the pages agree with each other. The version the Mini runs is shown (needs an sm that reports it), as
+live only with a recorded health proof, else as running and unproven. The cores add up to the total, job outcomes add up to the job count, queued and
+needs work are two numbers, and pull requests whose checks still run are "in CI". No ETA for a release nobody started
+or for a held merge. No memory warning with every VM up. Pull requests in flight moved up on the Overview; charts have
+a y-axis and the VM chart a legend.
+
+## 0.4.1
+
+The 30 and 90 day release counts cover the whole range: sm says which release lists are cut, so a long list that is
+complete is no longer shortened.
+
 ## 0.4.0
 
 Every tab shows at least what its Overview card shows. Throughput, lead time and quality are galleries of several views,

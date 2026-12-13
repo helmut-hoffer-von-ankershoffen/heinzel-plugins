@@ -99,6 +99,33 @@ class Reading:
         return f"{self.source.name.lower()} are {self.source.age}"
 
 
+def running_version(data: dict[str, Any]) -> str:
+    """The version the live service runs as `sm release` read it now; empty from an sm that does not say."""
+    return str(dict_of(data.get("state")).get("running") or data.get("running") or "")
+
+
+def proof_gap(data: dict[str, Any], also_proven: str | None = None) -> str | None:
+    """Whether the running version lacks a recorded health proof.
+
+    None when it has one (or sm names no running version), else the version a proof was last recorded for, empty
+    when there is none at all.
+    """
+    running = running_version(data)
+    if not running:
+        return None
+    recorded = str(dict_of(data.get("state")).get("live") or data.get("live") or "")
+    proven = {recorded, also_proven}
+    proven |= {
+        str(dict_of(row).get("version")) for row in list_of(data.get("tail_rows")) if dict_of(row).get("live_at")
+    }
+    return None if running in proven else recorded or also_proven or ""
+
+
+def proof_words(last: str) -> str:
+    """How a running version without a health proof is told."""
+    return f"health proof last recorded for {last}" if last else "no health proof"
+
+
 def release_rows(reading: Reading) -> list[TailRow]:
     rows: list[TailRow] = []
     for row in list_of(reading.data.get("tail_rows")):

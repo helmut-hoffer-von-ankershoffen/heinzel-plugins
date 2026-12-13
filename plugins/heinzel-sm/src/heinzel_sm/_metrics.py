@@ -63,13 +63,17 @@ def published_in(data: dict[str, object]) -> list[Published]:
 
 
 def _window_start(activity: Reading, now: datetime, days: int) -> tuple[datetime, bool]:
-    """The range's start, later when a full list of a repository does not reach that far back."""
+    """The range's start, later when a cut list of a repository does not reach that far back."""
     wanted = now - timedelta(days=days)
     listed: dict[str, list[datetime]] = {}
     for row in map(dict_of, list_of(activity.data.get("releases"))):
         if (at := time_of(row.get("published_at"))) is not None:
             listed.setdefault(str(row.get("repo")), []).append(at)
-    reach = [min(times) for times in listed.values() if len(times) >= CUT_FROM]
+    if "releases_cut" in activity.data:
+        cut = [str(repo) for repo in list_of(activity.data.get("releases_cut"))]
+    else:  # an older sm does not name them: a long list may be cut
+        cut = [repo for repo, times in listed.items() if len(times) >= CUT_FROM]
+    reach = [min(times) for repo, times in listed.items() if repo in cut]
     start = max([wanted, *reach])
     return start, start > wanted
 

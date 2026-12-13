@@ -86,6 +86,15 @@ export default function createView(sdk) {
         : h("p", {style: MUTED}, section.empty || "Nothing to show."));
   }
 
+  // The y-axis of a bar chart: its largest value at the top, zero at the bottom.
+  function Axis({top, height, children}) {
+    return h("div", {style: {display: "flex", gap: "0.375rem", marginTop: "0.25rem"}},
+      h("div", {"aria-hidden": "true", style: {display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "flex-end",
+        height, minWidth: "1.75rem", lineHeight: 1, fontSize: "0.7rem", color: "var(--color-muted-foreground)"}},
+        h("span", null, top), h("span", null, "0")),
+      h("div", {style: {flex: "1 1 auto", minWidth: 0}}, children));
+  }
+
   // Bars per day, one small chart per series: readable at 320 px, and `summary` says it in words.
   function Chart({chart}) {
     const colors = ["var(--color-ok)", "var(--color-muted-foreground)"];
@@ -98,11 +107,11 @@ export default function createView(sdk) {
         return h("figure", {key: series.name, style: {margin: "0 0 0.75rem"}},
           h("figcaption", {style: {display: "flex", justifyContent: "space-between", ...MUTED}},
             h("span", null, series.name), h("span", null, `${total} in ${series.values.length} days`)),
-          h("div", {role: "img", "aria-label": `${series.name}: ${series.values.join(", ")}`,
-            style: {display: "flex", alignItems: "flex-end", gap: "2px", height: "4rem", marginTop: "0.25rem"}},
+          h(Axis, {top, height: "4rem"}, h("div", {role: "img", "aria-label": `${series.name}: ${series.values.join(", ")}`,
+            style: {display: "flex", alignItems: "flex-end", gap: "2px", height: "4rem"}},
             series.values.map((value, day) => h("div", {key: day, title: `${chart.labels[day]}: ${value}`,
               style: {flex: "1 1 0", minWidth: 0, height: `${Math.max(2, (value / top) * 100)}%`,
-                background: colors[index % colors.length], borderRadius: "2px 2px 0 0", opacity: value ? 1 : 0.3}}))),
+                background: colors[index % colors.length], borderRadius: "2px 2px 0 0", opacity: value ? 1 : 0.3}})))),
           h("div", {"aria-hidden": "true", style: {display: "flex", justifyContent: "space-between", ...MUTED}},
             h("span", null, chart.labels[0]), h("span", null, chart.labels[chart.labels.length - 1])));
       }));
@@ -241,7 +250,8 @@ export default function createView(sdk) {
         return h("div", {key: row.product, role: "listitem", style: {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(10rem, 1fr))",
           gap: "0.25rem 0.75rem", padding: "0.5rem 0", borderTop: "1px solid var(--color-border)"}},
           h("div", null, h("div", {style: {fontWeight: 600}}, row.product), h("div", {style: MUTED}, row.sub)),
-          cells.map(([label, cell]) => h("div", {key: label}, h("div", {style: {...MUTED, fontSize: "0.7rem"}}, label), h(Cellv, {cell}))),
+          cells.map(([label, cell]) => h("div", {key: label},
+            h("div", {style: {...MUTED, fontSize: "0.7rem"}}, cell.heading || label), h(Cellv, {cell}))),
           row.pulls.length ? h("ul", {"aria-label": `${row.product}: pull requests on their way`,
             style: {...MUTED, gridColumn: "1 / -1", listStyle: "none", margin: 0, padding: 0}},
             row.pulls.map((pull) => h("li", {key: pull.label, style: {display: "flex", gap: "0.5rem", minWidth: 0}},
@@ -275,6 +285,9 @@ export default function createView(sdk) {
       h("div", {style: {...MUTED, fontSize: "0.75rem", marginTop: "0.125rem"}}, host.memory_total));
   }
 
+  const SERIES = [["available", "var(--color-muted-foreground)", 0.18, "VM slots open"],
+    ["used", "var(--color-ok)", 0.45, "VMs up"], ["busy", "var(--color-ok)", 1, "VMs in a job"]];
+
   // VM slots over the last 24 h: the frame is what was open for a job, the light area VMs up, the dark one VMs in a job.
   function History({host, end}) {
     const points = host.history;
@@ -287,11 +300,14 @@ export default function createView(sdk) {
     const rect = (key, fill, opacity) => bars.map((b) => h("rect", {key: key + b.x, x: b.x, width: 0.9, y: top - b.p[key], height: b.p[key], fill, opacity},
       h("title", null, `${clock(b.p.at)}: ${b.p.available} open, ${b.p.used} up, ${b.p.busy} busy`)));
     return h("figure", {style: {margin: "0.5rem 0 0"}},
-      h("svg", {viewBox: `0 0 ${span + 1} ${top}`, preserveAspectRatio: "none", role: "img", "aria-label": `${host.name}, last 24 h. ${summary}`,
+      h(Axis, {top, height: "4rem"}, h("svg", {viewBox: `0 0 ${span + 1} ${top}`, preserveAspectRatio: "none", role: "img", "aria-label": `${host.name}, last 24 h. ${summary}`,
         style: {width: "100%", height: "4rem", display: "block", borderBottom: "1px solid var(--color-border)"}},
-        rect("available", "var(--color-muted-foreground)", 0.18), rect("used", "var(--color-ok)", 0.45), rect("busy", "var(--color-ok)", 1)),
+        SERIES.map(([key, fill, opacity]) => rect(key, fill, opacity)))),
       h("div", {"aria-hidden": "true", style: {display: "flex", justifyContent: "space-between", ...MUTED}},
         h("span", null, clock(first)), h("span", null, clock(first + 43200e3)), h("span", null, "now")),
+      h("div", {style: {display: "flex", flexWrap: "wrap", gap: "0.25rem 0.75rem", ...MUTED}},
+        SERIES.map(([key, fill, opacity, label]) => h("span", {key, style: {display: "inline-flex", alignItems: "center", gap: "0.25rem"}},
+          h("span", {"aria-hidden": "true", style: {width: 10, height: 10, borderRadius: 2, display: "inline-block", background: fill, opacity}}), label))),
       h("figcaption", {style: {...WRAP, ...MUTED}}, summary));
   }
 
@@ -346,7 +362,7 @@ export default function createView(sdk) {
   function NextTable({rows}) {
     const go = useGo();
     const when = (eta) => {
-      if (!eta) return ["no estimate", ""];
+      if (!eta) return ["—", "no ETA"];
       const at = new Date(eta), left = Math.round((at - Date.now()) / 60000);
       const day = at.toDateString() === new Date().toDateString() ? "" : at.toLocaleDateString([], {weekday: "short"}) + " ";
       const rest = left < 1 ? "now" : left < 60 ? `in ${left} min` : `in ${Math.floor(left / 60)} h ${left % 60} min`;
@@ -369,10 +385,10 @@ export default function createView(sdk) {
         h("p", {role: "status", style: {...WRAP, fontSize: "1.125rem", fontWeight: 600, margin: 0}}, h(Tone, {tone: v.tone}), " ", v.sentence),
         v.details.map((d, i) => h("p", {key: i, style: {...WRAP, ...MUTED, margin: 0}}, d)),
         h(Chips, {sources: page.sources})),
+      h("section", {"aria-label": "Delivery", style: CARD}, h(Head, {title: "Delivery", to: BASE + "releases"}), h(Delivery, {rows: page.delivery})),
       h(Galleries, {tiles: page.tiles}),
       h("section", {"aria-label": "Next", style: CARD}, h(Head, {title: "Next"}), h(NextTable, {rows: page.next})),
       h("section", {"aria-label": "Events", style: CARD}, h(Head, {title: "Events", to: BASE + "events"}), h(EventList, {events: page.events.slice(0, 8)})),
-      h("section", {"aria-label": "Delivery", style: CARD}, h(Head, {title: "Delivery", to: BASE + "releases"}), h(Delivery, {rows: page.delivery})),
       h("section", {"aria-label": "Runners", style: CARD}, h(Head, {title: "Runners", to: BASE + "runners"},
         h(Info, {title: "Runners"}, h(Legend, {caption: page.runners.caption}))), h(Runners, {glance: page.runners})));
   }

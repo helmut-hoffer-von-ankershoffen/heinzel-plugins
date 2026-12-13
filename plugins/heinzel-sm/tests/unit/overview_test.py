@@ -94,15 +94,16 @@ def test_throughput_counts_published_releases_not_only_those_this_mac_saw():
 class Listed(Stub):
     """sm's activity answer with `releases` in place of the fixture's."""
 
-    def __init__(self, releases):
+    def __init__(self, releases, cut=None):
         super().__init__()
-        self.releases = releases
+        self.releases, self.cut = releases, cut
 
     def read(self, *args):
         answer = super().read(*args)
         if args != ("status", "--activity"):
             return answer
-        return Answer({**answer.data, "releases": self.releases}, None, NOW)
+        named = {} if self.cut is None else {"releases_cut": self.cut}
+        return Answer({**answer.data, "releases": self.releases, **named}, None, NOW)
 
 
 def releases_every_two_hours(count, repo="example-org/heinzel-plugins", tag="tides/v0.{}.0"):
@@ -126,6 +127,16 @@ def test_a_cut_release_list_starts_the_range_where_it_reaches_and_says_so():
 def test_a_short_release_list_covers_the_whole_range():
     page = _overview.build(Listed(releases_every_two_hours(40)), SmSettings(), NOW)
     assert slide(page, "throughput", "Calendar", "30 d").lines == ["40 published in 30 days"]
+
+
+def test_sm_naming_the_cut_lists_overrides_the_length_of_a_list():
+    rows = releases_every_two_hours(99)
+    whole = _overview.build(Listed(rows, cut=[]), SmSettings(), NOW)
+    assert slide(whole, "throughput", "Calendar", "30 d").lines == ["99 published in 30 days"]
+    cut = _overview.build(Listed(rows[:40], cut=["example-org/heinzel-plugins"]), SmSettings(), NOW)
+    assert (
+        slide(cut, "throughput", "Calendar", "30 d").lines[0].startswith("40 published in 3 days, history read from ")
+    )
 
 
 def test_edge_channels_are_not_releases():
@@ -178,19 +189,20 @@ def test_delivery_has_one_row_per_product_with_the_pull_requests_on_their_way():
     assert [row.product for row in rows] == ["Core", "sm", "Plugins"]
     assert rows[0].live.text == "1.4.4"
     assert rows[0].sub == "1 PRs open"
-    assert (rows[0].next.text, rows[0].next.detail) == ("not started", "1 PR ready or queued")
+    assert (rows[0].next.text, rows[0].next.detail) == ("not started", "1 PR in flight")
     assert [(p.label, p.state) for p in rows[0].pulls] == [("#57", "queued")]
     assert rows[1].next is None
     assert rows[1].live is None
-    assert [p.state for p in rows[1].pulls] == ["ready or in CI"]
+    assert [p.state for p in rows[1].pulls] == ["ready"]
     assert rows[2].sub == "1 PRs open, 1 need work"
     assert rows[2].pulls == []
 
 
-def test_everything_next_has_an_eta_and_a_held_queue_says_why():
+def test_only_what_is_under_way_has_an_eta_and_a_held_queue_has_none():
     core, queued = build().next
     assert (core.label, core.value) == ("Core release", "not started")
-    assert core.eta > NOW + timedelta(minutes=30)
+    assert core.eta is None  # nothing says when it is cut: no time that only moves with the clock
+    assert core.detail.startswith("Once cut, a release takes about ")
     assert (queued.label, queued.eta) == ("Core #57", NOW + timedelta(minutes=30))
 
     class Held(Stub):
@@ -202,8 +214,97 @@ def test_everything_next_has_an_eta_and_a_held_queue_says_why():
 
     core, queued = _overview.build(Held(), SmSettings(), NOW).next
     assert "Held: merge freeze is on" in queued.detail
-    assert queued.eta == NOW + timedelta(minutes=30)
+    assert queued.eta is None
     assert "Held" in core.detail
+
+
+def test_a_release_in_flight_counts_down_and_says_when_it_runs_long():
+    class Flight(Stub):
+        def __init__(self, age):
+            super().__init__()
+            self.age = age
+
+        def read(self, *args):
+            answer = super().read(*args)
+            if args == ("why",):
+                answer.data["release"] |= {"active": True, "version": "1.4.5", "age_minutes": self.age}
+            return answer
+
+    early = _overview.build(Flight(1), SmSettings(), NOW).next[0]
+    assert early.eta is not None
+    assert early.eta > NOW
+    late = _overview.build(Flight(10_000), SmSettings(), NOW).next[0]
+    assert late.eta is None
+    assert late.detail.startswith("Running longer than the usual ")
+
+
+class Running(Stub):
+    """The Mini runs `running`; `recorded` is the newest version sm has a health proof on record for."""
+
+    def __init__(self, running, recorded):
+        super().__init__()
+        self.running, self.recorded = running, recorded
+
+    def read(self, *args):
+        answer = super().read(*args)
+        if args == ("release",):
+            data = answer.data
+            data["live"] = self.recorded
+            data["state"] = {**data.get("state", {}), "live": self.recorded, "running": self.running}
+            if not self.recorded:
+                data["tail_rows"] = [row | {"live_at": ""} for row in data["tail_rows"]]
+        return answer
+
+
+@pytest.mark.parametrize(
+    ("recorded", "words"), [("1.4.2", "health proof last recorded for 1.4.2"), ("", "no health proof")]
+)
+def test_a_running_version_without_a_health_proof_is_not_called_live(recorded, words):
+    page = _overview.build(Running("1.4.9", recorded), SmSettings(), NOW)
+    assert page.verdict.sentence.startswith(f"Core 1.4.9 running, {words}.")
+    assert page.verdict.tone == "warn"
+    cell = page.delivery[0].live
+    assert (cell.text, cell.detail, cell.tone, cell.heading) == ("1.4.9", f"running, {words}", "warn", "Running")
+    control = _control.build(Running("1.4.9", recorded), SmSettings(), NOW)
+    part = next(part for part in control.parts if part.label == "Release")
+    assert part.value.startswith(f"Core 1.4.9 running, {words};")
+    assert part.tone == "warn"
+    assert "1.4.9 live" not in page.model_dump_json() + control.model_dump_json()
+
+
+def test_a_running_version_with_a_health_proof_is_live():
+    page = _overview.build(Running("1.4.4", "1.4.4"), SmSettings(), NOW)
+    assert page.verdict.sentence.startswith("Core 1.4.4 live")
+    cell = page.delivery[0].live
+    assert (cell.tone, cell.heading) == ("ok", "")
+
+
+def test_the_cores_add_up_to_the_total():
+    line = build().runners.line
+    total, _, parts = line.partition(" cores: ")
+    assert sum(int(part.split()[0]) for part in parts.split(", ")) == int(total)
+
+
+def test_pull_requests_whose_checks_still_run_are_in_flight_not_needing_work():
+    class Pending(Stub):
+        def read(self, *args):
+            answer = super().read(*args)
+            if args == ("status", "--activity"):
+                row = {"repo": "example-org/steuermaschine", "number": 9, "title": "t", "state": "pending"}
+                answer.data["prs"]["open_list"] = [row]
+            return answer
+
+    sm = _overview.build(Pending(), SmSettings(), NOW).delivery[1]
+    assert sm.sub.startswith("1 PRs open, 1 in CI")
+    assert [pull.state for pull in sm.pulls] == ["in CI"]
+
+
+def test_no_memory_warning_once_every_vm_of_a_mac_is_up():
+    vm = {"name": "v", "job": ""}
+    reasons = ["memory: not enough available for another VM"]
+    base = {"name": "mini", "slots": 2, "availability": "idle", "reasons": reasons}
+    full, room = (Host.model_validate(base | {"vms": [vm] * count}) for count in (2, 1))
+    assert [host.reason for host in _overview.glance([full, room], "").hosts] == ["", reasons[0]]
 
 
 def test_events_tell_merges_and_releases_not_only_failures():

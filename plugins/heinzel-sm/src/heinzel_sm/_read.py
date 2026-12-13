@@ -6,6 +6,7 @@ from typing import Any, Literal, cast
 
 from pydantic import ValidationError
 
+from heinzel_sm._facts import proof_gap, running_version
 from heinzel_sm._models import (
     Activity,
     Host,
@@ -91,6 +92,15 @@ def _result(found: list[Stage], name: str) -> str:
     return next((stage.result for stage in found if stage.name == name), "")
 
 
+def _proven_live(data: dict[str, Any], staged: str | None) -> tuple[str | None, str | None]:
+    """`(live, unproven)`: what runs now is live only with a recorded health proof, else it is named apart."""
+    running = running_version(data)
+    if not running:
+        return staged, None
+    gap = proof_gap(data, staged)
+    return (running, None) if gap is None else (gap or None, running)
+
+
 def releases(client: SmClient) -> Releases:
     """The release in flight (`sm why`), the tails (`sm release`) and the newest version's stages (`sm why X.Y.Z`)."""
     why, release = client.read("why"), client.read("release")
@@ -126,6 +136,7 @@ def releases(client: SmClient) -> Releases:
             live = candidate
         if published and live:
             break
+    live, unproven = _proven_live(release.data, live)
     return Releases(
         read_at=read_at(*answers),
         active=bool(flight.get("active")),
@@ -140,6 +151,7 @@ def releases(client: SmClient) -> Releases:
         published=published,
         accepted=accepted,
         live=live,
+        unproven=unproven,
         unread=unread,
     )
 
@@ -174,6 +186,12 @@ def _titles(client: SmClient) -> dict[tuple[str, int], tuple[str, str]]:
         if isinstance(number, int):
             found[str(row.get("repo")), number] = (str(row.get("title") or ""), str(row.get("url") or ""))
     return found
+
+
+def _reason(entry: dict[str, Any]) -> str:
+    """Why an entry waits; one that needs work names its failure, not the wait sm noted before it failed."""
+    order = ("detail", "wait_reason") if entry.get("status") == "needs work" else ("wait_reason", "detail")
+    return next((text for name in order if (text := str(entry.get(name) or ""))), "")
 
 
 def queue(client: SmClient) -> Queue:
@@ -214,7 +232,7 @@ def queue(client: SmClient) -> Queue:
             QueueItem(
                 key=key,
                 state=str(entry.get("status") or "queued"),
-                reason=reasons.get(key) or str(entry.get("wait_reason") or "") or str(entry.get("detail") or ""),
+                reason=reasons.get(key) or _reason(entry),
                 repo=repo,
                 number=number,
                 title=title,
@@ -337,6 +355,7 @@ def activity(client: SmClient) -> Activity:
             opened_week=int(_number(prs.get("opened_week")) or 0),
             ready=state.get("ready", 0),
             needs_work=state.get("needs_work", 0),
+            pending=state.get("pending", 0),
             held=state.get("held", 0),
             beads_opened_today=int(_number(beads.get("opened_today")) or 0),
             beads_closed_today=int(_number(beads.get("closed_today")) or 0),

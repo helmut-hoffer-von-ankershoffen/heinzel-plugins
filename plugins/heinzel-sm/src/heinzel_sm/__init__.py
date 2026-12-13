@@ -192,7 +192,11 @@ def render_overview(value: Overview) -> Table:
     for detail in value.verdict.details:
         table.add_row("Note", detail)
     for row in value.delivery:
-        cells = [f"{name}: {cell.text}" for name, cell in (("next", row.next), ("live", row.live)) if cell]
+        cells = [f"next: {row.next.text}"] if row.next else []
+        if row.live and row.live.heading:  # not proven live: say what it is, and why
+            cells.append(f"{row.live.heading.lower()}: {row.live.text} ({row.live.detail})")
+        elif row.live:
+            cells.append(f"live: {row.live.text}")
         table.add_row(row.product, "; ".join([*cells, row.sub]))
     for source in value.sources:
         table.add_row(source.name, f"{source.state}, {source.age}")

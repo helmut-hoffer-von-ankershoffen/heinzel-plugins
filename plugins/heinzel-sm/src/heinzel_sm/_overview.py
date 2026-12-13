@@ -23,7 +23,10 @@ from heinzel_sm._facts import (
     int_of,
     list_of,
     live_rows,
+    proof_gap,
+    proof_words,
     release_rows,
+    running_version,
     short_repo,
     time_of,
     words,
@@ -60,6 +63,8 @@ STAGE_VERSIONS = 4
 """How many of the newest releases get their stages read for the cut-to-published time."""
 PRODUCT_REPOS = {"Core": "heinzel", "sm": "steuermaschine", "Plugins": "heinzel-plugins"}
 RELEASE_WORDS = {"ACCEPTED": "accepted"}
+IN_FLIGHT = {"ready": "ready", "pending": "in CI"}
+"""sm's states of a pull request that waits on nobody, in words."""
 
 
 def plain_blocker(blocker: str, main_green: bool) -> str:
@@ -76,11 +81,24 @@ def _since(live_at: datetime | None, now: datetime) -> str:
     return f"for {words((now - live_at).total_seconds() / MINUTE)}" if live_at is not None else ""
 
 
+def _recorded(releases: Reading) -> str:
+    """The newest version with a recorded health proof."""
+    return str(dict_of(releases.data.get("state")).get("live") or releases.data.get("live") or "")
+
+
+def _live_note(releases: Reading, at: datetime | None, now: datetime) -> str:
+    """Since when it is live, or that the version running now has no recorded health proof."""
+    gap = proof_gap(releases.data)
+    if gap is not None:
+        return f"running, {proof_words(gap)}"
+    return f"live {_since(at, now)}".strip()
+
+
 def core_live(releases: Reading) -> tuple[str | None, datetime | None]:
-    """The version live on the Mini and since when, only from a fresh `sm release`."""
+    """The version live on the Mini and since when, only from a fresh `sm release`; what runs there now comes first."""
     if not releases.usable:
         return None, None
-    version = str(dict_of(releases.data.get("state")).get("live") or releases.data.get("live") or "") or None
+    version = running_version(releases.data) or _recorded(releases) or None
     at = next((at for row, at in live_rows(release_rows(releases)) if row.version == version), None)
     return version, at
 
@@ -122,6 +140,8 @@ def _verdict(releases: Reading, why: Reading, queue: Reading, main: Answer, now:
     tone: Tone = "ok"
     if version:
         use = f"Core {version} live {_since(at, now)}.".replace("live .", "live.")
+        if proof_gap(releases.data) is not None:
+            use, tone = f"Core {version} {_live_note(releases, at, now)}.", "warn"
     elif releases.usable:
         published = _published(releases)
         use = f"{f'Core {published} is released; ' if published else ''}{NOT_RECORDED}."
@@ -182,7 +202,9 @@ def _pr_sub(activity: Reading, repo: str) -> str:
         return f"PRs: unknown ({activity.why_not})"
     needs = sum(row.get("state") == "needs work" for row in rows)
     merged = _merged_week(activity, repo)
+    pending = sum(row.get("state") == "pending" for row in rows)
     text = f"{len(rows)} PRs open" + (f", {needs} need work" if needs else "")
+    text += f", {pending} in CI" if pending else ""
     return text + (f", {merged} merged in 7 d" if merged is not None else "")
 
 
@@ -202,7 +224,7 @@ def _pulls(activity: Reading, queue: Reading, repo: str) -> list[PullLine]:
     listed: set[int] = set()
     for row in sorted(rows, key=lambda row: row.get("number") not in queued):
         found_number = int_of(row.get("number"))
-        if found_number is None or (found_number not in queued and row.get("state") != "ready"):
+        if found_number is None or (found_number not in queued and row.get("state") not in IN_FLIGHT):
             continue
         number = found_number
         listed.add(number)
@@ -210,7 +232,7 @@ def _pulls(activity: Reading, queue: Reading, repo: str) -> list[PullLine]:
         found.append(
             PullLine(
                 label=f"#{number} {row.get('title') or ''}".strip(),
-                state="queued" if number in queued else "ready or in CI",
+                state="queued" if number in queued else IN_FLIGHT[str(row.get("state"))],
                 href=url if url.startswith("https://") else None,
             )
         )
@@ -222,7 +244,13 @@ def _delivery(releases: Reading, why: Reading, queue: Reading, activity: Reading
     """One row per product: the next release, what is live, and the pull requests on their way."""
     version, at = core_live(releases)
     if version:
-        live = Cell(text=version, detail=f"live {_since(at, now)}".strip(), tone="ok")
+        unproven = proof_gap(releases.data) is not None
+        live = Cell(
+            text=version,
+            detail=_live_note(releases, at, now),
+            tone="warn" if unproven else "ok",
+            heading="Running" if unproven else "",
+        )
     elif releases.usable:
         live = Cell(text="not recorded", state="unknown", detail=NOT_RECORDED)
     else:
@@ -230,7 +258,7 @@ def _delivery(releases: Reading, why: Reading, queue: Reading, activity: Reading
     rows: list[DeliveryRow] = []
     for product, repo in PRODUCT_REPOS.items():
         pulls = _pulls(activity, queue, repo)
-        coming = f"{len(pulls)} PR{'s' if len(pulls) != 1 else ''} ready or queued" if activity.usable else ""
+        coming = f"{len(pulls)} PR{'s' if len(pulls) != 1 else ''} in flight" if activity.usable else ""
         next_cell = None
         if product == "Core":
             headline, _, tone = core_next(why)
@@ -331,7 +359,8 @@ def _held(queue: Reading, main: Answer) -> str:
     return plain_blocker(str(blockers[0]), main_green(main)) if blockers else ""
 
 
-def _release_next(why: Reading, queue: Reading, cut: float | None, held: str, now: datetime) -> PageRow:
+def _release_next(why: Reading, cut: float | None, held: str, now: datetime) -> PageRow:
+    """The release in flight with its ETA; one that has not started has no time, as nothing says when it is cut."""
     headline, _, tone = core_next(why)
     value = "not started" if headline == "none in flight" else headline
     eta: datetime | None = None
@@ -339,14 +368,15 @@ def _release_next(why: Reading, queue: Reading, cut: float | None, held: str, no
     if cut is None:
         parts.append("No estimate: no release stages were read.")
     elif headline == "none in flight":
-        total = dict_of(queue.data.get("eta")).get("total_minutes") if queue.usable else None
-        wait = float(total) if isinstance(total, int | float) else 0.0
-        eta = now + timedelta(minutes=wait + cut)
-        parts.append(f"If cut once the queue is merged; a release takes about {words(cut)}.")
+        parts.append(f"Once cut, a release takes about {words(cut)}.")
     elif headline != "unknown":
         age = dict_of(why.data.get("release")).get("age_minutes")
-        eta = now + timedelta(minutes=max(0.0, cut - (float(age) if isinstance(age, int | float) else 0.0)))
-        parts.append(f"A release takes about {words(cut)} from its start.")
+        left = cut - (float(age) if isinstance(age, int | float) else 0.0)
+        if left > 0:
+            eta = now + timedelta(minutes=left)
+            parts.append(f"A release takes about {words(cut)} from its start.")
+        else:
+            parts.append(f"Running longer than the usual {words(cut)}.")
     if held and headline == "none in flight":
         parts.append(f"Held: {held}.")
     return PageRow(
@@ -361,7 +391,7 @@ def _release_next(why: Reading, queue: Reading, cut: float | None, held: str, no
 
 def _next_rows(why: Reading, queue: Reading, main: Answer, cut: float | None, now: datetime) -> list[PageRow]:
     held = _held(queue, main)
-    rows = [_release_next(why, queue, cut, held, now)]
+    rows = [_release_next(why, cut, held, now)]
     if not queue.usable:
         return rows
     etas = {
@@ -382,16 +412,12 @@ def _next_rows(why: Reading, queue: Reading, main: Answer, cut: float | None, no
             continue
         seen.add((repo, number))
         minutes = etas.get(key)
-        eta = now + timedelta(minutes=float(minutes)) if isinstance(minutes, int | float) else None
+        eta = now + timedelta(minutes=float(minutes)) if isinstance(minutes, int | float) and not held else None
         rows.append(
             PageRow(
                 label=f"{repo} #{number}" if repo and number else f"Pull request {key}",
                 value="merge",
-                detail=f"Held: {held}; the time assumes it clears now."
-                if held
-                else None
-                if eta
-                else "No estimate yet.",
+                detail=f"Held: {held}." if held else None if eta else "No estimate yet.",
                 eta=eta,
                 tone="warn" if held else "neutral",
                 href="/plugins/sm/queue",
@@ -418,6 +444,12 @@ def _state(host: Host, index: int) -> tuple[SquareState, str]:
 
 def _gb(value: float) -> str:
     return f"{value:.0f} GB" if value == round(value) else f"{value:.1f} GB"
+
+
+def _reasons(host: Host) -> list[str]:
+    """Why a host takes no more; that another VM would not fit says nothing once every VM it may run is up."""
+    full = host.slots is not None and len(host.vms) >= host.slots
+    return [reason for reason in host.reasons if not (full and reason.startswith("memory:"))]
 
 
 def _cores(host: Host, slots: int) -> list[Box]:
@@ -491,7 +523,7 @@ def _host_squares(host: Host, latest: str) -> HostSquares:
         ),
         word=host.availability or "unknown",
         tone=tone,
-        reason="; ".join(host.reasons) or host.error,
+        reason="; ".join(_reasons(host)) or host.error,
         cores=cores_row,
         memory=memory_row,
         memory_total=memory_total,
@@ -508,15 +540,16 @@ def glance(hosts: list[Host], named: str) -> RunnersGlance:
     """Every host as squares and bars, in its own reported sizes."""
     latest = newest_image(hosts, named)
     drawn = [_host_squares(host, latest) for host in hosts]
-    cores = [box for host in drawn for box in host.cores if box.state != "host"]
-    total = sum(host.cores or 0 for host in hosts)
+    cores = [box for host in drawn for box in host.cores]
+    total = sum(box.squares for box in cores)
 
     def count(state: str) -> int:
         return sum(box.squares for box in cores if box.state == state)
 
+    unknown = f", {count('unknown')} not known" if count("unknown") else ""
     line = (
         f"{total} cores: {count('busy')} in a job, {count('idle')} in idle VMs, {count('held')} held, "
-        f"{count('free')} free to start a VM."
+        f"{count('free')} free to start a VM, {count('host')} kept by the Macs{unknown}."
         if total
         else ""
     )

@@ -116,6 +116,9 @@ class Releases(_Frozen):
     published: str | None = None
     accepted: str | None = None
     live: str | None = None
+    unproven: str | None = Field(
+        default=None, description="The version running on the Mini when it has no recorded health proof; never `live`."
+    )
     unread: str | None = Field(
         default=None,
         description="Why the newest version's stages could not be read; published and live not found are unknown.",
@@ -456,6 +459,7 @@ class RepoActivity(_Loose):
     opened_week: int = 0
     ready: int = 0
     needs_work: int = 0
+    pending: int = 0
     held: int = 0
     beads_open: int = 0
     beads_opened_today: int = 0
@@ -491,6 +495,7 @@ class Activity(_Frozen):
     opened_week: int = 0
     ready: int = 0
     needs_work: int = 0
+    pending: int = 0
     held: int = 0
     beads_opened_today: int = 0
     beads_closed_today: int = 0
@@ -593,10 +598,11 @@ class Cell(_Frozen):
     state: Fact = "known"
     tone: Tone = "neutral"
     detail: str = ""
+    heading: str = Field(default="", description="The column's name when its usual one would claim too much.")
 
 
 class PullLine(_Frozen):
-    """One pull request on its way: queued, or ready or in CI."""
+    """One pull request on its way: queued, ready or in CI."""
 
     label: str
     state: str
@@ -610,7 +616,7 @@ class DeliveryRow(_Frozen):
     sub: str = ""
     next: Cell | None = None
     live: Cell | None = None
-    pulls: list[PullLine] = Field(default_factory=list[PullLine], description="Queued, or ready or in CI.")
+    pulls: list[PullLine] = Field(default_factory=list[PullLine], description="Queued, ready or in CI.")
     more: int = Field(default=0, description="How many more than `pulls` there are.")
 
 

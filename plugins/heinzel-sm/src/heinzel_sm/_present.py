@@ -5,7 +5,7 @@ from datetime import datetime
 
 from heinzel import CardWidget, ChartRange, GraphicRow, GraphicWidget, ListEntry, ListWidget, Sparkline
 
-from heinzel_sm._facts import short_repo, words
+from heinzel_sm._facts import proof_words, short_repo, words
 from heinzel_sm._models import (
     Activity,
     Chart,
@@ -18,6 +18,7 @@ from heinzel_sm._models import (
     Queue,
     QueueItem,
     Releases,
+    RepoActivity,
     Runner,
     Runners,
     Series,
@@ -109,7 +110,7 @@ def problem_page(title: str, problem: Problem, commands: list[str]) -> Page:
 def _release_tone(value: Releases) -> Tone:
     if value.blockers:
         return "bad"
-    if value.unread or value.active or (value.published and value.live != value.published):
+    if value.unread or value.active or value.unproven or (value.published and value.live != value.published):
         return "warn"
     return "ok"
 
@@ -126,6 +127,16 @@ def _live_tone(value: Releases) -> Tone:
     return "ok" if value.live == value.published else "warn"
 
 
+def _running_row(value: Releases) -> GraphicRow:
+    """The running version without a health proof: never labelled live, never ok."""
+    return GraphicRow(
+        label="Running",
+        value=clip(_v(value.unproven), VALUE),
+        detail=clip(f"proof: {_v(value.live)}" if value.live else "no health proof", VALUE),
+        tone="warn",
+    )
+
+
 def releases_widget(value: Releases) -> GraphicWidget | CardWidget:
     """The release in flight, or the latest published version, with the next step and the three versions."""
     if value.problem is not None:
@@ -138,7 +149,9 @@ def releases_widget(value: Releases) -> GraphicWidget | CardWidget:
         rows=[
             GraphicRow(label="Published", value=clip(_known(value, value.published), VALUE)),
             GraphicRow(label="Accepted", value=clip(_v(value.accepted), VALUE)),
-            GraphicRow(label="Live", value=clip(_known(value, value.live), VALUE), tone=_live_tone(value)),
+            _running_row(value)
+            if value.unproven
+            else GraphicRow(label="Live", value=clip(_known(value, value.live), VALUE), tone=_live_tone(value)),
         ],
         tone=_release_tone(value),
     )
@@ -225,6 +238,9 @@ def _note_rows(notes: list[str]) -> list[PageRow]:
 
 
 def _live_row(value: Releases) -> PageRow:
+    if value.unproven:
+        detail = f"On the Mini; {proof_words(_v(value.live) if value.live else '')}"
+        return PageRow(label="Running", value=_v(value.unproven), detail=detail, tone="warn")
     if value.live is None and not value.unread:
         return PageRow(label="Live", value="not recorded", detail="Live version not recorded on this Mac")
     return _version_row(value, "Live", value.live, "Running on the Mini", _live_tone(value))
@@ -301,7 +317,7 @@ def _summary(*parts: str | None) -> str | None:
 
 def _eta_words(value: Queue) -> str | None:
     eta = value.eta
-    if eta is None or eta.total_minutes is None:
+    if eta is None or eta.total_minutes is None or not any(item.state == "queued" for item in value.items):
         return None
     after = " after the blocker clears" if eta.after_blockers else ""
     return f"all merged in about {_minutes(eta.total_minutes)}{after}"
@@ -386,6 +402,13 @@ def plain_reason(text: str) -> str:
     return HEX.sub("", text).replace("not armed: ", "auto-merge not set: ")
 
 
+def _counts(value: Queue) -> str:
+    """How many are queued and how many wait for someone; the two are never one number."""
+    queued = sum(item.state == "queued" for item in value.items)
+    needs = len(value.items) - queued
+    return f"{queued} queued" + (f" · {needs} need{'s' if needs == 1 else ''} work" if needs else "")
+
+
 def queue_widget(value: Queue) -> ListWidget | CardWidget:
     """Main's CI, the main-red advice and each queued pull request with its one-line reason."""
     if value.problem is not None:
@@ -406,7 +429,7 @@ def queue_widget(value: Queue) -> ListWidget | CardWidget:
     entries += [_entry(item, _eta_of(value, item.key)) for item in value.items[: LIST_ITEMS - len(entries)]]
     if not value.items:
         entries.append(ListEntry(text="Nothing queued", tone="ok"))
-    return ListWidget(title=clip(f"{QUEUE} · {len(value.items)} in it", TEXT), items=entries[:LIST_ITEMS])
+    return ListWidget(title=clip(f"{QUEUE} · {_counts(value)}", TEXT), items=entries[:LIST_ITEMS])
 
 
 def _eta_rows(value: Queue) -> list[PageRow]:
@@ -418,7 +441,7 @@ def _eta_rows(value: Queue) -> list[PageRow]:
         )
     if value.stats is not None:
         rows.append(PageRow(label="Merged", value=_stats_words(value) or NONE))
-        rows.append(PageRow(label="In queue", value=f"{value.stats.queued} queued, {value.stats.needs_work} need work"))
+        rows.append(PageRow(label="In queue", value=_counts(value)))
         green = value.main is not None and value.main.last_completed == "green"
         rows += [
             PageRow(label="Blocker", value=plain_blocker(blocker, green), tone="warn")
@@ -474,7 +497,7 @@ def queue_page(value: Queue) -> Page:
     advice = [PageRow(label="Advice", value=HEX.sub("", line), tone="warn") for line in value.advice]
     return Page(
         title=QUEUE,
-        headline=f"{len(value.items)} in the queue · {_main_line(value)}" + (" · merging held" if held else ""),
+        headline=f"{_counts(value)} · {_main_line(value)}" + (" · merging held" if held else ""),
         tone="warn" if held and _queue_tone(value) != "bad" else _queue_tone(value),
         summary=_summary(this_host_line(value.this_host)),
         read_at=value.read_at,
@@ -562,7 +585,7 @@ def _speed_rows(value: Runners) -> list[PageRow]:
         PageRow(
             label="macOS job wait",
             value=_gain(hosted.wait_median_minutes if hosted else None, own.wait_median_minutes if own else None),
-            detail="Median wait for a runner, self-hosted against hosted",
+            detail="Median wait for a runner of the jobs that ran green on both sides",
             tone=_faster_tone(hosted.wait_median_minutes if hosted else None, own.wait_median_minutes if own else None),
         ),
         PageRow(
@@ -583,6 +606,13 @@ def _wait_row(label: str, wait: Wait | None) -> PageRow:
         value=f"median {_minutes(wait.median_minutes)}",
         detail=f"p90 {_minutes(wait.p90_minutes)} · {wait.jobs or 0} jobs",
     )
+
+
+def _job_counts(value: Runners) -> str:
+    """The outcomes, adding up to the total: an older sm also counts jobs that were skipped or have no outcome."""
+    text = f"{value.jobs_succeeded} succeeded, {value.jobs_failed} failed, {value.jobs_cancelled} cancelled"
+    rest = value.jobs_total - value.jobs_succeeded - value.jobs_failed - value.jobs_cancelled
+    return f"{text}, {rest} skipped or without a result" if rest > 0 else text
 
 
 def _job_row(job: Job) -> PageRow:
@@ -732,8 +762,8 @@ def runners_page(value: Runners) -> Page:
                     ),
                     *(
                         [
-                            _wait_row("Hosted, 7 days", value.wait_hosted),
-                            _wait_row("Self-hosted, 7 days", value.wait_self_hosted),
+                            _wait_row("All hosted jobs, 7 days", value.wait_hosted),
+                            _wait_row("All self-hosted jobs, 7 days", value.wait_self_hosted),
                         ]
                         if value.wait_hosted or value.wait_self_hosted
                         else []
@@ -746,8 +776,7 @@ def runners_page(value: Runners) -> Page:
                     PageRow(
                         label="Jobs",
                         value=str(value.jobs_total),
-                        detail=f"{value.jobs_succeeded} succeeded, {value.jobs_failed} failed, "
-                        f"{value.jobs_cancelled} cancelled",
+                        detail=_job_counts(value),
                         tone="warn" if value.jobs_failed else "ok",
                     ),
                     *[_job_row(job) for job in value.recent if job.conclusion != "skipped"][:RECENT_JOBS],
@@ -833,6 +862,21 @@ def activity_widget(value: Activity) -> GraphicWidget | CardWidget:
     )
 
 
+def _repo_line(row: RepoActivity) -> str:
+    """A repository's open pull requests by state and its ticket flow."""
+    return (
+        f"PRs: {row.opened_today} opened today, {row.ready} ready, {row.needs_work} need work, {row.pending} in CI, "
+        f"{row.held} held · tickets: {row.beads_open} open, {row.beads_opened_today} opened, "
+        f"{row.beads_closed_today} closed today"
+    )
+
+
+def _says_something(row: RepoActivity) -> bool:
+    """Whether a repository has anything open or merged to show."""
+    counts = (row.merged_week, row.opened_today, row.ready, row.needs_work, row.pending, row.held, row.beads_open)
+    return any(counts)
+
+
 def activity_page(value: Activity) -> Page:
     """Per-repository counts, the 14-day trend and the open pull requests to tap through."""
     commands = ["sm status --activity"]
@@ -899,6 +943,7 @@ def activity_page(value: Activity) -> Page:
                         label="Opened", value=f"{value.opened_today} today", detail=f"{value.opened_week} this week"
                     ),
                     PageRow(label="Ready", value=str(value.ready), tone="ok"),
+                    PageRow(label="In CI", value=str(value.pending)),
                     PageRow(label="Needs work", value=str(value.needs_work), tone="warn" if value.needs_work else "ok"),
                     PageRow(label="Held", value=str(value.held)),
                 ],
@@ -910,12 +955,10 @@ def activity_page(value: Activity) -> Page:
                     PageRow(
                         label=short_repo(row.repo),
                         value=f"{row.merged_today} merged today, {row.merged_week} this week",
-                        detail=f"PRs: {row.opened_today} opened today, {row.ready} ready, {row.needs_work} need work, "
-                        f"{row.held} held · tickets: {row.beads_open} open, {row.beads_opened_today} opened, "
-                        f"{row.beads_closed_today} closed today",
+                        detail=_repo_line(row),
                     )
                     for row in value.repos
-                    if row.merged_week or row.opened_today or row.ready or row.needs_work or row.held or row.beads_open
+                    if _says_something(row)
                 ],
                 empty="sm reports no repository.",
             ),
