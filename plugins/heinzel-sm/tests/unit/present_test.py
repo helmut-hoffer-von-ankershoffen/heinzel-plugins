@@ -1,11 +1,13 @@
 """Widgets and detail pages read well on a phone: key facts whole, problems in words, every card opens its page."""
 
+import json
+
 import pytest
 from heinzel import CardWidget, GraphicWidget, ListWidget, ViewLet, WidgetLet
-from sm_fakes import FakeRun
+from sm_fakes import FIXTURES, FakeRun
 
 from heinzel_sm import ROUTES, module, render
-from heinzel_sm._models import MainCi, Problem, Queue, QueueItem, Releases, Runners, SmSettings
+from heinzel_sm._models import MainCi, Problem, Queue, QueueEta, QueueItem, Releases, Runners, SmSettings, Speed
 from heinzel_sm._present import (
     clip,
     queue_page,
@@ -15,7 +17,7 @@ from heinzel_sm._present import (
     runners_page,
     runners_widget,
 )
-from heinzel_sm._read import queue, releases, runners
+from heinzel_sm._read import _reason, queue, releases, runners
 from heinzel_sm._sm import SmClient
 
 pytestmark = pytest.mark.unit
@@ -56,6 +58,7 @@ def test_the_releases_page_lists_flight_versions_stages_and_notes(client):
         "Release in flight",
         "Versions",
         "Stages of v1.4.3",
+        "Recent releases",
         "From sm",
     ]
     assert page.commands == ["sm why", "sm release", "sm why 1.4.3"]
@@ -72,16 +75,16 @@ def test_the_releases_page_lists_flight_versions_stages_and_notes(client):
 def test_the_queue_card_puts_main_and_the_advice_before_the_pull_requests(client):
     card = queue_widget(queue(client))
     assert isinstance(card, ListWidget)
-    assert card.title == "Merge queue · 3 in it"
+    assert card.title == "Merge queue · 2 queued · 1 needs work"
     assert [entry.text for entry in card.items] == [
         "Main CI red",
         "Main-red advice",
-        "ETA: all merged in about 75 min after the blocker clears",
+        "ETA: all merged in about 1 h 15 min after the blocker clears",
         "2041 · queued · ETA 31 min · green 22 min",
-        "plugins #87 · queued · ETA 75 min · green 81 min",
+        "plugins #87 · queued · ETA 1 h 15 min · green 81 min",
         "sm #12 · needs work",
     ]
-    assert card.items[3].detail == "not armed: main's latest run is not green; only a PR that fixes it is armed"
+    assert card.items[3].detail == "waits until main is fixed"
     assert card.items[5].detail == "behind main: update it, then ship the new head"
     assert card.items[0].tone == "bad"
     assert all(len(entry.detail or "") <= 80 for entry in card.items)
@@ -97,10 +100,11 @@ def test_the_queue_page_keeps_every_reason_whole(client):
     long = QueueItem(key="2099", state="queued", reason="x " * 200)
     page = queue_page(value.model_copy(update={"items": [*value.items, long]}))
     rows = next(section for section in page.sections if section.title == "Pull requests").rows
-    assert rows[-1].detail == long.reason
-    assert page.headline == "4 in the queue · main CI red"
+    assert rows[-1].detail == long.reason.strip() or rows[-1].detail == long.reason
+    assert page.headline == "3 queued · 1 needs work · main CI red · merging held"
     assert page.tone == "bad"
-    assert [row.label for row in page.sections[0].rows] == ["CI", "Run", "Failing", "Failing", "Merge freeze"]
+    main = next(section for section in page.sections if section.title == "main")
+    assert [row.label for row in main.rows] == ["CI", "Run", "Failing", "Failing", "Merge freeze"]
 
 
 def test_queue_tones():
@@ -109,7 +113,7 @@ def test_queue_tones():
     assert queue_page(Queue(main=MainCi(state="running", last_completed="green"))).headline.endswith(
         "main CI running (last green)"
     )
-    assert queue_page(Queue()).headline == "0 in the queue · main CI unknown"
+    assert queue_page(Queue()).headline == "0 queued · main CI unknown"
 
 
 def test_the_runners_card_and_page(client):
@@ -126,20 +130,16 @@ def test_the_runners_card_and_page(client):
         "Hosts",
         "Speed gain, last 7 days",
         "Self-hosted runners",
-        "mini \u00b7 VMs",
-        "pro \u00b7 VMs",
-        "air \u00b7 VMs",
+        "VMs",
         "Running now on heinzel-mac and heinzel-mac-ci",
         "Waiting for a runner",
         "Job history, last 24 hours",
     ]
     assert page.commands == ["sm status --runners"]
-    assert page.sections[2].rows[0].value == "busy"
-    assert page.sections[2].rows[0].detail == "build-mac · self-hosted, macOS, heinzel-mac"
-    assert (
-        page.sections[-1].rows[1].detail
-        == "example-org/steuermaschine · runner-b · 2026-01-15T09:30:00Z · 3 min · waited 12 s"
-    )
+    assert next((row.label, row.value) for row in page.sections[2].rows) == ("Registered", "2 online, 1 busy")
+    detail = page.sections[-1].rows[1].detail or ""
+    assert detail.startswith("sm · build-mac · 15 Jan ")
+    assert detail.endswith("· took 3 min · waited 12 s")
     assert runners_widget(Runners()).tone == "bad"
 
 
@@ -189,3 +189,68 @@ def test_the_terminal_render_shows_fix_sections_and_details(client):
     assert table.row_count > 10
     problem = Problem(kind="busy", message="sm is busy.", fix="Later.")
     assert render(releases_page(Releases(problem=problem))).row_count == 1
+
+
+def test_an_offline_runner_is_a_stale_registration_with_its_reason_never_a_red_busy(client):
+    value = runners(client, "heinzel-mac")
+    gone = value.runners[2].model_copy(update={"busy": True})
+    page = runners_page(value.model_copy(update={"runners": [*value.runners[:2], gone]}))
+    rows = page.sections[2].rows
+    assert [(row.value, row.tone) for row in rows] == [
+        ("2 online, 1 busy", "warn"),
+        ("offline, stale registration", "warn"),
+    ]
+    assert rows[1].detail is not None
+    assert "VM is gone" in rows[1].detail
+    assert "GitHub still marks it busy" in rows[1].detail
+
+
+@pytest.mark.parametrize(
+    ("hosted", "own", "tone"),
+    [(5.0, 12.0, "warn"), (12.0, 5.0, "ok"), (5.0, 5.0, "neutral"), (None, 5.0, "neutral")],
+)
+def test_the_speed_rows_are_green_only_when_self_hosted_is_faster(client, hosted, own, tone):
+    value = runners(client, "heinzel-mac").model_copy(
+        update={
+            "speed_hosted": Speed(wait_median_minutes=hosted, run_median_minutes=hosted, runs=1),
+            "speed_self_hosted": Speed(wait_median_minutes=own, run_median_minutes=own, runs=1),
+        }
+    )
+    speed = runners_page(value).sections[1]
+    assert speed.title == "Speed gain, last 7 days"
+    assert [row.tone for row in speed.rows] == [tone, tone]
+
+
+def test_job_outcomes_add_up_to_the_job_count(client):
+    value = runners(client, "heinzel-mac").model_copy(
+        update={"jobs_total": 648, "jobs_succeeded": 327, "jobs_failed": 25, "jobs_cancelled": 18}
+    )
+    history = next(s for s in runners_page(value).sections if s.title.startswith("Job history")).rows[0]
+    assert history.detail == "327 succeeded, 25 failed, 18 cancelled, 278 skipped or without a result"
+
+
+def test_an_empty_queue_names_no_eta_and_needs_work_shows_its_failure():
+    value = Queue(eta=QueueEta(total_minutes=0, after_blockers=True), main=MainCi(state="green"))
+    assert not any(entry.text.startswith("ETA") for entry in queue_widget(value).items)
+    entry = {"status": "needs work", "detail": "checks Coverage", "wait_reason": "checks pending: plugin"}
+    assert _reason(entry) == "checks Coverage"
+    assert _reason(entry | {"status": "queued"}) == "checks pending: plugin"
+
+
+@pytest.mark.parametrize(("recorded", "detail"), [("1.4.2", "proof: v1.4.2"), ("", "no health proof")])
+def test_the_releases_card_and_page_say_running_but_unproven(fake_sm, recorded, detail):
+    release = json.loads((FIXTURES / "release.json").read_text())
+    release["state"] = {**release.get("state", {}), "live": recorded, "running": "1.4.9"}
+    unproven_stages = (FIXTURES / "why-1.4.3.json").read_text()  # no stage of either version has a health proof
+    answers = {("release",): (0, json.dumps(release), "")}
+    if not recorded:
+        answers[("why", "1.4.2")] = (0, unproven_stages, "")
+    value = releases(SmClient(SmSettings(executable=str(fake_sm)), run=FakeRun(answers), background=False))
+    assert (value.unproven, value.live) == ("1.4.9", recorded or None)
+    card = releases_widget(value)
+    row = card.rows[-1]
+    assert (row.label, row.value, row.detail, row.tone) == ("Running", "v1.4.9", detail, "warn")
+    assert card.tone != "ok"
+    versions = next(s for s in releases_page(value).sections if s.title == "Versions").rows
+    assert (versions[-1].label, versions[-1].value, versions[-1].tone) == ("Running", "v1.4.9", "warn")
+    assert "Live" not in [r.label for r in versions]

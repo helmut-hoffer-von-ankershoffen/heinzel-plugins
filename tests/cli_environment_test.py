@@ -212,7 +212,10 @@ def test_an_offline_lookup_of_the_newest_core_asks_for_an_explicit_candidate(pro
     assert len(asked) == cli.publishing.FETCH_ATTEMPTS
 
 
-def test_a_tls_handshake_timeout_is_retried_and_the_newest_core_is_still_resolved(project, monkeypatch):
+@pytest.mark.parametrize(("jitter", "expected"), [(0, [0.5, 1.0]), (1000, [1.5, 3.0])])
+def test_a_tls_handshake_timeout_is_retried_and_the_newest_core_is_still_resolved(
+    project, monkeypatch, jitter, expected
+):
     payload = {
         "releases": {"0.9.4": [{"filename": "heinzel-0.9.4-py3-none-any.whl", "url": "https://files.example/0.9.4"}]}
     }
@@ -220,12 +223,11 @@ def test_a_tls_handshake_timeout_is_retried_and_the_newest_core_is_still_resolve
     waits = []
     _registry(monkeypatch, lambda url: payload, failures)
     monkeypatch.setattr(cli.time, "sleep", waits.append)
-    # Fix the jitter: with random jitter the first wait (0.5 to 1.5 s) can exceed the second (1 to 3 s), so main's CI
-    # failed one run in a few and blocked heinzel-sm 0.3.0.
-    monkeypatch.setattr(cli.publishing.secrets, "randbelow", lambda bound: bound // 2)
+    # The jitter is random and its ranges for the two waits overlap; pin it to each end to compare them.
+    monkeypatch.setattr(cli.publishing.secrets, "randbelow", lambda _: jitter)
 
     assert cli.released_core(project) == "https://files.example/0.9.4"
-    assert waits == [1.0, 2.0]
+    assert waits == expected
 
 
 def test_no_compatible_release_asks_for_an_explicit_candidate(project, monkeypatch):

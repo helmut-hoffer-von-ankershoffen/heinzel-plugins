@@ -2,8 +2,10 @@
 reached a release; both must fail at merge time instead."""
 
 import importlib.util
+import io
 import os
 import subprocess
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -287,3 +289,93 @@ def test_a_security_floor_ships_as_a_bumped_metadata_change(tmp_path, monkeypatc
     commit(tmp_path)
     assert versions.unbumped_changes("base") == versions.unjustified_bumps("base") == []
     assert versions.main(["check", "base"]) == 0
+
+
+@pytest.mark.parametrize(
+    ("requirement", "floor"),
+    [
+        ("heinzel>=0.9.59,<0.10", "0.9.59"),
+        ("heinzel<0.10,>=0.9.1", "0.9.1"),
+        ("heinzel[web] >= 1.2.3rc1", "1.2.3rc1"),
+        ("heinzel ~= 0.9.2", "0.9.2"),
+        ("heinzel-slack<2,>=1", None),
+        ("heinzel", None),
+        ("Heinzel>=0.9.99", "0.9.99"),
+        ("heinzel (>=0.9.99)", "0.9.99"),
+        ("heinzel===0.9.99", "0.9.99"),
+        ("heinzel>0.9.99", "0.9.99"),
+        ("heinzel>=v0.9.99", "0.9.99"),
+        ("heinzel>=0.9.1,>=0.9.99", "0.9.99"),
+    ],
+)
+def test_the_core_floor_is_read_from_the_dependencies(requirement, floor):
+    text = PROJECT.format(version="0.1.0", extra=f'dependencies = ["{requirement}"]\n')
+    assert versions.core_floor(text) == floor
+
+
+@pytest.mark.parametrize(
+    ("floor", "released", "refused"),
+    [
+        ("0.9.88rc1", {"0.9.88rc1"}, True),  # a release candidate, even one PyPI serves
+        ("0.9.99", set(), True),  # not released yet
+        ("0.9.87", {"0.9.87"}, False),
+    ],
+)
+def test_a_core_floor_must_be_a_final_release(tmp_path, monkeypatch, floor, released, refused):
+    plugin = repository(tmp_path, monkeypatch)
+    (plugin / "src/a.py").write_text("a = 2\n")
+    bump(plugin, extra=f'dependencies = ["heinzel>={floor},<0.10"]\n')
+    commit(tmp_path)
+    asked = []
+
+    def published(name, version):
+        asked.append((name, version))
+        return version in released
+
+    assert versions.unreleased_core_floors("base", published=published) == ([("heinzel-a", floor)] if refused else [])
+    if not refused:
+        assert asked == [("heinzel", floor)]
+
+
+def test_an_unchanged_core_floor_asks_nothing(tmp_path, monkeypatch):
+    plugin = repository(tmp_path, monkeypatch)
+    floor = 'dependencies = ["heinzel>=0.9.1,<0.10"]\n'
+    (plugin / "pyproject.toml").write_text(PROJECT.format(version="0.1.0", extra=floor))
+    commit(tmp_path)
+    git("tag", "-f", "floor", cwd=tmp_path)
+    (plugin / "src/a.py").write_text("a = 2\n")
+    bump(plugin, extra=floor)
+    commit(tmp_path)
+
+    def published(_name, _version):
+        raise AssertionError
+
+    assert versions.unreleased_core_floors("floor", published=published) == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "message"),
+    [
+        (urllib.error.URLError("no route"), "PyPI unreachable, floor not checked"),
+        (urllib.error.HTTPError("u", 503, "busy", None, None), "PyPI unreachable, floor not checked"),
+        (TimeoutError("timed out"), "PyPI unreachable, floor not checked"),
+        (urllib.error.HTTPError("u", 404, "missing", None, None), "no final release on PyPI"),
+        ('{"info": {"version": "0.9.99"}, "urls": []}', "no final release on PyPI"),  # no wheel, no sdist
+    ],
+)
+def test_an_outage_is_not_reported_as_an_unreleased_core(tmp_path, monkeypatch, capsys, answer, message):
+    plugin = repository(tmp_path, monkeypatch)
+    (plugin / "src/a.py").write_text("a = 2\n")
+    bump(plugin, extra='dependencies = ["heinzel>=0.9.99,<0.10"]\n')
+    commit(tmp_path)
+
+    def urlopen(_url, timeout):
+        if isinstance(answer, Exception):
+            raise answer
+        return io.BytesIO(answer.encode())
+
+    monkeypatch.setattr(versions.urllib.request, "urlopen", urlopen)
+    assert versions.main(["check", "base"]) == 1
+    reported = capsys.readouterr().err
+    assert message in reported
+    assert ("no final release" in reported) != ("unreachable" in reported)

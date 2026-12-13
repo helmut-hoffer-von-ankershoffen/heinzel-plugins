@@ -1,0 +1,502 @@
+"""The Overview: honest verdict, three tiles, delivery matrix and runner squares from the five snapshot files."""
+
+import json
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sm_fakes import FIXTURES
+
+import heinzel_sm
+from heinzel_sm import ROUTES, TABS, _control, _metrics, _overview, _read, health_item, render_control
+from heinzel_sm._models import Host, Problem, SmSettings, host_image, newest_image
+from heinzel_sm._sm import Answer
+
+pytestmark = pytest.mark.unit
+NOW = datetime(2026, 1, 15, 10, 0, tzinfo=UTC)
+FILES = {
+    ("release",): "overview-release.json",
+    ("why",): "overview-why.json",
+    ("queue", "list"): "overview-queue.json",
+    ("status", "--activity"): "overview-activity.json",
+    ("status", "--runners"): "overview-runners.json",
+    ("why", "1.4.3"): "overview-stages.json",
+}
+
+
+class Stub:
+    """A client answering from fixtures; `ages` makes a command's answer older, `broken` makes it fail."""
+
+    def __init__(self, ages=None, broken=()):
+        self.ages, self.broken = ages or {}, set(broken)
+
+    def read(self, *args):
+        at = NOW - timedelta(minutes=self.ages.get(args, 0))
+        if args in self.broken or args not in FILES:
+            return Answer(None, Problem(kind="timeout", message="no answer"), at)
+        return Answer(json.loads((FIXTURES / FILES[args]).read_text()), None, at)
+
+
+def build(**options):
+    return _overview.build(Stub(**options), SmSettings(), NOW)
+
+
+def tile(page, key):
+    return next(t for t in page.tiles if t.key == key)
+
+
+def slide(page, key, name, label=""):
+    view = next(v for v in tile(page, key).views if v.label == label) if label else tile(page, key).views[0]
+    return next(s for s in view.slides if s.name == name)
+
+
+def test_overview_is_the_first_tab_and_has_a_route():
+    assert TABS[0] == "overview"
+    assert ROUTES["overview"] == "/plugins/sm/overview"
+    assert "events" in TABS
+
+
+def test_verdict_names_the_live_version_with_a_time():
+    page = build()
+    assert page.verdict.tone == "ok"
+    assert page.verdict.sentence.startswith("Core 1.4.4 live for 2 h")
+    assert "next" not in page.verdict.sentence.lower()
+    assert "1 pull request queued" in page.verdict.sentence
+
+
+def test_a_stale_release_source_never_shows_a_version():
+    page = build(ages={("release",): 90})
+    assert "1.4.4" not in page.verdict.sentence
+    assert page.verdict.tone == "warn"
+    assert "unknown" in page.verdict.sentence
+    assert page.sources[0].state == "stale"
+    assert page.delivery[0].live.state == "unknown"
+    assert tile(page, "quality").views[0].slides[1].value == "unknown"
+
+
+def test_a_failed_why_makes_the_release_state_unknown_but_keeps_the_live_version():
+    page = build(broken={("why",)})
+    assert page.verdict.sentence.startswith("Core 1.4.4 live")
+    assert "Release state unknown" in page.verdict.sentence
+    assert page.delivery[0].live.text == "1.4.4"
+    assert page.delivery[0].next.state == "unknown"
+
+
+def test_throughput_counts_published_releases_not_only_those_this_mac_saw():
+    page = build()
+    assert [s.name for s in tile(page, "throughput").views[0].slides] == ["Calendar", "Timeline", "By product"]
+    by_product = slide(page, "throughput", "By product")
+    assert [(m.label, m.text) for m in by_product.meters] == [("Core", "3"), ("sm", "1"), ("Plugins", "1")]
+    assert by_product.value == "5 releases"  # the app mirror release is not one
+    assert sum(slide(page, "throughput", "Timeline").bars) == 5
+    assert len(slide(page, "throughput", "Calendar", "30 d").marks) == 31
+
+
+class Listed(Stub):
+    """sm's activity answer with `releases` in place of the fixture's."""
+
+    def __init__(self, releases, cut=None):
+        super().__init__()
+        self.releases, self.cut = releases, cut
+
+    def read(self, *args):
+        answer = super().read(*args)
+        if args != ("status", "--activity"):
+            return answer
+        named = {} if self.cut is None else {"releases_cut": self.cut}
+        return Answer({**answer.data, "releases": self.releases, **named}, None, NOW)
+
+
+def releases_every_two_hours(count, repo="example-org/heinzel-plugins", tag="tides/v0.{}.0"):
+    return [
+        {"repo": repo, "tag": tag.format(i), "published_at": (NOW - timedelta(hours=2 * i + 1)).isoformat()}
+        for i in range(count)
+    ]
+
+
+def test_a_cut_release_list_starts_the_range_where_it_reaches_and_says_so():
+    # sm lists the newest 100 and then drops a draft: 99 rows are still a cut list
+    page = _overview.build(Listed(releases_every_two_hours(99)), SmSettings(), NOW)
+    since = f"{(NOW - timedelta(hours=197)).astimezone():%-d %b}"
+    for name in ("Calendar", "Timeline", "By product"):
+        month = slide(page, "throughput", name, "30 d")
+        assert month.lines == [f"99 published in 8 days, history read from {since}"]
+    assert slide(page, "throughput", "Calendar", "30 d").value == "12.1 releases/day"
+    assert slide(page, "throughput", "Timeline", "90 d").bar_labels[0] == since
+
+
+def test_a_short_release_list_covers_the_whole_range():
+    page = _overview.build(Listed(releases_every_two_hours(40)), SmSettings(), NOW)
+    assert slide(page, "throughput", "Calendar", "30 d").lines == ["40 published in 30 days"]
+
+
+def test_sm_naming_the_cut_lists_overrides_the_length_of_a_list():
+    rows = releases_every_two_hours(99)
+    whole = _overview.build(Listed(rows, cut=[]), SmSettings(), NOW)
+    assert slide(whole, "throughput", "Calendar", "30 d").lines == ["99 published in 30 days"]
+    cut = _overview.build(Listed(rows[:40], cut=["example-org/heinzel-plugins"]), SmSettings(), NOW)
+    assert (
+        slide(cut, "throughput", "Calendar", "30 d").lines[0].startswith("40 published in 3 days, history read from ")
+    )
+
+
+def test_edge_channels_are_not_releases():
+    rows = releases_every_two_hours(1, "example-org/heinzel", "v1.4.{}")
+    rows += releases_every_two_hours(1, "example-org/heinzel", "edge-channel")
+    rows += releases_every_two_hours(1, "example-org/heinzel", "edge-v0.9.11.dev{}")
+    page = _overview.build(Listed(rows), SmSettings(), NOW)
+    assert slide(page, "throughput", "By product").value == "1 releases"
+
+
+def test_by_stage_is_empty_when_no_release_stages_are_read():
+    page = build(broken={args for args in FILES if args[0] == "why" and args[1:] not in ((), ("main",))})
+    stages = slide(page, "lead", "By stage")
+    assert (stages.state, stages.meters, stages.lines) == ("placeholder", [], ["No release stages were read."])
+
+
+def test_lead_time_is_merge_to_the_next_release_of_the_product():
+    page = build()
+    assert [s.name for s in tile(page, "lead").views[0].slides] == ["Now", "Per release", "By stage", "By lane"]
+    now = slide(page, "lead", "Now")
+    assert now.value == "30 min merge to release"  # 30 min each: #55 to 1.4.4, sm #2 to 0.3.0
+    assert now.lines == ["2 merged pull requests, 1 wait for a release"]
+    assert [m.label for m in slide(page, "lead", "By lane").meters] == ["Core", "sm", "Plugins"]
+    assert slide(page, "lead", "By stage").meters
+
+
+def test_the_galleries_say_what_is_missing():
+    class Old(Stub):
+        def read(self, *args):
+            if args != ("status", "--activity"):
+                return super().read(*args)
+            return Answer({"prs": {"open_list": []}}, None, NOW)
+
+    page = _overview.build(Old(broken={("why", "1.4.3")}), SmSettings(), NOW)
+    assert slide(page, "throughput", "Calendar").value == _metrics.NOT_YET
+    assert slide(page, "lead", "Now").lines == [_metrics.NEEDS_SM]
+
+
+def test_quality_counts_bugs_under_one_rule_and_accepted_releases():
+    page = build()
+    bugs = slide(page, "quality", "Bugs")
+    assert bugs.value == "7 open bugs"
+    assert any("3 of 4" in line for line in bugs.lines)
+    assert [m.tone for m in slide(page, "quality", "Accepted").marks] == ["ok", "bad", "ok", "ok"]
+    assert slide(page, "quality", "Tickets closed").value == "5 closed in 2 days"
+
+
+def test_delivery_has_one_row_per_product_with_the_pull_requests_on_their_way():
+    rows = build().delivery
+    assert [row.product for row in rows] == ["Core", "sm", "Plugins"]
+    assert rows[0].live.text == "1.4.4"
+    assert rows[0].sub == "1 PRs open"
+    assert (rows[0].next.text, rows[0].next.detail) == ("not started", "1 PR in flight")
+    assert [(p.label, p.state) for p in rows[0].pulls] == [("#57", "queued")]
+    assert rows[1].next is None
+    assert rows[1].live is None
+    assert [p.state for p in rows[1].pulls] == ["ready"]
+    assert rows[2].sub == "1 PRs open, 1 need work"
+    assert rows[2].pulls == []
+
+
+def test_only_what_is_under_way_has_an_eta_and_a_held_queue_has_none():
+    core, queued = build().next
+    assert (core.label, core.value) == ("Core release", "not started")
+    assert core.eta is None  # nothing says when it is cut: no time that only moves with the clock
+    assert core.detail.startswith("Once cut, a release takes about ")
+    assert (queued.label, queued.eta) == ("Core #57", NOW + timedelta(minutes=30))
+
+    class Held(Stub):
+        def read(self, *args):
+            answer = super().read(*args)
+            if args == ("queue", "list"):
+                answer.data["stats"]["blockers"] = ["merge freeze is on"]
+            return answer
+
+    core, queued = _overview.build(Held(), SmSettings(), NOW).next
+    assert "Held: merge freeze is on" in queued.detail
+    assert queued.eta is None
+    assert "Held" in core.detail
+
+
+def test_a_release_in_flight_counts_down_and_says_when_it_runs_long():
+    class Flight(Stub):
+        def __init__(self, age):
+            super().__init__()
+            self.age = age
+
+        def read(self, *args):
+            answer = super().read(*args)
+            if args == ("why",):
+                answer.data["release"] |= {"active": True, "version": "1.4.5", "age_minutes": self.age}
+            return answer
+
+    early = _overview.build(Flight(1), SmSettings(), NOW).next[0]
+    assert early.eta is not None
+    assert early.eta > NOW
+    late = _overview.build(Flight(10_000), SmSettings(), NOW).next[0]
+    assert late.eta is None
+    assert late.detail.startswith("Running longer than the usual ")
+
+
+class Running(Stub):
+    """The Mini runs `running`; `recorded` is the newest version sm has a health proof on record for."""
+
+    def __init__(self, running, recorded):
+        super().__init__()
+        self.running, self.recorded = running, recorded
+
+    def read(self, *args):
+        answer = super().read(*args)
+        if args == ("release",):
+            data = answer.data
+            data["live"] = self.recorded
+            data["state"] = {**data.get("state", {}), "live": self.recorded, "running": self.running}
+            if not self.recorded:
+                data["tail_rows"] = [row | {"live_at": ""} for row in data["tail_rows"]]
+        return answer
+
+
+@pytest.mark.parametrize(
+    ("recorded", "words"), [("1.4.2", "health proof last recorded for 1.4.2"), ("", "no health proof")]
+)
+def test_a_running_version_without_a_health_proof_is_not_called_live(recorded, words):
+    page = _overview.build(Running("1.4.9", recorded), SmSettings(), NOW)
+    assert page.verdict.sentence.startswith(f"Core 1.4.9 running, {words}.")
+    assert page.verdict.tone == "warn"
+    cell = page.delivery[0].live
+    assert (cell.text, cell.detail, cell.tone, cell.heading) == ("1.4.9", f"running, {words}", "warn", "Running")
+    control = _control.build(Running("1.4.9", recorded), SmSettings(), NOW)
+    part = next(part for part in control.parts if part.label == "Release")
+    assert part.value.startswith(f"Core 1.4.9 running, {words};")
+    assert part.tone == "warn"
+    assert "1.4.9 live" not in page.model_dump_json() + control.model_dump_json()
+
+
+def test_a_running_version_with_a_health_proof_is_live():
+    page = _overview.build(Running("1.4.4", "1.4.4"), SmSettings(), NOW)
+    assert page.verdict.sentence.startswith("Core 1.4.4 live")
+    cell = page.delivery[0].live
+    assert (cell.tone, cell.heading) == ("ok", "")
+
+
+def test_the_cores_add_up_to_the_total():
+    line = build().runners.line
+    total, _, parts = line.partition(" cores: ")
+    assert sum(int(part.split()[0]) for part in parts.split(", ")) == int(total)
+
+
+def test_pull_requests_whose_checks_still_run_are_in_flight_not_needing_work():
+    class Pending(Stub):
+        def read(self, *args):
+            answer = super().read(*args)
+            if args == ("status", "--activity"):
+                row = {"repo": "example-org/steuermaschine", "number": 9, "title": "t", "state": "pending"}
+                answer.data["prs"]["open_list"] = [row]
+            return answer
+
+    sm = _overview.build(Pending(), SmSettings(), NOW).delivery[1]
+    assert sm.sub.startswith("1 PRs open, 1 in CI")
+    assert [pull.state for pull in sm.pulls] == ["in CI"]
+
+
+def test_no_memory_warning_once_every_vm_of_a_mac_is_up():
+    vm = {"name": "v", "job": ""}
+    reasons = ["memory: not enough available for another VM"]
+    base = {"name": "mini", "slots": 2, "availability": "idle", "reasons": reasons}
+    full, room = (Host.model_validate(base | {"vms": [vm] * count}) for count in (2, 1))
+    assert [host.reason for host in _overview.glance([full, room], "").hosts] == ["", reasons[0]]
+
+
+def test_events_tell_merges_and_releases_not_only_failures():
+    events = build().events
+    assert events == sorted(events, key=lambda e: e.at, reverse=True)
+    texts = [e.text for e in events]
+    assert "Merged Core #56: Change 56" in texts
+    assert "sm v0.3.0 released" in texts
+    assert "Core 1.4.4 live" in texts
+    assert "Core v1.4.4 released" not in texts  # said once, as going live
+    assert {"merge", "release"} <= {e.kind for e in events}
+
+
+def test_delivery_counts_the_week_of_a_repository_when_sm_does():
+    class Merged(Stub):
+        def read(self, *args):
+            if args != ("status", "--activity"):
+                return super().read(*args)
+            prs = {"open_list": [], "repos": [{"repo": "example-org/steuermaschine", "merged_week": 4}]}
+            return Answer({"prs": prs}, None, NOW)
+
+    rows = _overview.build(Merged(), SmSettings(), NOW).delivery
+    assert rows[1].sub == "0 PRs open, 4 merged in 7 d"
+    assert rows[2].sub == "0 PRs open"
+
+
+def test_runner_squares_per_vm_with_held_and_unknown_states():
+    glance = build().runners
+    mini, pro, air = glance.hosts
+    assert [b.state for b in mini.cores] == ["busy", "idle", "host"]
+    assert [b.squares for b in mini.cores] == [3, 3, 4]
+    assert [(m.name, m.gb) for m in mini.memory] == [("VM 1", 7.0), ("VM 2", 7.0), ("macOS", 10.0)]
+    assert mini.memory_total == "14 GB of 24 GB reserved by VMs"
+    assert [v.name for v in pro.vms] == ["VM 1", "VM 2"]
+    assert pro.vms[1].text == "no VM"
+    assert air.history[0].used == 1
+    assert [b.state for b in pro.cores[:2]] == ["idle", "held"]
+    assert pro.cores[1].caption.startswith("memory")
+    assert {b.state for b in air.cores[:2]} == {"unknown"}
+    assert glance.line.startswith("38 cores: 3 in a job, 9 in idle VMs, 6 held")
+    assert "read from each host" in glance.caption
+
+
+def test_no_tile_or_cell_says_beads():
+    text = build().model_dump_json().lower()
+    assert "bead" not in text
+
+
+@pytest.mark.parametrize(
+    ("minutes", "text"), [(0.2, "under 1 min"), (47, "47 min"), (76, "1 h 16 min"), (300, "5 h"), (3180, "2 d 5 h")]
+)
+def test_durations_in_words(minutes, text):
+    assert _overview.words(minutes) == text
+
+
+def _images(*hosts):
+    return [Host.model_validate(host) for host in hosts]
+
+
+def test_a_host_or_vm_behind_the_newest_image_is_flagged():
+    old, current = _images(
+        {"name": "mini", "golden": "hz-golden-v9"},
+        {"name": "pro", "golden": "hz-golden-v10", "vms": [{"name": "vm-1", "golden": "hz-golden-v9"}]},
+    )
+    latest = newest_image([old, current], "hz-golden-v10")
+    assert latest == "hz-golden-v10"
+    assert host_image(old, latest) == ("image hz-golden-v9, behind hz-golden-v10", True)
+    assert host_image(current, latest) == (
+        "image hz-golden-v10 · a VM on image hz-golden-v9, behind hz-golden-v10",
+        True,
+    )
+
+
+def test_without_golden_latest_the_newest_reported_image_counts():
+    hosts = _images({"name": "mini", "golden": "hz-golden-v6"}, {"name": "pro", "golden": "hz-golden-v7"})
+    assert newest_image(hosts) == "hz-golden-v7"
+    assert host_image(hosts[0], "hz-golden-v7")[1] is True
+    assert host_image(hosts[1], "hz-golden-v7") == ("image hz-golden-v7", False)
+
+
+def test_the_top_level_golden_latest_reaches_the_runner_squares():
+    hosts = [{"name": "mini", "golden": "hz-golden-v6", "vms": [{"name": "vm-1", "golden": None}]}]
+
+    class Latest(Stub):
+        def read(self, *args):
+            if args != ("status", "--runners"):
+                return super().read(*args)
+            return Answer({"golden_latest": "hz-golden-v7", "hosts": hosts}, None, NOW)
+
+    (mini,) = _overview.build(Latest(), SmSettings(), NOW).runners.hosts
+    assert (mini.image, mini.behind) == ("image hz-golden-v6, behind hz-golden-v7", True)
+
+
+def test_no_image_fields_show_nothing():
+    hosts = _images({"name": "air", "golden": None, "vms": [{"name": "vm-1"}]})
+    assert newest_image(hosts) == ""
+    assert host_image(hosts[0], "") == ("", False)
+    assert all(not host.image and not host.behind for host in build().runners.hosts)
+
+
+# The Control Plane and the footer item
+
+
+def control(**options):
+    return _control.build(Stub(**options), SmSettings(), NOW)
+
+
+def test_each_mac_shows_its_offer_and_how_many_can_take_a_job():
+    page = control()
+    mini, pro, air = page.offers
+    assert (mini.offered, mini.usable, mini.note) == (2, 2, "")
+    assert (pro.offered, pro.usable, pro.tone) == (2, 1, "warn")
+    assert pro.note.startswith("memory")
+    assert pro.note.endswith("1 can take jobs")
+    assert (air.offered, air.usable, air.tone) == (2, 0, "bad")
+    assert page.consequence == "3 of 6 offered VMs can take jobs now."
+
+
+def test_the_verdict_names_what_needs_a_look():
+    page = control()
+    assert page.verdict.tone == "bad"
+    assert page.verdict.sentence == "Check Driver, Runner air."
+    parts = {part.label: part for part in page.parts}
+    assert parts["Readings"].value == "5 of 5 fresh"
+    assert parts["Merge queue"].value == "1 pull request queued, all merged in about 30 min"
+
+
+def test_unreadable_runners_offer_nothing_and_say_why():
+    page = control(ages={("status", "--runners"): 60})
+    assert page.offers == []
+    assert page.consequence.startswith("Runners unknown: runners are")
+    assert {part.label: part.value for part in page.parts}["Readings"] == "4 of 5 fresh"
+
+
+def test_the_driver_and_a_blocked_queue_come_from_sm():
+    class Blocked(Stub):
+        def read(self, *args):
+            if args != ("queue", "list"):
+                return super().read(*args)
+            data = {"stats": {"queued": 2, "blockers": ["main red"]}, "this_host": {"name": "air", "driver": "pro"}}
+            return Answer(data, None, NOW - timedelta(minutes=1))
+
+    page = _control.build(Blocked(), SmSettings(), NOW)
+    assert page.driver == "pro"
+    assert page.queue == "blocked: main red"
+
+
+def test_the_footer_item_is_one_line_with_health_driver_queue_and_release():
+    item = health_item(control())
+    assert item.text == "sm: 2 to check"
+    assert (item.presentation, item.icon) == ("icon", "rocket")
+    assert item.tone == "bad"
+    assert item.effect.path == ROUTES["overview"]
+    assert [line.text.split(":")[0] for line in item.detail[1:4]] == ["Driver", "Queue", "Release"]
+    assert len(item.detail) <= 8
+
+
+def test_many_problems_still_fit_the_footer_item():
+    page = control(broken={("release",), ("why",), ("queue", "list"), ("status", "--activity")})
+    item = health_item(page)
+    assert len(item.detail) <= 8
+    assert render_control(page).row_count == len(page.offers) + len(page.parts)
+
+
+def test_an_unknown_offer_is_said_not_guessed():
+    offer = _control._offer(Host.model_validate({"name": "air", "error": "ssh timed out"}))
+    assert offer.offered is None
+    assert _control._consequence([offer]) == "The offer is unknown."
+
+
+def test_every_tab_has_at_least_what_its_overview_card_shows():
+    class Service:
+        def overview(self):
+            return build()
+
+        def releases(self):
+            return _read.releases(Stub())
+
+        def queue(self):
+            return _read.queue(Stub())
+
+        def runners(self):
+            return _read.runners(Stub(), "heinzel-mac")
+
+        def activity(self):
+            return _read.activity(Stub())
+
+    over, service = build(), Service()
+    releases = heinzel_sm.releases_page(service)
+    assert (releases.tiles, releases.delivery, releases.next) == (over.tiles, over.delivery, over.next[:1])
+    assert heinzel_sm.queue_page(service).next == over.next
+    runners = heinzel_sm.runners_page(service).runners
+    assert runners.hosts == over.runners.hosts
+    assert runners.line == over.runners.line
+    assert [t.key for t in heinzel_sm.activity_page(service).tiles] == ["quality"]

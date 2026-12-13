@@ -66,7 +66,7 @@ def test_an_answer_is_reused_within_the_cache_time_and_asked_again_after(setting
     run, clock = FakeRun(), Clock()
     client = SmClient(settings, run=run, clock=clock, background=False)
     client.read("release")
-    clock.now += 59
+    clock.now += 299
     client.read("release")
     assert run.sm_calls() == [["release"]]
     clock.now += 2
@@ -78,7 +78,7 @@ def test_a_stale_answer_is_served_at_once_while_one_refresh_runs(settings):
     run, clock = FakeRun(), Clock()
     client = SmClient(settings, run=run, clock=clock, background=True)
     first = client.read("release")
-    clock.now += 120
+    clock.now += 360
     assert client.read("release") is first  # served stale, without waiting for sm
     gate = client._running[("release",)]
     for _ in range(500):  # the refresh holds its gate until the new answer is stored

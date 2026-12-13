@@ -1,5 +1,78 @@
 # Changelog
 
+## 0.4.2
+
+The figures on the pages agree with each other. The version the Mini runs is shown (needs an sm that reports it), as
+live only with a recorded health proof, else as running and unproven. The cores add up to the total, job outcomes add up to the job count, queued and
+needs work are two numbers, and pull requests whose checks still run are "in CI". No ETA for a release nobody started
+or for a held merge. No memory warning with every VM up. Pull requests in flight moved up on the Overview; charts have
+a y-axis and the VM chart a legend.
+
+## 0.4.1
+
+The 30 and 90 day release counts cover the whole range: sm says which release lists are cut, so a long list that is
+complete is no longer shortened.
+
+## 0.4.0
+
+Every tab shows at least what its Overview card shows. Throughput, lead time and quality are galleries of several views,
+read from the published releases and merged pull requests. Next has an ETA on every row and says why merging is held.
+Events tell merges, releases and green runs, not only failures. Delivery lists the pull requests on their way. Cores are
+squares and memory is a bar in GB, in the sizes each Mac reports; the Runners tab shows both VM slots per Mac and their
+use over the last 24 hours. The new history needs an sm that reports it.
+
+## 0.3.6
+
+Far fewer GitHub requests. sm is asked every five minutes instead of every minute, and facts count as stale after 15
+minutes. One Mac can now produce the snapshots for all: set `sm.snapshot_host` on the other Macs to its SSH name, and
+they read its files instead of asking GitHub themselves.
+
+## 0.3.5
+
+The tabs read in words. A freshly started Heinzel shows the last answers at once, with their age, instead of waiting
+for sm. Queue: pull requests first, with title and link, one row each; reasons without commit and test ids; a queue
+held for an earlier failure says so beside a green main. Releases: times and durations, passed acceptance shards in one
+line, the recent releases. Runners: one line per Mac, VMs together, only offline registrations listed. Events also show
+failed runner jobs. A live version this Mac has no record of says so, never "not live". Every tab is visible on a phone. The Chat tab is
+gone: Heinzel's own chat panel reads these operations.
+
+## 0.3.4
+
+The footer item is an icon like the other footer items, no longer a line of text. Its colour says the state, and a
+click opens a pane with the headline, driver, queue, release and whatever needs a look, with a button that opens the
+Steuermaschine page.
+
+## 0.3.3
+
+New Control Plane tab: the VMs each Mac offers to CI and release jobs with how many can take a job now, and whether
+the readings, driver, merge queue, release and runner hosts are fine. The VM steppers are read only: sm has no command
+that changes the offer yet. One item in the footer says health, driver, queue and release and opens the Steuermaschine
+page. Less fixed text: definitions and the runner legend sit behind an info button, pages no longer print a footer of
+sm commands, and the Delivery card only shows cells sm has a source for, plus pull requests merged in 7 days.
+
+## 0.3.2
+
+New Overview tab, first in the tab bar: one sentence about the live Core release with its age, a freshness chip for the
+five snapshot sources, three tiles (Throughput in releases per day since history starts, Lead time as the wait for the
+cut and the cut to live, never summed while merge times are not measured, Quality as open bugs and releases accepted),
+Events, a delivery matrix with one row per product (Core, sm, Plugins; what is not measured says "not available yet"),
+and runner squares per VM for cores and memory (sizes from config until sm reports them), then what is expected next.
+A source older than its budget reads "unknown", never an old version. New Events tab with the releases that went
+live. The header shows the plugin version and a link to the Steuermaschine project. Beads are called Tickets in all
+visible text. Read only: no button acts.
+The Runners tab and the Overview's runner squares show the golden VM image (`hz-golden-vN`) of each host and VM and
+flag the ones behind the newest, once sm reports `golden` and `golden_latest`; without them nothing is shown.
+
+## 0.3.1
+
+No confident wrong fact from a slow sm. A read that times out or finds sm busy keeps the last good answer in its
+snapshot, with the problem recorded next to it, so the page shows true facts that age into "stale" instead of a gap.
+When the newest version's `sm why` cannot be read, Releases shows Published and Live as "unknown" with the reason,
+never an older version. Every view reads the newest snapshot file (no cached copy), and the producer refreshes the slow
+activity statistics only when their file is older than their cadence, so a round is shorter. Runners: an offline
+runner reads "offline, stale registration" with why (its VM is gone; GitHub still lists it), never a red "busy"; the
+speed rows are green only when self-hosted is faster than hosted.
+
 ## 0.3.0
 
 The plugin calls the local sm on every Mac: the settings `sm.remote` and `sm.hosts` and all ssh are gone. The Queue card

@@ -6,6 +6,7 @@ from typing import Any, Literal, cast
 
 from pydantic import ValidationError
 
+from heinzel_sm._facts import proof_gap, running_version
 from heinzel_sm._models import (
     Activity,
     Host,
@@ -38,6 +39,7 @@ ADVICE = "advice: "
 OVERRIDE = "OVERRIDE main-red"
 PUBLISHED = "tag and release"
 LIVE = "Mini follow"
+RECENT_RELEASES = 8
 IN_QUEUE = ("queued", "needs work")
 """Queue-list states still in the queue; the list also keeps every merged entry."""
 
@@ -75,7 +77,12 @@ def tails(data: dict[str, Any]) -> dict[str, str]:
 def stages(data: dict[str, Any]) -> list[Stage]:
     """The stages of `sm why VERSION`."""
     return [
-        Stage(name=str(stage.get("name", "")), result=str(stage.get("result") or ""), end=str(stage.get("end") or ""))
+        Stage(
+            name=str(stage.get("name", "")).strip(),  # sm indents the shards under acceptance
+            result=str(stage.get("result") or ""),
+            start=str(stage.get("start") or ""),
+            end=str(stage.get("end") or ""),
+        )
         for stage in map(_dict, _list(data.get("stages")))
         if stage.get("name")
     ]
@@ -83,6 +90,15 @@ def stages(data: dict[str, Any]) -> list[Stage]:
 
 def _result(found: list[Stage], name: str) -> str:
     return next((stage.result for stage in found if stage.name == name), "")
+
+
+def _proven_live(data: dict[str, Any], staged: str | None) -> tuple[str | None, str | None]:
+    """`(live, unproven)`: what runs now is live only with a recorded health proof, else it is named apart."""
+    running = running_version(data)
+    if not running:
+        return staged, None
+    gap = proof_gap(data, staged)
+    return (running, None) if gap is None else (gap or None, running)
 
 
 def releases(client: SmClient) -> Releases:
@@ -104,9 +120,13 @@ def releases(client: SmClient) -> Releases:
     newest_stages: list[Stage] = []
     published: str | None = None
     live: str | None = None
+    unread: str | None = None
     for candidate in reversed(candidates[-2:]):  # the newest, else the one before it
         answer = client.read("why", candidate)
         answers.append(answer)
+        if answer.problem is not None:  # never fall back to an older version: what is not known stays unknown
+            unread = f"sm why {candidate}: {answer.problem.message}"
+            break
         found = stages(answer.data or {})
         if candidate == candidates[-1]:
             newest_stages = found
@@ -116,6 +136,7 @@ def releases(client: SmClient) -> Releases:
             live = candidate
         if published and live:
             break
+    live, unproven = _proven_live(release.data, live)
     return Releases(
         read_at=read_at(*answers),
         active=bool(flight.get("active")),
@@ -125,10 +146,13 @@ def releases(client: SmClient) -> Releases:
         blockers=blockers,
         notes=_strings(flight.get("lines")),
         newest=candidates[-1] if candidates else None,
+        recent=[(v, known[v]) for v in reversed(candidates) if v in known][:RECENT_RELEASES],
         stages=newest_stages,
         published=published,
         accepted=accepted,
         live=live,
+        unproven=unproven,
+        unread=unread,
     )
 
 
@@ -153,6 +177,23 @@ def main_ci(data: dict[str, Any]) -> MainCi:
     )
 
 
+def _titles(client: SmClient) -> dict[tuple[str, int], tuple[str, str]]:
+    """Open pull requests' titles and links from the activity statistics; none when sm cannot count them."""
+    data = client.read("status", "--activity").data or {}
+    found: dict[tuple[str, int], tuple[str, str]] = {}
+    for row in map(_dict, _list(_dict(data.get("prs")).get("open_list"))):
+        number = row.get("number")
+        if isinstance(number, int):
+            found[str(row.get("repo")), number] = (str(row.get("title") or ""), str(row.get("url") or ""))
+    return found
+
+
+def _reason(entry: dict[str, Any]) -> str:
+    """Why an entry waits; one that needs work names its failure, not the wait sm noted before it failed."""
+    order = ("detail", "wait_reason") if entry.get("status") == "needs work" else ("wait_reason", "detail")
+    return next((text for name in order if (text := str(entry.get(name) or ""))), "")
+
+
 def queue(client: SmClient) -> Queue:
     """The queue and its reasons (`sm why`), each entry's state (`sm queue list`) and main's CI (`sm why main`)."""
     why, listed, main = client.read("why"), client.read("queue", "list"), client.read("why", "main")
@@ -174,16 +215,30 @@ def queue(client: SmClient) -> Queue:
     entries = {str(entry.get("key")): entry for entry in map(_dict, _list(listed.data.get("entries")))}
     keys = _strings(state.get("queued"))
     keys += [key for key, entry in entries.items() if entry.get("status") in IN_QUEUE and key not in keys]
-    items = [
-        QueueItem(
-            key=key,
-            state=str(entries.get(key, {}).get("status") or "queued"),
-            reason=reasons.get(key)
-            or str(entries.get(key, {}).get("wait_reason") or "")
-            or str(entries.get(key, {}).get("detail") or ""),
+    titles = _titles(client)
+    items: list[QueueItem] = []
+    seen: set[tuple[str, str]] = set()
+    for key in keys:
+        entry = entries.get(key, {})
+        repo, pr = str(entry.get("repo") or ""), str(entry.get("pr") or "")
+        if pr and (repo, pr) in seen:  # sm can hold one pull request under two keys, e.g. `1179` and `core #1179`
+            continue
+        seen.add((repo, pr))
+        number = int(pr) if pr.isdecimal() else None
+        title, url = titles.get((repo, number or 0), ("", ""))
+        if not url and repo and number:
+            url = f"https://github.com/{repo}/pull/{number}"
+        items.append(
+            QueueItem(
+                key=key,
+                state=str(entry.get("status") or "queued"),
+                reason=reasons.get(key) or _reason(entry),
+                repo=repo,
+                number=number,
+                title=title,
+                url=url,
+            )
         )
-        for key in keys
-    ]
     try:
         eta = QueueEta.model_validate(listed.data["eta"]) if isinstance(listed.data.get("eta"), dict) else None
         stats = QueueStats.model_validate(listed.data["stats"]) if isinstance(listed.data.get("stats"), dict) else None
@@ -259,6 +314,7 @@ def runners(client: SmClient, label: str) -> Runners:
         macos_wait_median=_number(hosted.get("wait_minutes_median")),
         macos_wait_max=_number(hosted.get("wait_minutes_max")),
         hosts=vm_hosts,
+        golden_latest=str(data.get("golden_latest") or ""),
         wait_hosted=wait_hosted,
         wait_self_hosted=wait_self,
         speed_hosted=speed_hosted,
@@ -299,6 +355,7 @@ def activity(client: SmClient) -> Activity:
             opened_week=int(_number(prs.get("opened_week")) or 0),
             ready=state.get("ready", 0),
             needs_work=state.get("needs_work", 0),
+            pending=state.get("pending", 0),
             held=state.get("held", 0),
             beads_opened_today=int(_number(beads.get("opened_today")) or 0),
             beads_closed_today=int(_number(beads.get("closed_today")) or 0),

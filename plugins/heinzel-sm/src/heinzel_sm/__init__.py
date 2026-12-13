@@ -8,7 +8,9 @@ One page per tab under `/plugins/sm/`; the view draws the tab bar, so the tabs n
 """
 
 import subprocess
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
@@ -16,17 +18,19 @@ from typing import cast
 from heinzel import (
     CardWidget,
     Check,
+    DetailLine,
     GraphicWidget,
     ListWidget,
     Module,
     Navigate,
     NavSettings,
     Status,
+    StatusItem,
 )
 from rich.table import Table
 
-from heinzel_sm import _present, _read, _snapshot
-from heinzel_sm._models import Activity, Page, Queue, Releases, Runners, SmSettings
+from heinzel_sm import _control, _overview, _present, _read, _snapshot
+from heinzel_sm._models import Activity, ControlPlane, Overview, Page, Queue, Releases, Runners, SmSettings, Tone
 from heinzel_sm._sm import (
     Answer,
     Runner,
@@ -39,14 +43,27 @@ module = Module("sm", "Watch Heinzel releases, merge queue, activity and CI runn
 module.settings(SmSettings)
 
 
+def _keeper(settings: SmSettings) -> Callable[[tuple[str, ...], Answer], None]:
+    """Write each live answer to the snapshot folder; a folder that cannot be written changes nothing."""
+
+    def keep(args: tuple[str, ...], answer: Answer) -> None:
+        with suppress(OSError):
+            _snapshot.save(_snapshot.directory(settings), args, answer.data, answer.problem, answer.read_at)
+
+    return keep
+
+
 class SmService:
-    """One cached sm client per process: phone, Mac and menu bar views share each answer for a minute."""
+    """One cached sm client per process: phone, Mac and menu bar views share each answer for five minutes."""
 
     def __init__(self, settings: SmSettings) -> None:
         """Nothing runs until a view asks; with snapshots, reads come from the producer's files."""
         self.settings = settings
         self.snapshots = _snapshot.Snapshots(settings) if reads_snapshots(settings) else None
-        self.client = SmClient(settings, snapshots=self.snapshots)
+        if self.snapshots is None:  # every answer is kept, so the next start has facts to show at once
+            self.client = SmClient(settings, recall=_snapshot.Snapshots(settings), record=_keeper(settings))
+        else:
+            self.client = SmClient(settings, snapshots=self.snapshots)
 
     def _stale[M: Releases | Queue | Runners | Activity](self, value: M) -> M:
         return cast("M", value.model_copy(update={"stale_minutes": self.settings.stale_minutes}))
@@ -64,8 +81,16 @@ class SmService:
         return self._stale(_read.runners(self.client, self.settings.runner_label))
 
     def activity(self) -> Activity:
-        """Pull request and bead statistics and the 14-day trend."""
+        """Pull request and ticket statistics and the 14-day trend."""
         return self._stale(_read.activity(self.client))
+
+    def overview(self) -> Overview:
+        """The Overview: verdict, three numbers, delivery matrix, runner squares, next and events."""
+        return _overview.build(self.client, self.settings, now())
+
+    def control(self) -> ControlPlane:
+        """The Control Plane: the VM offer per Mac and whether each part answers."""
+        return _control.build(self.client, self.settings, now())
 
 
 def now() -> datetime:
@@ -74,21 +99,26 @@ def now() -> datetime:
 
 
 def reads_snapshots(settings: SmSettings) -> bool:
-    """Snapshots when asked for, or (`auto`) once this Mac runs the producer."""
-    if settings.read_from == "snapshots":
+    """Snapshots when asked for, or (`auto`) once this Mac runs the producer or names the Mac that does."""
+    if settings.read_from == "snapshots" or (settings.read_from == "auto" and settings.snapshot_host):
         return True
     return settings.read_from == "auto" and _snapshot.agent_path().exists()
 
 
 def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run) -> list[str]:
-    """One producer round: every read-only command the cards need, run live, each answer written to its file."""
+    """One producer round: every read-only command the cards need, run live, each answer written to its file.
+
+    A Mac that reads another Mac's snapshots (`snapshot_host`) runs none, even with its agent still installed.
+    """
+    if settings.snapshot_host:
+        return []
     folder = _snapshot.directory(settings)
     written_files: list[str] = []
 
     def record(args: tuple[str, ...], answer: Answer) -> None:
         written_files.append(_snapshot.save(folder, args, answer.data, answer.problem, answer.read_at).name)
 
-    client = SmClient(settings, run=run, background=False, record=record)
+    client = SmClient(settings, run=run, background=False, record=record, reuse=_snapshot.Snapshots(settings))
     reads = (
         lambda: _read.releases(client),
         lambda: _read.queue(client),
@@ -98,12 +128,24 @@ def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run) -> lis
     with ThreadPoolExecutor(max_workers=len(reads)) as pool:
         for future in [pool.submit(read) for read in reads]:
             future.result()
+    _read_release_stages(client, _snapshot.Snapshots(settings))
     return sorted(set(written_files))
+
+
+def _read_release_stages(client: SmClient, files: _snapshot.Snapshots) -> None:
+    """The stages of the newest published releases: the lead time and the release ETA come from them.
+
+    A published release's stages do not change, so one whose file already names its publish is not read again.
+    """
+    for version in _overview.recent_versions(client.read("status", "--activity").data or {}):
+        kept = files.load(("why", version), now())[0]
+        if kept is None or not _overview.published_stage(kept):
+            client.read("why", version)
 
 
 module.service(SmService)
 
-TABS = ("releases", "queue", "activity", "runners", "chat")
+TABS = ("overview", "releases", "queue", "activity", "runners", "events", "control")
 ROUTES = {name: f"/plugins/sm/{name}" for name in TABS}
 """Each tab's page; a Today card's Open button goes to its own tab."""
 
@@ -140,20 +182,103 @@ def runners(service: SmService) -> Runners:
 
 @module.operation(render=lambda value: render(_present.activity_page(value)), audience="everyday")
 def activity(service: SmService) -> Activity:
-    """Show pull requests merged and opened today and this week, open ones by state, and bead flow and backlog."""
+    """Show pull requests merged and opened today and this week, open ones by state, and ticket flow and backlog."""
     return service.activity()
+
+
+def render_overview(value: Overview) -> Table:
+    """The Overview in the terminal: the verdict, the delivery matrix and the sources' freshness."""
+    table = Table("Overview", value.verdict.sentence)
+    for detail in value.verdict.details:
+        table.add_row("Note", detail)
+    for row in value.delivery:
+        cells = [f"next: {row.next.text}"] if row.next else []
+        if row.live and row.live.heading:  # not proven live: say what it is, and why
+            cells.append(f"{row.live.heading.lower()}: {row.live.text} ({row.live.detail})")
+        elif row.live:
+            cells.append(f"live: {row.live.text}")
+        table.add_row(row.product, "; ".join([*cells, row.sub]))
+    for source in value.sources:
+        table.add_row(source.name, f"{source.state}, {source.age}")
+    return table
+
+
+@module.operation(render=render_overview, audience="everyday")
+def overview(service: SmService) -> Overview:
+    """Show what you can use now, the next release, three numbers, the delivery per product and the runners."""
+    return service.overview()
+
+
+@module.operation(name="overview-page", audience="expert")
+def overview_page(service: SmService) -> Overview:
+    """The Overview tab as data."""
+    return service.overview()
+
+
+@module.operation(name="events-page", audience="expert")
+def events_page(service: SmService) -> Overview:
+    """The Events tab as data: releases that went live, newest first."""
+    return service.overview()
+
+
+def render_control(value: ControlPlane) -> Table:
+    """The Control Plane in the terminal: the verdict, each Mac's VM offer and each part."""
+    table = Table("Control Plane", value.verdict.sentence)
+    for offer in value.offers:
+        offered = "unknown" if offer.offered is None else f"{offer.offered} of {offer.most} VMs offered"
+        table.add_row(offer.host, offered + (f" ({offer.note})" if offer.note else ""))
+    for part in value.parts:
+        table.add_row(part.label, part.value)
+    return table
+
+
+@module.operation(render=render_control, audience="everyday")
+def control(service: SmService) -> ControlPlane:
+    """Show the VMs each Mac offers to CI and release jobs, and the driver, queue, release and runner state."""
+    return service.control()
+
+
+@module.operation(name="control-page", audience="expert")
+def control_page(service: SmService) -> ControlPlane:
+    """The Control Plane tab as data."""
+    return service.control()
+
+
+def _line(text: str, tone: Tone = "neutral") -> DetailLine:
+    """One clipped detail line of the footer item."""
+    return DetailLine(text=_present.clip(text, _present.TEXT), tone=tone)
+
+
+@module.status(source="control", name="health", order=650, refresh="1m", slots={"footer": True})
+def health_item(value: ControlPlane) -> StatusItem:
+    """Health, driver, queue and release in one footer item that opens the Steuermaschine page."""
+    wrong = [part for part in value.parts if part.tone in {"warn", "bad"}]
+    lines = [
+        _line(value.verdict.sentence, value.verdict.tone),
+        _line(f"Driver: {value.driver or 'unknown'}"),
+        _line(f"Queue: {value.queue}"),
+        _line(f"Release: {value.release}"),
+        *(
+            DetailLine(text=_present.clip(f"{part.label}: {part.value}", _present.TEXT), tone=part.tone)
+            for part in wrong
+        ),
+    ]
+    return StatusItem(
+        text=f"sm: {len(wrong)} to check" if wrong else "sm: all good",
+        icon="rocket",
+        presentation="icon",
+        tone=value.verdict.tone,
+        detail=lines[:8],
+        effect=Navigate(path=ROUTES["overview"]),
+    )
 
 
 @module.operation(audience="expert")
 def activity_page(service: SmService) -> Page:
     """The Activity tab as data."""
-    return _aged_page(_present.activity_page(value := service.activity()), value.stale_minutes)
-
-
-@module.operation(audience="expert")
-def chat_page() -> Page:
-    """The Chat tab as data: a placeholder."""
-    return _present.chat_page()
+    page = _present.activity_page(value := service.activity())
+    quality = [tile for tile in service.overview().tiles if tile.key == "quality"]
+    return _aged_page(page.model_copy(update={"tiles": quality}), value.stale_minutes)
 
 
 def _aged_page(page: Page, stale_minutes: int) -> Page:
@@ -164,16 +289,16 @@ def _aged_page(page: Page, stale_minutes: int) -> Page:
 def snapshot(settings: SmSettings) -> list[str]:
     """Run one snapshot round: the read-only sm commands, each answer written to the snapshot folder.
 
-    The producer agent runs this once a minute; run it by hand to fill the folder at once.
+    The producer agent runs this every five minutes; run it by hand to fill the folder at once.
     """
     return snapshot_round(settings)
 
 
 @module.operation(name="producer-install", read_only=False, heads={"cli"}, agents="never", audience="expert")
 def producer_install(settings: SmSettings) -> str:
-    """Install the snapshot producer: a launchd agent in your session that runs `hz sm snapshot` once a minute.
+    """Install the snapshot producer: a launchd agent in your session that runs `hz sm snapshot` every five minutes.
 
-    Install it on each Mac, in the session where gh is signed in; every Mac reads its own snapshots.
+    Install it in the session where gh is signed in. One producer is enough: set `sm.snapshot_host` on the other Macs.
     """
     return str(_snapshot.install(settings))
 
@@ -187,19 +312,25 @@ def producer_remove() -> bool:
 @module.operation(audience="expert")
 def releases_page(service: SmService) -> Page:
     """The Releases detail page as data."""
-    return _aged_page(_present.releases_page(value := service.releases()), value.stale_minutes)
+    page = _present.releases_page(value := service.releases())
+    over = service.overview()
+    shown = {"tiles": over.tiles, "delivery": over.delivery, "next": over.next[:1]}
+    return _aged_page(page.model_copy(update=shown), value.stale_minutes)
 
 
 @module.operation(audience="expert")
 def queue_page(service: SmService) -> Page:
     """The Merge queue detail page as data."""
-    return _aged_page(_present.queue_page(value := service.queue()), value.stale_minutes)
+    page = _present.queue_page(value := service.queue())
+    return _aged_page(page.model_copy(update={"next": service.overview().next}), value.stale_minutes)
 
 
 @module.operation(audience="expert")
 def runners_page(service: SmService) -> Page:
     """The Runners detail page as data."""
-    return _aged_page(_present.runners_page(value := service.runners()), value.stale_minutes)
+    page = _present.runners_page(value := service.runners())
+    drawn = None if value.problem else _overview.glance(value.hosts, value.golden_latest)
+    return _aged_page(page.model_copy(update={"runners": drawn}), value.stale_minutes)
 
 
 @module.widget(
@@ -226,17 +357,19 @@ def runners_card(value: Runners) -> GraphicWidget | CardWidget:
     source="activity", name="activity", refresh="5m", order=653, menu_bar="medium", detail=ROUTES["activity"]
 )
 def activity_card(value: Activity) -> GraphicWidget | CardWidget:
-    """Pull requests merged and opened, open ones by state, bead flow today and the oldest P0 or P1."""
+    """Pull requests merged and opened, open ones by state, ticket flow today and the oldest P0 or P1."""
     return _present.aged(_present.activity_widget(value), value.read_at, now(), value.stale_minutes)
 
 
 VIEWS = Path(__file__).parent / "views"
 for _name, _title, _source, _refresh in (
+    ("overview", "Overview", "overview_page", 60),
     ("releases", "Releases", "releases_page", 60),
     ("queue", "Merge queue", "queue_page", 60),
     ("activity", "Activity", "activity_page", 300),
     ("runners", "Runners", "runners_page", 60),
-    ("chat", "Chat", "chat_page", 3600),
+    ("events", "Events", "events_page", 60),
+    ("control", "Control Plane", "control_page", 60),
 ):
     module.view(
         VIEWS,
@@ -246,7 +379,7 @@ for _name, _title, _source, _refresh in (
         slot="page",
         route=ROUTES[_name],
         title=_title,
-        fallback=f"Run hz sm {_name} for the text view." if _name != "chat" else "Chat is not built yet.",
+        fallback=f"Run hz sm {_name} for the text view.",
         refresh=_refresh,
     )
 
@@ -254,7 +387,7 @@ module.nav(
     title="Steuermaschine",
     icon="rocket",
     settings=NavSettings(sections=("sm",), group="computer"),
-    sidebar=Navigate(path=ROUTES["releases"]),
+    sidebar=Navigate(path=ROUTES["overview"]),
     order=650,
 )
 
@@ -269,4 +402,15 @@ def tools(settings: SmSettings) -> list[Check]:
     return [Check(name="sm", status=Status.UP, detail=" ".join(command))]
 
 
-__all__ = ["Activity", "Page", "Queue", "Releases", "Runners", "SmService", "SmSettings", "module"]
+__all__ = [
+    "Activity",
+    "ControlPlane",
+    "Overview",
+    "Page",
+    "Queue",
+    "Releases",
+    "Runners",
+    "SmService",
+    "SmSettings",
+    "module",
+]

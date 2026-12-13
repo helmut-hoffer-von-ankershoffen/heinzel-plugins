@@ -1,4 +1,4 @@
-"""Run the local sm and reuse each read for a minute; every command is read-only.
+"""Run the local sm and reuse each read for five minutes; every command is read-only.
 
 Only the commands in `READ_ONLY` (and `why X.Y.Z`) run, each with `--format json`, sm's own machine output. A failure
 becomes a `Problem` a person can act on: sm or gh missing, gh signed out, sm without a Heinzel project, sm busy or too
@@ -38,6 +38,8 @@ READ_ONLY: frozenset[tuple[str, ...]] = frozenset(
 SLOW: frozenset[tuple[str, ...]] = frozenset({("status", "--activity")})
 """Reads that cost sm GitHub searches across repositories: reused for `stats_cache_seconds`."""
 TIMEOUT_SECONDS = 180
+RECALL_SECONDS = 24 * 60 * 60
+"""How old a kept answer may be and still be shown while the first fresh one is read."""
 BUSY = 75
 """sm's exit code for "wait and run the same command again"."""
 EXTRA_PATH = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin")
@@ -120,15 +122,21 @@ class SmClient:
         background: bool = True,
         snapshots: "Snapshots | None" = None,
         record: Callable[[tuple[str, ...], Answer], object] | None = None,
+        reuse: "Snapshots | None" = None,
+        recall: "Snapshots | None" = None,
     ) -> None:
         """Nothing runs until a command is asked for.
 
         With `snapshots`, reads come from the producer's files; `record` gets every live answer
-        (the producer writes it to a file).
+        (the producer writes it to a file); with `reuse` (the producer), a slow command whose file is still
+        fresh is not run again; with `recall`, a process that just started shows the last answer on file at once
+        (with its own age) and reads a fresh one behind it, instead of making the first view wait for sm.
         """
         self._settings = settings
         self._snapshots = snapshots
         self._record = record
+        self._reuse = reuse
+        self._recall = recall
         self._run = run
         self._clock = clock
         self._background = background
@@ -145,9 +153,13 @@ class SmClient:
         if not allowed(args):
             msg = f"sm {' '.join(args)} is not a read-only command this plugin may run"
             raise ValueError(msg)
+        if self._snapshots is not None:  # a file read is cheap: every view gets the producer's newest answer
+            return self._store(args)
         with self._lock:
             cached = self._answers.get(args)
             gate = self._running.setdefault(args, threading.Lock())
+        if cached is None:
+            cached = self._recalled(args)
         if cached is not None and self._clock() - cached[0] < self._ttl(args):
             return cached[1]
         if cached is not None and self._background:
@@ -160,6 +172,18 @@ class SmClient:
             if cached is not None and self._clock() - cached[0] < self._ttl(args):
                 return cached[1]
             return self._store(args)
+
+    def _recalled(self, args: tuple[str, ...]) -> tuple[float, Answer] | None:
+        """The last good answer on file, already due for a refresh; only where a refresh runs in the background."""
+        if self._recall is None or not self._background:
+            return None
+        now = datetime.now(UTC)
+        data, problem, at = self._recall.load(args, now)
+        if data is None or problem is not None or (now - at).total_seconds() > RECALL_SECONDS:
+            return None
+        cached = (self._clock() - self._ttl(args), Answer(data, None, at))
+        with self._lock:
+            return self._answers.setdefault(args, cached)
 
     def _ttl(self, args: tuple[str, ...]) -> int:
         return self._settings.stats_cache_seconds if args in SLOW else self._settings.cache_seconds
@@ -174,6 +198,8 @@ class SmClient:
         if self._snapshots is not None:
             now = datetime.now(UTC)
             answer = Answer(*self._snapshots.load(args, now))
+        elif (kept := self._recent(args)) is not None:
+            answer = kept
         else:
             answer = self._ask(args)
             if self._record is not None:
@@ -181,6 +207,19 @@ class SmClient:
         with self._lock:
             self._answers[args] = (self._clock(), answer)
         return answer
+
+    def _recent(self, args: tuple[str, ...]) -> Answer | None:
+        """The producer's cadence per command: a good answer on file younger than the command's ttl is not re-read.
+
+        So a slow read (the activity statistics) runs every `stats_cache_seconds`, not in every round.
+        """
+        if self._reuse is None or args not in SLOW:
+            return None
+        now = datetime.now(UTC)
+        data, problem, at = self._reuse.load(args, now)
+        if problem is None and data is not None and (now - at).total_seconds() < self._ttl(args):
+            return Answer(data, None, at)
+        return None
 
     def _ask(self, args: tuple[str, ...]) -> Answer:
         now = datetime.now(UTC)

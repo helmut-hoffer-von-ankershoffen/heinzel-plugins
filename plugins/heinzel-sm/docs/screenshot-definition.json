@@ -4,6 +4,72 @@
   "browser_time": "2026-01-15T10:05:00Z",
   "scenes": [
     {
+      "name": "overview-tab",
+      "surface": "ui",
+      "route": "/plugins/sm/overview",
+      "caption": "The Overview tab: live release, throughput, lead time, quality, events, delivery and runners \u2014 fictional sm answers",
+      "viewport": {
+        "width": 1280,
+        "height": 1920
+      },
+      "steps": [
+        {
+          "action": "wait",
+          "text": "Delivery"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "phone-overview-tab",
+      "surface": "ui",
+      "route": "/plugins/sm/overview",
+      "caption": "The Overview tab on a phone \u2014 fictional sm answers",
+      "viewport": {
+        "width": 390,
+        "height": 1920
+      },
+      "steps": [
+        {
+          "action": "wait",
+          "text": "Delivery"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "control-tab",
+      "surface": "ui",
+      "route": "/plugins/sm/control",
+      "caption": "The Control Plane: the VMs each Mac offers and the state of each part \u2014 fictional sm answers",
+      "viewport": {
+        "width": 1280,
+        "height": 1000
+      },
+      "steps": [
+        {
+          "action": "wait",
+          "text": "VMs offered"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
       "name": "today-sm",
       "surface": "ui",
       "route": "/",
@@ -45,32 +111,10 @@
       ]
     },
     {
-      "name": "phone-activity-tab",
-      "surface": "ui",
-      "route": "/plugins/sm/activity",
-      "caption": "The Activity tab: today, this week and 14 days of merges and closed beads \u2014 fictional sm answers",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
-      "steps": [
-        {
-          "action": "wait",
-          "text": "Last 14 days"
-        },
-        {
-          "action": "click",
-          "role": "button",
-          "name_regex": "^Dismiss Doctor",
-          "optional": true
-        }
-      ]
-    },
-    {
       "name": "runners-tab",
       "surface": "ui",
       "route": "/plugins/sm/runners",
-      "caption": "The Runners tab: speed gain, VM hosts, waits and job history \u2014 fictional sm answers",
+      "caption": "The Runners tab: each Mac's cores, memory, VMs and last 24 hours of slots \u2014 fictional sm answers",
       "steps": [
         {
           "action": "wait",
@@ -82,21 +126,21 @@
           "name_regex": "^Dismiss Doctor",
           "optional": true
         }
-      ]
+      ],
+      "viewport": {
+        "width": 1280,
+        "height": 1500
+      }
     },
     {
-      "name": "phone-queue-page",
+      "name": "phone-runners-tab",
       "surface": "ui",
-      "route": "/plugins/sm/queue",
-      "caption": "Every queued pull request with its reason, main's CI and the advice on a phone \u2014 fictional sm answers",
-      "viewport": {
-        "width": 390,
-        "height": 844
-      },
+      "route": "/plugins/sm/runners",
+      "caption": "The Runners tab on a phone \u2014 fictional sm answers",
       "steps": [
         {
           "action": "wait",
-          "text": "Pull requests"
+          "text": "Speed gain, last 7 days"
         },
         {
           "action": "click",
@@ -104,7 +148,11 @@
           "name_regex": "^Dismiss Doctor",
           "optional": true
         }
-      ]
+      ],
+      "viewport": {
+        "width": 390,
+        "height": 1920
+      }
     },
     {
       "name": "cli-queue",

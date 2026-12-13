@@ -1,4 +1,4 @@
-// The Steuermaschine pages: one route per tab (Releases, Queue, Activity, Runners, Chat), each with its own
+// The Steuermaschine pages: one route per tab (Overview, Releases, Queue, Activity, Runners, Events, Control Plane), each with its own
 // source, and a tab bar drawn here with the SDK's router, so the tabs need nothing from Core beyond ABI 1.
 // Every tab reads the same `Page` data (see _models.py); the plugin writes nothing.
 // Phone first: one column, values wrap instead of being cut, the page owns its scroll.
@@ -10,10 +10,11 @@ const TONES = {
   neutral: {word: "Info", mark: "○", color: "var(--color-muted-foreground)"},
 };
 const TABS = [
-  ["releases", "Releases"], ["queue", "Queue"], ["activity", "Activity"],
-  ["runners", "Runners"], ["chat", "Chat"],
+  ["overview", "Overview"], ["releases", "Releases"], ["queue", "Queue"], ["activity", "Activity"],
+  ["runners", "Runners"], ["events", "Events"], ["control", "Control"],
 ];
 const BASE = "/plugins/sm/";
+const REPO = "https://github.com/helmut-hoffer-von-ankershoffen/steuermaschine";
 const WRAP = {overflowWrap: "anywhere", minWidth: 0};
 const MUTED = {color: "var(--color-muted-foreground)", fontSize: "var(--text-ui-sm, 0.875rem)"};
 const CARD = {
@@ -45,26 +46,16 @@ export default function createView(sdk) {
     };
   }
 
+  // Every tab is visible at any width: on a phone the bar wraps to a second line instead of scrolling tabs away.
   function Tabs({current}) {
     const navigate = useNavigate();
-    const active = React.useRef(null);
-    // On a narrow phone the bar scrolls; the open tab is always brought into view.
-    React.useEffect(() => {
-      const tab = active.current;
-      const bar = tab?.parentElement;
-      if (!tab || !bar) return;
-      // Only the bar scrolls sideways; the page's own scroll position is left alone.
-      if (tab.offsetLeft + tab.offsetWidth > bar.scrollLeft + bar.clientWidth || tab.offsetLeft < bar.scrollLeft) {
-        bar.scrollLeft = Math.max(0, tab.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2);
-      }
-    }, [current]);
-    return h("nav", {"aria-label": "Steuermaschine", style: {position: "relative", display: "flex", gap: "0.25rem", overflowX: "auto",
-      padding: "0 0.75rem", minWidth: 0, scrollbarWidth: "none", borderBottom: "1px solid var(--color-border)"}},
+    return h("nav", {"aria-label": "Steuermaschine", style: {display: "flex", flexWrap: "wrap", gap: "0 0.125rem",
+      padding: "0 0.5rem", minWidth: 0, borderBottom: "1px solid var(--color-border)"}},
       TABS.map(([name, label]) => {
         const isActive = name === current;
-        return h("a", {key: name, href: BASE + name, "aria-current": isActive ? "page" : undefined, ref: isActive ? active : undefined,
+        return h("a", {key: name, href: BASE + name, "aria-current": isActive ? "page" : undefined,
           onClick: (event) => { event.preventDefault(); navigate(BASE + name); },
-          style: {padding: "0.625rem 0.75rem", minHeight: "2.75rem", boxSizing: "border-box", whiteSpace: "nowrap",
+          style: {padding: "0.625rem 0.5rem", minHeight: "2.75rem", boxSizing: "border-box", whiteSpace: "nowrap",
             color: isActive ? "inherit" : "var(--color-muted-foreground)", fontWeight: isActive ? 600 : 400,
             textDecoration: "none", borderBottom: isActive ? "2px solid currentColor" : "2px solid transparent"}}, label);
       }));
@@ -95,9 +86,18 @@ export default function createView(sdk) {
         : h("p", {style: MUTED}, section.empty || "Nothing to show."));
   }
 
+  // The y-axis of a bar chart: its largest value at the top, zero at the bottom.
+  function Axis({top, height, children}) {
+    return h("div", {style: {display: "flex", gap: "0.375rem", marginTop: "0.25rem"}},
+      h("div", {"aria-hidden": "true", style: {display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "flex-end",
+        height, minWidth: "1.75rem", lineHeight: 1, fontSize: "0.7rem", color: "var(--color-muted-foreground)"}},
+        h("span", null, top), h("span", null, "0")),
+      h("div", {style: {flex: "1 1 auto", minWidth: 0}}, children));
+  }
+
   // Bars per day, one small chart per series: readable at 320 px, and `summary` says it in words.
   function Chart({chart}) {
-    const colors = ["var(--color-ok)", "var(--color-primary, var(--color-muted-foreground))"];
+    const colors = ["var(--color-ok)", "var(--color-muted-foreground)"];
     return h("section", {"aria-label": chart.title, style: CARD},
       h("h3", {style: {fontWeight: 600, margin: "0 0 0.25rem"}}, chart.title),
       h("p", {style: {...WRAP, ...MUTED, margin: "0 0 0.5rem"}}, chart.summary),
@@ -107,21 +107,315 @@ export default function createView(sdk) {
         return h("figure", {key: series.name, style: {margin: "0 0 0.75rem"}},
           h("figcaption", {style: {display: "flex", justifyContent: "space-between", ...MUTED}},
             h("span", null, series.name), h("span", null, `${total} in ${series.values.length} days`)),
-          h("div", {role: "img", "aria-label": `${series.name}: ${series.values.join(", ")}`,
-            style: {display: "flex", alignItems: "flex-end", gap: "2px", height: "4rem", marginTop: "0.25rem"}},
+          h(Axis, {top, height: "4rem"}, h("div", {role: "img", "aria-label": `${series.name}: ${series.values.join(", ")}`,
+            style: {display: "flex", alignItems: "flex-end", gap: "2px", height: "4rem"}},
             series.values.map((value, day) => h("div", {key: day, title: `${chart.labels[day]}: ${value}`,
               style: {flex: "1 1 0", minWidth: 0, height: `${Math.max(2, (value / top) * 100)}%`,
-                background: colors[index % colors.length], borderRadius: "2px 2px 0 0", opacity: value ? 1 : 0.3}}))),
+                background: colors[index % colors.length], borderRadius: "2px 2px 0 0", opacity: value ? 1 : 0.3}})))),
           h("div", {"aria-hidden": "true", style: {display: "flex", justifyContent: "space-between", ...MUTED}},
             h("span", null, chart.labels[0]), h("span", null, chart.labels[chart.labels.length - 1])));
       }));
   }
 
-  function Footer({read_at, commands}) {
-    if (!commands.length) return null;
-    return h("p", {style: {...WRAP, ...MUTED}},
-      read_at ? `Read ${new Date(read_at).toLocaleString()} · ` : "",
-      "From ", commands.join(", "), " (read only)");
+  // The Overview: verdict, three numbers, delivery matrix, runner squares, next and events. Read only: nothing here acts.
+  const FACT = {known: "inherit", unknown: "var(--color-warn)", placeholder: "var(--color-muted-foreground)"};
+  const FRESH = {fresh: ["ok", "fresh"], stale: ["warn", "stale"], missing: ["bad", "not read"]};
+  const SQUARE = {
+    busy: {background: "var(--color-foreground)", border: "1px solid var(--color-foreground)"},
+    idle: {background: "color-mix(in srgb, var(--color-foreground) 28%, transparent)", border: "1px solid var(--color-foreground)"},
+    free: {background: "transparent", border: "1px solid var(--color-muted-foreground)"},
+    held: {background: "repeating-linear-gradient(45deg, var(--color-warn) 0 2px, transparent 2px 4px)", border: "1px solid var(--color-warn)"},
+    unknown: {background: "transparent", border: "1px dashed var(--color-muted-foreground)"},
+    host: {background: "color-mix(in srgb, var(--color-muted-foreground) 45%, transparent)", border: "1px solid var(--color-muted-foreground)"},
+  };
+  const STATE_WORD = {busy: "in a job", idle: "VM idle", free: "free", held: "held", unknown: "not known", host: "host"};
+
+  // Unchanging text (definitions, legends) sits behind a button, never in front.
+  function Info({title, children}) {
+    return h("details", {style: {position: "relative", fontWeight: 400}},
+      h("summary", {"aria-label": `What is behind ${title}`, style: {cursor: "pointer", listStyle: "none", ...MUTED, minWidth: "1.75rem", textAlign: "center"}}, "ⓘ"),
+      h("div", {style: {...MUTED, position: "absolute", right: 0, zIndex: 2, width: "min(18rem, 70vw)", margin: "0.25rem 0 0", padding: "0.5rem 0.75rem",
+        background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: "0.5rem"}}, children));
+  }
+
+  function Arrow({to, title}) {
+    const go = useGo();
+    return h("a", {href: to, "aria-label": `${title}: details`, onClick: (e) => { e.preventDefault(); go(to); },
+      style: {marginLeft: "auto", color: "var(--color-muted-foreground)", textDecoration: "none"}}, "↗");
+  }
+
+  function Head({title, to, children}) {
+    return h("h3", {style: {display: "flex", alignItems: "baseline", gap: "0.5rem", fontWeight: 600, margin: "0 0 0.5rem"}},
+      h("span", null, title), children,
+      to ? h(Arrow, {to, title}) : null);
+  }
+
+  function Chips({sources}) {
+    const worst = sources.some((x) => x.state === "missing") ? "missing" : sources.some((x) => x.state === "stale") ? "stale" : "fresh";
+    const [tone] = FRESH[worst];
+    const oldest = sources.map((x) => x.age).sort().pop();
+    const summary = worst === "fresh" ? `All sources fresh, oldest ${oldest}` : `${sources.filter((x) => x.state !== "fresh").length} of ${sources.length} sources not fresh`;
+    return h("details", {style: MUTED},
+      h("summary", {style: {cursor: "pointer", listStyle: "none", display: "inline-block", border: "1px solid var(--color-border)",
+        borderRadius: "999px", padding: "0.125rem 0.625rem", minHeight: "1.5rem"}},
+        h("span", {style: {color: TONES[tone].color}, "aria-hidden": "true"}, TONES[tone].mark), ` ${summary}`),
+      h("div", {role: "list", style: {marginTop: "0.25rem"}}, sources.map((source) => h("div", {key: source.command, role: "listitem", style: WRAP},
+        h("span", {style: {color: TONES[FRESH[source.state][0]].color}, "aria-hidden": "true"}, TONES[FRESH[source.state][0]].mark),
+        ` ${source.name} (${source.command}): ${FRESH[source.state][1]}, ${source.age}${source.problem ? ", " + source.problem : ""}`))));
+  }
+
+  function Bars({slide}) {
+    if (!slide.bars.length) return null;
+    const top = Math.max(1, ...slide.bars);
+    return h("div", null,
+      h("div", {role: "img", "aria-label": `Bars: ${slide.bars.join(", ")}`,
+        style: {display: "flex", alignItems: "flex-end", gap: "1px", height: "3rem", marginTop: "0.5rem"}},
+        slide.bars.map((v, i) => h("div", {key: i, title: String(v), style: {flex: "1 1 0", minWidth: 0, height: `${Math.max(4, (v / top) * 100)}%`,
+          background: "var(--color-ok)", opacity: v ? 1 : 0.25, borderRadius: "1px 1px 0 0"}}))),
+      h("div", {"aria-hidden": "true", style: {display: "flex", justifyContent: "space-between", gap: "0.5rem", ...MUTED}},
+        h("span", null, slide.bar_labels[0]), h("span", null, slide.bar_labels[1])));
+  }
+
+  const FILL = {ok: "var(--color-ok)", warn: "var(--color-warn)", bad: "var(--color-bad)", neutral: "var(--color-muted-foreground)"};
+
+  function Meters({meters}) {
+    if (!meters.length) return null;
+    const top = Math.max(1, ...meters.map((m) => m.value || 0));
+    return h("div", {role: "list", style: {display: "grid", gridTemplateColumns: "minmax(0, 6.5rem) 1fr auto", gap: "0.25rem 0.5rem",
+      alignItems: "center", marginTop: "0.5rem", ...MUTED}},
+      meters.map((m) => [
+        h("span", {key: m.label + "l", role: "listitem", style: WRAP}, m.label),
+        h("span", {key: m.label + "b", "aria-hidden": "true", style: {height: "0.5rem", background: "var(--color-muted)", borderRadius: 2}},
+          h("span", {style: {display: "block", height: "100%", width: `${m.value === null ? 0 : (m.value / top) * 100}%`, background: FILL[m.tone], borderRadius: 2}})),
+        h("span", {key: m.label + "v", style: {whiteSpace: "nowrap"}}, m.text)]));
+  }
+
+  function Marks({marks}) {
+    if (!marks.length) return null;
+    return h("div", {role: "img", "aria-label": marks.map((m) => m.title).join("; "),
+      style: {display: "grid", gridTemplateColumns: "repeat(auto-fill, 0.875rem)", gap: 3, marginTop: "0.5rem"}},
+      marks.map((m, i) => h("span", {key: i, title: m.title, style: {width: "0.875rem", height: "0.875rem", borderRadius: 2,
+        background: m.level ? `color-mix(in srgb, ${FILL[m.tone]} ${25 + m.level * 25}%, transparent)` : "var(--color-muted)"}})));
+  }
+
+  // One view at a time; swipe, or tap a dot. Every view has the same height, so paging never moves the page.
+  function Gallery({tile, range, setRange}) {
+    const view = tile.views.find((v) => v.label === range) || tile.views[0];
+    const [at, setAt] = React.useState(0);
+    const strip = React.useRef(null);
+    const to = (i) => { setAt(i); strip.current?.scrollTo?.({left: i * (strip.current.clientWidth + 16), behavior: "smooth"}); };
+    const tab = {throughput: "releases", lead: "releases", quality: "activity"}[tile.key];
+    return h("section", {"aria-label": tile.title, style: {...CARD, minWidth: 0, display: "flex", flexDirection: "column"}},
+      h("div", {style: {display: "flex", alignItems: "center", gap: "0.375rem", flexWrap: "wrap"}},
+        h("h3", {style: {fontWeight: 600, margin: 0, flex: "1 1 auto"}}, tile.title, " ",
+          h("span", {"aria-live": "polite", style: {...MUTED, fontWeight: 400}}, view.slides[at]?.name)),
+        h(Info, {title: tile.title}, tile.definition),
+        h(Arrow, {to: BASE + tab, title: tile.title})),
+      tile.views.length > 1 ? h("div", {role: "group", "aria-label": `${tile.title} range`, style: {display: "flex", gap: "0.375rem", marginTop: "0.25rem"}},
+        tile.views.map((v) => h("button", {key: v.label, type: "button", "aria-pressed": v.label === view.label, onClick: () => setRange(v.label),
+          style: {...MUTED, whiteSpace: "nowrap", minHeight: "1.75rem", padding: "0 0.5rem", borderRadius: "999px", cursor: "pointer", color: "inherit",
+            background: v.label === view.label ? "var(--color-muted)" : "transparent", border: "1px solid var(--color-border)"}}, v.label))) : null,
+      h("div", {ref: strip, tabIndex: 0, "aria-label": `${tile.title} views, swipe or use the dots`,
+        onScroll: (e) => { const w = e.target.clientWidth; if (w) setAt(Math.round(e.target.scrollLeft / (w + 16))); },
+        style: {display: "flex", overflowX: "auto", scrollSnapType: "x mandatory", scrollbarWidth: "none", gap: "1rem", flex: "1 1 auto"}},
+        view.slides.map((slide) => h("div", {key: slide.name, role: "group", "aria-label": slide.name,
+          style: {flex: "0 0 100%", minWidth: 0, scrollSnapAlign: "start"}},
+          h("p", {style: {fontSize: "1.25rem", fontWeight: 650, margin: "0.25rem 0", color: FACT[slide.state], ...WRAP}}, slide.value),
+          h(Bars, {slide}), h(Meters, {meters: slide.meters}), h(Marks, {marks: slide.marks}),
+          slide.lines.map((line, i) => h("p", {key: i, style: {...WRAP, ...MUTED, margin: "0.375rem 0 0"}}, line))))),
+      h("div", {role: "group", "aria-label": `${tile.title} views`, style: {display: "flex", justifyContent: "center"}},
+        view.slides.map((slide, i) => h("button", {key: slide.name, type: "button", "aria-pressed": i === at, "aria-label": slide.name, title: slide.name,
+          onClick: () => to(i), style: {width: "1.75rem", height: "1.75rem", border: 0, background: "none", cursor: "pointer", padding: 0, color: "inherit"}},
+          h("span", {"aria-hidden": "true", style: {display: "inline-block", width: 8, height: 8, borderRadius: 4, background: "currentColor", opacity: i === at ? 1 : 0.3}})))));
+  }
+
+  function Galleries({tiles}) {
+    const [range, setRange] = React.useState("7 d");
+    return h("div", {style: {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(17rem, 100%), 1fr))", gap: "0.75rem"}},
+      tiles.map((tile) => h(Gallery, {key: tile.key, tile, range, setRange})));
+  }
+
+  function Cellv({cell}) {
+    return h("div", {style: {...WRAP, color: FACT[cell.state]}},
+      h("div", {style: {fontWeight: 600, color: cell.state === "known" && cell.tone !== "neutral" ? TONES[cell.tone].color : undefined}},
+        cell.state === "placeholder" ? h("span", {style: {fontWeight: 400, fontStyle: "italic"}}, cell.text) : cell.text),
+      cell.detail ? h("div", {style: {...MUTED, fontWeight: 400}}, cell.detail) : null);
+  }
+
+  function Delivery({rows}) {
+    const go = useGo();
+    return h("div", {role: "list", "aria-label": "Delivery per product"},
+      rows.map((row) => {
+        const cells = [["Next release", row.next], ["Live", row.live]].filter(([, cell]) => cell);
+        return h("div", {key: row.product, role: "listitem", style: {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(10rem, 1fr))",
+          gap: "0.25rem 0.75rem", padding: "0.5rem 0", borderTop: "1px solid var(--color-border)"}},
+          h("div", null, h("div", {style: {fontWeight: 600}}, row.product), h("div", {style: MUTED}, row.sub)),
+          cells.map(([label, cell]) => h("div", {key: label},
+            h("div", {style: {...MUTED, fontSize: "0.7rem"}}, cell.heading || label), h(Cellv, {cell}))),
+          row.pulls.length ? h("ul", {"aria-label": `${row.product}: pull requests on their way`,
+            style: {...MUTED, gridColumn: "1 / -1", listStyle: "none", margin: 0, padding: 0}},
+            row.pulls.map((pull) => h("li", {key: pull.label, style: {display: "flex", gap: "0.5rem", minWidth: 0}},
+              h("span", {style: {flex: "0 0 6.5rem"}}, pull.state),
+              pull.href ? h("a", {href: pull.href, onClick: (e) => { e.preventDefault(); go(pull.href); }, style: {...WRAP, color: "inherit"}}, pull.label)
+                : h("span", {style: WRAP}, pull.label))),
+            row.more ? h("li", null, `+${row.more} more`) : null) : null);
+      }));
+  }
+
+  function Squares({boxes, size}) {
+    return h("div", {style: {display: "flex", flexWrap: "wrap", gap: "0.5rem"}},
+      boxes.map((box) => h("div", {key: box.name, title: `${box.name}: ${STATE_WORD[box.state]}${box.caption ? ", " + box.caption : ""}`,
+        style: {border: "1px solid var(--color-border)", borderRadius: "0.375rem", padding: "0.25rem", minWidth: 0}},
+        h("div", {style: {display: "grid", gridTemplateColumns: `repeat(${Math.min(4, box.squares)}, ${size}px)`, gap: "2px"}},
+          Array.from({length: box.squares}, (_, i) => h("span", {key: i, "aria-hidden": "true", style: {width: size, height: size, borderRadius: 2, ...SQUARE[box.state]}}))),
+        h("div", {style: {...MUTED, fontSize: "0.7rem", marginTop: "0.125rem"}}, box.name))));
+  }
+
+  // Memory is a bar in GB, never squares: a square means one core.
+  function Memory({host}) {
+    if (!host.memory.length) return h("span", {style: MUTED}, "size not reported");
+    return h("div", {style: {minWidth: 0}},
+      h("div", {role: "img", "aria-label": `Memory: ${host.memory_total}; ` + host.memory.map((m) => `${m.name} ${m.gb} GB ${STATE_WORD[m.state]}`).join(", "),
+        style: {display: "flex", gap: 2, height: "1.5rem", maxWidth: "32rem"}},
+        host.memory.map((m) => h("div", {key: m.name, title: `${m.name}: ${m.gb} GB, ${STATE_WORD[m.state]}`,
+          style: {flex: `${m.gb} 1 0`, minWidth: 0, borderRadius: 3, overflow: "hidden", boxSizing: "border-box", display: "flex", alignItems: "center",
+            justifyContent: "center", ...SQUARE[m.state]}},
+          h("span", {style: {fontSize: "0.7rem", whiteSpace: "nowrap", background: "var(--color-card)", borderRadius: 3, padding: "0 0.25rem"}},
+            `${Math.round(m.gb * 10) / 10} GB`)))),
+      h("div", {style: {...MUTED, fontSize: "0.75rem", marginTop: "0.125rem"}}, host.memory_total));
+  }
+
+  const SERIES = [["available", "var(--color-muted-foreground)", 0.18, "VM slots open"],
+    ["used", "var(--color-ok)", 0.45, "VMs up"], ["busy", "var(--color-ok)", 1, "VMs in a job"]];
+
+  // VM slots over the last 24 h: the frame is what was open for a job, the light area VMs up, the dark one VMs in a job.
+  function History({host, end}) {
+    const points = host.history;
+    if (!points.length) return h("p", {style: {...MUTED, margin: "0.25rem 0 0"}}, "No history yet: this Mac or this sm does not report it.");
+    const span = 96, top = Math.max(1, ...points.map((p) => p.slots));
+    const first = end - span * 900e3;
+    const bars = points.map((p) => ({x: Math.floor((Date.parse(p.at) - first) / 900e3), p})).filter((b) => b.x >= 0 && b.x <= span);
+    const mean = (key) => bars.length ? (bars.reduce((a, b) => a + b.p[key], 0) / bars.length).toFixed(1) : "0";
+    const summary = `Average of ${mean("available")} slots open: ${mean("used")} VMs up, ${mean("busy")} in a job.`;
+    const rect = (key, fill, opacity) => bars.map((b) => h("rect", {key: key + b.x, x: b.x, width: 0.9, y: top - b.p[key], height: b.p[key], fill, opacity},
+      h("title", null, `${clock(b.p.at)}: ${b.p.available} open, ${b.p.used} up, ${b.p.busy} busy`)));
+    return h("figure", {style: {margin: "0.5rem 0 0"}},
+      h(Axis, {top, height: "4rem"}, h("svg", {viewBox: `0 0 ${span + 1} ${top}`, preserveAspectRatio: "none", role: "img", "aria-label": `${host.name}, last 24 h. ${summary}`,
+        style: {width: "100%", height: "4rem", display: "block", borderBottom: "1px solid var(--color-border)"}},
+        SERIES.map(([key, fill, opacity]) => rect(key, fill, opacity)))),
+      h("div", {"aria-hidden": "true", style: {display: "flex", justifyContent: "space-between", ...MUTED}},
+        h("span", null, clock(first)), h("span", null, clock(first + 43200e3)), h("span", null, "now")),
+      h("div", {style: {display: "flex", flexWrap: "wrap", gap: "0.25rem 0.75rem", ...MUTED}},
+        SERIES.map(([key, fill, opacity, label]) => h("span", {key, style: {display: "inline-flex", alignItems: "center", gap: "0.25rem"}},
+          h("span", {"aria-hidden": "true", style: {width: 10, height: 10, borderRadius: 2, display: "inline-block", background: fill, opacity}}), label))),
+      h("figcaption", {style: {...WRAP, ...MUTED}}, summary));
+  }
+
+  function Runners({glance, detail, end}) {
+    const size = 12;
+    return h("div", null,
+      glance.line ? h("p", {style: {...WRAP, margin: "0 0 0.5rem"}}, glance.line) : null,
+      glance.hosts.map((host) => h("div", {key: host.name, role: "group", "aria-label": host.summary,
+        style: {borderTop: "1px solid var(--color-border)", padding: "0.5rem 0"}},
+        h("div", {style: {display: "flex", flexWrap: "wrap", gap: "0 0.5rem", alignItems: "baseline"}},
+          h("strong", null, host.name), h("span", {style: {color: TONES[host.tone].color}}, `${TONES[host.tone].mark} ${host.word}`),
+          h("span", {style: MUTED}, host.role),
+          host.image ? h("span", {style: host.behind ? {...WRAP, color: TONES.warn.color} : {...WRAP, ...MUTED}}, host.behind ? `${TONES.warn.mark} ${host.image}` : host.image) : null,
+          host.reason ? h("span", {style: {...WRAP, ...MUTED}}, host.reason) : null),
+        h("div", {style: {display: "grid", gridTemplateColumns: "4.5rem minmax(0, 1fr)", gap: "0.375rem 0.5rem", marginTop: "0.25rem", alignItems: "start"}},
+          h("span", {style: MUTED}, "cores"), host.cores.length ? h(Squares, {boxes: host.cores, size}) : h("span", {style: MUTED}, "size not reported"),
+          h("span", {style: MUTED}, "memory"), h(Memory, {host})),
+        detail ? h("div", {role: "list", "aria-label": `${host.name} VMs`}, host.vms.map((vm) => h("div", {key: vm.name, role: "listitem",
+          style: {display: "flex", flexWrap: "wrap", gap: "0 0.5rem", paddingTop: "0.25rem"}},
+          h("strong", {style: {flex: "0 0 3.5rem"}}, vm.name), h("span", {style: {...WRAP, flex: "1 1 10rem"}}, `${STATE_WORD[vm.state]}: ${vm.text}`),
+          vm.detail ? h("span", {style: {...WRAP, ...MUTED, flexBasis: "100%", paddingLeft: "4rem"}}, vm.detail) : null))) : null,
+        detail ? h(History, {host, end}) : null)));
+  }
+
+  function Legend({caption}) {
+    return h(React.Fragment, null,
+      h("div", {style: {display: "flex", flexWrap: "wrap", gap: "0.25rem 0.75rem"}},
+        Object.keys(SQUARE).map((state) => h("span", {key: state, style: {display: "inline-flex", alignItems: "center", gap: "0.25rem"}},
+          h("span", {"aria-hidden": "true", style: {width: 10, height: 10, borderRadius: 2, display: "inline-block", ...SQUARE[state]}}), STATE_WORD[state]))),
+      h("p", {style: {...WRAP, margin: "0.25rem 0 0"}}, caption));
+  }
+
+  function EventList({events}) {
+    const go = useGo();
+    if (!events.length) return h("p", {style: MUTED}, "No events to show.");
+    return h("div", {role: "list"}, events.map((event, i) => {
+      const when = new Date(event.at).toLocaleString([], {weekday: "short", hour: "2-digit", minute: "2-digit"});
+      const body = [h("span", {key: "w", style: {...MUTED, minWidth: "6rem"}}, when),
+        h("span", {key: "t", style: {color: TONES[event.tone].color}}, `${TONES[event.tone].mark} `), h("span", {key: "x", style: WRAP}, event.text)];
+      const style = {display: "flex", gap: "0.5rem", padding: "0.25rem 0", color: "inherit", textDecoration: "none"};
+      return h("div", {key: i, role: "listitem"}, event.href
+        ? h("a", {href: event.href, onClick: (e) => { e.preventDefault(); go(event.href); }, style}, body)
+        : h("div", {style}, body));
+    }));
+  }
+
+  function clock(value) {
+    return new Date(value).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hour12: false});
+  }
+
+  // What is next, each with when: the clock time and how long from now.
+  function NextTable({rows}) {
+    const go = useGo();
+    const when = (eta) => {
+      if (!eta) return ["—", "no ETA"];
+      const at = new Date(eta), left = Math.round((at - Date.now()) / 60000);
+      const day = at.toDateString() === new Date().toDateString() ? "" : at.toLocaleDateString([], {weekday: "short"}) + " ";
+      const rest = left < 1 ? "now" : left < 60 ? `in ${left} min` : `in ${Math.floor(left / 60)} h ${left % 60} min`;
+      return [`≈ ${day}${clock(eta)}`, rest];
+    };
+    return h("table", {style: {width: "100%", borderCollapse: "collapse", textAlign: "left"}},
+      h("thead", null, h("tr", {style: MUTED}, h("th", {scope: "col", style: {fontWeight: 400, width: "7rem"}}, "ETA"), h("th", {scope: "col", style: {fontWeight: 400}}, "What"))),
+      h("tbody", null, rows.map((row, i) => { const [at, left] = when(row.eta); return h("tr", {key: i, style: {borderTop: "1px solid var(--color-border)", verticalAlign: "top"}},
+        h("td", {style: {padding: "0.375rem 0.5rem 0.375rem 0"}}, h("div", {style: {fontWeight: 600, whiteSpace: "nowrap", ...(row.eta ? {} : MUTED)}}, at), h("div", {style: MUTED}, left)),
+        h("td", {style: {...WRAP, padding: "0.375rem 0"}},
+          h("a", {href: row.href, onClick: (e) => { e.preventDefault(); go(row.href); }, style: {color: "inherit", textDecoration: "none"}},
+            h("strong", null, row.label), ` · ${row.value}`),
+          row.detail ? h("div", {style: {...WRAP, ...MUTED, color: row.tone === "neutral" ? MUTED.color : TONES[row.tone].color}}, row.detail) : null)); })));
+  }
+
+  function OverviewBody({page}) {
+    const v = page.verdict;
+    return h(React.Fragment, null,
+      h("div", {style: {...CARD, display: "flex", flexDirection: "column", gap: "0.375rem"}},
+        h("p", {role: "status", style: {...WRAP, fontSize: "1.125rem", fontWeight: 600, margin: 0}}, h(Tone, {tone: v.tone}), " ", v.sentence),
+        v.details.map((d, i) => h("p", {key: i, style: {...WRAP, ...MUTED, margin: 0}}, d)),
+        h(Chips, {sources: page.sources})),
+      h("section", {"aria-label": "Delivery", style: CARD}, h(Head, {title: "Delivery", to: BASE + "releases"}), h(Delivery, {rows: page.delivery})),
+      h(Galleries, {tiles: page.tiles}),
+      h("section", {"aria-label": "Next", style: CARD}, h(Head, {title: "Next"}), h(NextTable, {rows: page.next})),
+      h("section", {"aria-label": "Events", style: CARD}, h(Head, {title: "Events", to: BASE + "events"}), h(EventList, {events: page.events.slice(0, 8)})),
+      h("section", {"aria-label": "Runners", style: CARD}, h(Head, {title: "Runners", to: BASE + "runners"},
+        h(Info, {title: "Runners"}, h(Legend, {caption: page.runners.caption}))), h(Runners, {glance: page.runners})));
+  }
+
+  function EventsBody({page}) {
+    return h("section", {"aria-label": "Events", style: CARD}, h(Head, {title: "Events"}), h(EventList, {events: page.events}));
+  }
+
+  function ControlBody({page}) {
+    const v = page.verdict;
+    return h(React.Fragment, null,
+      h("div", {style: {...CARD, display: "flex", flexDirection: "column", gap: "0.375rem"}},
+        h("p", {role: "status", style: {...WRAP, fontSize: "1.125rem", fontWeight: 600, margin: 0}}, h(Tone, {tone: v.tone}), " ", v.sentence),
+        h(Chips, {sources: page.sources})),
+      h("section", {"aria-label": "VMs offered", style: CARD},
+        h(Head, {title: "VMs offered", to: BASE + "runners"},
+          h(Info, {title: "VMs offered"}, "What each Mac offers to CI and release jobs; macOS allows two VMs per Mac. "
+            + "Read only until sm has a command to change it.")),
+        page.offers.map((offer) => h("div", {key: offer.host, style: {display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.25rem 0.75rem",
+          padding: "0.5rem 0", borderTop: "1px solid var(--color-border)"}},
+          h("strong", {style: {flex: "1 1 6rem"}}, offer.host),
+          h("span", {style: {fontWeight: 650, fontSize: "1.25rem", whiteSpace: "nowrap"}},
+            offer.offered === null ? "?" : `${offer.offered} of ${offer.most}`),
+          offer.note ? h("span", {style: {...WRAP, ...MUTED, flexBasis: "100%", color: offer.tone === "neutral" ? MUTED.color : TONES[offer.tone].color}}, offer.note) : null)),
+        h("p", {style: {...WRAP, margin: "0.5rem 0 0", fontWeight: 600}}, page.consequence)),
+      h("section", {"aria-label": "Parts", style: CARD}, h(Head, {title: "Parts"}),
+        h("div", {role: "list"}, page.parts.map((row, i) => h(Row, {key: i, row})))));
   }
 
   function PageBody({page}) {
@@ -131,24 +425,41 @@ export default function createView(sdk) {
           h(Tone, {tone: page.tone}), " ", page.headline),
         page.summary ? h("p", {style: {...WRAP, ...MUTED, margin: 0}}, page.summary) : null,
         page.problem?.fix ? h("p", {style: {...WRAP, margin: 0}}, page.problem.fix) : null),
+      page.runners ? h("section", {"aria-label": "Macs", style: CARD},
+        h(Head, {title: "Macs, VMs and the last 24 h"}, h(Info, {title: "Macs"}, h(Legend, {caption: page.runners.caption}),
+          "Chart, per quarter hour: grey is the slots open for a job, light green VMs up, dark green VMs in a job.")),
+        h(Runners, {glance: page.runners, detail: true, end: Date.parse(page.read_at) || Date.now()})) : null,
+      page.next?.length ? h("section", {"aria-label": "Next", style: CARD}, h(Head, {title: "Next"}), h(NextTable, {rows: page.next})) : null,
+      page.tiles?.length ? h(Galleries, {tiles: page.tiles}) : null,
+      page.delivery?.length ? h("section", {"aria-label": "Delivery", style: CARD}, h(Head, {title: "Delivery"}), h(Delivery, {rows: page.delivery})) : null,
       page.chart ? h(Chart, {chart: page.chart}) : null,
-      page.sections.map((section) => h(Section, {key: section.title, section})),
-      h(Footer, {read_at: page.read_at, commands: page.commands}));
+      page.sections.filter((section) => !(page.runners?.hosts.length && section.title === "VMs"))
+        .map((section) => h(Section, {key: section.title, section})));
   }
 
   return function SmPage({data, loading, flowing}) {
     const location = useLocation();
-    const tab = location.pathname.slice(BASE.length).split("/")[0] || "releases";
+    const tab = location.pathname.slice(BASE.length).split("/")[0] || "overview";
     const title = (TABS.find(([name]) => name === tab) || [tab, "Steuermaschine"])[1];
     const top = React.useRef(null);
     // The app keeps its scroll position across routes; a tab opens at its top.
     React.useEffect(() => { top.current?.scrollIntoView?.({block: "start"}); }, [tab, location.search]);
     let body;
     if (!data) body = h("p", {role: "status", style: MUTED}, loading ? "Asking sm…" : "No answer from sm yet.");
+    else if (tab === "overview" && data.verdict) body = h(OverviewBody, {page: data});
+    else if (tab === "events" && data.verdict) body = h(EventsBody, {page: data});
+    else if (tab === "control" && data.verdict) body = h(ControlBody, {page: data});
     else body = h(PageBody, {page: data});
     return h("section", {ref: top, "aria-label": `Steuermaschine: ${title}`,
       style: flowing ? {} : {display: "flex", flexDirection: "column", height: "100%", minHeight: 0}},
-      h("div", {style: {padding: "0.75rem 0.75rem 0"}}, h(sdk.PaneTitle, null, "Steuermaschine")),
+      h("div", {style: {padding: "0.75rem 0.75rem 0", display: "flex", alignItems: "center", gap: "0.5rem"}},
+        h("div", {style: {flex: "1 1 auto", minWidth: 0}}, h(sdk.PaneTitle, null, "Steuermaschine")),
+        data?.plugin_version ? h("span", {style: {...MUTED, whiteSpace: "nowrap"}, title: "Version of the heinzel-sm plugin"}, `heinzel-sm ${data.plugin_version}`) : null,
+        h("a", {href: REPO, "aria-label": "Steuermaschine on GitHub", title: "Steuermaschine on GitHub",
+          onClick: (e) => { e.preventDefault(); (sdk.openLink || ((url) => window.open(url, "_blank", "noopener")))(REPO); },
+          style: {color: "var(--color-muted-foreground)", display: "inline-flex", minWidth: "2.75rem", minHeight: "2.75rem", alignItems: "center", justifyContent: "center"}},
+          h("svg", {width: 20, height: 20, viewBox: "0 0 16 16", fill: "currentColor", "aria-hidden": "true"},
+            h("path", {d: "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"})))),
       h(Tabs, {current: tab}),
       h("div", {style: {display: "flex", flexDirection: "column", gap: "0.75rem", padding: "0.75rem",
         paddingBottom: "calc(0.75rem + var(--hz-viewport-safe-bottom, 0px))", minHeight: 0, minWidth: 0,

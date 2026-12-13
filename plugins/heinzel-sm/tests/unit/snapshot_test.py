@@ -89,6 +89,24 @@ def test_a_round_writes_every_read_and_the_cards_read_the_same_from_files(settin
     assert reader_run.sm_calls() == []  # no sm ran for any of them
 
 
+def test_a_round_reads_the_stages_of_published_releases_once(settings):
+    class Published(FakeRun):
+        def __call__(self, command, **options):
+            if command[-2:] == ["why", "1.3.0"]:
+                stages = [{"name": "tag and release", "end": "2026-01-02T09:00:00Z"}]
+                return subprocess.CompletedProcess(command, 0, json.dumps({"stages": stages}), "")
+            done = super().__call__(command, **options)
+            if command[-2:] == ["status", "--activity"]:
+                rows = [{"repo": "example-org/heinzel", "tag": "v1.3.0", "published_at": "2026-01-02T09:00:00Z"}]
+                done.stdout = json.dumps({"releases": rows})
+            return done
+
+    run = Published()
+    assert "why-1.3.0.json" in snapshot_round(settings, run=run)
+    again = Published()
+    assert "why-1.3.0.json" not in snapshot_round(settings, run=again)
+
+
 def test_which_macs_read_snapshots(tmp_path, monkeypatch):
     monkeypatch.setattr(_snapshot, "agent_path", lambda home=None: tmp_path / "agent.plist")
     assert reads_snapshots(SmSettings(read_from="snapshots"))
@@ -106,7 +124,7 @@ def test_the_agent_runs_a_round_every_minute_and_on_refresh(tmp_path):
     plist = _snapshot.agent(settings, ["/opt/hz/python", "-m", "heinzel", "sm", "snapshot"])
     assert plist["Label"] == "app.heinzel.sm.snapshots"
     assert plist["ProgramArguments"][-2:] == ["sm", "snapshot"]
-    assert (plist["StartInterval"], plist["RunAtLoad"]) == (60, True)
+    assert (plist["StartInterval"], plist["RunAtLoad"]) == (300, True)
     assert plist["WatchPaths"] == [str(tmp_path / "s" / "refresh")]
 
 
@@ -167,3 +185,93 @@ def test_a_stale_page_says_so_first():
         "Stale: these facts are from 7 min ago; the snapshot producer may have stopped. Main is green."
     )
     assert aged_page(page, NOW, 10) is page
+
+
+@pytest.mark.parametrize("kind", ["timeout", "busy"])
+def test_a_transient_problem_keeps_the_last_good_answer_and_records_the_problem(settings, kind):
+    folder = _snapshot.directory(settings)
+    _snapshot.save(folder, ("why", "1.4.3"), {"stages": []}, None, NOW)
+    later = NOW + timedelta(minutes=4)
+    problem = Problem(kind=kind, message="sm why 1.4.3 gave no answer within 180 s.")
+    path = _snapshot.save(folder, ("why", "1.4.3"), None, problem, later)
+    document = json.loads(path.read_text())
+    assert document["last_error"] == {"at": later.isoformat(), "problem": problem.model_dump()}
+    assert local(settings).load(("why", "1.4.3"), later) == ({"stages": []}, None, NOW)  # true facts, honestly aged
+
+
+def test_a_lasting_problem_or_no_earlier_answer_is_written_as_the_problem(settings):
+    folder = _snapshot.directory(settings)
+    timeout = Problem(kind="timeout", message="slow")
+    _snapshot.save(folder, ("why", "main"), None, timeout, NOW)
+    assert local(settings).load(("why", "main"), NOW) == (None, timeout, NOW)
+    _snapshot.save(folder, ("why",), {"queue": None}, None, NOW)
+    signed_out = Problem(kind="signed-out", message="The GitHub CLI (gh) is signed out on this Mac.")
+    _snapshot.save(folder, ("why",), None, signed_out, NOW)
+    assert local(settings).load(("why",), NOW) == (None, signed_out, NOW)
+
+
+def test_a_view_in_snapshot_mode_reads_the_newest_file_every_time(settings):
+    folder = _snapshot.directory(settings)
+    reader = SmClient(settings, run=FakeRun(), snapshots=local(settings))  # background, as in the app
+    _snapshot.save(folder, ("why",), {"n": 1}, None, NOW)
+    assert reader.read("why").data == {"n": 1}
+    _snapshot.save(folder, ("why",), {"n": 2}, None, NOW + timedelta(seconds=5))
+    assert reader.read("why").data == {"n": 2}
+
+
+def test_the_producer_runs_the_slow_statistics_only_when_their_file_is_older_than_their_cadence(settings):
+    snapshot_round(settings, run=FakeRun())
+    run = FakeRun()
+    snapshot_round(settings, run=run)
+    assert ["status", "--activity"] not in run.sm_calls()
+    assert ["status", "--runners"] in run.sm_calls()  # every other read runs in every round
+    path = _snapshot.directory(settings) / "status-activity.json"
+    document = json.loads(path.read_text())
+    old = datetime.now(UTC) - timedelta(seconds=settings.stats_cache_seconds + 1)
+    path.write_text(json.dumps(document | {"generated_at": old.isoformat()}))
+    run = FakeRun()
+    snapshot_round(settings, run=run)
+    assert ["status", "--activity"] in run.sm_calls()
+
+
+def over_ssh(settings, *answers):
+    calls, ticks = [], [0.0]
+    pending = list(answers)
+
+    def run(line, **_):
+        calls.append(line)
+        code, text = pending.pop(0)
+        return subprocess.CompletedProcess(line, code, text, "")
+
+    remote = settings.model_copy(update={"snapshot_host": "build-mac", "snapshot_dir": "~/Library/Caches/heinzel-sm"})
+    return Snapshots(remote, run=run, clock=lambda: ticks[0]), calls, ticks
+
+
+def test_a_mac_reads_another_macs_snapshot_over_ssh_and_keeps_it_while_that_mac_is_away(settings):
+    text = _snapshot.save(_snapshot.directory(settings), ("why",), {"queue": None}, None, NOW).read_text()
+    snapshots, calls, ticks = over_ssh(settings, (0, text), (255, ""))
+    assert snapshots.load(("why",), NOW) == ({"queue": None}, None, NOW)
+    assert calls[0][-2:] == ["build-mac", "cat -- Library/Caches/heinzel-sm/why.json"]
+    snapshots.load(("why",), NOW)  # within a minute: no second connection
+    assert len(calls) == 1
+    ticks[0] = 61.0
+    assert snapshots.load(("why",), NOW) == ({"queue": None}, None, NOW)  # its old time: it ages into stale
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize(("code", "kind"), [(255, "failed"), (1, "no-snapshot")])
+def test_without_a_snapshot_from_the_other_mac_the_card_says_why(settings, code, kind):
+    data, problem, _ = over_ssh(settings, (code, ""))[0].load(("why",), NOW)
+    assert data is None
+    assert (problem.kind, "build-mac" in problem.message) == (kind, True)
+
+
+def test_a_mac_that_reads_another_mac_runs_no_round(settings):
+    remote = settings.model_copy(update={"snapshot_host": "build-mac"})
+    assert reads_snapshots(remote)
+    assert snapshot_round(remote, run=FakeRun()) == []
+
+
+def test_a_host_that_ssh_would_read_as_an_option_is_refused():
+    with pytest.raises(ValueError, match="snapshot_host"):
+        SmSettings(snapshot_host="-oProxyCommand=x")
