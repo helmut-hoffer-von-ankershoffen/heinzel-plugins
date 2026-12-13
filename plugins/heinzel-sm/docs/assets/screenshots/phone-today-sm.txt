@@ -64,7 +64,7 @@ P0 0 · P1 3
 
 Nothing needs you right now. Ask anything below.
 
-v0.9.87
+v0.9.89
 Updates, off
 0
 System health, warning

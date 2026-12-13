@@ -1,0 +1,257 @@
+{
+ "due": "due 2026-12-15 15:30 Europe/Berlin",
+ "read_at": "2026-06-10T10:00:00Z",
+ "merged_7d": 12,
+ "unknown": [],
+ "goals": [
+  {
+   "key": "g1",
+   "label": "G1",
+   "title": "request to RC published (signed for Mac and iOS TestFlight)",
+   "unit": "min",
+   "target": 30.0,
+   "stretch": 20.0,
+   "latest": 41.0,
+   "median5": 28.0,
+   "median10": 28.0,
+   "n": 2,
+   "met": true,
+   "stretch_met": false,
+   "due": "2026-12-15 15:30",
+   "due_at": "2026-12-15T15:30:00+01:00",
+   "samples": [
+    {
+     "id": "v1.4.3",
+     "start": "2026-06-10T09:00:00Z",
+     "end": "2026-06-10T09:41:00Z",
+     "minutes": 41.0,
+     "value": null,
+     "complete": true,
+     "note": ""
+    },
+    {
+     "id": "v1.4.2",
+     "start": "2026-06-09T09:00:00Z",
+     "end": "2026-06-09T09:28:00Z",
+     "minutes": 28.0,
+     "value": null,
+     "complete": true,
+     "note": ""
+    },
+    {
+     "id": "v1.4.1",
+     "start": "2026-06-08T09:00:00Z",
+     "end": "2026-06-08T09:25:00Z",
+     "minutes": 25.0,
+     "value": null,
+     "complete": false,
+     "note": "waiting for TestFlight"
+    }
+   ],
+   "notes": [
+    "request time not measured yet: the clock starts when the release pull request opens, not when the ticket is created"
+   ],
+   "window_24h": [],
+   "window_1h": []
+  },
+  {
+   "key": "g2",
+   "label": "G2",
+   "title": "plugin merge to installable (wheel on PyPI)",
+   "unit": "min",
+   "target": 10.0,
+   "stretch": null,
+   "latest": 6.0,
+   "median5": 6.0,
+   "median10": 6.0,
+   "n": 1,
+   "met": true,
+   "stretch_met": null,
+   "due": "2026-12-15 15:30",
+   "due_at": "2026-12-15T15:30:00+01:00",
+   "samples": [
+    {
+     "id": "heinzel-demo 0.2.0 (#9)",
+     "start": "2026-06-10T08:00:00Z",
+     "end": "2026-06-10T08:06:00Z",
+     "minutes": 6.0,
+     "value": null,
+     "complete": true,
+     "note": ""
+    }
+   ],
+   "notes": [],
+   "window_24h": [],
+   "window_1h": []
+  },
+  {
+   "key": "g3",
+   "label": "G3",
+   "title": "VM utilization (VM-minutes in a job / VM-minutes up)",
+   "unit": "%",
+   "target": 70.0,
+   "stretch": null,
+   "latest": 48.5,
+   "median5": 30.2,
+   "median10": 34.0,
+   "n": 2,
+   "met": false,
+   "stretch_met": null,
+   "due": "2026-12-15 15:30",
+   "due_at": "2026-12-15T15:30:00+01:00",
+   "samples": [
+    {
+     "id": "hour Wed 10:00",
+     "start": "2026-06-10T08:00:00Z",
+     "end": "2026-06-10T09:00:00Z",
+     "minutes": 200.0,
+     "value": 55.0,
+     "complete": true,
+     "note": "110.0 of 200.0 VM-minutes in a job"
+    }
+   ],
+   "notes": [
+    "working hours 07:00-23:00 Europe/Berlin only"
+   ],
+   "window_24h": [
+    {
+     "host": "alpha",
+     "up_minutes": 800.0,
+     "job_minutes": 550.0,
+     "utilization": 68.8,
+     "idle_core_minutes": 1000.0
+    },
+    {
+     "host": "total",
+     "up_minutes": 1600.0,
+     "job_minutes": 776.0,
+     "utilization": 48.5,
+     "idle_core_minutes": 3296.0
+    }
+   ],
+   "window_1h": [
+    {
+     "host": "total",
+     "up_minutes": 100.0,
+     "job_minutes": 42.0,
+     "utilization": 42.0,
+     "idle_core_minutes": 232.0
+    }
+   ]
+  }
+ ],
+ "metrics": [
+  {
+   "key": "lead",
+   "label": "1",
+   "title": "request to RC published (median of last 10)",
+   "unit": "min",
+   "better": "lower",
+   "value": 54.6,
+   "week": 54.6,
+   "target": 20.0,
+   "n": 10,
+   "met": false,
+   "trend": "flat",
+   "stages": [
+    {
+     "name": "CI",
+     "minutes": 37.5
+    },
+    {
+     "name": "wait for merge",
+     "minutes": 0.8
+    },
+    {
+     "name": "merge to published",
+     "minutes": 8.1
+    }
+   ],
+   "not_measured": [
+    "PyPI upload",
+    "TestFlight upload"
+   ],
+   "note": "10 of the last 10 releases have a release pull request"
+  },
+  {
+   "key": "open_to_merge",
+   "label": "2",
+   "title": "PR open to merge (24 h median)",
+   "unit": "min",
+   "better": "lower",
+   "value": 33.4,
+   "week": 55.6,
+   "target": 15.0,
+   "n": 31,
+   "met": false,
+   "trend": "better",
+   "stages": [],
+   "not_measured": [],
+   "note": ""
+  },
+  {
+   "key": "green_to_merged",
+   "label": "3",
+   "title": "green to merged (24 h median)",
+   "unit": "min",
+   "better": "lower",
+   "value": 3.9,
+   "week": 5.7,
+   "target": 2.0,
+   "n": 23,
+   "met": false,
+   "trend": "better",
+   "stages": [],
+   "not_measured": [],
+   "note": ""
+  },
+  {
+   "key": "ci_runs",
+   "label": "4",
+   "title": "CI runs per merged PR (24 h mean)",
+   "unit": "runs",
+   "better": "lower",
+   "value": 1.0,
+   "week": 1.0,
+   "target": 1.3,
+   "n": 24,
+   "met": true,
+   "trend": "flat",
+   "stages": [],
+   "not_measured": [],
+   "note": "a lower bound"
+  },
+  {
+   "key": "merged_per_day",
+   "label": "5",
+   "title": "merged PRs per 24 h",
+   "unit": "per day",
+   "better": "higher",
+   "value": 31.0,
+   "week": 21.7,
+   "target": 30.0,
+   "n": 31,
+   "met": true,
+   "trend": "better",
+   "stages": [],
+   "not_measured": [],
+   "note": ""
+  },
+  {
+   "key": "rcs_per_day",
+   "label": "5b",
+   "title": "RCs per 24 h",
+   "unit": "per day",
+   "better": "higher",
+   "value": 5.0,
+   "week": 2.4,
+   "target": 8.0,
+   "n": 5,
+   "met": false,
+   "trend": "better",
+   "stages": [],
+   "not_measured": [],
+   "note": ""
+  }
+ ]
+}

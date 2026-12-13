@@ -124,6 +124,7 @@ def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run) -> lis
         lambda: _read.queue(client),
         lambda: _read.runners(client, settings.runner_label),
         lambda: _read.activity(client),
+        lambda: client.read("status", "--metrics"),
     )
     with ThreadPoolExecutor(max_workers=len(reads)) as pool:
         for future in [pool.submit(read) for read in reads]:
@@ -253,14 +254,19 @@ def _line(text: str, tone: Tone = "neutral") -> DetailLine:
 def health_item(value: ControlPlane) -> StatusItem:
     """Health, driver, queue and release in one footer item that opens the Steuermaschine page."""
     wrong = [part for part in value.parts if part.tone in {"warn", "bad"}]
+    shown = {"Merge queue", "Release"}  # said by their own lines below, so not again among the parts that need a look
+    tones: dict[str, Tone] = {part.label: part.tone for part in value.parts}
+    queue_tone, release_tone = tones.get("Merge queue", "neutral"), tones.get("Release", "neutral")
     lines = [
+        *(_line(f"{row.label}: {row.value}", row.tone) for row in value.cards),
         _line(value.verdict.sentence, value.verdict.tone),
         _line(f"Driver: {value.driver or 'unknown'}"),
-        _line(f"Queue: {value.queue}"),
-        _line(f"Release: {value.release}"),
+        _line(f"Queue: {value.queue}", queue_tone),
+        _line(f"Release: {value.release}", release_tone),
         *(
             DetailLine(text=_present.clip(f"{part.label}: {part.value}", _present.TEXT), tone=part.tone)
             for part in wrong
+            if part.label not in shown
         ),
     ]
     return StatusItem(
@@ -268,7 +274,7 @@ def health_item(value: ControlPlane) -> StatusItem:
         icon="rocket",
         presentation="icon",
         tone=value.verdict.tone,
-        detail=lines[:8],
+        detail=lines[:10],
         effect=Navigate(path=ROUTES["overview"]),
     )
 

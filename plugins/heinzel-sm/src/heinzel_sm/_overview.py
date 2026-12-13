@@ -107,6 +107,11 @@ def _published(releases: Reading) -> str:
     return str(dict_of(releases.data.get("state")).get("published") or releases.data.get("published") or "")
 
 
+def published_version(releases: Reading) -> str:
+    """The newest published Core version, as `sm release` says it."""
+    return _published(releases)
+
+
 def core_next(why: Reading) -> tuple[str, str, Tone]:
     """What is expected next for Core: `(headline, detail, tone)`, from `sm why`."""
     if not why.usable:
@@ -620,14 +625,22 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
     stages = _fetch_stages(client, recent) if recent else {}
     readings = (releases, why, queue, tickets, runners)
     main = client.read("why", "main")
+    goals = Reading(
+        "Goals and metrics",
+        "sm status --metrics",
+        client.read("status", "--metrics"),
+        now,
+        settings.stats_cache_seconds / MINUTE + settings.stale_minutes,
+    )
     cut = _cut_median(releases, tickets, stages)
     return Overview(
         verdict=_verdict(releases, why, queue, main, now),
         sources=[reading.source for reading in readings],
         tiles=[
-            _metrics.throughput(tickets, now),
-            _metrics.lead(tickets, stages, now),
+            _metrics.throughput(tickets, now, goals),
+            _metrics.lead(tickets, stages, now, goals),
             _metrics.quality(releases, tickets, rows),
+            _metrics.acceleration(goals),
         ],
         delivery=_delivery(releases, why, queue, tickets, now),
         runners=_runners(runners),

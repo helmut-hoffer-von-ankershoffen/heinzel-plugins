@@ -17,6 +17,7 @@ from heinzel_sm._models import (
     PageRow,
     SmSettings,
     Source,
+    Tile,
     Tone,
     Verdict,
     VmOffer,
@@ -39,6 +40,18 @@ def _queue_state(queue: Reading, main_green: bool) -> tuple[str, Tone]:
         first = str(cast("list[object]", blockers)[0])
         return f"blocked: {_overview.plain_blocker(first, main_green)}", "warn"
     return _overview.queue_words(queue) or "nothing queued", "ok"
+
+
+CARD_KEYS = ("throughput", "lead", "quality")
+"""The Overview cards whose headline the footer pane shows, in this order."""
+
+
+def _card(tile: Tile) -> PageRow:
+    """The headline of one Overview card: its first view's first slide, the very value the card shows (one source)."""
+    slide = tile.views[0].slides[0]
+    meter = next((m for m in slide.meters if m.tone in {"ok", "warn", "bad"}), None)
+    tone: Tone = "warn" if slide.state in {"unknown", "placeholder"} else meter.tone if meter else "neutral"
+    return PageRow(label=tile.title, value=slide.value, tone=tone, href=tile.key)
 
 
 def _hosts(data: dict[str, object]) -> list[Host]:
@@ -133,7 +146,14 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane
     headline = _overview.core_next(why)[0]
     version = _overview.core_live(releases)[0]
     gap = proof_gap(releases.data) if version else None
-    if version:
+    published = _overview.published_version(releases) if releases.usable else ""
+    if version and published and published != version:
+        live = (
+            f"Core published {published}, live {version}"
+            if gap is None
+            else f"Core published {published}, running {version}, {proof_words(gap)}"
+        )
+    elif version:
         live = f"Core {version} live" if gap is None else f"Core {version} running, {proof_words(gap)}"
     elif releases.usable:
         live = f"Core {_overview.NOT_RECORDED}"
@@ -146,6 +166,8 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane
     hosts = _hosts(runners.data) if runners.usable else []
     latest = newest_image(hosts, str(runners.data.get("golden_latest") or ""))
     offers = [_offer(host) for host in hosts]
+    cards = [_card(tile) for tile in _overview.build(client, settings, now).tiles if tile.key in CARD_KEYS]
+    cards.sort(key=lambda row: CARD_KEYS.index(row.href or ""))
     parts = [
         _data_part(sources),
         PageRow(label="Driver", value=driver or "unknown", tone="ok" if driver else "warn"),
@@ -164,6 +186,7 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane
         consequence=consequence + shared,
         parts=parts,
         driver=driver,
+        cards=cards,
         queue=queued,
         release=release,
         sources=sources,
