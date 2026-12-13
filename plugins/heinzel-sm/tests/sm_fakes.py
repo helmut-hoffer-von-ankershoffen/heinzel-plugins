@@ -13,6 +13,7 @@ ANSWERS = {
     ("why", "main"): "why-main.json",
     ("status", "--runners"): "runners.json",
     ("status", "--activity"): "activity.json",
+    ("status", "--metrics"): "metrics.json",
 }
 FAKE_SM = """#!{python}
 import json, pathlib, sys

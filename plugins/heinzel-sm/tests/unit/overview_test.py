@@ -19,6 +19,7 @@ FILES = {
     ("queue", "list"): "overview-queue.json",
     ("status", "--activity"): "overview-activity.json",
     ("status", "--runners"): "overview-runners.json",
+    ("status", "--metrics"): "overview-metrics.json",
     ("why", "1.4.3"): "overview-stages.json",
 }
 
@@ -83,7 +84,7 @@ def test_a_failed_why_makes_the_release_state_unknown_but_keeps_the_live_version
 
 def test_throughput_counts_published_releases_not_only_those_this_mac_saw():
     page = build()
-    assert [s.name for s in tile(page, "throughput").views[0].slides] == ["Calendar", "Timeline", "By product"]
+    assert [s.name for s in tile(page, "throughput").views[0].slides] == ["Calendar", "Timeline", "By product", "G3"]
     by_product = slide(page, "throughput", "By product")
     assert [(m.label, m.text) for m in by_product.meters] == [("Core", "3"), ("sm", "1"), ("Plugins", "1")]
     assert by_product.value == "5 releases"  # the app mirror release is not one
@@ -120,7 +121,7 @@ def test_a_cut_release_list_starts_the_range_where_it_reaches_and_says_so():
     for name in ("Calendar", "Timeline", "By product"):
         month = slide(page, "throughput", name, "30 d")
         assert month.lines == [f"99 published in 8 days, history read from {since}"]
-    assert slide(page, "throughput", "Calendar", "30 d").value == "12.1 releases/day"
+    assert slide(page, "throughput", "Calendar", "30 d").value == "12.1 releases/day, 12 in 24 h"
     assert slide(page, "throughput", "Timeline", "90 d").bar_labels[0] == since
 
 
@@ -155,7 +156,14 @@ def test_by_stage_is_empty_when_no_release_stages_are_read():
 
 def test_lead_time_is_merge_to_the_next_release_of_the_product():
     page = build()
-    assert [s.name for s in tile(page, "lead").views[0].slides] == ["Now", "Per release", "By stage", "By lane"]
+    assert [s.name for s in tile(page, "lead").views[0].slides] == [
+        "Now",
+        "Per release",
+        "By stage",
+        "By lane",
+        "G1",
+        "G2",
+    ]
     now = slide(page, "lead", "Now")
     assert now.value == "30 min merge to release"  # 30 min each: #55 to 1.4.4, sm #2 to 0.3.0
     assert now.lines == ["2 merged pull requests, 1 wait for a release"]
@@ -178,7 +186,7 @@ def test_the_galleries_say_what_is_missing():
 def test_quality_counts_bugs_under_one_rule_and_accepted_releases():
     page = build()
     bugs = slide(page, "quality", "Bugs")
-    assert bugs.value == "7 open bugs"
+    assert bugs.value == "7 open tickets, 7 bugs"
     assert any("3 of 4" in line for line in bugs.lines)
     assert [m.tone for m in slide(page, "quality", "Accepted").marks] == ["ok", "bad", "ok", "ok"]
     assert slide(page, "quality", "Tickets closed").value == "5 closed in 2 days"
@@ -458,14 +466,19 @@ def test_the_footer_item_is_one_line_with_health_driver_queue_and_release():
     assert (item.presentation, item.icon) == ("icon", "rocket")
     assert item.tone == "bad"
     assert item.effect.path == ROUTES["overview"]
-    assert [line.text.split(":")[0] for line in item.detail[1:4]] == ["Driver", "Queue", "Release"]
-    assert len(item.detail) <= 8
+    assert [line.text.split(":")[0] for line in item.detail[:3]] == [
+        "Throughput",
+        "Lead time",
+        "Quality",
+    ]  # the Overview cards' headlines
+    assert [line.text.split(":")[0] for line in item.detail[4:7]] == ["Driver", "Queue", "Release"]
+    assert len(item.detail) <= 10
 
 
 def test_many_problems_still_fit_the_footer_item():
     page = control(broken={("release",), ("why",), ("queue", "list"), ("status", "--activity")})
     item = health_item(page)
-    assert len(item.detail) <= 8
+    assert len(item.detail) <= 10
     assert render_control(page).row_count == len(page.offers) + len(page.parts)
 
 
@@ -500,3 +513,60 @@ def test_every_tab_has_at_least_what_its_overview_card_shows():
     assert runners.hosts == over.runners.hosts
     assert runners.line == over.runners.line
     assert [t.key for t in heinzel_sm.activity_page(service).tiles] == ["quality"]
+
+
+def test_the_footer_headlines_are_the_overview_cards_own_and_no_part_is_said_twice():
+    page = control()
+    cards = {tile.title: tile.views[0].slides[0].value for tile in _overview.build(Stub(), SmSettings(), NOW).tiles}
+    assert [(row.label, row.value) for row in page.cards] == [
+        (name, cards[name]) for name in ("Throughput", "Lead time", "Quality")
+    ]
+    texts = [line.text.split(":")[0] for line in health_item(page).detail]
+    assert texts.count("Queue") == 1
+    assert "Merge queue" not in texts
+    assert texts.count("Release") == 1
+
+
+def test_the_release_line_says_published_and_live_when_they_differ():
+    class Newer(Stub):
+        def read(self, *args):
+            answer = super().read(*args)
+            if args == ("release",):
+                data = {**answer.data, "published": "9.9.9"}
+                return Answer(data, None, answer.read_at)
+            return answer
+
+    assert "published 9.9.9" in _control.build(Newer(), SmSettings(), NOW).release
+
+
+def test_the_goals_sit_in_the_lead_and_throughput_cards_with_target_and_samples():
+    page = build()
+    g1, g2 = slide(page, "lead", "G1"), slide(page, "lead", "G2")
+    assert g1.value.startswith("met: 41 min")
+    assert [m.label for m in g1.meters] == [
+        "Latest",
+        "Median of 5",
+        "Median of 10",
+        "Target",
+        "Stretch",
+    ]
+    assert g1.meters[3].text == "at most 30 min"
+    assert g1.meters[4].text == "at most 20 min"
+    assert len(g1.marks) == 3
+    assert any("v1.4.1" in line and "waiting for TestFlight" in line for line in g1.lines)
+    assert g2.meters[3].text == "at most 10 min"
+    assert g2.marks[0].tone == "ok"
+    g3 = slide(page, "throughput", "G3")
+    assert g3.value.startswith("not met: 48 %")
+    assert g3.meters[3].text == "at least 70 %"
+    assert any("alpha" in line for line in g3.lines)
+    assert _metrics.LEAD_TARGET_MINUTES == 30
+    assert next(s.name for s in tile(page, "acceleration").views[0].slides).startswith("request to RC published")
+    assert slide(page, "acceleration", "PR open to merge (24 h median)").meters[0].tone == "bad"
+
+
+def test_without_sm_status_metrics_each_goal_says_unknown_and_the_cards_still_build():
+    page = build(broken={("status", "--metrics")})
+    assert slide(page, "lead", "G1").state == "unknown"
+    assert slide(page, "throughput", "G3").state == "unknown"
+    assert tile(page, "acceleration").views[0].slides[0].state == "unknown"

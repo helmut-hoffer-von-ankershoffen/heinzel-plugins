@@ -52,11 +52,11 @@ Throughput Calendar
 30 d
 90 d
 
-1.6 releases/day
+1.6 releases/day, 3 in 24 h
 
 11 published in 7 days
 
-1.6 releases/day
+1.6 releases/day, 3 in 24 h
 
 8 Jan
 15 Jan
@@ -74,6 +74,27 @@ Plugins
 
 11 published in 7 days
 
+not met: 48 %, median of 5 30 %
+
+Latest
+48 %
+Median of 5
+30 %
+Median of 10
+34 %
+Target
+at least 70 %
+
+not met; due 2026-12-15 15:30
+
+working hours 07:00-23:00 Europe/Berlin only
+
+alpha: 69 % of 800 VM-min up, 1000 idle core-min in 24 h
+
+total: 48 % of 1600 VM-min up, 3296 idle core-min in 24 h
+
+hour Wed 10:00: 55 %, 06-10T08:00 to 06-10T09:00 (110.0 of 200.0 VM-minutes in a job)
+
 Lead time Now
 ⓘ
 ↗
@@ -86,7 +107,7 @@ Lead time Now
 Median
 4 h
 Target
-1 h
+30 min
 
 6 merged pull requests
 
@@ -120,11 +141,50 @@ sm
 4 h
 Plugins
 not measured
+
+met: 41 min, median of 5 28 min
+
+Latest
+41 min
+Median of 5
+28 min
+Median of 10
+28 min
+Target
+at most 30 min
+Stretch
+at most 20 min
+
+met; due 2026-12-15 15:30
+
+request time not measured yet: the clock starts when the release pull request opens, not when the ticket is created
+
+v1.4.3: 41 min, 06-10T09:00 to 06-10T09:41
+
+v1.4.2: 28 min, 06-09T09:00 to 06-09T09:28
+
+v1.4.1: 25 min, 06-08T09:00 to 06-08T09:25 (waiting for TestFlight)
+
+met: 6 min, median of 5 6 min
+
+Latest
+6 min
+Median of 5
+6 min
+Median of 10
+6 min
+Target
+at most 10 min
+
+met; due 2026-12-15 15:30
+
+heinzel-demo 0.2.0 (#9): 6 min, 06-10T08:00 to 06-10T08:06
+
 Quality Bugs
 ⓘ
 ↗
 
-8 open bugs
+26 open tickets, 8 bugs
 
 P0
 0
@@ -135,7 +195,7 @@ P2
 P3
 9
 
-Bars: all 26 open tickets by priority, not only bugs.
+Bars: all 26 open tickets by priority; 8 of them are bugs.
 
 Releases accepted: 2 of 3.
 
@@ -147,6 +207,84 @@ The last 4 Core releases, oldest first.
 
 01-02
 01-15
+Acceleration request to RC published (median of last 10)
+ⓘ
+↗
+
+55 min
+
+Now
+55 min
+7 days
+55 min
+Target
+20 min
+
+7 days: 55 min; trend: flat; target at most 20 min; 10 samples
+
+Median per stage: CI 38 min, wait for merge 1 min, merge to published 8 min
+
+Not measured yet: PyPI upload; TestFlight upload
+
+10 of the last 10 releases have a release pull request
+
+33 min
+
+Now
+33 min
+7 days
+56 min
+Target
+15 min
+
+7 days: 56 min; trend: better; target at most 15 min; 31 samples
+
+4 min
+
+Now
+4 min
+7 days
+6 min
+Target
+2 min
+
+7 days: 6 min; trend: better; target at most 2 min; 23 samples
+
+1.0 runs
+
+Now
+1.0 runs
+7 days
+1.0 runs
+Target
+1.3 runs
+
+7 days: 1.0 runs; trend: flat; target at most 1.3 runs; 24 samples
+
+a lower bound
+
+31.0 per day
+
+Now
+31.0 per day
+7 days
+21.7 per day
+Target
+30.0 per day
+
+7 days: 21.7 per day; trend: better; target at least 30.0 per day; 31 samples
+
+5.0 per day
+
+Now
+5.0 per day
+7 days
+2.4 per day
+Target
+8.0 per day
+
+7 days: 2.4 per day; trend: better; target at least 8.0 per day; 5 samples
+
 Next
 ETA	What
 
@@ -238,7 +376,7 @@ memory
 7 GB
 18 GB
 0 GB of 32 GB reserved by VMs
-v0.9.87
+v0.9.89
 Updates, off
 0
 System health, warning

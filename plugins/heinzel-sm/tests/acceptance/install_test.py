@@ -30,6 +30,8 @@ def hz(tmp_path, fake_sm):
     env["HZ_SYSTEM_CREDENTIAL__BACKEND"] = "environment"
     env["HZ_SYSTEM_DAEMON__UNIT_DIR"] = str(root / "units")
     env["HZ_SM__EXECUTABLE"] = str(fake_sm)
+    env["HZ_SM__READ_FROM"] = "sm"  # not this Mac's snapshot files
+    env["HZ_SM__SNAPSHOT_DIR"] = str(root / "snapshots")  # nor its kept answers (`~/Library/Caches/heinzel-sm`)
     env.pop("VIRTUAL_ENV", None)
     uv = shutil.which("uv")
     assert uv, "uv is not on PATH: https://docs.astral.sh/uv/"
