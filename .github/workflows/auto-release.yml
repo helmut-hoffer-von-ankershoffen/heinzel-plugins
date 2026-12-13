@@ -2,12 +2,13 @@ name: Release bumped plugins
 
 # Release every plugin whose version has no tag yet and is not on PyPI yet, so a version bump is published when it
 # merges and app composition never finds a version that was never released (ADR 0114; owner decision 2026-11-22: CI
-# publishes on merge). Each release goes through the reviewed Release one plugin workflow (trusted publishing, which
-# checks, builds and tests the exact tree again). Publishers serialize on the verified version tag.
+# publishes on merge). Each release goes through the reviewed Release one plugin workflow (trusted publishing,
+# provenance; without a tested run it checks, builds and tests the exact tree again). Publishers serialize on the verified version tag.
 #
 # Two triggers, one proof per plugin (scripts/release_proof.py):
 #   push to main   release at once when the merged pull request's own CI run tested this exact tree and its jobs for
-#                  the plugin passed (no second full CI run on the same tree; merge to PyPI in about 5 minutes);
+#                  the plugin passed (no second full CI run on the same tree). The release then promotes the wheel
+#                  and sdist that run built and tested, after a build of this commit equals them by sha256;
 #   Plugin CI end  otherwise, after main's own CI run: green, or at least green for the plugin's own jobs, so a failure
 #                  in shared tooling no longer blocks a plugin whose tree it did not touch (heinzel-sm 0.3.0).
 
@@ -75,6 +76,10 @@ jobs:
               continue
             fi
             echo "$tag: $verdict"
+            tested=()
+            if [[ "$verdict" =~ ^proven\ run=([0-9]+)$ ]]; then
+              tested=(-f tested_run="${BASH_REMATCH[1]}") # promote the bytes that run tested, by sha256
+            fi
             running="$(gh run list --workflow release.yml --limit 50 --json displayTitle,status,conclusion,headSha --jq "[.[] | select(.displayTitle == \"Release $plugin\" and (.status != \"completed\" or (.conclusion == \"success\" and .headSha == \"$GREEN_SHA\")))] | length")"
             if [ "$running" != 0 ]; then
               echo "$tag: a release run is under way or done for this commit."
@@ -86,5 +91,5 @@ jobs:
               git merge-base --is-ancestor "$revision" "$GREEN_SHA"
               recovery=(-f resume_tag="$tag" -f expected_tag_revision="$revision")
             fi
-            gh workflow run release.yml --ref main -f plugin="$plugin" -f publish=true -f expected_sha="$GREEN_SHA" -f expected_tag="$tag" "${recovery[@]}"
+            gh workflow run release.yml --ref main -f plugin="$plugin" -f publish=true -f expected_sha="$GREEN_SHA" -f expected_tag="$tag" "${recovery[@]}" "${tested[@]}"
           done <<< "$plugins"

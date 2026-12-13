@@ -75,11 +75,13 @@ def tree_download(tree):
 
 
 def prove(api, tree=TREE, plugin="heinzel-sm"):
-    return proof.prove_pull_request(REPO, SHA, plugin, TREE, api, tree_download(tree))
+    reason, run_id = proof.prove_pull_request(REPO, SHA, plugin, TREE, api, tree_download(tree))
+    assert (reason is None) == (run_id is not None)  # a run is named only when it proves the commit
+    return reason
 
 
-def test_the_squash_of_a_green_up_to_date_pull_request_is_proven():
-    assert prove(answers()) is None
+def test_the_squash_of_a_green_up_to_date_pull_request_is_proven_and_names_its_run():
+    assert proof.prove_pull_request(REPO, SHA, "heinzel-sm", TREE, answers(), tree_download(TREE)) == (None, 7)
 
 
 @pytest.mark.parametrize(
@@ -114,7 +116,7 @@ def test_the_newest_attempt_of_the_head_decides():
         seen.append(run_id)
         (directory / proof.TREE_FILE).write_text(TREE)
 
-    assert proof.prove_pull_request(REPO, SHA, "heinzel-sm", TREE, answers(runs=[older, newer]), download) is None
+    assert proof.prove_pull_request(REPO, SHA, "heinzel-sm", TREE, answers(runs=[older, newer]), download) == (None, 2)
     assert seen == [2]
 
 
@@ -157,6 +159,8 @@ def test_the_command_reports_and_exits(monkeypatch, capsys):
     )
     assert proof.main(["pr", SHA, "heinzel-sm"], api=api) == 1
     assert "not proven" in capsys.readouterr().out
+    assert proof.main(["pr", SHA, "heinzel-sm"], api=answers(), download=tree_download(TREE)) == 0
+    assert capsys.readouterr().out == "proven run=7\n"
     assert proof.main(["main", "9", "heinzel-sm"], api=lambda path: main_run("success")) == 0
     assert capsys.readouterr().out == "proven\n"
     assert proof.main(["nonsense"]) == 2

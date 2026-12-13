@@ -84,6 +84,30 @@ def test_auto_release_runs_only_trusted_code_for_main_and_proves_each_plugin():
     assert "continue" in run.split("release_proof.py")[1].split("gh workflow run")[0]
 
 
+def test_a_proven_release_promotes_the_tested_bytes_and_otherwise_tests_again():
+    auto = yaml.safe_load((ROOT / ".github/workflows/auto-release.yml").read_text())["jobs"]["release"]["steps"][-1]
+    assert "tested=(-f tested_run=" in auto["run"] and '"${tested[@]}"' in auto["run"]
+    workflow = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
+    assert workflow[True]["workflow_dispatch"]["inputs"]["tested_run"]["type"] == "string"
+    build = workflow["jobs"]["build"]
+    assert build["permissions"]["pull-requests"] == "read" and build["permissions"]["actions"] == "read"
+    steps = {step.get("id"): step for step in build["steps"]}
+    promote = steps["promote"]
+    assert promote["if"] == "inputs.tested_run != '' && inputs.resume_tag == ''"
+    assert "CONFIDENTIAL_TERMS" not in promote["env"]
+    run = promote["run"]
+    # the run is proven again here, its artifact is compared by sha256 with a build of this commit, else fall back
+    assert run.index("release_proof.py pr") < run.index("gh run download") < run.index("hz-plugin promote-release")
+    assert '!= "proven run=$TESTED_RUN"' in run and 'echo "promoted=true"' in run and "rm -rf release-dist" in run
+    for fallback in ("core", "verify"):
+        assert steps[fallback]["if"] == "inputs.resume_tag == '' && steps.promote.outputs.promoted != 'true'"
+    assert "steps.promote.outputs.tag" in build["outputs"]["tag"]
+    ids = [step.get("id") for step in build["steps"]]
+    attest = next(i for i, step in enumerate(build["steps"]) if "attest-build-provenance" in step.get("uses", ""))
+    assert ids.index("promote") < ids.index("verify") < attest  # provenance covers the promoted bytes too
+    assert workflow["jobs"]["publish"]["environment"] == "pypi"  # trusted publishing unchanged
+
+
 def test_pull_request_ci_records_the_tree_that_release_on_merge_compares():
     plan = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]["plan"]["steps"]
     record = next(step for step in plan if step.get("name") == "Record the tested tree")
@@ -152,42 +176,42 @@ def test_confidential_terms_are_scoped_to_real_gallery_and_policy_steps():
     assert "sonar-ratings" in jobs["ok"]["needs"]
 
 
-def test_fresh_plugin_publication_scans_the_private_gallery_in_the_build_before_any_plugin_code_runs():
+def test_fresh_plugin_publication_requires_an_isolated_private_gallery_job_at_its_exact_sha():
     workflow = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
     jobs = workflow["jobs"]
-    assert "private-gallery" not in jobs  # folded into the build: one runner start less on the critical path
     keys = {"CONFIDENTIAL_TERMS", "CONFIDENTIAL_TERMS_FILE"}
     assert not keys.intersection(workflow.get("env", {}))
     scoped = []
     for name, job in jobs.items():
         assert not keys.intersection(job.get("env", {}))
-        for index, step in enumerate(job.get("steps", [])):
+        for step in job.get("steps", []):
             if keys.intersection(step.get("env", {})):
-                scoped.append((name, index, step))
-    [(name, index, scan)] = scoped  # the private terms reach exactly one step
-    assert (name, scan["id"]) == ("build", "scan")
+                scoped.append((name, step))
+    [(name, scan)] = scoped
+    assert (name, scan["id"]) == ("private-gallery", "scan")
     assert scan["env"]["CONFIDENTIAL_TERMS"] == "${{ secrets.CONFIDENTIAL_TERMS }}"
     assert scan["env"]["CONFIDENTIALITY_REQUIRED"] == "true"
-    assert scan["if"] == "inputs.publish && inputs.resume_tag == ''"
-    assert jobs["build"]["if"] == "${{ !inputs.publish || github.ref == 'refs/heads/main' }}"
-    steps = jobs["build"]["steps"]
-    assert steps[index - 1]["run"] == "uv sync --frozen --no-build --no-install-project --group tooling"
-    assert steps[index - 1]["if"] == scan["if"]
+    assert jobs[name]["if"] == "inputs.publish && inputs.resume_tag == '' && github.ref == 'refs/heads/main'"
+    assert jobs[name]["permissions"] == {"contents": "read"}
+    assert jobs[name]["outputs"] == {"source": "${{ steps.scan.outputs.source }}"}
+    assert jobs[name]["steps"][-2]["run"] == "uv sync --frozen --no-build --no-install-project --group tooling"
+    assert jobs[name]["steps"][-1] == scan
     assert ".venv/bin/python - <<" in scan["run"]
-    checkout = steps[0]
-    assert checkout["uses"].startswith("actions/checkout@")
-    assert checkout["with"] == {"ref": "${{ github.sha }}", "persist-credentials": False}
-    # nothing that builds, tests or uploads runs before the scan; the verified build runs after it
-    ids = [step.get("id") for step in steps]
-    assert ids.index("scan") < ids.index("core") < ids.index("verify")
-    assert not any("hz-plugin" in step.get("run", "") for step in steps[:index])
-    verify = next(step for step in steps if step.get("id") == "verify")
+    for job in ("private-gallery", "build"):
+        checkout = jobs[job]["steps"][0]
+        assert checkout["uses"].startswith("actions/checkout@")
+        assert checkout["with"] == {"ref": "${{ github.sha }}", "persist-credentials": False}
+    assert jobs["build"]["needs"] == "private-gallery"
+    assert " ".join(jobs["build"]["if"].split()) == (
+        "${{ !cancelled() && (!inputs.publish || github.ref == 'refs/heads/main') && ( "
+        "(inputs.publish && inputs.resume_tag == '' && needs.private-gallery.result == 'success' && "
+        "needs.private-gallery.outputs.source == github.sha) || "
+        "((!inputs.publish || inputs.resume_tag != '') && needs.private-gallery.result == 'skipped') ) }}"
+    )
+    verify = next(step for step in jobs["build"]["steps"] if step.get("id") == "verify")
     assert verify["env"]["CONFIDENTIALITY_REQUIRED"] == "false"
     assert 'hz-plugin verify-release "$PLUGIN" --core "$CORE" --output release-dist' in verify["run"]
     assert jobs["publish"]["needs"] == jobs["github-publish"]["needs"] == "build"
-    assert jobs["publish"]["environment"] == "pypi"  # trusted publishing and provenance are unchanged
-    assert jobs["build"]["permissions"]["attestations"] == "write"
-    assert any("attest-build-provenance" in step.get("uses", "") for step in steps)
 
 
 @pytest.mark.parametrize("drift", ["none", "sha", "tag"])

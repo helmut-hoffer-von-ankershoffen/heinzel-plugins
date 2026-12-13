@@ -382,6 +382,64 @@ def test_release_refuses_wrong_identity_or_changed_sdist_even_without_acceptance
     assert not destination.exists()
 
 
+def _promotion(project, tmp_path, monkeypatch, released_artifacts, tested_bytes):
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    dist = project.directory / "dist"
+    tested = tmp_path / "tested"
+    tested.mkdir()
+    for name, content in released_artifacts.items():
+        (tested / name).write_bytes(tested_bytes.get(name, content))
+    calls = []
+
+    def build(_):
+        calls.append("build")
+        dist.mkdir(exist_ok=True)
+        for name, content in released_artifacts.items():
+            (dist / name).write_bytes(content)
+
+    monkeypatch.setattr(cli, "build", build)
+    for name in ("check", "audit", "acceptance"):  # the pull request's CI ran these on the same bytes
+        monkeypatch.setattr(cli, name, lambda *_, name=name, **__: calls.append(name))
+    monkeypatch.setattr(cli, "require_clean_source", lambda: None)
+    monkeypatch.setattr(cli.subprocess, "check_output", lambda *_, **__: "a" * 40)
+    monkeypatch.setenv("GITHUB_SHA", "a" * 40)
+    return tested, calls
+
+
+def test_promotion_stages_the_tested_bytes_when_a_build_here_equals_them(
+    project, tmp_path, monkeypatch, released_artifacts
+):
+    tested, calls = _promotion(project, tmp_path, monkeypatch, released_artifacts, {})
+    output = tmp_path / "github-output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    destination = tmp_path / "release-dist"
+    result = cli.promote_release(project, tested, destination)
+    assert calls == ["build"]
+    assert {path.name: path.read_bytes() for path in destination.iterdir()} == released_artifacts
+    assert result["revision"] == "a" * 40 and result["tag"] == "heinzel-unforeseen/v1.0.0"
+    assert sorted(result["sha256"].values()) == sorted(
+        hashlib.sha256(content).hexdigest() for content in released_artifacts.values()
+    )
+    assert "tag=heinzel-unforeseen/v1.0.0\n" in output.read_text()
+
+
+@pytest.mark.parametrize("problem", ["different-bytes", "missing", "revision"])
+def test_promotion_refuses_bytes_that_differ_are_missing_or_another_revision(
+    project, tmp_path, monkeypatch, released_artifacts, problem
+):
+    wheel_name = "heinzel_unforeseen-1.0.0-py3-none-any.whl"
+    changed = {wheel_name: b"another build"} if problem == "different-bytes" else {}
+    tested, _ = _promotion(project, tmp_path, monkeypatch, released_artifacts, changed)
+    if problem == "missing":
+        (tested / wheel_name).unlink()
+    if problem == "revision":
+        monkeypatch.setenv("GITHUB_SHA", "b" * 40)
+    destination = tmp_path / "release-dist"
+    with pytest.raises(ValueError, match="differs from the bytes|did not test|does not match the workflow"):
+        cli.promote_release(project, tested, destination)
+    assert not destination.exists()
+
+
 @pytest.mark.parametrize("operation", ["prepare", "acceptance"])
 def test_candidate_wheel_path_cannot_become_an_install_option(project, tmp_path, monkeypatch, operation):
     monkeypatch.chdir(tmp_path)
