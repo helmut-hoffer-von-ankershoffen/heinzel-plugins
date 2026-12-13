@@ -1175,6 +1175,52 @@ def verify_release(project: Project, core: str | None, destination: Path) -> dic
     return record
 
 
+def promote_release(project: Project, tested: Path, destination: Path) -> dict:
+    """Stage the exact bytes a pull request's CI tested, proven equal by sha256 to a build of this commit.
+
+    The pull request's run checked, audited and accepted its wheel on the tree this commit holds; builds are
+    reproducible, so a fresh build here must equal those bytes. Any difference refuses, and the caller falls back to
+    verify-release (check, build and test again).
+    """
+    require_clean_source()
+    build(project)
+    record = release_info(project)
+    if len(record["artifacts"]) != 2 or sum(path.endswith(".whl") for path in record["artifacts"]) != 1:  # noqa: PLR2004
+        raise ValueError("A release needs exactly one owning wheel and source distribution")
+    from heinzel_plugin_tools.publishing import artifact_identity
+
+    pairs = []
+    for filename in record["artifacts"]:
+        built = Path(filename)
+        candidate = tested / built.name
+        if not candidate.is_file() or candidate.is_symlink():
+            raise ValueError(f"The pull request's CI did not test {built.name}")
+        digest = hashlib.sha256(built.read_bytes()).hexdigest()
+        if hashlib.sha256(candidate.read_bytes()).hexdigest() != digest:
+            raise ValueError(f"{built.name} built here differs from the bytes the pull request's CI tested")
+        if artifact_identity(candidate) != (project.name, project.version):
+            raise ValueError("Tested artifact metadata differs from the selected plugin")
+        pairs.append((candidate, digest))
+    require_clean_source()
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, timeout=30).strip()
+    if os.environ.get("GITHUB_SHA", revision) != revision:
+        raise ValueError("The checked-out source does not match the workflow revision")
+    destination.mkdir(parents=True, exist_ok=False)
+    staged = {}
+    for candidate, digest in pairs:
+        target = destination / candidate.name
+        shutil.copyfile(candidate, target)
+        if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+            raise ValueError("The staged artifact differs from the tested one")
+        staged[str(target)] = digest
+    record |= {"revision": revision, "artifacts": list(staged), "sha256": staged}
+    if output := os.environ.get("GITHUB_OUTPUT"):
+        with Path(output).open("a") as stream:
+            for key in ("tag", "name", "revision"):
+                stream.write(f"{key}={record[key]}\n")
+    return record
+
+
 def publication_registry(private: bool, requested: str | None) -> str:
     """Keep private source releases on GitHub and select the public registry explicitly."""
     if requested not in {None, "github", "pypi"}:
@@ -1483,6 +1529,7 @@ def main() -> int:
             "profile",
             "release",
             "verify-release",
+            "promote-release",
             "publish",
             "boundary",
             "lock",
@@ -1510,6 +1557,7 @@ def main() -> int:
     parser.add_argument("--changed", action="extend", nargs="+", default=[])
     parser.add_argument("--git-hook", action="store_true", help="Include staged or pushed plugin deletions")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--tested", type=Path, help="The pull request CI's tested artifacts to promote by sha256")
     parser.add_argument("--wheel", type=Path, help="Test this exact prebuilt owning wheel without rebuilding it")
     parser.add_argument(
         "--tag",
@@ -1611,6 +1659,10 @@ def main() -> int:
         dispatch_publication(project, args.tag, args.registry)
     elif args.command == "verify-release":
         print(json.dumps(verify_release(project, args.core, args.output or ROOT / "release-dist")))
+    elif args.command == "promote-release":
+        if args.tested is None:
+            parser.error("promote-release needs --tested DIRECTORY")
+        print(json.dumps(promote_release(project, args.tested, args.output or ROOT / "release-dist")))
     elif args.command == "audit":
         audit(project, args.core)
     elif args.command == "preview":
