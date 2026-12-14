@@ -570,16 +570,77 @@ def test_the_goals_sit_in_the_lead_and_throughput_cards_with_target_and_samples(
     assert g1.meters[3].text == "at most 30 min"
     assert g1.meters[4].text == "at most 20 min"
     assert len(g1.marks) == 3
-    assert any("v1.4.1" in line and "waiting for TestFlight" in line for line in g1.lines)
+    assert any("v1.4.1" in mark.title and "waiting for TestFlight" in mark.title for mark in g1.marks)
+    assert g1.lines == ["Due 15 Dec 15:30"]  # the samples are the squares, said on hover; not a line each
+    assert g1.details[0].startswith("Request time not measured yet")
     assert g2.meters[3].text == "at most 10 min"
     assert g2.marks[0].tone == "ok"
     g3 = slide(page, "throughput", "G3")
-    assert g3.value.startswith("not met: 48 %")
-    assert g3.meters[3].text == "at least 70 %"
-    assert any("alpha" in line for line in g3.lines)
+    assert g3.value == "VMs busy: 48 % of offered time, target 70 %, not met"
+    assert g3.lines == ["Last hour 55 %, median of the last 5 hours 30 %", "Alpha 69 %", "Due 15 Dec 15:30"]
+    assert g3.meters == []
+    assert (g3.bars, g3.bar_top, g3.bar_titles) == (
+        [55.0],
+        100.0,
+        ["Wed 10:00: 55 % (110.0 of 200.0 VM-minutes in a job)"],
+    )
+    assert "Only working hours count: 07:00 to 23:00 (Europe/Berlin)." in g3.details
+    assert "Median of the last 10 hours: 34 %." in g3.details
+    assert "Total, last 24 h: 48 % busy of 1600 VM-minutes up; 3296 core-minutes idle." in g3.details
     assert _metrics.LEAD_TARGET_MINUTES == 60
     assert next(s.name for s in tile(page, "acceleration").views[0].slides).startswith("request to RC published")
     assert slide(page, "acceleration", "PR open to merge (24 h median)").meters[0].tone == "bad"
+
+
+def test_g3_reads_at_a_glance_with_one_bar_per_hour_and_a_word_per_mac():
+    hours = [
+        {"id": f"hour Mon {h}:00", "start": f"2026-12-14T{h - 1}:00:00Z", "value": v, "note": f"{v} raw"}
+        for h, v in ((20, 2.0), (19, 0.0), (18, 9.0))
+    ]  # newest first, as sm lists them
+    goal = {
+        "key": "g3",
+        "label": "G3",
+        "unit": "%",
+        "target": 70.0,
+        "latest": 17.0,
+        "median5": 0.0,
+        "median10": 1.0,
+        "met": False,
+        "due": "2026-12-15 15:30",
+        "due_at": "bad",
+        "samples": hours,
+        "notes": ["working hours 07:00-23:00 Europe/Berlin only; idle core-minutes at 4 cores per VM (setting x)"],
+        "window_24h": [
+            {"host": "mini", "up_minutes": 1310.0, "utilization": 20.0, "idle_core_minutes": 6123.0},
+            {"host": "air", "up_minutes": 0.0, "utilization": 0.0, "idle_core_minutes": 1312.0},
+            {"host": "total", "up_minutes": 1310.0, "utilization": 17.0, "idle_core_minutes": 7435.0},
+        ],
+    }
+    g3 = _metrics._goal_slide(goal)
+    assert len(g3.lines) <= 5
+    assert g3.lines == ["Last hour 2 %, median of the last 5 hours 0 %", "Mini 20 %, Air off", "Due 2026-12-15 15:30"]
+    assert g3.bars == [9.0, 0.0, 2.0]  # oldest on the left
+    assert g3.bar_labels == ["Mon 18:00", "Mon 20:00"]
+    assert "Air, last 24 h: 0 % busy of 0 VM-minutes up; 1312 core-minutes idle (off)." in g3.details
+    assert "Idle core-minutes count 4 cores per VM." in g3.details
+    assert not any("setting" in line or "gate" in line for line in [g3.value, *g3.lines, *g3.details])
+
+
+def test_every_overview_slide_stays_short_and_keeps_the_rest_in_its_disclosure():
+    page = build()
+    for card in page.tiles:
+        for view in card.views:
+            for shown in view.slides:
+                rows = len(shown.meters) + len(shown.lines) + bool(shown.bars) + bool(shown.marks)
+                assert rows <= 8, (card.key, shown.name, rows)
+                assert len(shown.lines) <= 5, (card.key, shown.name)
+    accel = slide(page, "acceleration", "request to RC published (median of last 10)")
+    assert accel.lines == ["Trend: flat", "Median per stage: CI 38 min, wait for merge 1 min, merge to published 8 min"]
+    assert accel.details == [
+        "7 days: 55 min from 10 samples; target at most 20 min.",
+        "Not measured yet: PyPI upload; TestFlight upload.",
+        "10 of the last 10 releases have a release pull request.",
+    ]
 
 
 def test_without_sm_status_metrics_each_goal_says_unknown_and_the_cards_still_build():

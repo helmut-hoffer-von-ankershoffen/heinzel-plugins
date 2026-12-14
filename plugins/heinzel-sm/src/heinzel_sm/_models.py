@@ -581,6 +581,7 @@ class Slide(_Frozen):
     lines: list[str] = Field(default_factory=list[str])
     bars: list[float] = Field(default_factory=list[float])
     bar_labels: list[str] = Field(default_factory=list[str], description="First and last label of the bars.")
+    bar_top: float | None = Field(default=None, description="The value of a full-height bar; the tallest bar if unset.")
     bar_titles: list[str] = Field(
         default_factory=list[str], description="One sentence per bar (or stacked bar), shown on hover, focus and tap."
     )
@@ -590,6 +591,10 @@ class Slide(_Frozen):
     )
     meters: list[Meter] = Field(default_factory=list[Meter])
     marks: list[Mark] = Field(default_factory=list[Mark])
+    details: list[str] = Field(
+        default_factory=list[str],
+        description="How the figures are counted, in plain sentences; shown in a closed disclosure below the slide.",
+    )
 
 
 class TileView(_Frozen):

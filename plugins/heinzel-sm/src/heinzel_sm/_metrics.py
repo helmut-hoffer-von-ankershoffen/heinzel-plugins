@@ -4,6 +4,7 @@ History comes from what GitHub publishes (`releases` and `prs.merged_list` of `s
 depend on what one Mac happened to record.
 """
 
+import re
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from statistics import median
@@ -530,13 +531,23 @@ def _shown(value: float | None, unit: str) -> str:
     return "not measured" if value is None else f"{value:.0f} %" if unit == "%" else words(value)
 
 
+def _due(goal: dict[str, object]) -> str:
+    """`Due 15 Dec 15:30`, in the time zone sm wrote it in."""
+    try:
+        return f"Due {datetime.fromisoformat(str(goal.get('due_at'))):%-d %b %H:%M}"
+    except ValueError:
+        return f"Due {goal.get('due')}"
+
+
 def _goal_slide(goal: dict[str, object]) -> Slide:
     """One objective of `sm status --metrics` as a slide.
 
-    Its figures against the target, then the last samples one per line.
+    Its figures against the target and one square per recent sample (its words on hover, focus and tap); how it is
+    counted goes into the slide's closed disclosure. A share in % (G3) is drawn by `_busy_slide`.
     """
     unit = str(goal.get("unit") or "min")
-    higher = unit == "%"
+    if unit == "%":
+        return _busy_slide(goal)
     raw = goal.get("met")
     met: bool | None = raw if isinstance(raw, bool) else None
     mark = {True: "met", False: "not met", None: "no data"}[met]
@@ -547,9 +558,7 @@ def _goal_slide(goal: dict[str, object]) -> Slide:
         Meter(label=name, value=_number(goal.get(key)), text=_shown(_number(goal.get(key)), unit), tone=tone)
         for name, key in figures
     ]
-    meters.append(
-        Meter(label="Target", value=target, text=f"{'at least' if higher else 'at most'} {_shown(target, unit)}")
-    )
+    meters.append(Meter(label="Target", value=target, text=f"at most {_shown(target, unit)}"))
     if stretch is not None:
         meters.append(
             Meter(
@@ -559,33 +568,94 @@ def _goal_slide(goal: dict[str, object]) -> Slide:
                 tone="ok" if goal.get("stretch_met") else "neutral",
             )
         )
-    samples = [dict_of(row) for row in list_of(goal.get("samples"))]
     marks: list[Mark] = []
-    lines = [f"{mark}; due {goal.get('due')}", *[str(n) for n in list_of(goal.get("notes"))][:1]]
-    if higher:
-        lines += [
-            f"{row.get('host')}: {_shown(_number(row.get('utilization')), '%')} of "
-            f"{_number(row.get('up_minutes')) or 0:.0f} VM-min up, "
-            f"{_number(row.get('idle_core_minutes')) or 0:.0f} idle core-min in 24 h"
-            for row in map(dict_of, list_of(goal.get("window_24h")))
-        ]
-    for row in samples:
-        value = _number(row.get("value")) if higher else _number(row.get("minutes"))
-        good = value is not None and target is not None and (value >= target if higher else value <= target)
+    details = [str(n)[:1].upper() + str(n)[1:] + "." for n in list_of(goal.get("notes"))]
+    for row in map(dict_of, list_of(goal.get("samples"))):
+        value = _number(row.get("minutes"))
+        good = value is not None and target is not None and value <= target
         text = (
             f"{row.get('id')}: {_shown(value, unit)}, "
             f"{str(row.get('start') or '')[5:16]} to {str(row.get('end') or '')[5:16]}"
             + (f" ({row['note']})" if row.get("note") else "")
         )
         marks.append(Mark(title=text, level=3, tone="ok" if good else "bad" if value is not None else "neutral"))
-        lines.append(text)
+    if marks:
+        details.append("Squares: the last samples, newest first; hover or tap one for its times.")
     return Slide(
         name=str(goal.get("label") or ""),
         value=f"{mark}: {_shown(_number(goal.get('latest')), unit)}, "
         f"median of 5 {_shown(_number(goal.get('median5')), unit)}",
-        lines=lines,
+        lines=[_due(goal)],
         meters=meters,
         marks=marks,
+        details=details,
+    )
+
+
+def _host(name: object) -> str:
+    return str(name or "?")[:1].upper() + str(name or "?")[1:]
+
+
+def _busy_slide(goal: dict[str, object]) -> Slide:
+    """G3, the share of offered VM time spent in a job, readable at a glance.
+
+    The headline, the last hour, one word per Mac, one bar per working hour and the due date; how it is counted, the
+    idle core-minutes and the median of 10 are in the closed disclosure.
+    """
+    raw = goal.get("met")
+    mark = {True: "met", False: "not met"}.get(raw) if isinstance(raw, bool) else "no data"
+    target = _number(goal.get("target"))
+    hours = sorted(map(dict_of, list_of(goal.get("samples"))), key=lambda row: str(row.get("start") or ""))
+    newest = _number(hours[-1].get("value")) if hours else None
+    macs = [row for row in map(dict_of, list_of(goal.get("window_24h"))) if row.get("host") != "total"]
+    lines = [f"Last hour {_shown(newest, '%')}, median of the last 5 hours {_shown(_number(goal.get('median5')), '%')}"]
+    if macs:
+        lines.append(
+            ", ".join(
+                f"{_host(row.get('host'))} "
+                + (_shown(_number(row.get("utilization")), "%") if _number(row.get("up_minutes")) else "off")
+                for row in macs
+            )
+        )
+    lines.append(_due(goal))
+    note = " ".join(str(n) for n in list_of(goal.get("notes")))
+    details = ["The share of the time the Macs offered a VM that a VM spent running a job."]
+    if found := re.search(r"working hours (\d\d:\d\d)-(\d\d:\d\d) (\S+)", note):
+        details.append(f"Only working hours count: {found[1]} to {found[2]} ({found[3]}).")
+    details += [
+        "A Mac offers a VM while its runner is up and nothing holds it back, such as power, memory or maintenance.",
+        f"Median of the last 10 hours: {_shown(_number(goal.get('median10')), '%')}.",
+    ]
+    details += [
+        f"{_host(row.get('host'))}, last 24 h: {_shown(_number(row.get('utilization')), '%')} busy of "
+        f"{_number(row.get('up_minutes')) or 0:.0f} VM-minutes up; {_number(row.get('idle_core_minutes')) or 0:.0f} "
+        "core-minutes idle" + ("" if _number(row.get("up_minutes")) or row.get("host") == "total" else " (off)") + "."
+        for row in map(dict_of, list_of(goal.get("window_24h")))
+    ]
+    if cores := re.search(r"(\d+) cores per VM", note):
+        details.append(f"Idle core-minutes count {cores[1]} cores per VM.")
+    if hours:
+        details.append("Bars: one per working hour, oldest on the left; hover or tap a bar for its exact minutes.")
+
+    def said(row: dict[str, object]) -> str:
+        hour = str(row.get("id") or "").removeprefix("hour ")
+        return f"{hour}: {_shown(_number(row.get('value')), '%')}" + (f" ({row['note']})" if row.get("note") else "")
+
+    return Slide(
+        name=str(goal.get("label") or ""),
+        value=f"VMs busy: {_shown(_number(goal.get('latest')), '%')} of offered time, "
+        f"target {_shown(target, '%')}, {mark}",
+        lines=lines,
+        bars=[_number(row.get("value")) or 0.0 for row in hours],
+        bar_top=100.0,
+        bar_titles=[said(row) for row in hours],
+        bar_labels=[
+            str(hours[0].get("id") or "").removeprefix("hour "),
+            str(hours[-1].get("id") or "").removeprefix("hour "),
+        ]
+        if hours
+        else [],
+        details=details,
     )
 
 
@@ -615,16 +685,17 @@ def _metric_slide(row: dict[str, object]) -> Slide:
 
     tone: Tone = "ok" if row.get("met") is True else "bad" if row.get("met") is False else "neutral"
     wanted = f"target {'at least' if higher else 'at most'} {as_text(target)}"
-    lines = [f"7 days: {as_text(week)}; trend: {row.get('trend')}; {wanted}; {row.get('n')} samples"]
+    lines = [f"Trend: {row.get('trend')}"]
     stages = [dict_of(st) for st in list_of(row.get("stages"))]
     if stages:
         lines.append(
             "Median per stage: " + ", ".join(f"{st.get('name')} {as_text(_number(st.get('minutes')))}" for st in stages)
         )
+    details = [f"7 days: {as_text(week)} from {row.get('n')} samples; {wanted}."]
     if list_of(row.get("not_measured")):
-        lines.append("Not measured yet: " + "; ".join(str(x) for x in list_of(row.get("not_measured"))))
+        details.append("Not measured yet: " + "; ".join(str(x) for x in list_of(row.get("not_measured"))) + ".")
     if row.get("note"):
-        lines.append(str(row["note"]))
+        details.append(str(row["note"])[:1].upper() + str(row["note"])[1:] + ".")
     return Slide(
         name=str(row.get("title") or ""),
         value=as_text(value),
@@ -634,6 +705,7 @@ def _metric_slide(row: dict[str, object]) -> Slide:
             Meter(label="7 days", value=week, text=as_text(week)),
             Meter(label="Target", value=target, text=as_text(target)),
         ],
+        details=details,
     )
 
 

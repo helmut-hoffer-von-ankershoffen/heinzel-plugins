@@ -45,7 +45,7 @@ Plugins
 1 PRs open, 1 need work, 4 merged in 7 d
 queued
 #87
-Throughput Timeline
+Throughput G3
 ⓘ
 ↗
 7 d
@@ -78,29 +78,20 @@ Plugins
 
 11 published in 7 days
 
-not met: 48 %, median of 5 30 %
+VMs busy: 17 % of offered time, target 70 %, not met
 
-Latest
-48 %
-Median of 5
-30 %
-Median of 10
-34 %
-Target
-at least 70 %
+Wed 09:00
+Wed 20:00
 
-hour Wed 10:00: 55 %, 06-10T08:00 to 06-10T09:00 (110.0 of 200.0 VM-minutes in a job)
+Wed 20:00: 2 % (4.8 of 240.0 VM-minutes in a job)
 
-not met; due 2026-12-15 15:30
+Last hour 2 %, median of the last 5 hours 31 %
 
-working hours 07:00-23:00 Europe/Berlin only
+Mini 20 %, Pro 16 %, Air off
 
-alpha: 69 % of 800 VM-min up, 1000 idle core-min in 24 h
+Due 15 Dec 15:30
 
-total: 48 % of 1600 VM-min up, 3296 idle core-min in 24 h
-
-hour Wed 10:00: 55 %, 06-10T08:00 to 06-10T09:00 (110.0 of 200.0 VM-minutes in a job)
-
+How this is counted
 Lead time Lead times
 ⓘ
 ↗
@@ -169,15 +160,9 @@ at most 20 min
 
 v1.4.1: 25 min, 06-08T09:00 to 06-08T09:25 (waiting for TestFlight)
 
-met; due 2026-12-15 15:30
+Due 15 Dec 15:30
 
-request time not measured yet: the clock starts when the release pull request opens, not when the ticket is created
-
-v1.4.3: 41 min, 06-10T09:00 to 06-10T09:41
-
-v1.4.2: 28 min, 06-09T09:00 to 06-09T09:28
-
-v1.4.1: 25 min, 06-08T09:00 to 06-08T09:25 (waiting for TestFlight)
+How this is counted
 
 met: 6 min, median of 5 6 min
 
@@ -194,10 +179,9 @@ at most 5 min
 
 heinzel-demo 0.2.0 (#9): 6 min, 06-10T08:00 to 06-10T08:06
 
-met; due 2026-12-15 15:30
+Due 15 Dec 15:30
 
-heinzel-demo 0.2.0 (#9): 6 min, 06-10T08:00 to 06-10T08:06
-
+How this is counted
 Quality Bug history
 ⓘ
 ↗
@@ -260,13 +244,11 @@ Now
 Target
 20 min
 
-7 days: 55 min; trend: flat; target at most 20 min; 10 samples
+Trend: flat
 
 Median per stage: CI 38 min, wait for merge 1 min, merge to published 8 min
 
-Not measured yet: PyPI upload; TestFlight upload
-
-10 of the last 10 releases have a release pull request
+How this is counted
 
 33 min
 
@@ -277,7 +259,9 @@ Now
 Target
 15 min
 
-7 days: 56 min; trend: better; target at most 15 min; 31 samples
+Trend: better
+
+How this is counted
 
 4 min
 
@@ -288,7 +272,9 @@ Now
 Target
 2 min
 
-7 days: 6 min; trend: better; target at most 2 min; 23 samples
+Trend: better
+
+How this is counted
 
 1.0 runs
 
@@ -299,9 +285,9 @@ Now
 Target
 1.3 runs
 
-7 days: 1.0 runs; trend: flat; target at most 1.3 runs; 24 samples
+Trend: flat
 
-a lower bound
+How this is counted
 
 31.0 per day
 
@@ -312,7 +298,9 @@ Now
 Target
 30.0 per day
 
-7 days: 21.7 per day; trend: better; target at least 30.0 per day; 31 samples
+Trend: better
+
+How this is counted
 
 5.0 per day
 
@@ -323,8 +311,9 @@ Now
 Target
 8.0 per day
 
-7 days: 2.4 per day; trend: better; target at least 8.0 per day; 5 samples
+Trend: better
 
+How this is counted
 Next
 ETA	What
 
@@ -416,7 +405,7 @@ memory
 7 GB
 18 GB
 0 GB of 32 GB reserved by VMs
-v0.9.89
+v0.9.92
 Updates, off
 0
 System health, warning
