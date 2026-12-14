@@ -1,6 +1,6 @@
 [project]
 name = "heinzel-sm"
-version = "0.4.4"
+version = "0.4.5"
 description = "Heinzel releases, merge queue, activity and CI runners from the local steuermaschine (sm) on every Mac."
 readme = "README.md"
 license = "MIT"
@@ -144,7 +144,7 @@ highlights = [
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/overview-tab.png"
 surface = "ui"
-caption = "The Overview tab: three lead times with target ticks, the throughput timeline, the bug history per priority; bars name their value — fictional sm answers"
+caption = "The Overview tab: three lead times with target ticks, VMs busy per working hour (G3), the bug history per priority; bars name their value — fictional sm answers"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/phone-overview-tab.png"

@@ -172,7 +172,7 @@ export default function createView(sdk) {
   function Bars({slide}) {
     const [at, setAt] = React.useState(null);
     if (!slide.bars.length) return null;
-    const top = Math.max(1, ...slide.bars);
+    const top = slide.bar_top || Math.max(1, ...slide.bars);
     const titles = slide.bar_titles || [];
     const layers = slide.layers || [];
     const shown = at === null ? slide.bars.length - 1 : at;
@@ -231,6 +231,18 @@ export default function createView(sdk) {
     const [at, setAt] = React.useState(0);
     const strip = React.useRef(null);
     const to = (i) => { setAt(i); strip.current?.scrollTo?.({left: i * (strip.current.clientWidth + 16), behavior: "auto"}); };
+    // The strip is as tall as the slide in view, not the tallest one: hidden slides never stretch the card or its row.
+    const [tall, setTall] = React.useState(null);
+    React.useLayoutEffect(() => {
+      const slide = strip.current?.children?.[at];
+      if (!slide) return undefined;
+      const measure = () => setTall(slide.offsetHeight || null);
+      measure();
+      if (typeof ResizeObserver === "undefined") return undefined;
+      const watch = new ResizeObserver(measure);
+      watch.observe(slide);
+      return () => watch.disconnect();
+    }, [at, view]);
     const tab = {acceleration: "releases", throughput: "releases", lead: "releases", quality: "activity"}[tile.key];
     return h("section", {"aria-label": tile.title, style: {...CARD, minWidth: 0, display: "flex", flexDirection: "column"}},
       h("div", {style: {display: "flex", alignItems: "center", gap: "0.375rem", flexWrap: "wrap"}},
@@ -244,12 +256,16 @@ export default function createView(sdk) {
             background: v.label === view.label ? "var(--color-muted)" : "transparent", border: "1px solid var(--color-border)"}}, v.label))) : null,
       h("div", {ref: strip, tabIndex: 0, "aria-label": `${tile.title} views, swipe or use the dots`,
         onScroll: (e) => { const w = e.target.clientWidth; if (w) setAt(Math.round(e.target.scrollLeft / (w + 16))); },
-        style: {display: "flex", overflowX: "auto", scrollSnapType: "x mandatory", scrollbarWidth: "none", gap: "1rem", flex: "1 1 auto"}},
+        style: {display: "flex", alignItems: "flex-start", overflowX: "auto", overflowY: "hidden", scrollSnapType: "x mandatory",
+          scrollbarWidth: "none", gap: "1rem", flex: "0 0 auto", height: tall ?? "auto"}},
         view.slides.map((slide) => h("div", {key: slide.name, role: "group", "aria-label": slide.name,
           style: {flex: "0 0 100%", minWidth: 0, scrollSnapAlign: "start"}},
           h("p", {style: {fontSize: "1.25rem", fontWeight: 650, margin: "0.25rem 0", color: FACT[slide.state], ...WRAP}}, slide.value),
           h(Bars, {slide}), h(Meters, {meters: slide.meters}), h(Marks, {marks: slide.marks}),
-          slide.lines.map((line, i) => h("p", {key: i, style: {...WRAP, ...MUTED, margin: "0.375rem 0 0"}}, line))))),
+          slide.lines.map((line, i) => h("p", {key: i, style: {...WRAP, ...MUTED, margin: "0.375rem 0 0"}}, line)),
+          slide.details?.length ? h("details", {style: {...MUTED, marginTop: "0.375rem"}},
+            h("summary", {style: {cursor: "pointer", minHeight: "1.75rem", display: "flex", alignItems: "center"}}, "How this is counted"),
+            slide.details.map((line, i) => h("p", {key: i, style: {...WRAP, margin: "0.25rem 0 0"}}, line))) : null))),
       h("div", {role: "group", "aria-label": `${tile.title} views`, style: {display: "flex", justifyContent: "center"}},
         view.slides.map((slide, i) => h("button", {key: slide.name, type: "button", "aria-pressed": i === at, "aria-label": slide.name, title: slide.name,
           onClick: () => to(i), style: {width: "1.75rem", height: "1.75rem", border: 0, background: "none", cursor: "pointer", padding: 0, color: "inherit"}},

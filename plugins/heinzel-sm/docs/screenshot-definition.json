@@ -7,7 +7,7 @@
       "name": "overview-tab",
       "surface": "ui",
       "route": "/plugins/sm/overview",
-      "caption": "The Overview tab: three lead times with target ticks, the throughput timeline, the bug history per priority; bars name their value \u2014 fictional sm answers",
+      "caption": "The Overview tab: three lead times with target ticks, VMs busy per working hour (G3), the bug history per priority; bars name their value \u2014 fictional sm answers",
       "viewport": {
         "width": 1280,
         "height": 1920
@@ -26,7 +26,7 @@
         {
           "action": "click",
           "role": "button",
-          "name_regex": "^Timeline$"
+          "name_regex": "^G3$"
         },
         {
           "action": "click",
@@ -54,6 +54,11 @@
           "role": "button",
           "name_regex": "^Dismiss Doctor",
           "optional": true
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^G3$"
         }
       ]
     },

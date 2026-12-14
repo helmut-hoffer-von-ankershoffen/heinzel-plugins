@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.5
+
+The Overview cards are as tall as the view they show, with the dots right below it: a long hidden view no longer
+stretches every card in the row. The G3 view reads at a glance: VMs busy against the target, the last hour, one word
+per Mac, one bar per working hour (exact minutes on hover) and the due date. How a figure is counted, on G1, G2, G3
+and the Acceleration views, is in a closed "How this is counted" section.
+
 ## 0.4.4
 
 The Lead time card shows three lead times, each as a bar with a target tick and a stricter stretch tick and a met or not met mark: RC (request to a

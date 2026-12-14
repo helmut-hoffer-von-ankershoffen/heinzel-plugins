@@ -54,7 +54,7 @@ Runner pro
 image hz-golden-v7
 Runner air
 ■ ssh unreachable ›
-v0.9.89
+v0.9.92
 Updates, off
 0
 System health, warning
