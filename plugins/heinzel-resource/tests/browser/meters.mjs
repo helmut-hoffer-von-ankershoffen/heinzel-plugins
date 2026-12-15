@@ -30,7 +30,8 @@ try {
       return visible(control) || (overflow && visible(document.querySelector('button[aria-label="More status items"]')));
     });
     // Live meter widths can move the item in or out of More between the check and the click: decide again each time.
-    for (let attempt = 1; !await control.isVisible(); attempt++) {
+    for (let attempt = 1; attempt <= 6; attempt++) {
+      if (await control.isVisible()) break;
       assert.ok(attempt <= 5, `the meter trigger stayed out of reach at ${width}px`);
       if (await more.isVisible()) await more.click({timeout:5000}).catch(() => {});
       // Opening More relocates status triggers. Move away from any incidental preview.
