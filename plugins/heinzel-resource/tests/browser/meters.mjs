@@ -29,12 +29,14 @@ try {
       const overflow = document.querySelector('[data-footer-part="resource:machine"][data-footer-hidden="overflow"]');
       return visible(control) || (overflow && visible(document.querySelector('button[aria-label="More status items"]')));
     });
-    if (!await control.isVisible()) {
-      await more.click();
+    // Live meter widths can move the item in or out of More between the check and the click: decide again each time.
+    for (let attempt = 1; !await control.isVisible(); attempt++) {
+      assert.ok(attempt <= 5, `the meter trigger stayed out of reach at ${width}px`);
+      if (await more.isVisible()) await more.click({timeout:5000}).catch(() => {});
       // Opening More relocates status triggers. Move away from any incidental preview.
       await page.mouse.move(0, 0);
+      await control.waitFor({state:"visible", timeout:5000}).catch(() => {});
     }
-    await control.waitFor({state:"visible"});
     assert.match(await control.getAttribute("aria-label"), /CPU.*Memory.*Load/);
     assert.equal(await control.locator('span[aria-hidden] > span').count(),4);
     await control.click();
@@ -45,8 +47,18 @@ try {
     assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1);
     // The click leaves the pointer on the meter, whose hover preview would hold the pane open after Escape.
     await page.mouse.move(0, 0);
-    await page.keyboard.press("Escape");
-    await detail.waitFor({state:"hidden"});
+    // Escape closes the pane from its focused trigger. Live meter widths can relocate the item out of the closing
+    // More list after the click, which drops focus to the body (Linux CI); return focus to the trigger first and
+    // press again only when such a relocation took it away, never when the trigger had focus and the pane stayed.
+    const focused = () => control.evaluate((node) => node === document.activeElement);
+    for (let attempt = 1; ; attempt++) {
+      if (!await focused()) await control.focus();
+      assert.ok(await focused(), `the meter trigger must hold focus before Escape at ${width}px`);
+      await page.keyboard.press("Escape");
+      const closed = await detail.waitFor({state:"hidden", timeout:5000}).then(() => true, () => false);
+      if (closed) break;
+      assert.ok(attempt < 3 && !await focused(), `Escape on the focused meter trigger left the pane open at ${width}px`);
+    }
     const popup = page.getByRole("region",{name:"More status items",exact:true});
     if (await popup.isVisible()) {
       await page.keyboard.press("Escape");
