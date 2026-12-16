@@ -57,7 +57,7 @@ def test_fourth_404_stops_with_original_error_and_no_final_sleep(lookup):
     assert sleep.call_args_list == [((10,),)] * 3
 
 
-@pytest.mark.parametrize("version", ["", "1.2.3.dev1", "1.2.3rc1", "01.2.3", "1.2.3/other"])
+@pytest.mark.parametrize("version", ["", "1.2.3.dev1", "1.2.3rc0", "1.2.3rc01", "1.2.3RC1", "01.2.3", "1.2.3/other"])
 def test_latest_or_noncanonical_version_never_retries(lookup, version):
     package, download, sleep = lookup
     error = missing(f"https://pypi.org/pypi/heinzel/{version + '/' if version else ''}json")
@@ -67,6 +67,14 @@ def test_latest_or_noncanonical_version_never_retries(lookup, version):
     assert failure.value is error
     download.assert_called_once()
     sleep.assert_not_called()
+
+
+def test_an_explicit_rc_retries_like_a_final(lookup):
+    package, download, sleep = lookup
+    download.side_effect = [missing("https://pypi.org/pypi/heinzel/1.2.3rc1/json"), b"{}"]
+    assert package("1.2.3rc1") == {}
+    assert download.call_count == 2
+    sleep.assert_called_once_with(10)
 
 
 @pytest.mark.parametrize("code", [400, 401, 403, 408, 429, 500, 502, 503])
