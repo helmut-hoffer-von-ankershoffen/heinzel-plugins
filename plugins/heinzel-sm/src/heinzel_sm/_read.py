@@ -326,12 +326,24 @@ def _ints(value: object) -> dict[str, int]:
     return {str(key): int(number) for key, number in _dict(value).items() if _number(number) is not None}
 
 
+def tracker_unread(beads: dict[str, Any], unknown: list[Any]) -> str | None:
+    """Why sm could not read the ticket tracker (`beads.read` false, or a `beads: ` line in `unknown`), or None.
+
+    Unread, sm's ticket figures are zeros that count nothing; every view says unknown instead.
+    """
+    said = [str(why).removeprefix("beads: ") for why in unknown if str(why).startswith("beads: ")]
+    if beads.get("read") is False or said:
+        return said[0] if said else "sm could not read it"
+    return None
+
+
 def activity(client: SmClient) -> Activity:
     """Pull request and bead statistics, per repository, and the 14-day trend (`sm status --activity`)."""
     answer = client.read("status", "--activity")
     if answer.problem is not None or answer.data is None:
         return Activity(problem=answer.problem, read_at=answer.read_at)
     prs, beads = _dict(answer.data.get("prs")), _dict(answer.data.get("beads"))
+    unread = tracker_unread(beads, _list(answer.data.get("unknown")))
     state = _ints(prs.get("open"))
     try:
         repos = {row.repo: row for row in map(RepoActivity.model_validate, _list(prs.get("repos")))}
@@ -367,6 +379,7 @@ def activity(client: SmClient) -> Activity:
             repos=sorted(repos.values(), key=lambda row: row.repo),
             open_prs=[PrRow.model_validate(row) for row in _list(prs.get("open_list"))],
             trend=[TrendDay.model_validate(day) for day in _list(answer.data.get("trend"))][-14:],
+            tickets_unknown=unread,
         )
     except ValidationError as error:
         problem = Problem(kind="failed", message=f"sm status --activity answered in an unknown shape: {error.title}.")

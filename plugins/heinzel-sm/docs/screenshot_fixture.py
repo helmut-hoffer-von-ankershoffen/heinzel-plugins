@@ -105,7 +105,7 @@ RELEASED = [
 RELEASED += [("steuermaschine", f"v0.{n}.0", day, 14) for n, day in enumerate((5, 8, 11, 13, 14), 20)]
 RELEASED += [("heinzel-plugins", f"tides/v0.{n}.0", day, 17) for n, day in enumerate((4, 9, 10, 14), 11)]
 _BEADS = ANSWERS["status --activity"]["beads"]
-_BEADS["open_bugs_by_priority"] = {"P0": 1, "P1": 3, "P2": 4, "P3": 2}
+_BEADS["open_bugs_by_priority"] = {"P0": 1, "P1": 2, "P2": 4, "P3": 2}  # the history's last day
 _BEADS["bug_history"] = [
     {"date": (date(2026, 1, 15) - timedelta(days=89 - n)).isoformat(), "P0": min(1, n // 60), "P1": n // 30, "P2": 2 + n // 40, "P3": 1 + n // 70}
     for n in range(90)
@@ -115,7 +115,7 @@ _BEADS["bug_history_note"] = "rebuilt from the tracker's created and closed time
 _BEADS.update(contract=2, tracker="beads", read=True)
 _BEADS["bugs_by_status"] = {
     "open": {"P0": 0, "P1": 1, "P2": 3, "P3": 2},
-    "in_progress": {"P0": 1, "P1": 2, "P2": 1, "P3": 0},
+    "in_progress": {"P0": 1, "P1": 1, "P2": 1, "P3": 0},
     "blocked": {"P0": 0, "P1": 0, "P2": 0, "P3": 0},
 }
 for _n, _day in enumerate(_BEADS["bug_history"]):

@@ -507,6 +507,10 @@ class Activity(_Frozen):
     repos: list[RepoActivity] = Field(default_factory=list[RepoActivity])
     open_prs: list[PrRow] = Field(default_factory=list[PrRow])
     trend: list[TrendDay] = Field(default_factory=list[TrendDay])
+    tickets_unknown: str | None = Field(
+        default=None,
+        description="Why sm could not read the ticket tracker; set, every ticket figure is unknown, never 0.",
+    )
 
 
 # The Overview page: what the owner can use, three numbers, the delivery matrix and the runner squares

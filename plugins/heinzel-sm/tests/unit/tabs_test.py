@@ -99,6 +99,30 @@ def test_the_activity_card_and_tab(client):
     assert page.sections[1].rows[-1].href is None
 
 
+@pytest.mark.parametrize("unknown", [[], ["beads: the tracker refused (bd list, exit 1): database locked"]])
+def test_an_unread_tracker_shows_unknown_tickets_never_zeros(client, run, unknown):
+    data = json.loads((FIXTURES / "activity.json").read_text())
+    data["beads"] = {**data["beads"], "read": bool(unknown), "opened_today": 0, "closed_today": 0}
+    data["unknown"] = unknown
+    run.overrides[("status", "--activity")] = (0, json.dumps(data), "")
+    value = activity(client)
+    assert value.tickets_unknown == (
+        "sm could not read it" if not unknown else "the tracker refused (bd list, exit 1): database locked"
+    )
+    card = activity_widget(value)
+    assert isinstance(card, GraphicWidget)
+    assert [(row.label, row.value) for row in card.rows][2:] == [("Tickets", "unknown")]
+    assert card.detail is not None
+    assert card.detail.startswith("Tickets unknown")
+    page = activity_page(value)
+    assert [(row.label, row.value) for row in page.sections[1].rows] == [("Tickets", "unknown")]
+    assert page.chart is not None
+    assert [series.name for series in page.chart.series] == ["Merged PRs"]
+    assert "closed tickets unknown" in page.chart.summary
+    assert all("tickets: unknown" in (row.detail or "") for row in page.sections[2].rows)
+    assert "P0" not in page.headline
+
+
 def test_activity_problems_and_odd_shapes(client, run):
     run.overrides[("status", "--activity")] = (2, '{"error": "No such option: --activity", "code": 2}', "")
     value = activity(client)

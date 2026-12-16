@@ -23,6 +23,7 @@ from heinzel_sm._facts import (
     words,
 )
 from heinzel_sm._models import Layer, Mark, Meter, Slide, TailRow, Tile, TileView, Tone
+from heinzel_sm._read import tracker_unread
 from heinzel_sm._sm import Answer
 
 NOT_YET = "not available yet"
@@ -397,14 +398,7 @@ BUG_TONES: dict[str, Tone] = {"P0": "bad", "P1": "warn", "P2": "neutral", "P3": 
 
 def _tracker_gone(activity: Reading, beads: dict[str, Any]) -> str | None:
     """Why sm could not read the bead tracker (its `read` and `unknown`), or None; unread, its zeros are no count."""
-    said = [
-        str(why).removeprefix("beads: ")
-        for why in list_of(activity.data.get("unknown"))
-        if str(why).startswith("beads: ")
-    ]
-    if beads.get("read") is False or said:
-        return said[0] if said else "sm could not read it"
-    return None
+    return tracker_unread(beads, list_of(activity.data.get("unknown")))
 
 
 def _split(beads: dict[str, Any], tracker: str) -> str:
@@ -514,7 +508,15 @@ def quality(releases: Reading, activity: Reading, rows: Sequence[TailRow]) -> Ti
         "closed per day. The bug history is rebuilt from the tracker's created and closed times."
     )
     closed: Slide
-    if activity.usable:
+    gone = _tracker_gone(activity, dict_of(activity.data.get("beads"))) if activity.usable else None
+    if gone is not None:
+        closed = Slide(
+            name="Tickets closed",
+            value="unknown",
+            state="unknown",
+            lines=[f"Tickets: the tracker was not read ({gone}); no count is shown rather than a wrong 0."],
+        )
+    elif activity.usable:
         trend = [dict_of(day) for day in list_of(activity.data.get("trend"))]
         values = [float(int_of(day.get("beads_closed")) or 0) for day in trend]
         closed = (

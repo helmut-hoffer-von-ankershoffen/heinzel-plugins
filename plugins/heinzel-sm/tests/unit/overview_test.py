@@ -767,3 +767,14 @@ def test_an_unread_tracker_shows_unknown_never_zero_bugs():
     # an sm before contract 2 says it only in `unknown`
     page = _overview.build(Beads(lambda beads: beads, ["beads: the tracker refused"]), SmSettings(), NOW)
     assert slide(page, "quality", "Bugs").value == "unknown"
+
+
+def test_read_false_alone_makes_the_bugs_and_the_tickets_closed_unknown():
+    def unread(beads):
+        return {**beads, "read": False}
+
+    page = _overview.build(Beads(unread), SmSettings(), NOW)  # no `beads: ` line in `unknown`: `read` alone decides
+    for name in ("Bugs", "Bug history", "Tickets closed"):
+        shown = slide(page, "quality", name)
+        assert (shown.value, shown.state) == ("unknown", "unknown"), name
+    assert "not read" in slide(page, "quality", "Tickets closed").lines[0]
