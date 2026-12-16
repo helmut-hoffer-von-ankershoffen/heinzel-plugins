@@ -18,6 +18,16 @@
           "text": "Delivery"
         },
         {
+          "action": "wait",
+          "role": "button",
+          "name": "sm: 3 to check, error"
+        },
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "Background service not installed, off"
+        },
+        {
           "action": "click",
           "role": "button",
           "name_regex": "^Dismiss Doctor",
@@ -63,6 +73,16 @@
           "text": "Delivery"
         },
         {
+          "action": "wait",
+          "role": "button",
+          "name": "sm: 3 to check, error"
+        },
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "Background service not installed, off"
+        },
+        {
           "action": "click",
           "role": "button",
           "name_regex": "^Dismiss Doctor",
@@ -99,6 +119,16 @@
           "text": "VMs offered"
         },
         {
+          "action": "wait",
+          "role": "button",
+          "name": "sm: 3 to check, error"
+        },
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "Background service not installed, off"
+        },
+        {
           "action": "click",
           "role": "button",
           "name_regex": "^Dismiss Doctor",
@@ -116,6 +146,16 @@
         {
           "action": "wait",
           "text": "Heinzel releases"
+        },
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "sm: 3 to check, error"
+        },
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "Background service not installed, off"
         },
         {
           "action": "click",
@@ -140,6 +180,16 @@
           "text": "Heinzel releases"
         },
         {
+          "action": "wait",
+          "role": "button",
+          "name": "sm: 3 to check, error"
+        },
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "Background service not installed, off"
+        },
+        {
           "action": "click",
           "role": "button",
           "name_regex": "^Dismiss Doctor",
@@ -156,6 +206,16 @@
         {
           "action": "wait",
           "text": "Speed gain, last 7 days"
+        },
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "sm: 3 to check, error"
+        },
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "Background service not installed, off"
         },
         {
           "action": "click",
@@ -178,6 +238,16 @@
         {
           "action": "wait",
           "text": "Speed gain, last 7 days"
+        },
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "sm: 3 to check, error"
+        },
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "Background service not installed, off"
         },
         {
           "action": "click",
