@@ -24,6 +24,12 @@ EXPLICIT_METADATA_WAIT = 10
 PLUGINS_REPOSITORY = f"{CORE_REPOSITORY}-plugins"
 MARKER = "acceptance.json"
 STABLE_VERSION = re.compile(r"\d+\.\d+\.\d+", re.ASCII)
+RC_VERSION = re.compile(r"\d+\.\d+\.\d+rc[1-9][0-9]*", re.ASCII)
+
+
+def is_rc(version):
+    """True for exactly `X.Y.ZrcN` (N without leading zero); an rc is only ever an explicit, pre-release app."""
+    return bool(RC_VERSION.fullmatch(version))
 
 
 def download(url, limit=MAX_METADATA):
@@ -45,7 +51,7 @@ def download(url, limit=MAX_METADATA):
 def package(version, *, attempts=EXPLICIT_METADATA_ATTEMPTS):
     """PyPI metadata of exactly this release: the version-specific endpoint, never the cached project-level JSON."""
     url = f"https://pypi.org/pypi/heinzel/{version}/json"
-    explicit = bool(STABLE_VERSION.fullmatch(version)) and str(Version(version)) == version
+    explicit = bool(STABLE_VERSION.fullmatch(version) or is_rc(version)) and str(Version(version)) == version
     attempt = 0
     while True:
         attempt += 1
@@ -174,6 +180,8 @@ def select(repository, *, version="", core_wheel=""):
     if bool(version) != bool(core_wheel):
         raise ValueError("An explicit composition needs both its SDK version and official wheel")
     if version:
+        if not (STABLE_VERSION.fullmatch(version) or is_rc(version)) or str(Version(version)) != version:
+            raise ValueError("Only canonical stable or release-candidate SDK releases can become the app")
         metadata = package(version)
     else:
         version = newest_final_core()
@@ -182,15 +190,10 @@ def select(repository, *, version="", core_wheel=""):
         metadata = published(version)
         if metadata is None:
             return None
+    rc = is_rc(version)
     parsed = Version(version)
-    if (
-        str(parsed) != version
-        or parsed.is_prerelease
-        or parsed.is_devrelease
-        or parsed.local
-        or not STABLE_VERSION.fullmatch(version)
-    ):
-        raise ValueError("Only canonical stable SDK releases can become the standard app")
+    if str(parsed) != version or parsed.is_devrelease or parsed.local or not (rc or STABLE_VERSION.fullmatch(version)):
+        raise ValueError("Only canonical stable or release-candidate SDK releases can become the standard app")
     if metadata["info"]["version"] != version:
         raise ValueError("Explicit SDK metadata does not match the requested release")
     filename = f"heinzel-{version}-py3-none-any.whl"
@@ -199,7 +202,7 @@ def select(repository, *, version="", core_wheel=""):
         raise ValueError("The composition must use the official immutable SDK wheel")
     existing = find_release(repository, f"app-v{version}")
     if existing:
-        if existing.get("draft") or existing.get("prerelease"):
+        if existing.get("draft") or bool(existing.get("prerelease")) != rc:
             raise ValueError(
                 "An unpublished or prerelease app already owns this identity; resume it with operator review"
             )
@@ -208,7 +211,11 @@ def select(repository, *, version="", core_wheel=""):
     if api(f"repos/{repository}/git/ref/tags/app-v{version}", missing=True):
         raise ValueError("An existing app tag has no release; operator review is required before recomposing")
     released = api(f"repos/{CORE_REPOSITORY}/releases/tags/v{version}", missing=True)
-    if not released or released.get("draft") or released.get("prerelease"):
+    if not released or released.get("draft"):
+        return None
+    if rc and released.get("prerelease") is not True:
+        raise ValueError("A release-candidate SDK release must be a pre-release; refusing before any app is created")
+    if released.get("prerelease") and not rc:
         return None
     wheel = next((asset for asset in released.get("assets", []) if asset["name"] == filename), None)
     public = next((item for item in metadata["urls"] if item["filename"] == filename and not item["yanked"]), None)
@@ -264,8 +271,8 @@ def select_held(repository):
 def held_to_finalize(repository):
     """The held app whose core has since reached PyPI with the same bytes; only then can it become latest."""
     version = newest_final_core()
-    if version is None:
-        return None
+    if version is None or is_rc(version) or not STABLE_VERSION.fullmatch(version):
+        return None  # an rc app stays a pre-release for good: never Latest
     existing = find_release(repository, f"app-v{version}")
     if not existing or not existing.get("prerelease"):
         return None

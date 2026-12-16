@@ -184,10 +184,24 @@ def test_an_existing_identity_never_recomposes_at_a_new_main_revision(releases, 
         SELECT("example/plugins")
 
 
-@pytest.mark.parametrize("version", ["1.2", "01.2.3", "1.2.3rc1", "1.2.3.dev1", "1.2.3+local"])
+@pytest.mark.parametrize(
+    "version",
+    [
+        "1.2",
+        "01.2.3",
+        "1.2.3rc0",
+        "1.2.3RC1",
+        "1.2.3rc01",
+        "1.2.3rc1.dev1",
+        "1.2.3a1",
+        "1.2.3rc1+local",
+        "1.2.3.dev1",
+        "1.2.3+local",
+    ],
+)
 def test_nonstable_or_noncanonical_sdk_versions_are_not_app_releases(releases, version):
     releases[0]["info"]["version"] = version
-    with pytest.raises(ValueError, match="canonical stable"):
+    with pytest.raises(ValueError, match="canonical stable or release-candidate"):
         SELECT("example/plugins", version=version, core_wheel="https://github.com/any.whl")
 
 
@@ -402,3 +416,83 @@ def test_a_held_app_whose_final_core_is_not_on_pypi_yet_waits(monkeypatch):
     monkeypatch.setitem(SELECT.__globals__, "package", missing)
     monkeypatch.setitem(SELECT.__globals__, "complete_app", lambda *_: pytest.fail("nothing to verify yet"))
     assert SELECT.__globals__["held_to_finalize"]("owner/repo") is None
+
+
+RC = "1.2.3rc1"
+RC_URL = (
+    f"https://github.com/helmut-hoffer-von-ankershoffen/heinzel/releases/download/v{RC}/heinzel-{RC}-py3-none-any.whl"
+)
+FINAL_URL = RC_URL.replace(RC, "1.2.3")
+
+
+def _rc(releases):
+    metadata, sdk, responses = releases
+    metadata["info"]["version"] = RC
+    metadata["urls"][0]["filename"] = f"heinzel-{RC}-py3-none-any.whl"
+    sdk["prerelease"] = True
+    sdk["assets"][0]["name"] = f"heinzel-{RC}-py3-none-any.whl"
+    responses["repos/example/plugins/git/ref/tags/app-v" + RC] = None
+    responses["repos/helmut-hoffer-von-ankershoffen/heinzel/releases/tags/v" + RC] = sdk
+
+
+def test_an_explicit_rc_composes_from_its_prerelease_core(releases):
+    _rc(releases)
+    assert SELECT("example/plugins", version=RC, core_wheel=RC_URL) == {"version": RC, "core_wheel": RC_URL}
+
+
+def test_an_rc_core_release_is_never_the_newest_final(releases):
+    releases[2][CORE_RELEASES] = [core_release(RC, prerelease=True)]
+    assert SELECT.__globals__["newest_final_core"]() is None
+
+
+def test_a_final_still_needs_a_final_core_release(releases):
+    releases[1]["prerelease"] = True
+    assert SELECT("example/plugins", version="1.2.3", core_wheel=FINAL_URL) is None
+
+
+def test_an_existing_prerelease_app_of_a_final_still_needs_review(releases):
+    releases[2]["app"] = {"draft": False, "prerelease": True}
+    with pytest.raises(ValueError, match="operator review"):
+        SELECT("example/plugins", version="1.2.3", core_wheel=FINAL_URL)
+
+
+def test_a_draft_rc_app_still_needs_review(releases):
+    _rc(releases)
+    releases[2]["app"] = {"draft": True}
+    with pytest.raises(ValueError, match="operator review"):
+        SELECT("example/plugins", version=RC, core_wheel=RC_URL)
+
+
+def test_an_rc_app_is_never_finalized_to_latest(monkeypatch):
+    monkeypatch.setitem(SELECT.__globals__, "newest_final_core", lambda: RC)
+    monkeypatch.setitem(SELECT.__globals__, "package", lambda *_a, **_k: pytest.fail("an rc is not looked up"))
+    monkeypatch.setitem(SELECT.__globals__, "find_release", lambda *_args: {"prerelease": True})
+    assert SELECT.__globals__["held_to_finalize"]("owner/repo") is None
+
+
+def test_the_held_selection_skips_an_rc(monkeypatch):
+    _core_releases(monkeypatch, [core_release(RC, prerelease=True)])
+    assert SELECT.__globals__["select_held"]("owner/repo") is None
+
+
+def test_an_rc_whose_core_release_is_not_a_prerelease_fails_closed(releases):
+    _rc(releases)
+    releases[1]["prerelease"] = False
+    with pytest.raises(ValueError, match="must be a pre-release"):
+        SELECT("example/plugins", version=RC, core_wheel=RC_URL)
+
+
+def test_an_existing_prerelease_rc_app_is_verified_and_is_a_no_op(releases, monkeypatch):
+    _rc(releases)
+    releases[2]["app"] = {"draft": False, "prerelease": True}
+    checked = []
+    monkeypatch.setitem(SELECT.__globals__, "complete_app", lambda *args: checked.append(args))
+    assert SELECT("example/plugins", version=RC, core_wheel=RC_URL) is None
+    assert len(checked) == 1
+
+
+def test_an_existing_rc_app_that_is_not_a_prerelease_needs_review(releases):
+    _rc(releases)
+    releases[2]["app"] = {"draft": False, "prerelease": False}
+    with pytest.raises(ValueError, match="operator review"):
+        SELECT("example/plugins", version=RC, core_wheel=RC_URL)
