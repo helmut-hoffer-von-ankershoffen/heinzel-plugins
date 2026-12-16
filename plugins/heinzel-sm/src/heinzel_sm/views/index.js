@@ -334,16 +334,24 @@ export default function createView(sdk) {
     ["pressure_critical", "var(--color-bad)", 1, "critical"]];
   const share = (value) => `${Math.round((value || 0) * 100)} %`;
 
-  // The Mac's CPU busy as a line through the middle of each quarter hour: 0 at the bottom, 100 % at the top; a gap where no sample has it.
+  // The Mac's CPU busy as a line through the middle of each quarter hour: 0 at the bottom, 100 % at the top.
+  // It breaks where no sample has it: a point without CPU, or a quarter hour sm has no point for (Mac asleep, sampler down).
+  const known = (value) => value !== null && value !== undefined;
   function cpuPath(bars, top) {
-    let path = "", open = false;
+    let path = "", last = null;
     for (const b of bars) {
-      if (b.p.cpu_busy === null || b.p.cpu_busy === undefined) { open = false; continue; }
+      if (!known(b.p.cpu_busy)) { last = null; continue; }
       const y = (top - (Math.min(100, Math.max(0, b.p.cpu_busy)) / 100) * top).toFixed(3);
-      path += `${open ? "L" : "M"}${b.x + 0.45} ${y}`;
-      open = true;
+      path += last !== null && b.x === last + 1 ? `L${b.x + 0.45} ${y}` : `M${b.x + 0.1} ${y}L${b.x + 0.45} ${y}`;
+      last = b.x;
     }
     return path;
+  }
+  // Where the CPU figures come from: measured idle, load per core (older samples) or both.
+  function cpuSource(bars) {
+    const from = new Set(bars.filter((b) => known(b.p.cpu_busy)).map((b) => b.p.cpu_from));
+    if (from.size === 1 && from.has("load")) return " (from load)";
+    return from.has("load") || from.has("mixed") ? " (partly from load)" : "";
   }
 
   // VM slots over the last 24 h: the frame is what was open for a job, the light area VMs up, the dark one VMs in a job.
@@ -356,11 +364,11 @@ export default function createView(sdk) {
     const bars = points.map((p) => ({x: Math.floor((Date.parse(p.at) - first) / 900e3), p})).filter((b) => b.x >= 0 && b.x <= span);
     const mean = (key) => bars.length ? (bars.reduce((a, b) => a + b.p[key], 0) / bars.length).toFixed(1) : "0";
     const summary = `Average of ${mean("available")} slots open: ${mean("used")} VMs up, ${mean("busy")} in a job.`;
+    const load = bars.length ? host.load : "";  // sm's 24 h figures only beside a chart that shows that window
     const cpu = bars.some((b) => b.p.cpu_busy !== null && b.p.cpu_busy !== undefined);
-    const fromLoad = bars.some((b) => b.p.cpu_from === "load");
     const pressure = bars.some((b) => b.p.pressure_warn !== null && b.p.pressure_warn !== undefined);
     const tip = (p) => `${clock(p.at)}: ${p.available} open, ${p.used} up, ${p.busy} busy`
-      + (p.cpu_busy !== null && p.cpu_busy !== undefined ? `; CPU ${Math.round(p.cpu_busy)} %${p.cpu_from === "load" ? " (load)" : ""}` : "")
+      + (p.cpu_busy !== null && p.cpu_busy !== undefined ? `; CPU ${Math.round(p.cpu_busy)} %${{load: " (load)", mixed: " (partly load)"}[p.cpu_from] || ""}` : "")
       + (p.pressure_warn !== null && p.pressure_warn !== undefined ? `; pressure warn ${share(p.pressure_warn)}, critical ${share(p.pressure_critical)}` : "");
     const rect = (key, fill, opacity) => bars.map((b) => h("rect", {key: key + b.x, x: b.x, width: 0.9, y: top - b.p[key], height: b.p[key], fill, opacity},
       h("title", null, tip(b.p))));
@@ -383,7 +391,7 @@ export default function createView(sdk) {
     return h("figure", {style: {margin: "0.5rem 0 0"}},
       h(Axis, {top, height: "4rem"},
         h("svg", {viewBox: `0 0 ${span + 1} ${top}`, preserveAspectRatio: "none", role: "img",
-          "aria-label": `${host.name}, last 24 h. ${summary}${host.load ? " " + host.load : ""}`,
+          "aria-label": `${host.name}, last 24 h. ${summary}${load ? " " + load : ""}`,
           style: {width: "100%", height: "4rem", display: "block", borderBottom: "1px solid var(--color-border)"}},
           SERIES.map(([key, fill, opacity]) => rect(key, fill, opacity)), cpuLine),
         strip),
@@ -391,10 +399,10 @@ export default function createView(sdk) {
         h("span", null, clock(first)), h("span", null, clock(first + 43200e3)), h("span", null, "now")),
       h("div", {style: {display: "flex", flexWrap: "wrap", gap: "0.25rem 0.75rem", ...MUTED}},
         SERIES.map(([key, fill, opacity, label]) => swatch(key, label, {width: 10, height: 10, borderRadius: 2, background: fill, opacity})),
-        cpu ? swatch("cpu", `Mac CPU busy, 0 to 100 %${!fromLoad ? "" : bars.every((b) => b.p.cpu_from !== "idle") ? " (from load)" : " (partly from load)"}`,
+        cpu ? swatch("cpu", `Mac CPU busy, 0 to 100 %${cpuSource(bars)}`,
           {width: 14, height: 0, borderTop: "2px solid var(--color-foreground)"}) : null,
         pressure ? PRESSURE.map(([key, fill, opacity, label]) => swatch(key, label, {width: 10, height: 10, borderRadius: 2, background: fill, opacity})) : null),
-      h("figcaption", {style: {...WRAP, ...MUTED}}, summary, host.load ? " " + host.load : null,
+      h("figcaption", {style: {...WRAP, ...MUTED}}, summary, load ? " " + load : null,
         host.hint ? h("span", {style: {display: "block", fontSize: "0.75rem", marginTop: "0.125rem"}}, host.hint) : null));
   }
 

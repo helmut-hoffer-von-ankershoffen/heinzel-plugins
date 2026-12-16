@@ -60,7 +60,7 @@ VMs in a job
 Mac CPU busy, 0 to 100 %
 memory pressure warn
 critical
-Average of 1.7 slots open: 0.9 VMs up, 0.6 in a job. Mac CPU busy: 42 % on average, p95 99 %; memory pressure normal 83 %, warn 14 %, critical 2 % of the time.
+Average of 1.7 slots open: 0.9 VMs up, 0.6 in a job. Mac CPU busy: 42 % on average, p95 99 %; memory pressure normal 83 %, warn 14 %, critical 2 % of the samples.
 How to read: dark bars while the CPU line runs near the top or the pressure strip is amber or red mean the VMs are too big or this Mac is overloaded; few dark bars and a low CPU line mean capacity is unused.
 pro
 ● busy
@@ -92,7 +92,7 @@ VMs in a job
 Mac CPU busy, 0 to 100 %
 memory pressure warn
 critical
-Average of 2.0 slots open: 1.0 VMs up, 0.7 in a job. Mac CPU busy: 45 % on average, p95 100 %; memory pressure normal 90 %, warn 10 %, critical 0 % of the time.
+Average of 2.0 slots open: 1.0 VMs up, 0.7 in a job. Mac CPU busy: 45 % on average, p95 100 %; memory pressure normal 90 %, warn 10 %, critical 0 % of the samples.
 air
 ■ offline
 CI

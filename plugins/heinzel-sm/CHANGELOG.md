@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.6
+## 0.4.7
 
 Each Mac's chart on the Runners page shows the Mac itself on the same time axis: a line for its CPU busy (0 to 100 %)
 over the VM bars, and a strip under them for its memory pressure (amber warn, red critical; height: share of the

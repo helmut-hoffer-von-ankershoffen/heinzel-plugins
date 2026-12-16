@@ -389,7 +389,7 @@ def test_a_host_with_cpu_and_pressure_gets_its_load_line_and_the_sizing_hint():
     drawn = _overview.glance([Host(name="mini", slots=2, history=[point], usage=usage)], "").hosts[0]
     assert drawn.load == (
         "Mac CPU busy (from load): 61 % on average, p95 100 %; "
-        "memory pressure normal 21 %, warn 79 %, critical 0 % of the time."
+        "memory pressure normal 21 %, warn 79 %, critical 0 % of the samples."
     )
     assert drawn.hint.startswith("How to read: dark bars")
     assert "capacity is unused" in drawn.hint

@@ -528,7 +528,7 @@ def load_line(usage: HostUsage | None) -> str:
     if usage.pressure_normal is not None:
         parts.append(
             f"memory pressure normal {_percent(usage.pressure_normal)}, warn {_percent(usage.pressure_warn)}, "
-            f"critical {_percent(usage.pressure_critical)} of the time"
+            f"critical {_percent(usage.pressure_critical)} of the samples"
         )
     return "; ".join(parts) + "." if parts else ""
 
