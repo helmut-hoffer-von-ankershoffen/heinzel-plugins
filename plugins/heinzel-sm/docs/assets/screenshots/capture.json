@@ -2,15 +2,15 @@
   "format": 2,
   "plugin": "heinzel-sm",
   "core_version": "0.9.98",
-  "inputs_sha256": "41f1cd6e4aa5d2e47e73eb02d88923bb8fe52657a9311dcfc6b46ce2b02a4420",
+  "inputs_sha256": "b8e75daee7e2d3e2a8b05ea503920338ec213dbca756a7d099eb43c6a9c83c1b",
   "images": {
-    "docs/assets/screenshots/overview-tab.png": "5b9c622ec4ec068bc9d8fd76280d045bdb120e68034d1b02c4e41458712064bc",
-    "docs/assets/screenshots/phone-overview-tab.png": "4ca6071a7ae07065a0d72079888f2ab367fe30b01588dfadcd392c1f0f518116",
+    "docs/assets/screenshots/overview-tab.png": "8bc5593d2f7bbb8c60b6de3c2d279f5b1357100c138dac27f1d29e2447ee082d",
+    "docs/assets/screenshots/phone-overview-tab.png": "51b76de58b3be19b9985f83d2bf2c2f33042834d4ac2fbb0c4ee311a2f8f03f7",
     "docs/assets/screenshots/control-tab.png": "fe770666ad96ac2a5721d5c365c72f3d7444b7b29b2f050331373633d5c961e6",
     "docs/assets/screenshots/today-sm.png": "50e040ab4bb9b81168e6719b88064befcdf74610cdb8ef8f8328ae7c32e8c0eb",
     "docs/assets/screenshots/phone-today-sm.png": "658b11d75a721f0b7b7eb0673ba215c50aa862e33e5509496f14708575ffd1b7",
-    "docs/assets/screenshots/runners-tab.png": "0dba2f8551fc997ff9012de173e9dca4504be4d56b4f44bf4979bb59eacb5316",
-    "docs/assets/screenshots/phone-runners-tab.png": "772b323dbfc1fe3486df406326d60bda738035112ffb86bb079ae881cff38516",
+    "docs/assets/screenshots/runners-tab.png": "bc781e92dc26e1df60e3fa88342219324ee46d13d170d39564ca396307ddcff4",
+    "docs/assets/screenshots/phone-runners-tab.png": "7f11fb57cdc1d977214490152f2bc4875de09e5cde338ef82cb53cd674775fc8",
     "docs/assets/screenshots/cli-queue.png": "c8d191b8c99f2c5a81167964b5c0317ea21f3c89b95cdf29aaaa8ad12ba341c6"
   },
   "transcripts": {
@@ -19,8 +19,8 @@
     "control-tab.txt": "96478016530824ff85b4619410f31786ef06d5bc238c20b86656f419a9f9bdec",
     "today-sm.txt": "fab1818e3bbae443288d7d3c9b5befa6bc5dbc0dcad7da14598c5ae50a019863",
     "phone-today-sm.txt": "01997163ed8491165479a83d99d06bc1a9ff085456c34cf6cab6f1815e91c0cd",
-    "runners-tab.txt": "c0ef2e684c95cdb133230b02fbddea8567e0a43ae9ab86ae89d9808c21379cb2",
-    "phone-runners-tab.txt": "57c7266c06aee8e1efd29af5c3b14bc2a30b68321d8209d0c1f30e5aceec6659",
+    "runners-tab.txt": "32a33572c95bd6e1380a41c377748f87afd9c0cb684bc69ec6cc504d982d9c68",
+    "phone-runners-tab.txt": "b7dae6b1d4aba0b8610b7d1d7064018d31af5708ff8b6c7cb383c137087c9879",
     "cli-queue.txt": "07ab5931dd1a62bc31835286737a1b955679270b30b72dd5c56674d2174e72e7"
   }
 }

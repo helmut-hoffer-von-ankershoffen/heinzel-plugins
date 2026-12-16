@@ -386,13 +386,34 @@ class Vm(_Loose):
 
 
 class HostPoint(_Loose):
-    """A quarter hour of a host's VM slots (`hosts[].history`)."""
+    """A quarter hour of a host's VM slots (`hosts[].history`), with its CPU and memory pressure."""
 
     at: str
     slots: float = 0.0
     available: float = 0.0
     used: float = 0.0
     busy: float = 0.0
+    cpu_busy: float | None = Field(default=None, description="The host's CPU busy %, 0 to 100; None: not recorded.")
+    cpu_from: str = Field(default="", description="idle (measured), load (load per core, older samples) or mixed.")
+    pressure_warn: float | None = Field(
+        default=None, description="Share 0 to 1 of the samples at memory pressure warn."
+    )
+    pressure_critical: float | None = Field(default=None, description="Share 0 to 1 at critical; the rest is normal.")
+
+
+class HostUsage(_Loose):
+    """The host over its 24 h history in numbers (`hosts[].usage`), from every sample sm read."""
+
+    samples: int = 0
+    slots_open: float = 0.0
+    vms_up: float = 0.0
+    vms_busy: float = 0.0
+    cpu_busy_avg: float | None = None
+    cpu_busy_p95: float | None = None
+    cpu_from: str = ""
+    pressure_normal: float | None = None
+    pressure_warn: float | None = None
+    pressure_critical: float | None = None
 
 
 class Host(_Loose):
@@ -419,6 +440,7 @@ class Host(_Loose):
     vm_cpu: int | None = None
     vm_mem_gb: float | None = None
     history: list[HostPoint] = Field(default_factory=list[HostPoint])
+    usage: HostUsage | None = None
 
 
 class Wait(_Loose):
@@ -681,6 +703,10 @@ class HostSquares(_Frozen):
     memory_total: str = Field(default="", description="E.g. `14 of 48 GB reserved by VMs`.")
     vms: list[SlotRow] = Field(default_factory=list[SlotRow])
     history: "list[HostPoint]" = Field(default_factory=list["HostPoint"], description="VM slots over 24 h.")
+    load: str = Field(
+        default="", description="The host's CPU busy and memory pressure over 24 h in words; empty: not reported."
+    )
+    hint: str = Field(default="", description="How to read the chart for VM sizing; empty without CPU or pressure.")
     sizes: Literal["host", "unknown"] = "host"
     image: str = Field(default="", description="The golden image(s) in words; empty while sm reports none.")
     behind: bool = Field(default=False, description="The host or one of its VMs is behind the newest image.")

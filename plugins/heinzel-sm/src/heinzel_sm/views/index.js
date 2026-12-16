@@ -330,8 +330,24 @@ export default function createView(sdk) {
 
   const SERIES = [["available", "var(--color-muted-foreground)", 0.18, "VM slots open"],
     ["used", "var(--color-ok)", 0.45, "VMs up"], ["busy", "var(--color-ok)", 1, "VMs in a job"]];
+  const PRESSURE = [["pressure_warn", "var(--color-warn)", 0.6, "memory pressure warn"],
+    ["pressure_critical", "var(--color-bad)", 1, "critical"]];
+  const share = (value) => `${Math.round((value || 0) * 100)} %`;
+
+  // The Mac's CPU busy as a line through the middle of each quarter hour: 0 at the bottom, 100 % at the top; a gap where no sample has it.
+  function cpuPath(bars, top) {
+    let path = "", open = false;
+    for (const b of bars) {
+      if (b.p.cpu_busy === null || b.p.cpu_busy === undefined) { open = false; continue; }
+      const y = (top - (Math.min(100, Math.max(0, b.p.cpu_busy)) / 100) * top).toFixed(3);
+      path += `${open ? "L" : "M"}${b.x + 0.45} ${y}`;
+      open = true;
+    }
+    return path;
+  }
 
   // VM slots over the last 24 h: the frame is what was open for a job, the light area VMs up, the dark one VMs in a job.
+  // Over them the Mac's CPU busy line, under them a strip of its memory pressure (height: share of the quarter hour).
   function History({host, end}) {
     const points = host.history;
     if (!points.length) return h("p", {style: {...MUTED, margin: "0.25rem 0 0"}}, "No history yet: this Mac or this sm does not report it.");
@@ -340,18 +356,46 @@ export default function createView(sdk) {
     const bars = points.map((p) => ({x: Math.floor((Date.parse(p.at) - first) / 900e3), p})).filter((b) => b.x >= 0 && b.x <= span);
     const mean = (key) => bars.length ? (bars.reduce((a, b) => a + b.p[key], 0) / bars.length).toFixed(1) : "0";
     const summary = `Average of ${mean("available")} slots open: ${mean("used")} VMs up, ${mean("busy")} in a job.`;
+    const cpu = bars.some((b) => b.p.cpu_busy !== null && b.p.cpu_busy !== undefined);
+    const fromLoad = bars.some((b) => b.p.cpu_from === "load");
+    const pressure = bars.some((b) => b.p.pressure_warn !== null && b.p.pressure_warn !== undefined);
+    const tip = (p) => `${clock(p.at)}: ${p.available} open, ${p.used} up, ${p.busy} busy`
+      + (p.cpu_busy !== null && p.cpu_busy !== undefined ? `; CPU ${Math.round(p.cpu_busy)} %${p.cpu_from === "load" ? " (load)" : ""}` : "")
+      + (p.pressure_warn !== null && p.pressure_warn !== undefined ? `; pressure warn ${share(p.pressure_warn)}, critical ${share(p.pressure_critical)}` : "");
     const rect = (key, fill, opacity) => bars.map((b) => h("rect", {key: key + b.x, x: b.x, width: 0.9, y: top - b.p[key], height: b.p[key], fill, opacity},
-      h("title", null, `${clock(b.p.at)}: ${b.p.available} open, ${b.p.used} up, ${b.p.busy} busy`)));
+      h("title", null, tip(b.p))));
+    const line = cpu ? cpuPath(bars, top) : "";
+    const cpuLine = line ? [
+      h("path", {key: "halo", d: line, fill: "none", stroke: "var(--color-card)", strokeWidth: 4, vectorEffect: "non-scaling-stroke", strokeLinejoin: "round"}),
+      h("path", {key: "cpu", d: line, fill: "none", stroke: "var(--color-foreground)", strokeWidth: 1.5, vectorEffect: "non-scaling-stroke",
+        strokeLinejoin: "round"})] : null;
+    const strip = pressure ? h("svg", {viewBox: `0 0 ${span + 1} 1`, preserveAspectRatio: "none", "aria-hidden": "true",
+      style: {width: "100%", height: "0.625rem", display: "block", marginTop: 2}},
+      bars.filter((b) => b.p.pressure_warn !== null && b.p.pressure_warn !== undefined).map((b) => {
+        const warn = b.p.pressure_warn || 0, critical = b.p.pressure_critical || 0;
+        return h("g", {key: b.x}, h("title", null, tip(b.p)),
+          h("rect", {x: b.x, width: 0.9, y: 0, height: 1, fill: "var(--color-muted-foreground)", opacity: 0.12}),
+          warn ? h("rect", {x: b.x, width: 0.9, y: 1 - warn - critical, height: warn, fill: PRESSURE[0][1], opacity: PRESSURE[0][2]}) : null,
+          critical ? h("rect", {x: b.x, width: 0.9, y: 1 - critical, height: critical, fill: PRESSURE[1][1], opacity: PRESSURE[1][2]}) : null);
+      })) : null;
+    const swatch = (key, label, style) => h("span", {key, style: {display: "inline-flex", alignItems: "center", gap: "0.25rem"}},
+      h("span", {"aria-hidden": "true", style: {display: "inline-block", ...style}}), label);
     return h("figure", {style: {margin: "0.5rem 0 0"}},
-      h(Axis, {top, height: "4rem"}, h("svg", {viewBox: `0 0 ${span + 1} ${top}`, preserveAspectRatio: "none", role: "img", "aria-label": `${host.name}, last 24 h. ${summary}`,
-        style: {width: "100%", height: "4rem", display: "block", borderBottom: "1px solid var(--color-border)"}},
-        SERIES.map(([key, fill, opacity]) => rect(key, fill, opacity)))),
+      h(Axis, {top, height: "4rem"},
+        h("svg", {viewBox: `0 0 ${span + 1} ${top}`, preserveAspectRatio: "none", role: "img",
+          "aria-label": `${host.name}, last 24 h. ${summary}${host.load ? " " + host.load : ""}`,
+          style: {width: "100%", height: "4rem", display: "block", borderBottom: "1px solid var(--color-border)"}},
+          SERIES.map(([key, fill, opacity]) => rect(key, fill, opacity)), cpuLine),
+        strip),
       h("div", {"aria-hidden": "true", style: {display: "flex", justifyContent: "space-between", ...MUTED}},
         h("span", null, clock(first)), h("span", null, clock(first + 43200e3)), h("span", null, "now")),
       h("div", {style: {display: "flex", flexWrap: "wrap", gap: "0.25rem 0.75rem", ...MUTED}},
-        SERIES.map(([key, fill, opacity, label]) => h("span", {key, style: {display: "inline-flex", alignItems: "center", gap: "0.25rem"}},
-          h("span", {"aria-hidden": "true", style: {width: 10, height: 10, borderRadius: 2, display: "inline-block", background: fill, opacity}}), label))),
-      h("figcaption", {style: {...WRAP, ...MUTED}}, summary));
+        SERIES.map(([key, fill, opacity, label]) => swatch(key, label, {width: 10, height: 10, borderRadius: 2, background: fill, opacity})),
+        cpu ? swatch("cpu", `Mac CPU busy, 0 to 100 %${!fromLoad ? "" : bars.every((b) => b.p.cpu_from !== "idle") ? " (from load)" : " (partly from load)"}`,
+          {width: 14, height: 0, borderTop: "2px solid var(--color-foreground)"}) : null,
+        pressure ? PRESSURE.map(([key, fill, opacity, label]) => swatch(key, label, {width: 10, height: 10, borderRadius: 2, background: fill, opacity})) : null),
+      h("figcaption", {style: {...WRAP, ...MUTED}}, summary, host.load ? " " + host.load : null,
+        host.hint ? h("span", {style: {display: "block", fontSize: "0.75rem", marginTop: "0.125rem"}}, host.hint) : null));
   }
 
   function Runners({glance, detail, end}) {
@@ -470,7 +514,8 @@ export default function createView(sdk) {
         page.problem?.fix ? h("p", {style: {...WRAP, margin: 0}}, page.problem.fix) : null),
       page.runners ? h("section", {"aria-label": "Macs", style: CARD},
         h(Head, {title: "Macs, VMs and the last 24 h"}, h(Info, {title: "Macs"}, h(Legend, {caption: page.runners.caption}),
-          "Chart, per quarter hour: grey is the slots open for a job, light green VMs up, dark green VMs in a job.")),
+          "Chart, per quarter hour: grey is the slots open for a job, light green VMs up, dark green VMs in a job; "
+          + "the line is the Mac's CPU busy (0 to 100 %), the strip under it its memory pressure (amber warn, red critical; height: share of the quarter hour).")),
         h(Runners, {glance: page.runners, detail: true, end: Date.parse(page.read_at) || Date.now()})) : null,
       page.next?.length ? h("section", {"aria-label": "Next", style: CARD}, h(Head, {title: "Next"}), h(NextTable, {rows: page.next})) : null,
       page.tiles?.length ? h(Galleries, {tiles: page.tiles}) : null,
