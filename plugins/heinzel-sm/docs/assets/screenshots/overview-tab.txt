@@ -189,12 +189,12 @@ Quality Bug history
 30 d
 90 d
 
-10 bugs not closed
+9 bugs not closed
 
 P0
 1
 P1
-3
+2
 P2
 4
 P3
@@ -202,7 +202,7 @@ P3
 Releases accepted
 2 of 3
 
-Open 6, in progress 4, from the beads tracker.
+Open 6, in progress 3, from the beads tracker.
 
 Bars: the bugs not closed now, by priority; the same in every range. In the last 7 d: 8 bugs opened, 3 closed.
 
