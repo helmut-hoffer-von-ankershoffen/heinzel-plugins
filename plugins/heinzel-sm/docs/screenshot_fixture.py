@@ -107,7 +107,13 @@ RELEASED += [("heinzel-plugins", f"tides/v0.{n}.0", day, 17) for n, day in enume
 _BEADS = ANSWERS["status --activity"]["beads"]
 _BEADS["open_bugs_by_priority"] = {"P0": 1, "P1": 3, "P2": 4, "P3": 2}
 _BEADS["bug_history"] = [
-    {"date": (date(2026, 1, 15) - timedelta(days=89 - n)).isoformat(), "P0": min(1, n // 60), "P1": n // 30, "P2": 2 + n // 40, "P3": 1 + n // 70}
+    {
+        "date": (date(2026, 1, 15) - timedelta(days=89 - n)).isoformat(),
+        "P0": min(1, n // 60),
+        "P1": n // 30,
+        "P2": 2 + n // 40,
+        "P3": 1 + n // 70,
+    }
     for n in range(90)
 ]
 _BEADS["bug_history_note"] = "rebuilt from the tracker's created and closed times"
@@ -139,15 +145,26 @@ for host in ANSWERS["status --runners"]["hosts"]:
         )
         used = min(open_slots, (quarter * 7 // 11) % 3)
         at = datetime.fromtimestamp(datetime(2026, 1, 14, 10, 15, tzinfo=UTC).timestamp() + quarter * 900, UTC)
-        host["history"].append(
-            {
-                "at": at.isoformat(),
-                "slots": 2,
-                "available": open_slots,
-                "used": used,
-                "busy": max(0, used - quarter % 2),
-            }
-        )
+        busy = max(0, used - quarter % 2)
+        point = {"at": at.isoformat(), "slots": 2, "available": open_slots, "used": used, "busy": busy}
+        if host["name"] != "air":  # air's sampler records neither CPU nor memory pressure: its chart has no overlay
+            point.update(cpu_busy=min(100.0, 14.0 + 38.0 * busy + quarter % 5 * 3.0), cpu_from="idle")
+            heavy = host["name"] == "mini" and busy == 2
+            point.update(pressure_warn=0.6 if heavy else 0.2 if busy else 0.0, pressure_critical=0.2 if heavy else 0.0)
+        host["history"].append(point)
+    if host["name"] != "air":
+        cpu = sorted(p["cpu_busy"] for p in host["history"])
+        warn = sum(p["pressure_warn"] for p in host["history"]) / 96
+        critical = sum(p["pressure_critical"] for p in host["history"]) / 96
+        host["usage"] = {
+            "samples": 1440,
+            "cpu_busy_avg": round(sum(cpu) / 96, 1),
+            "cpu_busy_p95": cpu[91],
+            "cpu_from": "idle",
+            "pressure_normal": round(1 - warn - critical, 3),
+            "pressure_warn": round(warn, 3),
+            "pressure_critical": round(critical, 3),
+        }
 
 
 def ask(self, args, *, stdin=None):

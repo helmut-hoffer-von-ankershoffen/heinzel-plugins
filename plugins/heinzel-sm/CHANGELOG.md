@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.7
+
+Each Mac's chart on the Runners page shows the Mac itself on the same time axis: a line for its CPU busy (0 to 100 %)
+over the VM bars, and a strip under them for its memory pressure (amber warn, red critical; height: share of the
+quarter hour). Below it, the 24 h CPU mean and p95 and the pressure shares, and once a short hint on how to read it
+for VM sizing. Needs an sm that reports `hosts[].usage`; an older sm draws the chart as before. Before a Mac's
+sampler records CPU idle, the line comes from load per core and says so.
+
 ## 0.4.5
 
 The Overview cards are as tall as the view they show, with the dots right below it: a long hidden view no longer

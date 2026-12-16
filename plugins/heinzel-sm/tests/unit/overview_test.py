@@ -9,7 +9,7 @@ from sm_fakes import FIXTURES
 
 import heinzel_sm
 from heinzel_sm import ROUTES, TABS, _control, _metrics, _overview, _read, health_item, render_control
-from heinzel_sm._models import Host, Problem, SmSettings, host_image, newest_image
+from heinzel_sm._models import Host, HostPoint, HostUsage, Problem, SmSettings, host_image, newest_image
 from heinzel_sm._sm import Answer
 
 pytestmark = pytest.mark.unit
@@ -371,6 +371,38 @@ def test_runner_squares_per_vm_with_held_and_unknown_states():
     assert {b.state for b in air.cores[:2]} == {"unknown"}
     assert glance.line.startswith("38 cores: 3 in a job, 9 in idle VMs, 6 held")
     assert "read from each host" in glance.caption
+
+
+def test_a_host_with_cpu_and_pressure_gets_its_load_line_and_the_sizing_hint():
+    usage = HostUsage(
+        samples=96,
+        cpu_busy_avg=61.4,
+        cpu_busy_p95=100.0,
+        cpu_from="load",
+        pressure_normal=0.21,
+        pressure_warn=0.79,
+        pressure_critical=0.0,
+    )
+    point = HostPoint(
+        at="2026-01-15T09:45:00Z", slots=2, cpu_busy=80.0, cpu_from="idle", pressure_warn=0.5, pressure_critical=0.25
+    )
+    drawn = _overview.glance([Host(name="mini", slots=2, history=[point], usage=usage)], "").hosts[0]
+    assert drawn.load == (
+        "Mac CPU busy (from load): 61 % on average, p95 100 %; "
+        "memory pressure normal 21 %, warn 79 %, critical 0 % of the samples."
+    )
+    assert drawn.hint.startswith("How to read: dark bars")
+    assert "capacity is unused" in drawn.hint
+    assert drawn.history[0].cpu_busy == 80.0
+    assert drawn.history[0].pressure_critical == 0.25
+    old = _overview.glance([Host(name="air", slots=2, history=[HostPoint(at=point.at)])], "").hosts[0]
+    assert (old.load, old.hint, old.history[0].cpu_busy) == ("", "", None)  # an older sm: no overlay, no hint
+    two = _overview.glance([Host(name="a", slots=2, usage=usage), Host(name="b", slots=2, usage=usage)], "").hosts
+    assert [bool(host.hint) for host in two] == [True, False]  # the hint once, under the first chart that has overlays
+    assert _overview.load_line(HostUsage(samples=3, cpu_busy_avg=12.0, cpu_busy_p95=30.0, cpu_from="idle")) == (
+        "Mac CPU busy: 12 % on average, p95 30 %."
+    )
+    assert _overview.load_line(HostUsage(samples=3)) == ""
 
 
 def test_no_tile_or_cell_says_beads():
