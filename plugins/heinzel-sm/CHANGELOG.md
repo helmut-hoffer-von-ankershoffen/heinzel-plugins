@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.6
+
+The Quality card's Bugs view counts every bug not closed (open, in progress or blocked) by priority, says how many are
+open and how many in progress, and names the tracker the numbers come from (beads). When sm could not read the tracker
+the view says unknown and why, never a row of zeros. The range pills say what they change: the bugs opened and closed
+in the last 7, 30 or 90 days and the days of the bug history; the bars are the count now. The view dots sit at the
+bottom edge of every Overview card, at the same height in a row. Needs sm with contract 2 of `sm status --activity`
+for the split and the opened and closed counts; an older sm still shows the totals.
+
 ## 0.4.5
 
 The Overview cards are as tall as the view they show, with the dots right below it: a long hidden view no longer
