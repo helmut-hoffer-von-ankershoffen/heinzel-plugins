@@ -111,6 +111,15 @@ _BEADS["bug_history"] = [
     for n in range(90)
 ]
 _BEADS["bug_history_note"] = "rebuilt from the tracker's created and closed times"
+# contract 2 of the bead part: the tracker named, read, the bugs split by status, bugs opened and closed per day
+_BEADS.update(contract=2, tracker="beads", read=True)
+_BEADS["bugs_by_status"] = {
+    "open": {"P0": 0, "P1": 1, "P2": 3, "P3": 2},
+    "in_progress": {"P0": 1, "P1": 2, "P2": 1, "P3": 0},
+    "blocked": {"P0": 0, "P1": 0, "P2": 0, "P3": 0},
+}
+for _n, _day in enumerate(_BEADS["bug_history"]):
+    _day.update(opened=_n % 3, closed=(_n + 1) % 4 // 2)
 ANSWERS["status --activity"]["releases"] = [
     {"repo": f"example-org/{repo}", "tag": tag, "published_at": f"2026-01-{day:02d}T{hour:02d}:30:00Z", "url": ""}
     for repo, tag, day, hour in RELEASED
