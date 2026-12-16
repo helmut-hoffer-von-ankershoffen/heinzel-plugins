@@ -405,8 +405,8 @@ memory
 7 GB
 18 GB
 0 GB of 32 GB reserved by VMs
-v0.9.92
-Updates, off
+v0.9.98
+Updates are off here, off
 0
 System health, warning
 ?
