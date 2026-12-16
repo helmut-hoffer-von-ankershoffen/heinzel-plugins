@@ -57,7 +57,9 @@ def test_fourth_404_stops_with_original_error_and_no_final_sleep(lookup):
     assert sleep.call_args_list == [((10,),)] * 3
 
 
-@pytest.mark.parametrize("version", ["", "1.2.3.dev1", "1.2.3rc0", "1.2.3rc01", "1.2.3RC1", "01.2.3", "1.2.3/other"])
+@pytest.mark.parametrize(
+    "version", ["", "1.2.3.dev1", "1.2.3rc0", "1.2.3rc01", "1.2.3rc1.post1", "1.2.3RC1", "01.2.3", "1.2.3/other"]
+)
 def test_latest_or_noncanonical_version_never_retries(lookup, version):
     package, download, sleep = lookup
     error = missing(f"https://pypi.org/pypi/heinzel/{version + '/' if version else ''}json")

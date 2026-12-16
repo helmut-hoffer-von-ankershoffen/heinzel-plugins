@@ -202,7 +202,7 @@ def select(repository, *, version="", core_wheel=""):
         raise ValueError("The composition must use the official immutable SDK wheel")
     existing = find_release(repository, f"app-v{version}")
     if existing:
-        if existing.get("draft") or (existing.get("prerelease") and not rc):
+        if existing.get("draft") or bool(existing.get("prerelease")) != rc:
             raise ValueError(
                 "An unpublished or prerelease app already owns this identity; resume it with operator review"
             )
@@ -211,7 +211,11 @@ def select(repository, *, version="", core_wheel=""):
     if api(f"repos/{repository}/git/ref/tags/app-v{version}", missing=True):
         raise ValueError("An existing app tag has no release; operator review is required before recomposing")
     released = api(f"repos/{CORE_REPOSITORY}/releases/tags/v{version}", missing=True)
-    if not released or released.get("draft") or (released.get("prerelease") and not rc):
+    if not released or released.get("draft"):
+        return None
+    if rc and released.get("prerelease") is not True:
+        raise ValueError("A release-candidate SDK release must be a pre-release; refusing before any app is created")
+    if released.get("prerelease") and not rc:
         return None
     wheel = next((asset for asset in released.get("assets", []) if asset["name"] == filename), None)
     public = next((item for item in metadata["urls"] if item["filename"] == filename and not item["yanked"]), None)

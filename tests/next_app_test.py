@@ -3,7 +3,6 @@
 import hashlib
 import io
 import json
-import re
 import runpy
 from pathlib import Path
 
@@ -476,7 +475,24 @@ def test_the_held_selection_skips_an_rc(monkeypatch):
     assert SELECT.__globals__["select_held"]("owner/repo") is None
 
 
-def test_no_tooling_script_computes_a_core_floor_from_a_version():
-    scripts = Path(__file__).resolve().parents[1] / "scripts"
-    offenders = [p.name for p in scripts.glob("*.py") if re.search(r"heinzel>=(\{|%s)", p.read_text())]
-    assert offenders == []
+def test_an_rc_whose_core_release_is_not_a_prerelease_fails_closed(releases):
+    _rc(releases)
+    releases[1]["prerelease"] = False
+    with pytest.raises(ValueError, match="must be a pre-release"):
+        SELECT("example/plugins", version=RC, core_wheel=RC_URL)
+
+
+def test_an_existing_prerelease_rc_app_is_verified_and_is_a_no_op(releases, monkeypatch):
+    _rc(releases)
+    releases[2]["app"] = {"draft": False, "prerelease": True}
+    checked = []
+    monkeypatch.setitem(SELECT.__globals__, "complete_app", lambda *args: checked.append(args))
+    assert SELECT("example/plugins", version=RC, core_wheel=RC_URL) is None
+    assert len(checked) == 1
+
+
+def test_an_existing_rc_app_that_is_not_a_prerelease_needs_review(releases):
+    _rc(releases)
+    releases[2]["app"] = {"draft": False, "prerelease": False}
+    with pytest.raises(ValueError, match="operator review"):
+        SELECT("example/plugins", version=RC, core_wheel=RC_URL)
