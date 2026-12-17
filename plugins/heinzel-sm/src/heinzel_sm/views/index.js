@@ -266,7 +266,7 @@ export default function createView(sdk) {
           slide.details?.length ? h("details", {style: {...MUTED, marginTop: "0.375rem"}},
             h("summary", {style: {cursor: "pointer", minHeight: "1.75rem", display: "flex", alignItems: "center"}}, "How this is counted"),
             slide.details.map((line, i) => h("p", {key: i, style: {...WRAP, margin: "0.25rem 0 0"}}, line))) : null))),
-      h("div", {role: "group", "aria-label": `${tile.title} views`, style: {display: "flex", justifyContent: "center"}},
+      h("div", {role: "group", "aria-label": `${tile.title} views`, style: {display: "flex", justifyContent: "center", marginTop: "auto"}},
         view.slides.map((slide, i) => h("button", {key: slide.name, type: "button", "aria-pressed": i === at, "aria-label": slide.name, title: slide.name,
           onClick: () => to(i), style: {width: "1.75rem", height: "1.75rem", border: 0, background: "none", cursor: "pointer", padding: 0, color: "inherit"}},
           h("span", {"aria-hidden": "true", style: {display: "inline-block", width: 8, height: 8, borderRadius: 4, background: "currentColor", opacity: i === at ? 1 : 0.3}})))));

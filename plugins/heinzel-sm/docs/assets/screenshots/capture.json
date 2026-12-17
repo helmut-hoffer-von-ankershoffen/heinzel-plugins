@@ -2,10 +2,10 @@
   "format": 2,
   "plugin": "heinzel-sm",
   "core_version": "0.9.98",
-  "inputs_sha256": "41f1cd6e4aa5d2e47e73eb02d88923bb8fe52657a9311dcfc6b46ce2b02a4420",
+  "inputs_sha256": "1da42795a31da2b6c015d3ab456cab74ba91f4dfd6fa88a0a2ef0fceb226881b",
   "images": {
-    "docs/assets/screenshots/overview-tab.png": "5b9c622ec4ec068bc9d8fd76280d045bdb120e68034d1b02c4e41458712064bc",
-    "docs/assets/screenshots/phone-overview-tab.png": "4ca6071a7ae07065a0d72079888f2ab367fe30b01588dfadcd392c1f0f518116",
+    "docs/assets/screenshots/overview-tab.png": "c24ed79f56d962caaff44279c83b6fd9b160c0bf1e610f9532720bb4e76c01c8",
+    "docs/assets/screenshots/phone-overview-tab.png": "4dd646a86af21d0a3929f5a7ec60640efb37194aec0001c4fe7b40bfe1bfdcbd",
     "docs/assets/screenshots/control-tab.png": "fe770666ad96ac2a5721d5c365c72f3d7444b7b29b2f050331373633d5c961e6",
     "docs/assets/screenshots/today-sm.png": "50e040ab4bb9b81168e6719b88064befcdf74610cdb8ef8f8328ae7c32e8c0eb",
     "docs/assets/screenshots/phone-today-sm.png": "658b11d75a721f0b7b7eb0673ba215c50aa862e33e5509496f14708575ffd1b7",
@@ -14,8 +14,8 @@
     "docs/assets/screenshots/cli-queue.png": "c8d191b8c99f2c5a81167964b5c0317ea21f3c89b95cdf29aaaa8ad12ba341c6"
   },
   "transcripts": {
-    "overview-tab.txt": "2107127a8dc4d5243575babde15a8771c14327669619fda1da4a8e1bdf9ab872",
-    "phone-overview-tab.txt": "b60877e21dea0ccad8872bcecde368e6567b0af13c37ca05128c717f3d3152f2",
+    "overview-tab.txt": "2212f9bbe87799b2b9cb791d751fc878e09a0bb681c4c0def3c9e4dffe513888",
+    "phone-overview-tab.txt": "286380e614993dc3b451f675d4104599d9cdb5251c3dc850ef6538f52a435a65",
     "control-tab.txt": "96478016530824ff85b4619410f31786ef06d5bc238c20b86656f419a9f9bdec",
     "today-sm.txt": "fab1818e3bbae443288d7d3c9b5befa6bc5dbc0dcad7da14598c5ae50a019863",
     "phone-today-sm.txt": "01997163ed8491165479a83d99d06bc1a9ff085456c34cf6cab6f1815e91c0cd",

@@ -792,10 +792,17 @@ ACTIVITY = "Activity"
 
 
 def _p(value: Activity, priority: str) -> int:
-    return value.open_by_priority.get(priority, 0)
+    """Open tickets of PRIORITY; 0 when the tracker was not read (every ticket line then says unknown)."""
+    return 0 if value.tickets_unknown else value.open_by_priority.get(priority, 0)
+
+
+def _tickets_gone(value: Activity) -> str:
+    return f"Tickets unknown: sm could not read the tracker ({value.tickets_unknown})."
 
 
 def _urgent_line(value: Activity) -> str | None:
+    if value.tickets_unknown:
+        return _tickets_gone(value)
     urgent = value.oldest_urgent
     if urgent is None:
         return None
@@ -845,29 +852,39 @@ def activity_widget(value: Activity) -> GraphicWidget | CardWidget:
                 detail=clip(f"{value.needs_work} work, {value.held} held", VALUE),
                 tone="warn" if value.needs_work else "ok",
             ),
-            GraphicRow(
-                label="Tickets today",
-                value=clip(f"+{value.beads_opened_today} -{value.beads_closed_today}", VALUE),
-                detail="opened, closed",
-                spark=_spark("Closed tickets", [float(day.beads_closed) for day in value.trend]),
-            ),
-            GraphicRow(
-                label="Open tickets",
-                value=clip(f"P0 {_p(value, 'P0')} · P1 {_p(value, 'P1')}", VALUE),
-                detail=clip(", ".join(f"{n} {kind}" for kind, n in kinds), VALUE) if kinds else None,
-                tone="bad" if _p(value, "P0") else "neutral",
+            *(
+                [GraphicRow(label="Tickets", value=UNKNOWN, detail="tracker not read", tone="warn")]
+                if value.tickets_unknown
+                else [
+                    GraphicRow(
+                        label="Tickets today",
+                        value=clip(f"+{value.beads_opened_today} -{value.beads_closed_today}", VALUE),
+                        detail="opened, closed",
+                        spark=_spark("Closed tickets", [float(day.beads_closed) for day in value.trend]),
+                    ),
+                    GraphicRow(
+                        label="Open tickets",
+                        value=clip(f"P0 {_p(value, 'P0')} · P1 {_p(value, 'P1')}", VALUE),
+                        detail=clip(", ".join(f"{n} {kind}" for kind, n in kinds), VALUE) if kinds else None,
+                        tone="bad" if _p(value, "P0") else "neutral",
+                    ),
+                ]
             ),
         ],
         tone=_activity_tone(value),
     )
 
 
-def _repo_line(row: RepoActivity) -> str:
-    """A repository's open pull requests by state and its ticket flow."""
+def _repo_line(row: RepoActivity, tickets_read: bool = True) -> str:
+    """A repository's open pull requests by state and its ticket flow (unknown when the tracker was not read)."""
+    tickets = (
+        f"tickets: {row.beads_open} open, {row.beads_opened_today} opened, {row.beads_closed_today} closed today"
+        if tickets_read
+        else "tickets: unknown"
+    )
     return (
         f"PRs: {row.opened_today} opened today, {row.ready} ready, {row.needs_work} need work, {row.pending} in CI, "
-        f"{row.held} held · tickets: {row.beads_open} open, {row.beads_opened_today} opened, "
-        f"{row.beads_closed_today} closed today"
+        f"{row.held} held · {tickets}"
     )
 
 
@@ -903,7 +920,9 @@ def activity_page(value: Activity) -> Page:
             or NONE,
         ),
     ]
-    if urgent is not None:
+    if value.tickets_unknown:
+        beads = [PageRow(label="Tickets", value=UNKNOWN, detail=_tickets_gone(value), tone="warn")]
+    elif urgent is not None:
         beads.append(
             PageRow(
                 label=f"Oldest P{urgent.priority}",
@@ -922,12 +941,21 @@ def activity_page(value: Activity) -> Page:
         commands=commands,
         chart=Chart(
             title="Last 14 days",
-            summary=f"Merged pull requests {sum(d.merged for d in value.trend)}, closed tickets "
-            f"{sum(d.beads_closed for d in value.trend)} over {len(value.trend)} days",
+            summary=f"Merged pull requests {sum(d.merged for d in value.trend)}"
+            + (
+                ", closed tickets unknown"
+                if value.tickets_unknown
+                else f", closed tickets {sum(d.beads_closed for d in value.trend)}"
+            )
+            + f" over {len(value.trend)} days",
             labels=[day.date[5:] for day in value.trend],
             series=[
                 Series(name="Merged PRs", values=[float(day.merged) for day in value.trend]),
-                Series(name="Closed tickets", values=[float(day.beads_closed) for day in value.trend]),
+                *(
+                    []
+                    if value.tickets_unknown
+                    else [Series(name="Closed tickets", values=[float(day.beads_closed) for day in value.trend])]
+                ),
             ],
         )
         if value.trend
@@ -955,7 +983,7 @@ def activity_page(value: Activity) -> Page:
                     PageRow(
                         label=short_repo(row.repo),
                         value=f"{row.merged_today} merged today, {row.merged_week} this week",
-                        detail=_repo_line(row),
+                        detail=_repo_line(row, tickets_read=value.tickets_unknown is None),
                     )
                     for row in value.repos
                     if _says_something(row)

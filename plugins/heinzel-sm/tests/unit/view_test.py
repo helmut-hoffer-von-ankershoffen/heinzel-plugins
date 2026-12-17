@@ -49,7 +49,8 @@ const Page = createView(sdk);
 const tree = expand(Page({data: {tone: "ok", headline: "fine", sections: [], tiles: [tile]}}));
 const strip = all(tree, (node) => String(node.props["aria-label"]).endsWith("views, swipe or use the dots"))[0];
 for (const run of effects) run();
-console.log(JSON.stringify({style: strip.props.style, set}));
+const dots = all(tree, (node) => node.props["aria-label"] === "Quality views")[0];
+console.log(JSON.stringify({style: strip.props.style, dots: dots.props.style, set}));
 """
 
 
@@ -68,6 +69,12 @@ def test_the_strip_neither_grows_nor_stretches_its_slides(tmp_path):
     assert style["alignItems"] == "flex-start"  # a short slide is not stretched to the tallest one
     assert style["overflowY"] == "hidden"
     assert style["height"] == "auto"  # before the first measurement
+
+
+def test_the_dots_sit_at_the_bottom_edge_of_the_card(tmp_path):
+    # The card is a column flex box stretched to its grid row: an auto top margin puts the dots at its bottom, level
+    # across the cards of a row (tp5v7); the strip itself never grows.
+    assert render(tmp_path, [120, 900])["dots"]["marginTop"] == "auto"
 
 
 def test_the_card_takes_the_height_of_the_slide_in_view(tmp_path):
