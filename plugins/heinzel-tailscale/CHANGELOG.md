@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.13
+
+The sharing browser check reads Heinzelmännchen pre-release versions such as 0.9.99rc1 correctly, so it expects
+the current share-failure message instead of the one from before 0.9.33.
+
 ## 0.9.12
 
 `hz tailscale status` and the assistant's status tool report sharing as ready once the web app has verified it,
