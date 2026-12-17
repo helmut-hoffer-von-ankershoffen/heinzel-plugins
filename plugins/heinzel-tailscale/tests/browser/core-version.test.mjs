@@ -17,6 +17,6 @@ test("final releases compare numerically", () => {
   assert.equal(coreAtLeast("1.0", 0, 9, 69), true);
 });
 
-test("an unparseable version fails loudly instead of choosing old copy", () => {
+test("an unparsable version fails loudly instead of choosing old copy", () => {
   assert.throws(() => coreAtLeast("unknown", 0, 9, 33), /Core version/);
 });
