@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+import { coreAtLeast } from "./core-version.mjs";
 
 const ORIGIN = "https://workstation.tail-example.ts.net";
 
@@ -68,9 +69,8 @@ let input = "";
 for await (const chunk of process.stdin) input += chunk;
 const { url, shots, core } = JSON.parse(input);
 // Core 0.9.33 (links standard) renamed the pane copy; the plugin supports older cores, so assert the exact copy of the core under test.
-const [major, minor, patch] = core.split(".").map(Number);
-const linksStandard = major > 0 || minor > 9 || (minor === 9 && patch >= 33);
-const masksToken = major > 0 || minor > 9 || (minor === 9 && patch >= 69);
+const linksStandard = coreAtLeast(core, 0, 9, 33);
+const masksToken = coreAtLeast(core, 0, 9, 69);
 const COPY = linksStandard ? "Copy link" : "Copy URL";
 const SHARE_FAILED = linksStandard
   ? "Could not share the link; copy it instead."
