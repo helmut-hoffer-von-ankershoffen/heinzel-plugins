@@ -164,9 +164,15 @@ def test_a_typed_reply_naming_an_option_chooses_it_and_a_top_level_dm_message_co
 
 
 def test_in_a_thread_only_the_thread_is_read(rig):
-    fake = FakeWeb({"conversations.replies": lambda _p: {"ok": True, "messages": []}})
+    cancel = threading.Event()
+
+    def replies(_p):
+        cancel.set()  # the first poll happened: end the wait on that, not on a wall-clock race
+        return {"ok": True, "messages": []}
+
+    fake = FakeWeb({"conversations.replies": replies})
     s = Self(rig, fake)
-    answer = s.ask(thread=f"{T}.000100", timeout=0.3)
+    answer = s.ask(thread=f"{T}.000100", timeout=60, cancel=cancel)
     assert answer.timed_out and answer.thread == f"{T}.000100"
     assert s.posted()["thread_ts"] == f"{T}.000100"
     assert {p["ts"] for p in fake.made("conversations.replies")} == {f"{T}.000100"}
