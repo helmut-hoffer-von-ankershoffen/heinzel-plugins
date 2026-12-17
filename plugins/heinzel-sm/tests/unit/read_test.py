@@ -56,14 +56,17 @@ def test_tails_read_finals_and_release_candidates(line, version):
     assert list(tails({"tails": [line]})) == [version]
 
 
-@pytest.mark.parametrize("line", ["0.9.99rc0 tail: x", "0.9.99rc01 tail: x", "0.9.99RC1 tail: x", "0.9.99.dev1 tail: x", "0.9.99rc tail: x"])
+@pytest.mark.parametrize(
+    "line", ["0.9.99rc0 tail: x", "0.9.99rc01 tail: x", "0.9.99RC1 tail: x", "0.9.99.dev1 tail: x", "0.9.99rc tail: x"]
+)
 def test_tails_refuse_other_spellings(line):
     assert tails({"tails": [line]}) == {}
 
 
 def test_versions_sort_as_pep_440_does():
     order = ["0.9.98", "0.9.99rc1", "0.9.99rc2", "0.9.99rc10", "0.9.99", "0.9.100rc1", "0.9.100", "1.0.0rc2", "1.0.0"]
-    assert sorted(reversed(order), key=_key) == order
+    shuffled = [order[i] for i in (5, 2, 8, 0, 6, 3, 1, 7, 4)]
+    assert sorted(shuffled, key=_key) == order
 
 
 def test_tails_read_only_well_formed_lines():

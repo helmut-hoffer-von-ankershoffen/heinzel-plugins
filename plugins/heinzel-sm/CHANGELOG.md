@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.7
+
+The Releases view reads release candidate tails (`X.Y.ZrcN`) and `sm why X.Y.ZrcN`, and orders them below their final.
+
 ## 0.4.6
 
 The Quality card's Bugs view counts every bug not closed (open, in progress or blocked) by priority, says how many are
