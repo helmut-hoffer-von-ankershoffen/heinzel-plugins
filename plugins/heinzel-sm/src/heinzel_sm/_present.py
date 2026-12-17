@@ -796,8 +796,6 @@ def _p(value: Activity, priority: str) -> int:
     return 0 if value.tickets_unknown else value.open_by_priority.get(priority, 0)
 
 
-UNKNOWN = "unknown"
-
 
 def _tickets_gone(value: Activity) -> str:
     return f"Tickets unknown: sm could not read the tracker ({value.tickets_unknown})."
