@@ -31,7 +31,7 @@ from heinzel_sm._models import (
 )
 from heinzel_sm._sm import VERSION, Answer, SmClient
 
-TAIL = re.compile(r"^(?P<version>[0-9]+\.[0-9]+\.[0-9]+) tail: (?P<state>[^,]+)")
+TAIL = re.compile(r"^(?P<version>[0-9]+\.[0-9]+\.[0-9]+(?:rc[1-9][0-9]*)?) tail: (?P<state>[^,]+)")
 """A line of `sm release`'s `tails`, e.g. `0.9.78 tail: ACCEPTED, acceptance run 48228068951`."""
 ITEM = re.compile(r"^item (?P<key>.+?): (?P<reason>.+)$")
 """A line of `sm why`'s queue `stalls`, e.g. `item 1148: green checks and unmerged for 22 min: not armed`."""
@@ -45,7 +45,9 @@ IN_QUEUE = ("queued", "needs work")
 
 
 def _key(version: str) -> tuple[int, ...]:
-    return tuple(int(part) for part in version.split("."))
+    """The order of PEP 440: X.Y.ZrcN sorts below X.Y.Z and above the release before it."""
+    final, _, candidate = version.partition("rc")
+    return (*(int(part) for part in final.split(".")), 0 if candidate else 1, int(candidate or 0))
 
 
 def _dict(value: object) -> dict[str, Any]:

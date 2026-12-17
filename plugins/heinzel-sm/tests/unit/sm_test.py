@@ -26,7 +26,17 @@ def settings(fake_sm):
 
 
 @pytest.mark.parametrize(
-    "args", [("why",), ("release",), ("why", "main"), ("why", "1.4.3"), ("queue", "list"), ("status", "--runners")]
+    "args",
+    [
+        ("why",),
+        ("release",),
+        ("why", "main"),
+        ("why", "1.4.3"),
+        ("why", "0.9.99rc1"),
+        ("why", "1.0.0rc2"),
+        ("queue", "list"),
+        ("status", "--runners"),
+    ],
 )
 def test_read_only_commands_are_allowed(args):
     assert allowed(args)
@@ -41,6 +51,8 @@ def test_read_only_commands_are_allowed(args):
         ("queue", "drop", "12"),
         ("why", "12", "--fix"),
         ("why", "fix/topic"),
+        ("why", "0.9.99rc0"),
+        ("why", "0.9.99rc"),
         ("status", "--write"),
         ("alarm", "ack", "x"),
         (),
