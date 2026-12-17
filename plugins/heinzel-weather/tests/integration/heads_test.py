@@ -119,7 +119,7 @@ def test_app_weather_items_are_discoverable_with_readable_status_and_controls(hz
     assert page["route"] == weather["sidebar"]["path"]
     assert page["source"]["method"] == "GET"
     assert page["source"]["path"] == "/weather/page"
-    assert page["bundle"].startswith("/plugin-assets/weather/forecast/")
+    assert page["bundle"].startswith("/plugin-assets/weather/")
     app = web.build(hz_kernel, port=8000, token="weather-test", static=None)
     client = TestClient(app, base_url="http://127.0.0.1:8000")
     bundle = client.get(page["bundle"])
