@@ -479,6 +479,7 @@ NAMED = 3
 """Pull requests that need work, named on the card; the rest is a count."""
 STALE_DAYS = 5
 """A pull request that needs work and has sat in the queue this long is idle, not a blocker."""
+WAITED = re.compile(r"waiting (?P<age>\d+ min)")
 WAITING = re.compile(r"checks pending|^waiting|pending", re.IGNORECASE)
 
 
@@ -546,6 +547,8 @@ def _row(item: QueueItem) -> ListEntry:
     """One pull request: `Core #1179 Title`, linked, with its status and reason beneath."""
     badge, tone = _badge(item)
     reason = plain_reason(GREEN_FOR.sub(r"\g<why>", item.reason)) if item.reason else ""
+    if badge == "waiting for CI" and (waited := WAITED.search(item.reason)):
+        reason = waited["age"]  # the failing or pending checks are on the page; the card says how long it waits
     title = f" {clip(item.title, 36)}" if item.title else ""
     return ListEntry(
         text=clip(f"{_pr_label(item)}{title}", TEXT),
@@ -603,8 +606,10 @@ def queue_widget(value: Queue) -> ListWidget | CardWidget:
     entries += [_row(item) for item in value.items if item.state == "queued"][: max(room, 0)]
     if work:
         entries.append(work)
-    if (stats := _stats_words(value)) and len(entries) < LIST_ITEMS:
-        entries.append(ListEntry(text=clip(stats, TEXT)))
+    if value.stats is not None and len(entries) < LIST_ITEMS:
+        median = value.stats.queued_to_merged_median_minutes
+        line = f"{value.stats.merged_24h} merged in 24 h · {value.stats.merged_7d} in 7 d"
+        entries.append(ListEntry(text=clip(f"{line} · median {_minutes(median)}" if median else line, TEXT)))
     return ListWidget(title=QUEUE, items=entries[:LIST_ITEMS])
 
 

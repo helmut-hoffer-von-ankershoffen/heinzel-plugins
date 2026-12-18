@@ -88,7 +88,7 @@ def test_the_queue_card_has_one_heading_a_count_the_blocker_and_each_pull_reques
         "Core #2041",
         "Plugins #87",
         "Needs work (1)",
-        "merged 5 in 24 h, 31 in 7 days · median 48 min queued to merged",
+        "5 merged in 24 h · 31 in 7 d · median 48 min",
     ]
     assert card.items[3].detail == "not armed · waits until main is fixed"
     assert card.items[5].detail == "idle 5 d+: 1"
@@ -101,7 +101,7 @@ def test_a_pull_request_row_is_repo_number_and_a_linked_title():
     item = QueueItem(
         key="1205",
         state="queued",
-        reason="green checks and unmerged for 3 min: checks pending: Tests (shard 1/4)",
+        reason="waiting 3 min: checks pending: Tests (shard 1/4)",
         repo="example-org/steuermaschine",
         number=239,
         title="Show the release candidates in a widget on Today",
@@ -109,7 +109,7 @@ def test_a_pull_request_row_is_repo_number_and_a_linked_title():
     )
     entry = queue_widget(Queue(items=[item], main=MainCi(state="green"))).items[1]
     assert entry.text.startswith("sm #239 Show the release candidates")
-    assert entry.detail.startswith("waiting for CI")
+    assert entry.detail == "waiting for CI · 3 min"
     assert entry.effect.url == "https://github.com/example-org/steuermaschine/pull/239"
 
 
