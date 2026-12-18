@@ -1,11 +1,13 @@
 """Turn sm's JSON answers into the three subjects; no GitHub logic of its own."""
 
 import re
+import time
 from datetime import datetime
 from typing import Any, Literal, cast
 
 from pydantic import ValidationError
 
+from heinzel_sm import _candidates
 from heinzel_sm._facts import proof_gap, running_version
 from heinzel_sm._models import (
     Activity,
@@ -40,14 +42,12 @@ OVERRIDE = "OVERRIDE main-red"
 PUBLISHED = "tag and release"
 LIVE = "Mini follow"
 RECENT_RELEASES = 8
+DAY_SECONDS = 24 * 60 * 60
 IN_QUEUE = ("queued", "needs work")
 """Queue-list states still in the queue; the list also keeps every merged entry."""
 
 
-def _key(version: str) -> tuple[int, ...]:
-    """The order of PEP 440: X.Y.ZrcN sorts below X.Y.Z and above the release before it."""
-    final, _, candidate = version.partition("rc")
-    return (*(int(part) for part in final.split(".")), 0 if candidate else 1, int(candidate or 0))
+_key = _candidates.version_key
 
 
 def _dict(value: object) -> dict[str, Any]:
@@ -139,7 +139,20 @@ def releases(client: SmClient) -> Releases:
         if published and live:
             break
     live, unproven = _proven_live(release.data, live)
+    metrics = client.read("status", "--metrics")  # a candidate's ETA is optional: no answer means no estimate
+    if metrics.data is not None:
+        answers.append(metrics)
+    finals = [v for v in (published, accepted, live) if v and "rc" not in v]
     return Releases(
+        candidates=_candidates.build(
+            final=max(finals, key=_key, default=None),
+            release=release.data,
+            why=flight,
+            queue=_dict(why.data.get("queue")),
+            metrics=metrics.data or {},
+            now=datetime.now().astimezone(),
+        ),
+        rc_rate=_candidates.rate(metrics.data or {}),
         read_at=read_at(*answers),
         active=bool(flight.get("active")),
         version=version,
@@ -228,6 +241,7 @@ def queue(client: SmClient) -> Queue:
         seen.add((repo, pr))
         number = int(pr) if pr.isdecimal() else None
         title, url = titles.get((repo, number or 0), ("", ""))
+        added = _number(entry.get("added"))
         if not url and repo and number:
             url = f"https://github.com/{repo}/pull/{number}"
         items.append(
@@ -239,6 +253,7 @@ def queue(client: SmClient) -> Queue:
                 number=number,
                 title=title,
                 url=url,
+                idle_days=int((time.time() - added) // DAY_SECONDS) if added else None,
             )
         )
     try:
@@ -260,6 +275,7 @@ def queue(client: SmClient) -> Queue:
         items=items,
         main=main_ci(main.data),
         freeze=bool(state.get("merge_freeze")),
+        freeze_note=str(state.get("freeze_holder") or ""),
         verdict=str(state.get("verdict") or ""),
         advice=advice,
     )

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.8
+
+The Heinzel releases card keeps the newest final as its headline and adds the release candidates in flight: for each
+one its stage (cut, release PR CI, tail running, accepted), elapsed time, TestFlight state (in the internal group or
+not) and the time to the next stage, "about N min" from sm's measured median or "no estimate" (also "past median" when
+the usual time is over). A line gives metric 5b: candidates in the last 24 h against the target. "No release in
+flight" is shown only when no candidate and no final is in flight; the Overview sentence follows. The Releases page
+lists the same in a "Release candidates in flight" section. Reads `sm status --metrics`, which the snapshot producer
+already runs; no new GitHub calls.
+
+The Merge queue card has one heading and a count line (queued, need work, idle). A merge freeze names the release that
+holds it and since when; one line says "Next merge in about N min" for the first armed pull request. Every pull request
+reads the same way (repo and number, short title as a link, status word: armed, waiting for CI, not armed). Pull
+requests that need work are one "Needs work (N)" line; those idle for 5 days or more are marked idle and do not turn
+the queue to attention. The merge statistics are one short line. The CI runners card says "no data" for a macOS wait sm
+does not report.
+
 ## 0.4.7
 
 The Releases view reads release candidate tails (`X.Y.ZrcN`) and `sm why X.Y.ZrcN`, and orders them below their final.
