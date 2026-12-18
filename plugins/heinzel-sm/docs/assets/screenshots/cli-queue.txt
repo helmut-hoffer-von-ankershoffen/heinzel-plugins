@@ -1,16 +1,16 @@
 ┏━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Merge queue        ┃ 2 queued · 1 needs work · main CI red · merging held                                  ┃
+┃ Merge queue        ┃ 2 queued · 1 idle · main CI red · merging held                                        ┃
 ┡━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
 │ Pull requests      │                                                                                       │
-│ Core #2041         │ queued · ETA 31 min (checks green, unmerged for 22 min: waits until main is fixed)    │
-│ Plugins #87        │ queued · ETA 1 h 15 min (checks green, unmerged for 81 min: auto-merge not set:       │
+│ Core #2041         │ not armed · ETA 31 min (checks green, unmerged for 22 min: waits until main is fixed) │
+│ Plugins #87        │ not armed · ETA 1 h 15 min (checks green, unmerged for 81 min: auto-merge not set:    │
 │                    │ checks not settled)                                                                   │
-│ sm #12             │ needs work (behind main: update it, then ship the new head)                           │
+│ sm #12             │ idle (behind main: update it, then ship the new head)                                 │
 │ Expected and stats │                                                                                       │
 │ Queue              │ all merged in about 1 h 15 min after the blocker clears (Estimate from the last 7     │
 │                    │ days' CI times)                                                                       │
 │ Merged             │ merged 5 in 24 h, 31 in 7 days · median 48 min queued to merged                       │
-│ In queue           │ 2 queued · 1 needs work                                                               │
+│ In queue           │ 2 queued · 1 idle                                                                     │
 │ Blocker            │ merge freeze is on                                                                    │
 │ main               │                                                                                       │
 │ CI                 │ main CI red                                                                           │
