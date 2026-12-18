@@ -3,7 +3,17 @@
 import re
 from datetime import datetime
 
-from heinzel import CardWidget, ChartRange, GraphicRow, GraphicWidget, ListEntry, ListWidget, Sparkline
+from heinzel import (
+    CardWidget,
+    ChartRange,
+    GraphicRow,
+    GraphicWidget,
+    ListEntry,
+    ListWidget,
+    Navigate,
+    OpenUrl,
+    Sparkline,
+)
 
 from heinzel_sm._facts import proof_words, short_repo, words
 from heinzel_sm._models import (
@@ -136,6 +146,8 @@ def rc_rate_line(value: Releases) -> str | None:
 
 def _eta_text(candidate: Candidate) -> str:
     """The wait to the next stage from a median, or plainly that there is no estimate."""
+    if candidate.eta_minutes is None and candidate.median_minutes is not None and candidate.next_stage == "published":
+        return f"published: past the usual {words(candidate.median_minutes)}"
     if candidate.eta_minutes is None:
         return f"{candidate.next_stage}: no estimate"
     return f"{candidate.next_stage} in about {words(candidate.eta_minutes)}"
@@ -155,6 +167,8 @@ def _candidate_words(candidate: Candidate) -> str:
 
 def _candidate_row(candidate: Candidate) -> GraphicRow:
     eta = f"ETA {words(candidate.eta_minutes)}" if candidate.eta_minutes is not None else "no estimate"
+    if candidate.eta_minutes is None and candidate.median_minutes is not None and candidate.next_stage == "published":
+        eta = "past median"
     return GraphicRow(
         label=clip(_v(candidate.version), VALUE),
         value=clip(candidate.stage, VALUE),
@@ -189,7 +203,9 @@ def releases_widget(value: Releases) -> GraphicWidget | CardWidget:
     return GraphicWidget(
         label=RELEASES,
         value=clip(_v(value.version) if value.active else _known(value, value.published), VALUE),
-        caption=clip(" · ".join(part for part in (_release_line(value), rate) if part), TEXT),
+        caption=clip(
+            " · ".join(part for part in ("" if value.candidates else _release_line(value), rate) if part), TEXT
+        ),
         detail=clip(flight, DETAIL) if flight else clip(f"Next: {value.next}", DETAIL) if value.next else None,
         rows=[
             GraphicRow(label="Published", value=clip(_known(value, value.published), VALUE)),
@@ -421,23 +437,11 @@ def _queue_tone(value: Queue) -> Tone:
     main = MAIN_TONE[value.main.state] if value.main else "warn"
     if main == "bad" or value.freeze or value.advice:
         return "bad" if main == "bad" else "warn"
-    return "warn" if any(item.state != "queued" for item in value.items) else main
+    return "warn" if any(item.state != "queued" and not _idle(item) for item in value.items) else main
 
 
 GREEN_FOR = re.compile(r"^green checks and unmerged for (?P<age>[^:]+): (?P<why>.+)$")
 """sm's usual reason opens with how long a green PR waits; a card puts that beside the PR so the cause stays visible."""
-
-
-def _entry(item: QueueItem, eta: str = "") -> ListEntry:
-    text, reason = " · ".join(part for part in (item.key, item.state, eta) if part), item.reason
-    if match := GREEN_FOR.match(reason):
-        text, reason = f"{text} · green {match['age']}", match["why"]
-    reason = plain_reason(reason) if reason else ""
-    return ListEntry(
-        text=clip(text, TEXT),
-        detail=clip(reason, TEXT) if reason else None,
-        tone="neutral" if item.state == "queued" else "warn",
-    )
 
 
 HEX = re.compile(r" ?\(?\b(?=[0-9a-f]*[0-9])(?=[0-9]*[a-f])[0-9a-f]{8,40}\b\)?")
@@ -471,34 +475,137 @@ def plain_reason(text: str) -> str:
     return HEX.sub("", text).replace("not armed: ", "auto-merge not set: ")
 
 
+NAMED = 3
+"""Pull requests that need work, named on the card; the rest is a count."""
+STALE_DAYS = 5
+"""A pull request that needs work and has sat in the queue this long is idle, not a blocker."""
+WAITING = re.compile(r"checks pending|^waiting|pending", re.IGNORECASE)
+
+
+def _idle(item: QueueItem) -> bool:
+    return item.state != "queued" and item.idle_days is not None and item.idle_days >= STALE_DAYS
+
+
+def _needs_work(value: Queue) -> list[QueueItem]:
+    return [item for item in value.items if item.state != "queued"]
+
+
+def _badge(item: QueueItem) -> tuple[str, Tone]:
+    """The status of a pull request in one or two words and its tone: armed, waiting for CI, not armed, needs work."""
+    if item.state != "queued":
+        return ("idle" if _idle(item) else item.state), "neutral" if _idle(item) else "warn"
+    if "not armed" in item.reason:
+        return "not armed", "warn"
+    if WAITING.search(item.reason):
+        return "waiting for CI", "neutral"
+    return "armed", "ok"
+
+
 def _counts(value: Queue) -> str:
-    """How many are queued and how many wait for someone; the two are never one number."""
+    """How many are queued and how many need work; idle ones are named apart and never counted as work to do."""
     queued = sum(item.state == "queued" for item in value.items)
-    needs = len(value.items) - queued
-    return f"{queued} queued" + (f" · {needs} need{'s' if needs == 1 else ''} work" if needs else "")
+    idle = sum(_idle(item) for item in value.items)
+    needs = len(_needs_work(value)) - idle
+    return " · ".join(
+        [f"{queued} queued"] + ([f"{needs} need work"] if needs else []) + ([f"{idle} idle"] if idle else [])
+    )
+
+
+FREEZE_SINCE = re.compile(r"since \d\d-\d\d (?P<time>\d\d:\d\d)")
+FREEZE_RELEASE = re.compile(r"resume (?P<version>[0-9][0-9.]*(?:rc\d+)?)")
+
+
+def freeze_words(value: Queue) -> str:
+    """Who holds the merge freeze, from sm's words: `Merge freeze: release 0.9.99rc5 cutting since 08:47`."""
+    note = value.freeze_note
+    since, release = FREEZE_SINCE.search(note), FREEZE_RELEASE.search(note)
+    if release is None:
+        reason = value.stats.blockers[0] if value.stats and value.stats.blockers else ""
+        return f"Merge freeze: {reason}" if reason else "Merge freeze is on"
+    cutting = " cutting" if "rc" in release["version"] else ""
+    return f"Merge freeze: release {release['version']}{cutting}" + (f" since {since['time']}" if since else "")
+
+
+def _first_armed(value: Queue) -> QueueItem | None:
+    """The first queued pull request that is armed: its ETA is the next merge."""
+    return next((item for item in value.items if _badge(item)[0] in ("armed", "waiting for CI")), None)
+
+
+def _next_merge(value: Queue) -> str | None:
+    item = _first_armed(value)
+    if item is None or value.eta is None:
+        return None
+    found = next((row for row in value.eta.items if row.key == item.key), None)
+    if found is None or found.minutes is None:
+        return None
+    after = " after the blocker clears" if value.eta.after_blockers else ""
+    return f"Next merge in about {_minutes(found.minutes)}{after}"
+
+
+def _row(item: QueueItem) -> ListEntry:
+    """One pull request: `Core #1179 Title`, linked, with its status and reason beneath."""
+    badge, tone = _badge(item)
+    reason = plain_reason(GREEN_FOR.sub(r"\g<why>", item.reason)) if item.reason else ""
+    title = f" {clip(item.title, 36)}" if item.title else ""
+    return ListEntry(
+        text=clip(f"{_pr_label(item)}{title}", TEXT),
+        detail=clip(" · ".join(part for part in (badge, reason) if part), TEXT),
+        tone=tone,
+        effect=OpenUrl(url=item.url) if item.url.startswith("https://") else None,
+    )
+
+
+def _work_entry(value: Queue) -> ListEntry | None:
+    """All pull requests that need work as one line; the page lists them with their reasons."""
+    items = _needs_work(value)
+    if not items:
+        return None
+    fresh = [item for item in items if not _idle(item)]
+    idle = len(items) - len(fresh)
+    parts = (
+        [
+            ", ".join(_pr_label(item) for item in fresh[:NAMED])
+            + (f" +{len(fresh) - NAMED}" if len(fresh) > NAMED else "")
+        ]
+        if fresh
+        else []
+    )
+    parts += [f"idle {STALE_DAYS} d+: {idle}"] if idle else []
+    return ListEntry(
+        text=f"Needs work ({len(items)})",
+        detail=clip(" · ".join(parts), TEXT) or None,
+        tone="warn" if fresh else "neutral",
+        effect=Navigate(path="/plugins/sm/queue"),
+    )
 
 
 def queue_widget(value: Queue) -> ListWidget | CardWidget:
-    """Main's CI, the main-red advice and each queued pull request with its one-line reason."""
+    """A count, the blocker in words, the next merge, the queued pull requests and one line for those that need work."""
     if value.problem is not None:
         return problem_card(QUEUE, value.problem)
-    entries = [
-        ListEntry(
-            text=clip("M" + _main_line(value)[1:], TEXT),
-            detail=clip(", ".join(value.main.failing), TEXT) if value.main and value.main.failing else None,
-            tone=MAIN_TONE[value.main.state] if value.main else "warn",
-        )
-    ]
+    entries = [ListEntry(text=_counts(value), tone="ok" if value.items else "neutral")]
     if value.freeze:
-        entries.append(ListEntry(text="Merge freeze is on", tone="warn"))
+        entries.append(ListEntry(text=clip(freeze_words(value), TEXT), tone="warn"))
+    if value.main is not None and value.main.state != "green":
+        entries.append(
+            ListEntry(
+                text=clip("M" + _main_line(value)[1:], TEXT),
+                detail=clip(", ".join(value.main.failing), TEXT) if value.main.failing else None,
+                tone=MAIN_TONE[value.main.state],
+            )
+        )
     if value.advice:
         entries.append(ListEntry(text="Main-red advice", detail=clip(value.advice[0], TEXT), tone="warn"))
-    if text := _eta_words(value):
-        entries.append(ListEntry(text=clip(f"ETA: {text}", TEXT), detail=clip(_stats_words(value) or "", TEXT) or None))
-    entries += [_entry(item, _eta_of(value, item.key)) for item in value.items[: LIST_ITEMS - len(entries)]]
-    if not value.items:
-        entries.append(ListEntry(text="Nothing queued", tone="ok"))
-    return ListWidget(title=clip(f"{QUEUE} · {_counts(value)}", TEXT), items=entries[:LIST_ITEMS])
+    if text := _next_merge(value):
+        entries.append(ListEntry(text=clip(text, TEXT)))
+    work = _work_entry(value)
+    room = LIST_ITEMS - len(entries) - (1 if work else 0)
+    entries += [_row(item) for item in value.items if item.state == "queued"][: max(room, 0)]
+    if work:
+        entries.append(work)
+    if (stats := _stats_words(value)) and len(entries) < LIST_ITEMS:
+        entries.append(ListEntry(text=clip(stats, TEXT)))
+    return ListWidget(title=QUEUE, items=entries[:LIST_ITEMS])
 
 
 def _eta_rows(value: Queue) -> list[PageRow]:
@@ -526,11 +633,13 @@ def _pr_label(item: QueueItem) -> str:
 def _pr_row(value: Queue, item: QueueItem) -> PageRow:
     eta = _eta_of(value, item.key)
     reason = plain_reason(item.reason) if item.reason else ""
+    badge, tone = _badge(item)
+    idle = f"idle {item.idle_days} d" if _idle(item) else ""
     return PageRow(
         label=_pr_label(item),
-        value=" · ".join(part for part in (item.state, eta) if part),
+        value=" · ".join(part for part in (badge, idle if idle and badge != "idle" else "", eta) if part),
         detail=" · ".join(part for part in (item.title, reason) if part) or None,
-        tone="neutral" if item.state == "queued" else "warn",
+        tone=tone,
         href=item.url or None,
     )
 
@@ -623,8 +732,12 @@ def runners_widget(value: Runners) -> GraphicWidget | CardWidget:
             ),
             GraphicRow(
                 label="macOS wait",
-                value=clip(_minutes(value.macos_wait_median), VALUE),
-                detail=clip(f"max {_minutes(value.macos_wait_max)}", VALUE),
+                value=clip(
+                    _minutes(value.macos_wait_median) if value.macos_wait_median is not None else "no data", VALUE
+                ),
+                detail=clip(f"max {_minutes(value.macos_wait_max)}", VALUE)
+                if value.macos_wait_max is not None
+                else None,
             ),
         ],
         tone=_runners_tone(value),

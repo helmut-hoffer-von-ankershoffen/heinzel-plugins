@@ -77,27 +77,79 @@ def test_the_releases_page_lists_flight_versions_stages_and_notes(client):
     assert [(row.label, row.tone) for row in blocked.sections[0].rows][-1] == ("Blocker", "bad")
 
 
-def test_the_queue_card_puts_main_and_the_advice_before_the_pull_requests(client):
+def test_the_queue_card_has_one_heading_a_count_the_blocker_and_each_pull_request_the_same_way(client):
     card = queue_widget(queue(client))
     assert isinstance(card, ListWidget)
-    assert card.title == "Merge queue · 2 queued · 1 needs work"
+    assert card.title == "Merge queue"
     assert [entry.text for entry in card.items] == [
+        "2 queued · 1 idle",
         "Main CI red",
         "Main-red advice",
-        "ETA: all merged in about 1 h 15 min after the blocker clears",
-        "2041 · queued · ETA 31 min · green 22 min",
-        "plugins #87 · queued · ETA 1 h 15 min · green 81 min",
-        "sm #12 · needs work",
+        "Core #2041",
+        "Plugins #87",
+        "Needs work (1)",
+        "merged 5 in 24 h, 31 in 7 days · median 48 min queued to merged",
     ]
-    assert card.items[3].detail == "waits until main is fixed"
-    assert card.items[5].detail == "behind main: update it, then ship the new head"
-    assert card.items[0].tone == "bad"
+    assert card.items[3].detail == "not armed · waits until main is fixed"
+    assert card.items[5].detail == "idle 5 d+: 1"
+    assert card.items[0].tone == "ok"
+    assert card.items[1].tone == "bad"
     assert all(len(entry.detail or "") <= 80 for entry in card.items)
+
+
+def test_a_pull_request_row_is_repo_number_and_a_linked_title():
+    item = QueueItem(
+        key="1205",
+        state="queued",
+        reason="green checks and unmerged for 3 min: checks pending: Tests (shard 1/4)",
+        repo="example-org/steuermaschine",
+        number=239,
+        title="Show the release candidates in a widget on Today",
+        url="https://github.com/example-org/steuermaschine/pull/239",
+    )
+    entry = queue_widget(Queue(items=[item], main=MainCi(state="green"))).items[1]
+    assert entry.text.startswith("sm #239 Show the release candidates")
+    assert entry.detail.startswith("waiting for CI")
+    assert entry.effect.url == "https://github.com/example-org/steuermaschine/pull/239"
+
+
+NOTE = "state/merge-freeze since 12-18 08:47; sm release resume 0.9.99rc5 unfinished (before PyPI); it lifts the freeze"
+
+
+def test_the_freeze_names_its_release_and_the_next_merge_follows_the_first_armed_pull_request():
+    items = [
+        QueueItem(key="a", state="queued", reason="waiting 3 min: checks pending: Tests", repo="o/heinzel", number=5),
+        QueueItem(key="b", state="needs work", reason="merge conflicts", repo="o/heinzel", number=6, idle_days=6),
+        QueueItem(key="c", state="needs work", reason="merge conflicts", repo="o/heinzel", number=7, idle_days=1),
+    ]
+    eta = QueueEta(after_blockers=True, items=[{"key": "a", "minutes": 12.0}])
+    card = queue_widget(Queue(items=items, freeze=True, freeze_note=NOTE, eta=eta, main=MainCi(state="green")))
+    texts = [entry.text for entry in card.items]
+    assert texts[:4] == [
+        "1 queued · 1 need work · 1 idle",
+        "Merge freeze: release 0.9.99rc5 cutting since 08:47",
+        "Next merge in about 12 min after the blocker clears",
+        "Core #5",
+    ]
+    assert texts[-1] == "Needs work (2)"
+    assert card.items[-1].detail == "Core #7 · idle 5 d+: 1"
+    assert card.items[-1].effect.path == "/plugins/sm/queue"
+
+
+def test_idle_pull_requests_that_need_work_do_not_turn_the_queue_to_attention():
+    idle = QueueItem(key="x", state="needs work", repo="o/heinzel", number=9, idle_days=9)
+    fresh = idle.model_copy(update={"idle_days": 1})
+    assert queue_page(Queue(items=[idle], main=MainCi(state="green"))).tone == "ok"
+    assert queue_page(Queue(items=[fresh], main=MainCi(state="green"))).tone == "warn"
+    row = next(
+        s for s in queue_page(Queue(items=[idle], main=MainCi(state="green"))).sections if s.title == "Pull requests"
+    ).rows[0]
+    assert (row.label, row.value) == ("Core #9", "idle")
 
 
 def test_an_empty_queue_with_a_freeze_says_both():
     card = queue_widget(Queue(freeze=True, main=MainCi(state="green")))
-    assert [entry.text for entry in card.items] == ["Main CI green", "Merge freeze is on", "Nothing queued"]
+    assert [entry.text for entry in card.items] == ["0 queued", "Merge freeze is on"]
 
 
 def test_the_queue_page_keeps_every_reason_whole(client):
@@ -106,7 +158,7 @@ def test_the_queue_page_keeps_every_reason_whole(client):
     page = queue_page(value.model_copy(update={"items": [*value.items, long]}))
     rows = next(section for section in page.sections if section.title == "Pull requests").rows
     assert rows[-1].detail == long.reason.strip() or rows[-1].detail == long.reason
-    assert page.headline == "3 queued · 1 needs work · main CI red · merging held"
+    assert page.headline == "3 queued · 1 idle · main CI red · merging held"
     assert page.tone == "bad"
     main = next(section for section in page.sections if section.title == "main")
     assert [row.label for row in main.rows] == ["CI", "Run", "Failing", "Failing", "Merge freeze"]
@@ -259,3 +311,8 @@ def test_the_releases_card_and_page_say_running_but_unproven(fake_sm, recorded, 
     versions = next(s for s in releases_page(value).sections if s.title == "Versions").rows
     assert (versions[-1].label, versions[-1].value, versions[-1].tone) == ("Running", "v1.4.9", "warn")
     assert "Live" not in [r.label for r in versions]
+
+
+def test_the_runners_card_says_no_data_instead_of_a_dash_for_the_macos_wait():
+    card = runners_widget(Runners(runners=[]))
+    assert [(row.label, row.value, row.detail) for row in card.rows][1] == ("macOS wait", "no data", None)

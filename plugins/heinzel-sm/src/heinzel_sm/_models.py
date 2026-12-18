@@ -105,6 +105,7 @@ class Candidate(_Frozen):
     testflight: str = Field(default="", description="Its TestFlight state in words; empty when sm says nothing.")
     next_stage: str = Field(default="", description="The next stage, in words.")
     eta_minutes: float | None = Field(default=None, description="Minutes to the next stage from a median; None: none.")
+    median_minutes: float | None = Field(default=None, description="The median that ETA came from; None: no sample.")
 
 
 class RcRate(_Frozen):
@@ -157,6 +158,7 @@ class QueueItem(_Frozen):
     number: int | None = None
     title: str = ""
     url: str = ""
+    idle_days: int | None = Field(default=None, description="Whole days since it entered the queue, when sm says when.")
 
 
 class MainCi(_Frozen):
@@ -225,6 +227,7 @@ class Queue(_Frozen):
     items: list[QueueItem] = Field(default_factory=list[QueueItem])
     main: MainCi | None = None
     freeze: bool = False
+    freeze_note: str = Field(default="", description="sm's words on who holds the merge freeze and since when.")
     verdict: str = ""
     advice: list[str] = Field(default_factory=list[str], description="The main-red advice, when there is one.")
     eta: QueueEta | None = None

@@ -80,7 +80,7 @@ def test_a_published_candidate_with_its_tail_running_keeps_the_final_as_the_head
         ("1.5.0rc1", "tail running", "in the internal group")
     ]
     assert card.value == "v1.4.2"
-    assert card.caption.startswith("1 release candidate in flight · RCs: 4")
+    assert card.caption == "RCs: 4 in the last 24 h, target 8 per day"
     assert card.detail == "1.5.0rc1: tail running 58 min, TestFlight in the internal group"
     row = card.rows[-1]
     assert (row.label, row.value, row.detail) == ("v1.5.0rc1", "tail running", "no estimate")
@@ -128,3 +128,10 @@ def test_without_a_sample_the_estimate_is_none_and_the_page_says_so():
 
 def test_a_candidate_older_than_the_newest_final_is_not_in_flight():
     assert candidates(final="1.5.0", metrics=rc_metrics(), release={"candidate": "1.4.9rc3"}) == []
+
+
+def test_a_cut_past_the_usual_time_says_so_instead_of_inventing_an_estimate():
+    found = candidates(release={"candidate": "1.5.0rc2"}, why={"age_minutes": 33})
+    _value, card = widget(found)
+    assert card.rows[-1].detail == "past median"
+    assert card.rows[-1].hint == "cut 33 min; published: past the usual 30 min"

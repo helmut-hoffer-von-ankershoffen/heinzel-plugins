@@ -118,6 +118,7 @@ def build(  # noqa: PLR0913 - the answers of three sm commands and the clock, by
                 testflight=testflight(why, cut, uploaded=False),
                 next_stage=step,
                 eta_minutes=eta,
+                median_minutes=median,
             )
         )
     newest = dict_of(dict_of(metrics.get("rc")).get("newest"))
@@ -143,6 +144,7 @@ def build(  # noqa: PLR0913 - the answers of three sm commands and the clock, by
                     testflight=flight,
                     next_stage=step,
                     eta_minutes=eta,
+                    median_minutes=median,
                 )
             )
     return sorted(found, key=lambda c: version_key(c.version), reverse=True)

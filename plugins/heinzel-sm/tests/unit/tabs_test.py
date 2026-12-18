@@ -190,7 +190,7 @@ def test_the_queue_shows_the_eta_the_stats_and_this_mac(client):
     assert rows[0].value == "all merged in about 1 h 15 min after the blocker clears"
     assert rows[1].value == "merged 5 in 24 h, 31 in 7 days \u00b7 median 48 min queued to merged"
     queued = next(s for s in page.sections if s.title == "Pull requests").rows
-    assert queued[0].value == "queued \u00b7 ETA 31 min"
+    assert queued[0].value == "not armed \u00b7 ETA 31 min"
     assert queued[0].href == "https://github.com/example-org/heinzel/pull/2041"
 
 

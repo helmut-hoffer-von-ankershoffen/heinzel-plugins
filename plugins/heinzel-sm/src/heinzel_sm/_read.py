@@ -1,6 +1,7 @@
 """Turn sm's JSON answers into the three subjects; no GitHub logic of its own."""
 
 import re
+import time
 from datetime import datetime
 from typing import Any, Literal, cast
 
@@ -41,6 +42,7 @@ OVERRIDE = "OVERRIDE main-red"
 PUBLISHED = "tag and release"
 LIVE = "Mini follow"
 RECENT_RELEASES = 8
+DAY_SECONDS = 24 * 60 * 60
 IN_QUEUE = ("queued", "needs work")
 """Queue-list states still in the queue; the list also keeps every merged entry."""
 
@@ -239,6 +241,7 @@ def queue(client: SmClient) -> Queue:
         seen.add((repo, pr))
         number = int(pr) if pr.isdecimal() else None
         title, url = titles.get((repo, number or 0), ("", ""))
+        added = _number(entry.get("added"))
         if not url and repo and number:
             url = f"https://github.com/{repo}/pull/{number}"
         items.append(
@@ -250,6 +253,7 @@ def queue(client: SmClient) -> Queue:
                 number=number,
                 title=title,
                 url=url,
+                idle_days=int((time.time() - added) // DAY_SECONDS) if added else None,
             )
         )
     try:
@@ -271,6 +275,7 @@ def queue(client: SmClient) -> Queue:
         items=items,
         main=main_ci(main.data),
         freeze=bool(state.get("merge_freeze")),
+        freeze_note=str(state.get("freeze_holder") or ""),
         verdict=str(state.get("verdict") or ""),
         advice=advice,
     )
