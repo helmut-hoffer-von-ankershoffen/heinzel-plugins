@@ -6,6 +6,7 @@ from typing import Any, Literal, cast
 
 from pydantic import ValidationError
 
+from heinzel_sm import _candidates
 from heinzel_sm._facts import proof_gap, running_version
 from heinzel_sm._models import (
     Activity,
@@ -44,10 +45,7 @@ IN_QUEUE = ("queued", "needs work")
 """Queue-list states still in the queue; the list also keeps every merged entry."""
 
 
-def _key(version: str) -> tuple[int, ...]:
-    """The order of PEP 440: X.Y.ZrcN sorts below X.Y.Z and above the release before it."""
-    final, _, candidate = version.partition("rc")
-    return (*(int(part) for part in final.split(".")), 0 if candidate else 1, int(candidate or 0))
+_key = _candidates.version_key
 
 
 def _dict(value: object) -> dict[str, Any]:
@@ -139,7 +137,20 @@ def releases(client: SmClient) -> Releases:
         if published and live:
             break
     live, unproven = _proven_live(release.data, live)
+    metrics = client.read("status", "--metrics")  # a candidate's ETA is optional: no answer means no estimate
+    if metrics.data is not None:
+        answers.append(metrics)
+    finals = [v for v in (published, accepted, live) if v and "rc" not in v]
     return Releases(
+        candidates=_candidates.build(
+            final=max(finals, key=_key, default=None),
+            release=release.data,
+            why=flight,
+            queue=_dict(why.data.get("queue")),
+            metrics=metrics.data or {},
+            now=datetime.now().astimezone(),
+        ),
+        rc_rate=_candidates.rate(metrics.data or {}),
         read_at=read_at(*answers),
         active=bool(flight.get("active")),
         version=version,

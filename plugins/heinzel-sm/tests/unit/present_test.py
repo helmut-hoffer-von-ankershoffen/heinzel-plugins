@@ -36,7 +36,11 @@ def test_clip_keeps_short_text_and_marks_a_cut():
 def test_the_releases_card_shows_the_flight_the_next_step_and_three_versions(client):
     card = releases_widget(releases(client))
     assert isinstance(card, GraphicWidget)
-    assert (card.value, card.caption, card.detail) == ("v1.4.3", "v1.4.3: candidate CI", "Next: sm why 1.4.3")
+    assert (card.value, card.caption, card.detail) == (
+        "v1.4.3",
+        "v1.4.3: candidate CI · RCs: 5 in the last 24 h, target 8 per day",
+        "Next: sm why 1.4.3",
+    )
     assert [(row.label, row.value) for row in card.rows] == [
         ("Published", "v1.4.2"),
         ("Accepted", "v1.4.1"),
@@ -56,6 +60,7 @@ def test_the_releases_page_lists_flight_versions_stages_and_notes(client):
     assert page.headline == "v1.4.3: candidate CI"
     assert [section.title for section in page.sections] == [
         "Release in flight",
+        "Release candidates in flight",
         "Versions",
         "Stages of v1.4.3",
         "Recent releases",

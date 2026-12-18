@@ -106,7 +106,7 @@ def test_an_empty_live_field_is_not_recorded_never_not_live(fake_sm, live):
     said = overview.model_dump_json() + plane.model_dump_json()
     assert "not live" not in said
     assert "not yet" not in core.model_dump_json()
-    row = next(row for row in releases_page(Releases()).sections[1].rows if row.label == "Live")
+    row = next(row for row in releases_page(Releases()).sections[2].rows if row.label == "Live")
     assert (row.value, row.detail) == ("not recorded", "Live version not recorded on this Mac")
 
 

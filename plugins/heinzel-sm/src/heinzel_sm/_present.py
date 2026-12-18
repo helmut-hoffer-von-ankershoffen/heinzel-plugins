@@ -8,6 +8,7 @@ from heinzel import CardWidget, ChartRange, GraphicRow, GraphicWidget, ListEntry
 from heinzel_sm._facts import proof_words, short_repo, words
 from heinzel_sm._models import (
     Activity,
+    Candidate,
     Chart,
     Host,
     Job,
@@ -118,7 +119,49 @@ def _release_tone(value: Releases) -> Tone:
 def _release_line(value: Releases) -> str:
     if value.active:
         return f"{_v(value.version)}: {value.phase or 'in flight'}"
+    if value.candidates:
+        count = len(value.candidates)
+        return f"{count} release candidate{'s' if count != 1 else ''} in flight"
     return "No release in flight"
+
+
+def rc_rate_line(value: Releases) -> str | None:
+    """Metric 5b in one line: `RCs: 4 in the last 24 h, target 8 per day`; None when sm reports none."""
+    rate = value.rc_rate
+    if rate is None:
+        return None
+    target = f", target {rate.target:g} per day" if rate.target is not None else ""
+    return f"RCs: {rate.count:g} in the last 24 h{target}"
+
+
+def _eta_text(candidate: Candidate) -> str:
+    """The wait to the next stage from a median, or plainly that there is no estimate."""
+    if candidate.eta_minutes is None:
+        return f"{candidate.next_stage}: no estimate"
+    return f"{candidate.next_stage} in about {words(candidate.eta_minutes)}"
+
+
+def _elapsed_words(candidate: Candidate) -> str:
+    elapsed = f" {words(candidate.elapsed_minutes)}" if candidate.elapsed_minutes is not None else ""
+    return f"{candidate.stage}{elapsed}"
+
+
+def _candidate_words(candidate: Candidate) -> str:
+    """One candidate for the card's detail line: stage, elapsed time and TestFlight."""
+    elapsed = f" {words(candidate.elapsed_minutes)}" if candidate.elapsed_minutes is not None else ""
+    tf = f", TestFlight {candidate.testflight}" if candidate.testflight else ""
+    return f"{candidate.version}: {candidate.stage}{elapsed}{tf}"
+
+
+def _candidate_row(candidate: Candidate) -> GraphicRow:
+    eta = f"ETA {words(candidate.eta_minutes)}" if candidate.eta_minutes is not None else "no estimate"
+    return GraphicRow(
+        label=clip(_v(candidate.version), VALUE),
+        value=clip(candidate.stage, VALUE),
+        detail=clip(eta, VALUE),
+        hint=clip(f"{_elapsed_words(candidate)}; {_eta_text(candidate)}", TEXT),
+        tone="ok" if candidate.stage == "accepted" else "neutral",
+    )
 
 
 def _live_tone(value: Releases) -> Tone:
@@ -141,17 +184,20 @@ def releases_widget(value: Releases) -> GraphicWidget | CardWidget:
     """The release in flight, or the latest published version, with the next step and the three versions."""
     if value.problem is not None:
         return problem_card(RELEASES, value.problem)
+    rate = rc_rate_line(value)
+    flight = " · ".join(_candidate_words(candidate) for candidate in value.candidates)
     return GraphicWidget(
         label=RELEASES,
         value=clip(_v(value.version) if value.active else _known(value, value.published), VALUE),
-        caption=clip(_release_line(value), TEXT),
-        detail=clip(f"Next: {value.next}", DETAIL) if value.next else None,
+        caption=clip(" · ".join(part for part in (_release_line(value), rate) if part), TEXT),
+        detail=clip(flight, DETAIL) if flight else clip(f"Next: {value.next}", DETAIL) if value.next else None,
         rows=[
             GraphicRow(label="Published", value=clip(_known(value, value.published), VALUE)),
             GraphicRow(label="Accepted", value=clip(_v(value.accepted), VALUE)),
             _running_row(value)
             if value.unproven
             else GraphicRow(label="Live", value=clip(_known(value, value.live), VALUE), tone=_live_tone(value)),
+            *[_candidate_row(candidate) for candidate in value.candidates[:2]],
         ],
         tone=_release_tone(value),
     )
@@ -246,6 +292,24 @@ def _live_row(value: Releases) -> PageRow:
     return _version_row(value, "Live", value.live, "Running on the Mini", _live_tone(value))
 
 
+def _candidate_page_row(candidate: Candidate) -> PageRow:
+    elapsed = f"{words(candidate.elapsed_minutes)} since the cut" if candidate.elapsed_minutes is not None else ""
+    parts = (elapsed, f"TestFlight: {candidate.testflight}" if candidate.testflight else "", _eta_text(candidate))
+    return PageRow(
+        label=_v(candidate.version),
+        value=candidate.stage,
+        detail=" · ".join(part for part in parts if part),
+        tone="ok" if candidate.stage == "accepted" else "neutral",
+    )
+
+
+def _candidate_rows(value: Releases) -> list[PageRow]:
+    rows = [_candidate_page_row(candidate) for candidate in value.candidates]
+    if rate := rc_rate_line(value):
+        rows.append(PageRow(label="Rate", value=rate))
+    return rows
+
+
 def releases_page(value: Releases) -> Page:
     """Everything sm says about the releases, on one page."""
     commands = ["sm why", "sm release", *([f"sm why {value.newest}"] if value.newest else [])]
@@ -267,6 +331,11 @@ def releases_page(value: Releases) -> Page:
         commands=commands,
         sections=[
             PageSection(title="Release in flight", rows=flight if value.active else [], empty="No release in flight."),
+            PageSection(
+                title="Release candidates in flight",
+                rows=_candidate_rows(value),
+                empty="No release candidate in flight.",
+            ),
             PageSection(
                 title="Versions",
                 rows=[

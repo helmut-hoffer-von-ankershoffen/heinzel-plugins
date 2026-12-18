@@ -131,12 +131,12 @@ def test_a_newest_version_sm_could_not_read_is_unknown_never_the_older_one(fake_
     assert value.unread == "sm why 1.4.3: sm why 1.4.3 gave no answer within 180 s."
     assert ["why", "1.4.2"] not in run.sm_calls()
     page = releases_page(value)
-    versions = {row.label: row for row in page.sections[1].rows}
+    versions = {row.label: row for row in page.sections[2].rows}
     assert (versions["Published"].value, versions["Live"].value) == ("unknown", "unknown")
     assert versions["Live"].tone == "warn"
     assert versions["Live"].detail == f"Not read: {value.unread}"
     assert page.tone == "warn"
-    assert "1.4.2" not in page.sections[1].model_dump_json()
+    assert "1.4.2" not in page.sections[2].model_dump_json()
     assert [(row.label, row.value) for row in releases_widget(value).rows][::2] == [
         ("Published", "unknown"),
         ("Live", "unknown"),

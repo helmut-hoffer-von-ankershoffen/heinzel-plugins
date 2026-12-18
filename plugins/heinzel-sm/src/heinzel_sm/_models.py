@@ -96,6 +96,24 @@ class Stage(_Frozen):
     end: str = ""
 
 
+class Candidate(_Frozen):
+    """One release candidate that is not yet fully done: where it stands and what comes next."""
+
+    version: str
+    stage: str = Field(description="cut, release PR CI, tail running or accepted.")
+    elapsed_minutes: float | None = Field(default=None, description="Since its cut; None when sm names no start.")
+    testflight: str = Field(default="", description="Its TestFlight state in words; empty when sm says nothing.")
+    next_stage: str = Field(default="", description="The next stage, in words.")
+    eta_minutes: float | None = Field(default=None, description="Minutes to the next stage from a median; None: none.")
+
+
+class RcRate(_Frozen):
+    """Metric 5b: release candidates published in the last 24 hours against the target."""
+
+    count: float
+    target: float | None = None
+
+
 class Releases(_Frozen):
     """Where Core's releases stand: the release in flight and the last published, accepted and live versions."""
 
@@ -116,6 +134,10 @@ class Releases(_Frozen):
     published: str | None = None
     accepted: str | None = None
     live: str | None = None
+    candidates: list[Candidate] = Field(
+        default_factory=list[Candidate], description="Release candidates newer than the newest final, not yet done."
+    )
+    rc_rate: RcRate | None = None
     unproven: str | None = Field(
         default=None, description="The version running on the Mini when it has no recorded health proof; never `live`."
     )
