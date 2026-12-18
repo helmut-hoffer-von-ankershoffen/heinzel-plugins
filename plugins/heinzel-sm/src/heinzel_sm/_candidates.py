@@ -34,7 +34,8 @@ def _number(value: object) -> float | None:
 
 
 def _metric(metrics: dict[str, Any], key: str) -> dict[str, Any]:
-    return next((m for m in map(dict_of, list_of(metrics.get("metrics"))) if m.get("key") == key), {})
+    none: dict[str, Any] = {}
+    return next((m for m in map(dict_of, list_of(metrics.get("metrics"))) if m.get("key") == key), none)
 
 
 def publish_median(metrics: dict[str, Any]) -> float | None:
