@@ -15,6 +15,7 @@ from heinzel import (
     Sparkline,
 )
 
+from heinzel_sm._control import HOST_PROBE_UNKNOWN, host_offline
 from heinzel_sm._facts import proof_words, short_repo, words
 from heinzel_sm._models import (
     Activity,
@@ -522,6 +523,8 @@ def freeze_words(value: Queue) -> str:
     since, release = FREEZE_SINCE.search(note), FREEZE_RELEASE.search(note)
     if release is None:
         reason = value.stats.blockers[0] if value.stats and value.stats.blockers else ""
+        if reason == "merge freeze (incident)":
+            return "Merge freeze (owner unconfirmed)"
         return f"Merge freeze: {reason}" if reason else "Merge freeze is on"
     cutting = " cutting" if "rc" in release["version"] else ""
     return f"Merge freeze: release {release['version']}{cutting}" + (f" since {since['time']}" if since else "")
@@ -708,32 +711,45 @@ def _minutes(value: float | None) -> str:
 
 
 def _runners_tone(value: Runners) -> Tone:
+    if not value.registrations_complete:
+        return "warn"
     online = [runner for runner in value.runners if runner.status == "online"]
     if not online:
         return "bad"
+    if not value.jobs_complete or not value.history_complete:
+        return "warn"
     return "warn" if value.jobs_failed or len(online) < len(value.runners) else "ok"
 
 
+def _online(value: Runners) -> str:
+    if not value.registrations_complete:
+        return "Runners unknown"
+    online = sum(runner.status == "online" for runner in value.runners)
+    return f"{online} of {len(value.runners)} online"
+
+
 def _runners_line(value: Runners) -> str:
-    busy = sum(runner.busy for runner in value.runners)
-    return f"{busy} busy · {len(value.jobs_now)} job{'s' if len(value.jobs_now) != 1 else ''} on {value.label} now"
+    busy = sum(r.busy for r in value.runners if r.status == "online")
+    usage = f"{busy} busy" if value.registrations_complete else "Busy count unknown"
+    count = len(value.jobs_now)
+    jobs = f"{count} GitHub job{'s' if count != 1 else ''}" if value.jobs_complete else "GitHub jobs unknown"
+    return f"{usage} · {jobs} · {value.label} family"
 
 
 def runners_widget(value: Runners) -> GraphicWidget | CardWidget:
     """Runners online and busy, jobs on the label now, the last 24 hours and the hosted macOS queue wait."""
     if value.problem is not None:
         return problem_card(RUNNERS, value.problem)
-    online = sum(runner.status == "online" for runner in value.runners)
     return GraphicWidget(
         label=RUNNERS,
-        value=clip(f"{online} of {len(value.runners)} online", VALUE),
+        value=clip(_online(value), VALUE),
         caption=clip(_runners_line(value), TEXT),
         rows=[
             GraphicRow(
                 label="Last 24 h",
-                value=clip(f"{value.jobs_total} jobs", VALUE),
-                detail=clip(f"{value.jobs_failed} failed", VALUE),
-                tone="warn" if value.jobs_failed else "ok",
+                value=clip(f"{value.jobs_total} jobs", VALUE) if value.history_complete else "Incomplete",
+                detail=clip(f"{value.jobs_failed} failed", VALUE) if value.history_complete else None,
+                tone="warn" if value.jobs_failed or not value.history_complete else "ok",
             ),
             GraphicRow(
                 label="macOS wait",
@@ -843,21 +859,25 @@ def _runner_row(runner: Runner) -> PageRow:
 
 def _host_row(host: Host, latest: str) -> PageRow:
     """One Mac: its availability, how many VMs are up, and why not more (gated, offline, a second VM not fitting)."""
-    state = host.availability or "online"
     roles = ", ".join(ROLE_WORDS.get(role, role) for role in host.roles)
+    if host.error:
+        return PageRow(
+            label=host.name, value=HOST_PROBE_UNKNOWN, detail="Host probe failed; capacity unknown", tone="warn"
+        )
+    state = "offline" if host_offline(host) else host.availability or "online"
     busy = f" {host.busy_slots}/{host.slots}" if state == "busy" and host.busy_slots is not None and host.slots else ""
     full = host.slots is not None and len(host.vms) >= host.slots
-    fine = full and state not in ("gated", "offline") and not host.error
-    why = "" if fine else "; ".join(host.reasons or ([host.error] if host.error else []))
+    fine = full and state != "gated"
+    why = "" if fine or state == "offline" else "; ".join(host.reasons)
     image, behind = host_image(host, latest)
     parts = [
         roles,
-        f"{len(host.vms)} of {host.slots} VMs up" if host.slots and state != "offline" and not host.error else "",
+        f"{len(host.vms)} of {host.slots} VMs up" if host.slots and state != "offline" else "",
         image,
         "supervisor down" if host.supervisor == "down" else "",
         "" if host.disk_gb is None else f"{host.disk_gb:.0f} GB free",
         why,
-        *host.warnings,
+        *(host.warnings if state != "offline" else []),
     ]
     tone = AVAILABILITY_TONES.get(state, "neutral")
     return PageRow(
@@ -871,6 +891,8 @@ def _host_row(host: Host, latest: str) -> PageRow:
 def _vm_rows(hosts: list[Host], latest: str) -> list[PageRow]:
     rows: list[PageRow] = []
     for host in hosts:
+        if host.error:
+            continue
         for number, vm in enumerate(host.vms, 1):
             note, behind = image_note(vm.golden, latest)
             up = f"up {_minutes(vm.age_minutes)}" if vm.age_minutes is not None else ""
@@ -905,12 +927,13 @@ def runners_page(value: Runners) -> Page:
     latest = newest_image(value.hosts, value.golden_latest)
     return Page(
         title="Runners",
-        headline=f"{sum(r.status == 'online' for r in value.runners)} of {len(value.runners)} online · "
-        + _runners_line(value),
+        headline=f"{_online(value)} · {_runners_line(value)}",
         tone=_runners_tone(value),
         summary=_summary(
             this_host_line(value.this_host),
-            f"{value.jobs_failed} of {value.jobs_total} jobs failed in 24 h" if value.jobs_failed else None,
+            f"{value.jobs_failed} of {value.jobs_total} jobs failed in 24 h"
+            if value.history_complete and value.jobs_failed
+            else None,
         ),
         read_at=value.read_at,
         commands=commands,
@@ -923,12 +946,14 @@ def runners_page(value: Runners) -> Page:
             *([PageSection(title="Speed gain, last 7 days", rows=speed)] if speed else []),
             PageSection(
                 title="Self-hosted runners",
-                rows=_registration_rows(value.runners),
-                empty="sm reports no self-hosted runner.",
+                rows=_registration_rows(value.runners) if value.registrations_complete else [],
+                empty="sm reports no self-hosted runner."
+                if value.registrations_complete
+                else "Registration data unavailable.",
             ),
-            PageSection(title="VMs", rows=_vm_rows(value.hosts, latest), empty="No VM is up."),
+            PageSection(title="VMs", rows=_vm_rows(value.hosts, latest), empty="No VMs reported."),
             PageSection(
-                title=f"Running now on {value.label} and {value.label}-ci",
+                title=f"GitHub jobs on {value.label}, {value.label}-ci and {value.label}-release",
                 rows=[
                     PageRow(
                         label=job.job,
@@ -937,13 +962,13 @@ def runners_page(value: Runners) -> Page:
                     )
                     for job in value.jobs_now
                 ],
-                empty="Nothing is running there.",
+                empty="No active jobs in this sample." if value.jobs_complete else "Job data unavailable.",
             ),
             PageSection(
                 title="Waiting for a runner",
                 rows=[
                     PageRow(
-                        label="Hosted macOS now",
+                        label="Hosted macOS",
                         value=NONE if value.macos_queued is None else f"{value.macos_queued} waiting",
                         detail=f"median {_minutes(value.macos_wait_median)}, longest {_minutes(value.macos_wait_max)}",
                     ),
@@ -962,9 +987,9 @@ def runners_page(value: Runners) -> Page:
                 rows=[
                     PageRow(
                         label="Jobs",
-                        value=str(value.jobs_total),
-                        detail=_job_counts(value),
-                        tone="warn" if value.jobs_failed else "ok",
+                        value=str(value.jobs_total) if value.history_complete else "Incomplete",
+                        detail=_job_counts(value) if value.history_complete else None,
+                        tone="warn" if value.jobs_failed or not value.history_complete else "ok",
                     ),
                     *[_job_row(job) for job in value.recent if job.conclusion != "skipped"][:RECENT_JOBS],
                 ],

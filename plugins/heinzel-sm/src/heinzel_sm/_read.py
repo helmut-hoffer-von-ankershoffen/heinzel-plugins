@@ -31,6 +31,7 @@ from heinzel_sm._models import (
     TrendDay,
     UrgentBead,
     Wait,
+    runner_host,
 )
 from heinzel_sm._sm import Answer, SmClient
 
@@ -305,6 +306,24 @@ def _this_host(data: dict[str, Any]) -> ThisHost | None:
         return None
 
 
+def runner_gaps(data: dict[str, Any]) -> tuple[bool, bool]:
+    """Registration and job reads fail independently. Never forward raw diagnostic text."""
+    unread = data.get("unread", [])
+    if data.get("_refresh_failed") or not isinstance(unread, list):
+        return True, True
+    registrations = jobs = False
+    for reason in cast("list[object]", unread):
+        if not isinstance(reason, str):
+            return True, True
+        if reason.startswith("runners:"):
+            registrations = True
+        elif reason.startswith(("workflow runs:", "jobs of ", "jobs:")):
+            jobs = True
+        elif not re.match(r"[A-Z_][A-Z_0-9]*:", reason):  # An unread gate variable is a separate signal.
+            return True, True
+    return registrations, jobs
+
+
 def runners(client: SmClient, label: str) -> Runners:
     """Self-hosted runners, jobs, hosts with their availability and waits from the local `sm status --runners`."""
     answer = client.read("status", "--runners")
@@ -327,15 +346,30 @@ def runners(client: SmClient, label: str) -> Runners:
     except ValidationError as error:
         problem = Problem(kind="failed", message=f"sm status --runners answered in an unknown shape: {error.title}.")
         return Runners(problem=problem, label=label, read_at=answer.read_at)
-    hosted = _dict(data.get("hosted_macos"))
+    registrations_gap, jobs_gap = runner_gaps(data)
+    total = _number(day.get("total"))
+    hosted = {} if jobs_gap else _dict(data.get("hosted_macos"))
+    if data.get("_refresh_failed"):
+        vm_hosts = []
+        now = []
+        machines = []
     queued = _number(hosted.get("queued"))
     return Runners(
         read_at=answer.read_at,
         label=label,
         runners=machines,
-        jobs_now=[job for job in now if job.label in (label, f"{label}-ci")],
+        registrations_complete=not registrations_gap
+        and isinstance(data.get("runners"), list)
+        and all(
+            r.status in ("online", "offline") and "busy" in r.model_fields_set and "status" in r.model_fields_set
+            for r in machines
+        ),
+        jobs_complete=not jobs_gap and isinstance(data.get("jobs_now"), list) and all(j.label for j in now),
+        history_complete=not jobs_gap
+        and all(_number(day.get(key)) is not None for key in ("total", "failed", "cancelled", "succeeded")),
+        jobs_now=[job for job in now if job.label in (label, f"{label}-ci", f"{label}-release")],
         this_host=_this_host(data) or _this_host(client.read("queue", "list").data or {}),
-        jobs_total=int(_number(day.get("total")) or len(recent)),
+        jobs_total=int(total) if total is not None else len(recent),
         jobs_succeeded=int(_number(day.get("succeeded")) or 0),
         jobs_failed=int(_number(day.get("failed")) or 0),
         jobs_cancelled=int(_number(day.get("cancelled")) or 0),
@@ -343,12 +377,12 @@ def runners(client: SmClient, label: str) -> Runners:
         macos_queued=int(queued) if queued is not None else None,
         macos_wait_median=_number(hosted.get("wait_minutes_median")),
         macos_wait_max=_number(hosted.get("wait_minutes_max")),
-        hosts=vm_hosts,
+        hosts=[runner_host(host) for host in vm_hosts],
         golden_latest=str(data.get("golden_latest") or ""),
-        wait_hosted=wait_hosted,
-        wait_self_hosted=wait_self,
-        speed_hosted=speed_hosted,
-        speed_self_hosted=speed_self,
+        wait_hosted=wait_hosted if not jobs_gap else None,
+        wait_self_hosted=wait_self if not jobs_gap else None,
+        speed_hosted=speed_hosted if not jobs_gap else None,
+        speed_self_hosted=speed_self if not jobs_gap else None,
     )
 
 

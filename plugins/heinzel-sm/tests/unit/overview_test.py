@@ -365,11 +365,11 @@ def test_runner_squares_per_vm_with_held_and_unknown_states():
     assert mini.memory_total == "14 GB of 24 GB reserved by VMs"
     assert [v.name for v in pro.vms] == ["VM 1", "VM 2"]
     assert pro.vms[1].text == "no VM"
-    assert air.history[0].used == 1
     assert [b.state for b in pro.cores[:2]] == ["idle", "held"]
     assert pro.cores[1].caption.startswith("memory")
-    assert {b.state for b in air.cores[:2]} == {"unknown"}
-    assert glance.line.startswith("38 cores: 3 in a job, 9 in idle VMs, 6 held")
+    assert (air.word, air.tone, air.sizes) == ("status unknown", "warn", "unknown")
+    assert not any((air.cores, air.memory, air.vms, air.history, air.load, air.image))
+    assert glance.line.startswith("28 cores: 3 in a job, 9 in idle VMs, 6 held")
     assert "read from each host" in glance.caption
 
 
@@ -478,13 +478,13 @@ def test_each_mac_shows_its_offer_and_how_many_can_take_a_job():
     assert (pro.offered, pro.usable, pro.tone) == (2, 1, "warn")
     assert pro.note.startswith("memory")
     assert pro.note.endswith("1 can take jobs")
-    assert (air.offered, air.usable, air.tone) == (2, 0, "bad")
-    assert page.consequence == "3 of 6 offered VMs can take jobs now."
+    assert (air.offered, air.usable, air.tone) == (2, None, "warn")
+    assert page.consequence == "3 of 4 offered VMs can take jobs now. Not known: air."
 
 
 def test_the_verdict_names_what_needs_a_look():
     page = control()
-    assert page.verdict.tone == "bad"
+    assert page.verdict.tone == "warn"
     assert page.verdict.sentence == "Check Driver, Runner air."
     parts = {part.label: part for part in page.parts}
     assert parts["Readings"].value == "5 of 5 fresh"
@@ -515,7 +515,8 @@ def test_the_footer_item_is_one_line_with_health_driver_queue_and_release():
     item = health_item(control())
     assert item.text == "sm: 2 to check"
     assert (item.presentation, item.icon) == ("icon", "rocket")
-    assert item.tone == "bad"
+    assert item.tone == "warn"
+    assert any("status unknown (1) · air" in line.text for line in item.detail)
     assert item.effect.path == ROUTES["overview"]
     assert {line.text.split(":")[0] for line in item.detail[:2]} == {"Queue", "Release"}
     assert any(line.text.startswith("Core · ") for line in item.detail)
@@ -533,7 +534,7 @@ def test_many_problems_still_fit_the_footer_item():
 
 def test_an_unknown_offer_is_said_not_guessed():
     offer = _control._offer(Host.model_validate({"name": "air", "error": "ssh timed out"}))
-    assert offer.offered is None
+    assert (offer.offered, offer.usable, offer.tone) == (None, None, "warn")
     assert _control._consequence([offer]) == "The offer is unknown."
 
 
@@ -846,7 +847,8 @@ def test_unhealthy_fleet_preserves_driver_and_age_in_the_footer():
     assert any("check availability" in line.text for line in item.detail)
     assert any(line.text.startswith("Readings:") for line in item.detail)
     assert len(item.detail) <= 10
-    assert any("unreachable (13)" in line.text for line in item.detail)
+    assert any("offline (12)" in line.text for line in item.detail)
+    assert any("status unknown (1) · air" in line.text for line in item.detail)
     assert item.detail[-2].text.startswith("Driver:")
     assert item.detail[-1].text.startswith("Oldest reading:")
 
@@ -867,3 +869,61 @@ def test_oversized_versions_do_not_reach_numeric_sort_or_release_views():
 
     assert giant not in _read.releases(Oversized()).model_dump_json()
     assert giant not in _overview.build(Oversized(), SmSettings(), NOW).model_dump_json()
+
+
+def test_host_probe_diagnostics_stay_private_and_confirmed_outage_stays_bad():
+    from heinzel_sm._present import _host_row
+
+    probe = Host(
+        name="probe",
+        slots=2,
+        availability="offline",
+        error="private diagnostic",
+        reasons=["private reason"],
+        warnings=["private warning"],
+    )
+    outage = Host(name="down", slots=2, supervisor="down", reasons=["private reason"])
+    for host, usable, tone in ((probe, None, "warn"), (outage, 0, "bad")):
+        offer = _control._offer(host)
+        part = _control._host_part(host, "")
+        row = _host_row(host, "")
+        assert (offer.usable, offer.tone, part.tone, row.tone) == (usable, tone, tone, tone)
+        assert all("private" not in item.model_dump_json() for item in (offer, part, row))
+
+
+def test_unavailable_glance_hosts_hide_diagnostics_and_previously_reported_capacity():
+    details = {
+        "slots": 2,
+        "cores": 10,
+        "mem_gb": 32,
+        "golden": "hz-golden-v99",
+        "vms": [{"name": "vm", "job": "private job"}],
+        "reasons": ["private reason"],
+    }
+    probe = Host.model_validate({"name": "probe", "error": "private diagnostic", **details})
+    down = Host.model_validate({"name": "down", "supervisor": "down", **details})
+    healthy = Host(name="up", golden="hz-golden-v7")
+
+    glance = _overview.glance([probe, down, healthy], "")
+    assert [(host.word, host.tone) for host in glance.hosts[:2]] == [("status unknown", "warn"), ("offline", "bad")]
+    assert not glance.hosts[2].behind
+    assert "private" not in glance.model_dump_json()
+    assert "hz-golden-v99" not in glance.model_dump_json()
+    assert all(not (host.cores or host.memory or host.vms or host.history or host.load) for host in glance.hosts[:2])
+
+
+def test_failed_runner_refresh_makes_retained_capacity_stale_immediately():
+    class Retained(Stub):
+        def read(self, *args):
+            if args != ("status", "--runners"):
+                return super().read(*args)
+            answer = super().read(*args)
+            return Answer({**answer.data, "_refresh_failed": True}, None, NOW)
+
+    client = Retained()
+    page = _overview.build(client, SmSettings(), NOW)
+    assert page.runners.state == "unknown"
+    assert not page.runners.hosts
+    assert next(source for source in page.sources if source.name == "Runners").state == "stale"
+    control = _control.build(client, SmSettings(), NOW)
+    assert not control.offers

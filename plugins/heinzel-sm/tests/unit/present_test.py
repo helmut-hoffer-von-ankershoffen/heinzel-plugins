@@ -177,7 +177,7 @@ def test_the_runners_card_and_page(client):
     value = runners(client, "heinzel-mac")
     card = runners_widget(value)
     assert isinstance(card, GraphicWidget)
-    assert (card.value, card.caption) == ("2 of 3 online", "1 busy · 2 jobs on heinzel-mac now")
+    assert (card.value, card.caption) == ("2 of 3 online", "1 busy · 2 GitHub jobs · heinzel-mac family")
     assert [(row.label, row.value, row.detail) for row in card.rows] == [
         ("Last 24 h", "41 jobs", "3 failed"),
         ("macOS wait", "6 min", "max 19 min"),
@@ -188,7 +188,7 @@ def test_the_runners_card_and_page(client):
         "Speed gain, last 7 days",
         "Self-hosted runners",
         "VMs",
-        "Running now on heinzel-mac and heinzel-mac-ci",
+        "GitHub jobs on heinzel-mac, heinzel-mac-ci and heinzel-mac-release",
         "Waiting for a runner",
         "Job history, last 24 hours",
     ]
@@ -316,3 +316,89 @@ def test_the_releases_card_and_page_say_running_but_unproven(fake_sm, recorded, 
 def test_the_runners_card_says_no_data_instead_of_a_dash_for_the_macos_wait():
     card = runners_widget(Runners(runners=[]))
     assert [(row.label, row.value, row.detail) for row in card.rows][1] == ("macOS wait", "no data", None)
+
+
+def _sample(fake_sm, **overrides):
+    data = json.loads((FIXTURES / "runners.json").read_text()) | overrides
+    run = FakeRun({("status", "--runners"): (0, json.dumps(data), "")})
+    return runners(SmClient(SmSettings(executable=str(fake_sm)), run=run, background=False), "heinzel-mac")
+
+
+@pytest.mark.parametrize("reason", ["workflow runs: private", "jobs of 2 of 7 runs", "jobs: private"])
+def test_failed_job_reads_do_not_turn_into_idle_runners(fake_sm, reason):
+    value = _sample(fake_sm, unread=[reason], jobs_now=[])
+    card, page = runners_widget(value), runners_page(value)
+    assert card.value == "2 of 3 online"
+    assert card.tone == "warn"
+    assert "1 busy · GitHub jobs unknown" in card.caption
+    assert card.rows[0].value == "Incomplete"
+    assert value.macos_queued is None
+    assert value.macos_wait_median is None
+    assert value.wait_hosted is None
+    assert value.speed_hosted is None
+    assert page.sections[-3].empty == "Job data unavailable."
+    assert page.sections[-1].rows[0].value == "Incomplete"
+    assert "private" not in page.model_dump_json() + card.model_dump_json()
+
+
+def test_registration_failure_keeps_the_observed_release_jobs(fake_sm):
+    jobs = [{"label": label, "job": label} for label in ("heinzel-mac-release", "ubuntu", "other-mac-ci")]
+    value = _sample(fake_sm, unread=["runners: private"], runners=[], jobs_now=jobs)
+    assert [job.job for job in value.jobs_now] == ["heinzel-mac-release"]
+    card = runners_widget(value)
+    assert card.value == "Runners unknown"
+    assert card.tone == "warn"
+    assert "Busy count unknown · 1 GitHub job ·" in card.caption
+    page = runners_page(value)
+    assert page.sections[2].empty == "Registration data unavailable."
+    assert "0 online" not in page.headline
+    assert "private" not in page.model_dump_json()
+
+
+@pytest.mark.parametrize("unread", [None, [{}], ["unrecognized diagnostic"]])
+def test_unrecognized_diagnostics_do_not_look_like_valid_zero_counts(fake_sm, unread):
+    value = _sample(fake_sm, unread=unread, runners=[], jobs_now=[])
+    assert not value.registrations_complete
+    assert not value.jobs_complete
+    assert not value.history_complete
+
+
+def test_missing_samples_and_a_real_zero_are_distinct(fake_sm):
+    missing = _sample(fake_sm, runners=[{"name": "unread"}], jobs_now=None, jobs_24h={})
+    assert not missing.registrations_complete
+    assert not missing.jobs_complete
+    assert not missing.history_complete
+    idle = _sample(fake_sm, unread=["RUNNERS_ENABLED: private"], runners=[], jobs_now=[])
+    assert idle.registrations_complete
+    assert idle.jobs_complete
+    assert idle.history_complete
+    assert "0 GitHub jobs" in runners_widget(idle).caption
+
+
+def test_unscoped_freeze_is_ambiguous_but_release_receipt_still_names_the_cut():
+    from heinzel_sm._models import QueueStats
+    from heinzel_sm._overview import plain_blocker
+    from heinzel_sm._present import freeze_words
+
+    blocker = "merge freeze (incident)"
+    value = Queue(freeze=True, stats=QueueStats(blockers=[blocker]))
+    assert plain_blocker(blocker, main_green=True) == "merge freeze (owner unconfirmed)"
+    assert "owner unconfirmed" in freeze_words(value)
+    assert "incident" not in queue_page(value).model_dump_json()
+    assert "0.9.99rc5" in freeze_words(value.model_copy(update={"freeze_note": NOTE}))
+
+
+def test_a_hosted_job_does_not_inflate_a_zero_self_hosted_total(fake_sm):
+    day = {"total": 0, "failed": 0, "succeeded": 0, "cancelled": 0, "jobs": [{"job": "Hosted", "hosted": True}]}
+    value = _sample(fake_sm, jobs_24h=day)
+    assert value.jobs_total == 0
+    assert value.history_complete
+    assert runners_widget(value).rows[0].value == "0 jobs"
+
+
+def test_runner_api_removes_failed_probe_details(fake_sm):
+    host = {"name": "builder", "error": "private", "reasons": ["private"], "availability": "offline", "busy_slots": 2}
+    value = _sample(fake_sm, hosts=[host])
+    assert "private" not in value.model_dump_json()
+    assert value.hosts[0].busy_slots is None
+    assert value.hosts[0].availability != "offline"

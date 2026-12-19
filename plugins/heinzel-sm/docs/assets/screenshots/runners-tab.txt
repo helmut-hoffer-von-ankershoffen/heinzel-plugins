@@ -20,14 +20,14 @@ Runners
 Events
 Control
 
-▲ Attention 2 of 3 online · 1 busy · 2 jobs on heinzel-mac now
+▲ Attention 2 of 3 online · 1 busy · 2 GitHub jobs · heinzel-mac family
 
 This Mac: Air · CI runner · driver: Mini · 3 of 41 jobs failed in 24 h
 
 Macs, VMs and the last 24 h
 ⓘ
 
-38 cores: 12 in a job, 0 in idle VMs, 6 held, 0 free to start a VM, 14 kept by the Macs, 6 not known.
+28 cores: 12 in a job, 0 in idle VMs, 6 held, 0 free to start a VM, 10 kept by the Macs.
 
 mini
 ▲ gated
@@ -96,31 +96,14 @@ Average of 2.0 slots open: 1.0 VMs up, 0.7 in a job. Mac CPU busy: 45 % on avera
 air
 ■ offline
 CI
-ssh unreachable
+Supervisor down
 cores
-VM 1
-VM 2
-host
+size not reported
 memory
-7 GB
-7 GB
-18 GB
-0 GB of 32 GB reserved by VMs
-VM 1
-not known: no VM
-host not read
-VM 2
-not known: no VM
-host not read
-2
-0
-11:05
-23:05
-now
-VM slots open
-VMs up
-VMs in a job
-Average of 1.5 slots open: 0.7 VMs up, 0.5 in a job.
+size not reported
+
+No history yet: this Mac or this sm does not report it.
+
 Hosts
 mini
 ▲ gated · old image
@@ -130,7 +113,7 @@ busy 2/2
 CI runner, release runner · 2 of 2 VMs up · image hz-golden-v7 · 180 GB free
 air
 ■ offline
-CI runner · ssh unreachable
+CI runner · supervisor down
 Speed gain, last 7 days
 macOS job wait
 ● 21.7x faster (18 s vs 6 min)
@@ -144,7 +127,7 @@ Registered
 runner-c
 ▲ offline, stale registration
 GitHub still lists this runner, but its VM is gone (drained, finished or restarted); the host's supervisor removes it at its next start · build-linux · self-hosted, linux
-Running now on heinzel-mac and heinzel-mac-ci
+GitHub jobs on heinzel-mac, heinzel-mac-ci and heinzel-mac-release
 macOS-specific tests
 Core
 since 15 Jan 10:02
@@ -152,7 +135,7 @@ Test (macOS, CI)
 Core
 since 2 Jan 10:00
 Waiting for a runner
-Hosted macOS now
+Hosted macOS
 2 waiting
 median 6 min, longest 19 min
 All hosted jobs, 7 days

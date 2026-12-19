@@ -47,8 +47,11 @@ _g3["window_24h"] = [
     {"host": "total", "up_minutes": 2607.0, "job_minutes": 470.0, "utilization": 17.0, "idle_core_minutes": 13884.0},
 ]
 _g3.update(latest=17.0, median5=31.0, median10=26.0)
-# Golden VM images: mini is one behind, pro is current, air cannot be read.
+# Golden VM images: mini is one behind, pro is current, air has a confirmed stopped supervisor.
 for host in ANSWERS["status --runners"]["hosts"]:
+    if host["name"] == "air":
+        # The error badge in this scene needs a confirmed outage, not an inconclusive probe.
+        host.update(error="", supervisor="down", reasons=[], warnings=[])
     if host["name"] in ("mini", "pro"):
         image = "hz-golden-v6" if host["name"] == "mini" else "hz-golden-v7"
         host["golden"] = image

@@ -414,7 +414,7 @@ Runners
 ⓘ
 ↗
 
-38 cores: 12 in a job, 0 in idle VMs, 6 held, 0 free to start a VM, 14 kept by the Macs, 6 not known.
+28 cores: 12 in a job, 0 in idle VMs, 6 held, 0 free to start a VM, 10 kept by the Macs.
 
 mini
 ▲ gated
@@ -446,16 +446,11 @@ memory
 air
 ■ offline
 CI
-ssh unreachable
+Supervisor down
 cores
-VM 1
-VM 2
-host
+size not reported
 memory
-7 GB
-7 GB
-18 GB
-0 GB of 32 GB reserved by VMs
+size not reported
 v0.9.98
 Updates are off here, off
 0

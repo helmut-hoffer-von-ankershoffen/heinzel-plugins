@@ -23,6 +23,7 @@ from heinzel_sm._models import (
     VmOffer,
     host_image,
     newest_image,
+    runner_host,
 )
 from heinzel_sm._sm import SmClient
 
@@ -59,22 +60,27 @@ def _hosts(data: dict[str, object]) -> list[Host]:
     if not isinstance(raw, list):
         return []
     try:
-        return [Host.model_validate(item) for item in cast("list[object]", raw)]
+        return [runner_host(Host.model_validate(item)) for item in cast("list[object]", raw)]
     except ValidationError:
         return []
 
 
-def _offline(host: Host) -> bool:
-    return host.availability == "offline" or bool(host.error)
+HOST_PROBE_UNKNOWN = "status unknown"
+
+
+def host_offline(host: Host) -> bool:
+    return not host.error and (host.availability == "offline" or host.supervisor == "down")
 
 
 def _offer(host: Host) -> VmOffer:
     """The offer of one Mac, and how much of it can take a job now."""
-    reason = host.error or "; ".join(host.reasons)
-    if _offline(host):
+    if host.error:
+        return VmOffer(host=host.name, offered=host.slots, note="Host probe failed; capacity unknown", tone="warn")
+    reason = "; ".join(host.reasons)
+    if host_offline(host):
         usable: int | None = 0
         tone: Tone = "bad"
-        reason = reason or "offline"
+        reason = "supervisor down" if host.supervisor == "down" else "offline"
     elif host.availability == "gated" or (host.reasons and (host.slots is None or len(host.vms) < host.slots)):
         usable, tone = len(host.vms), "warn"  # running VMs go on; a gate stops new ones
     else:
@@ -104,20 +110,24 @@ def _said_once(offers: list[VmOffer]) -> tuple[list[VmOffer], str]:
 
 
 def _consequence(offers: list[VmOffer]) -> str:
-    known = [(offer.offered, offer.usable) for offer in offers if offer.offered is not None]
+    known = [
+        (offer.offered, offer.usable) for offer in offers if offer.offered is not None and offer.usable is not None
+    ]
     if not known:
         return "The offer is unknown."
     offered = sum(pair[0] for pair in known)
-    usable = sum(pair[1] or 0 for pair in known)
+    usable = sum(pair[1] for pair in known)
     text = f"{usable} of {offered} offered VMs can take jobs now."
-    unknown = [offer.host for offer in offers if offer.offered is None]
+    unknown = [offer.host for offer in offers if offer.offered is None or offer.usable is None]
     return f"{text} Not known: {', '.join(unknown)}." if unknown else text
 
 
 def _host_part(host: Host, latest: str) -> PageRow:
+    if host.error:
+        return PageRow(label=f"Runner {host.name}", value=HOST_PROBE_UNKNOWN, tone="warn", href="/plugins/sm/runners")
     image, behind = host_image(host, latest)
-    tone: Tone = "bad" if _offline(host) else "warn" if host.availability == "gated" or behind else "ok"
-    state = host.error or host.availability or "unknown"
+    tone: Tone = "bad" if host_offline(host) else "warn" if host.availability == "gated" or behind else "ok"
+    state = "offline" if host_offline(host) else host.availability or "unknown"
     return PageRow(
         label=f"Runner {host.name}",
         value=state,
