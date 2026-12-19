@@ -7,7 +7,7 @@ Heinzel releases
 
 v1.4.3
 
-v1.4.3: candidate CI · RCs: 5 in the last 24 h, target 8 per day · just now
+v1.4.3: candidate CI · Core · 3/4 RCs · 1 Stable in 60 min · as of 10:05 UTC ·…
 
 Next: sm why 1.4.3
 
@@ -18,7 +18,7 @@ v1.4.1
 Live
 —
 Merge queue · just now
-2 queued · 1 idle
+2 queued · 2 idle
 Main CI red
 End-to-end web-3 (ubuntu-24.04), CI OK
 Main-red advice
@@ -27,8 +27,8 @@ Core #2041
 not armed · waits until main is fixed
 Plugins #87
 not armed · auto-merge not set: checks not settled
-Needs work (1)
-idle 5 d+: 1
+Needs work (2)
+idle 5 d+: 2
 5 merged in 24 h · 31 in 7 d · median 48 min
 CI runners
 

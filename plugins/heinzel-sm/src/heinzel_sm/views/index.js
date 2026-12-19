@@ -473,6 +473,158 @@ export default function createView(sdk) {
           row.detail ? h("div", {style: {...WRAP, ...MUTED, color: row.tone === "neutral" ? MUTED.color : TONES[row.tone].color}}, row.detail) : null)); })));
   }
 
+  const accent = "var(--color-primary, var(--color-ok))";
+  const border = "1px solid var(--color-border)";
+  const ink = "var(--color-foreground)";
+  const small = {...MUTED, fontSize: "0.8rem", lineHeight: 1.4};
+  const figures = {fontVariantNumeric: "tabular-nums", letterSpacing: "-0.03em", lineHeight: 1.1};
+  const button = {cursor: "pointer", color: "inherit", background: "transparent", borderRadius: "0.625rem", minHeight: 44};
+  const stages = [["beads", "Beads"], ["worktrees", "Worktrees"], ["prs", "PRs"], ["rcs", "RCs"], ["releases", "Releases"]];
+  const workers = [["agents", "Agents"], ["subagents", "Subagents"]];
+
+  function Trend({trend}) {
+    const {values, labels, target, label, unit} = trend;
+    const [point, setPoint] = React.useState(null);
+    const slider = React.useRef(null);
+    const i = point === null ? values.length - 1 : Math.min(point, values.length - 1);
+    const current = values[i];
+    const peak = Math.max(1, target || 0, ...values.filter(Number.isFinite));
+    const known = values.some(Number.isFinite);
+    const color = trend.key === "bugs" ? "var(--color-warn)" : trend.key === "releases" ? "var(--color-ok)" : accent;
+    const describe = (index) => labels[index] + " · " + (values[index] ?? "Unknown") + " " + unit;
+    return h("section", {"aria-label": label, style: {...WRAP, padding: "0.875rem", border, borderRadius: "0.75rem"}},
+      h("div", {style: {display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 6, flexWrap: "wrap"}},
+        h("strong", {style: {fontSize: "0.9rem"}}, label),
+        target != null ? h("span", {style: small}, "Goal ", target, trend.key === "rcs" ? "/h" : "") : null),
+      h("div", {style: {display: "flex", gap: 8, alignItems: "baseline", marginBlock: "0.35rem"}},
+        h("strong", {style: {...figures, fontSize: "1.65rem"}}, current ?? "—"),
+        h("span", {style: small}, current == null ? "Unknown" : trend.key === "bugs" ? "unresolved" : unit),
+        h("span", {style: {...small, marginLeft: "auto"}}, values.length, trend.key === "bugs" ? " days" : " hours")),
+      known ? h("div", {ref: slider, role: "slider", tabIndex: 0, "aria-label": label + " history", "aria-valuemin": 0,
+        "aria-valuemax": values.length - 1, "aria-valuenow": i, "aria-valuetext": describe(i),
+        onKeyDown: (event) => {
+          const index = {ArrowLeft: i - 1, ArrowDown: i - 1, ArrowRight: i + 1, ArrowUp: i + 1, Home: 0, End: values.length - 1}[event.key];
+          if (typeof index === "number") { event.preventDefault(); setPoint(Math.max(0, Math.min(values.length - 1, index))); }
+          else if (event.key === "Escape") setPoint(null);
+        },
+        onPointerLeave: (e) => { if (e.pointerType === "mouse") setPoint(null); },
+        style: {display: "flex", alignItems: "end", height: 56, position: "relative", borderBottom: border, cursor: "crosshair"}},
+        target > 0 ? h("div", {"aria-hidden": true, style: {position: "absolute", bottom: (target / peak * 90) + "%",
+          width: "100%", borderTop: "1px dashed var(--color-muted-foreground)"}}) : null,
+        values.map((value, j) => h("span", {key: j, title: describe(j), "aria-hidden": true,
+          onPointerEnter: () => setPoint(j), onPointerDown: () => setPoint(j),
+          style: {display: "flex", alignItems: "end", flex: 1, height: "100%", justifyContent: "center",
+            background: i === j ? "var(--color-muted)" : "transparent"}},
+          h("span", {style: {display: "block", height: value == null ? "100%" : Math.max(4, value / peak * 90) + "%",
+            borderRadius: "3px 3px 0 0", width: "76%", background: value == null ? "none" : color,
+            borderLeft: value == null ? border : undefined, opacity: i === j ? 1 : value === 0 ? 0.35 : 0.7}})))) :
+        h("p", {style: {...small, minHeight: 56, margin: 0}}, "No verified observations"),
+      h("div", {style: {...small, marginTop: 6, display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 4}},
+        h("span", null, point === null ? (trend.key === "bugs" ? "As of " : "Hour ending ") : "", labels[i]),
+        point !== null && i < values.length - 1 ? h("button", {type: "button", onClick: () => {
+          setPoint(null); slider.current?.focus();
+        }, style: {...button, ...small, textDecoration: "underline"}}, "Latest") : null));
+  }
+
+  function Factory({flow, trends}) {
+    const board = React.useRef(null);
+    const [narrow, resize] = React.useState(false);
+    const [chart, switchChart] = React.useState("rcs");
+    React.useLayoutEffect(() => {
+      const node = board.current;
+      if (!node || typeof ResizeObserver === "undefined") return;
+      const measure = () => resize(node.clientWidth < 760);
+      measure();
+      const observer = new ResizeObserver(measure);
+      observer.observe(node);
+      return () => observer.disconnect();
+    }, []);
+    const [selected, select] = React.useState("rcs");
+    const [query, search] = React.useState("");
+    const [expanded, expand] = React.useState(false);
+    const [focus, choose] = React.useState(null);
+    const destination = React.useRef(null);
+    const following = React.useRef(false);
+    React.useLayoutEffect(() => {
+      if (following.current) destination.current?.focus();
+      following.current = false;
+    }, [selected, focus]);
+    const stage = flow[selected] || {};
+    const keyOf = (item) => [item.repo, item.id, item.bead, item.pr, item.branch, item.agent].join("|");
+    const active = (stage.items || []).find((item) => keyOf(item) === focus);
+    const related = (a, b) => Boolean(
+      (a.bead && a.bead === b.bead) ||
+      (a.agent && (a.agent === b.agent || a.agent === b.parent)) || (a.parent && a.parent === b.agent) ||
+      (a.repo && a.repo === b.repo && ((a.branch && a.branch === b.branch) || (a.pr && a.pr === b.pr) ||
+        (a.target && a.target === b.target))));
+    const all = [...stages, ...workers];
+    const matches = (stage.items || []).filter((item) => Object.values(item).join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+    const show = (name, id = null) => { select(name); search(""); expand(false); choose(id); };
+    const pill = ([name, label]) => {
+      const current = name === selected;
+      const data = flow[name] || {};
+      const linked = active && !current && data.items?.filter((item) => related(active, item));
+      const vertical = narrow && stages.some(([key]) => key === name);
+      return h("button", {type: "button", key: name, "aria-pressed": current, onClick: () => show(name), title: data.note,
+        "aria-label": label + " " + (data.count ?? "unknown") + (linked?.length ? ", " + linked.length + " linked" : ""),
+        style: {...button, ...WRAP, textAlign: "left", display: "flex", flexFlow: vertical ? "row" : "column", gap: 5,
+          alignItems: vertical ? "center" : "start", justifyContent: "space-between", border: current || linked?.length ? "1px solid " + accent : border,
+          color: ink, background: current ? "var(--color-muted)" : "var(--color-card)", padding: "0.55rem 0.65rem",
+          boxShadow: current ? "inset 0 -3px " + accent : undefined, flex: 1}},
+        h("span", {style: {...small, display: "block", color: current ? "inherit" : small.color}}, label),
+        h("span", {style: {display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap"}},
+          h("strong", {style: {...figures, fontSize: "1.25rem"}}, data.count ?? "—"),
+          linked?.length ? h("span", {style: small}, linked.length, " linked") : null));
+    };
+    return h("section", {ref: board, "aria-label": "Agent factory", style: {...CARD, ...WRAP, display: "grid", gap: "0.875rem"}},
+      h("div", {style: {display: "flex", alignItems: "baseline", flexWrap: "wrap", gap: "0.5rem", justifyContent: "space-between"}},
+        h("h2", {style: {margin: 0, fontSize: "1.15rem", fontWeight: 650}}, "Agent factory"),
+        h("span", {style: small}, "Select a stage, then an item to see its links")),
+      narrow ? h("div", {role: "group", "aria-label": "History", style: {display: "flex", gap: 4}},
+        (trends || []).map((trend) => h("button", {type: "button", key: trend.key, onClick: () => switchChart(trend.key),
+          "aria-pressed": chart === trend.key, title: trend.label, style: {...button, ...WRAP, fontSize: "0.8rem",
+            flex: 1, border, background: chart === trend.key ? "var(--color-muted)" : "transparent"}},
+          {rcs: "RCs/h", releases: "Stable/h", bugs: "Bugs"}[trend.key], " ", h("strong", null, trend.values.at(-1) ?? "—")))) : null,
+      h("div", {style: {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(14rem, 100%), 1fr))", gap: "0.625rem"}},
+        (trends || []).filter((trend) => !narrow || trend.key === chart).map((trend) => h(Trend, {key: trend.key, trend}))),
+      h("div", {role: "group", "aria-label": "Delivery flow", style: {display: "grid", gap: "0.625rem", minWidth: 0}},
+        h("div", {style: {display: "grid", gridTemplateColumns: narrow ? "1.25rem minmax(0, 1fr)" : "repeat(5, minmax(0, 1fr))", gap: 6}},
+          stages.map((entry, index) => h("div", {key: entry[0], style: {display: narrow ? "contents" : "flex", minWidth: 0, gap: 6, alignItems: "center"}},
+            narrow ? h("div", {"aria-hidden": true, style: {display: "grid", gridTemplateRows: "1fr auto 1fr", justifyItems: "center"}},
+              h("span", {style: {borderLeft: index ? border : "none", marginTop: -4}}),
+              h("span", {style: {color: selected === entry[0] ? accent : small.color}}, selected === entry[0] ? "●" : "○"),
+              h("span", {style: {borderLeft: index < stages.length - 1 ? border : "none", marginBottom: -4}})) : null,
+            pill(entry), !narrow && index < stages.length - 1 ? h("span", {"aria-hidden": true, style: MUTED}, "→") : null))),
+        h("div", {style: {display: "flex", gap: 8, alignItems: "stretch"}}, workers.map(pill))),
+      h("div", {style: {display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap"}},
+        h("div", {style: {...WRAP, flex: "1 1 11rem"}}, h("strong", null, all.find(([key]) => key === selected)[1]),
+          h("div", {role: "status", style: small}, query ? matches.length + " matching items" : stage.note || "No details reported")),
+        stage.items?.length ? h("input", {type: "search", placeholder: "Filter work", "aria-label": "Filter work",
+          value: query, onChange: (event) => { search(event.target.value); choose(null); expand(false); },
+          style: {...button, ...WRAP, cursor: "text", border, padding: "0.5rem 0.75rem", width: "min(14rem, 100%)"}}) : null),
+      h("div", {style: {minWidth: 0}}, (expanded ? matches : matches.slice(0, 3)).map((item) => {
+        const picked = item === active;
+        const links = picked ? all.flatMap(([key, label]) => key === selected ? [] :
+          (flow[key]?.items || []).filter((peer) => related(item, peer)).map((peer) => [key, label, peer])) : [];
+        const path = [item.repo, item.bead && item.bead !== item.id && item.bead, item.branch && item.branch !== item.id && item.branch,
+          item.pr && item.id !== "#" + item.pr && "PR #" + item.pr, item.parent && "From " + item.parent, item.seen && "Reported " + item.seen.slice(11, 16) + " UTC", item.agent && item.agent !== item.id && item.agent].filter(Boolean).join(" · ");
+        return h("div", {key: keyOf(item), style: {borderTop: border}},
+          h("button", {type: "button", ref: picked ? destination : undefined, "aria-expanded": picked, onClick: () => choose(picked ? null : keyOf(item)),
+            style: {...button, ...WRAP, display: "flex", alignItems: "center", gap: 10, textAlign: "left", width: "100%", padding: "0.5rem 0"}},
+            h("span", {"aria-hidden": true, style: small}, picked ? "▾" : "▸"),
+            h("span", {style: {...WRAP, flex: 1}}, h("strong", null, item.id), item.title ? " · " + item.title : null,
+              path ? h("span", {style: {...small, display: "block"}}, path) : null),
+            item.state ? h("span", {style: {...small, maxWidth: "38%", overflowWrap: "anywhere"}}, item.state) : null),
+          picked ? h("div", {style: {...small, padding: "0 0 0.625rem 1.25rem", display: "flex", gap: 6, flexWrap: "wrap"}},
+            links.length ? links.map(([key, label, peer]) => h("button", {type: "button", key: key + keyOf(peer),
+              onClick: () => { following.current = true; show(key, keyOf(peer)); expand(true); }, style: {...button, ...WRAP, border, padding: "0.25rem 0.5rem"}},
+              label, " · ", peer.id)) : "No recorded links to other stages") : null);
+      }), !matches.length ? h("p", {style: {...small, margin: 0}}, query ? "No matching work" :
+        stage.count === 0 ? "Nothing in this stage" : "No item details available") : null,
+      matches.length > 3 ? h("button", {type: "button", "aria-expanded": expanded, onClick: () => { expand(!expanded); choose(null); },
+        style: {...button, fontWeight: 600, fontSize: "0.875rem"}}, expanded ? "Show fewer" : "Show all " + matches.length) : null));
+  }
+
   function OverviewBody({page}) {
     const v = page.verdict;
     return h(React.Fragment, null,
@@ -480,6 +632,7 @@ export default function createView(sdk) {
         h("p", {role: "status", style: {...WRAP, fontSize: "1.125rem", fontWeight: 600, margin: 0}}, h(Tone, {tone: v.tone}), " ", v.sentence),
         v.details.map((d, i) => h("p", {key: i, style: {...WRAP, ...MUTED, margin: 0}}, d)),
         h(Chips, {sources: page.sources})),
+      page.flow ? h(Factory, {flow: page.flow, trends: page.trends}) : null,
       h("section", {"aria-label": "Delivery", style: CARD}, h(Head, {title: "Delivery", to: BASE + "releases"}), h(Delivery, {rows: page.delivery})),
       h(Galleries, {tiles: page.tiles}),
       h("section", {"aria-label": "Next", style: CARD}, h(Head, {title: "Next"}), h(NextTable, {rows: page.next})),

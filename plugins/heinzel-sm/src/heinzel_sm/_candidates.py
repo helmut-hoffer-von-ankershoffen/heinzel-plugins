@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Any
 
 from heinzel_sm._facts import dict_of, list_of
+from heinzel_sm._flow_wire import version as candidate_version
 from heinzel_sm._models import Candidate, RcRate
 
 CUT = "cut"
@@ -106,7 +107,7 @@ def build(  # noqa: PLR0913 - the answers of three sm commands and the clock, by
         return final is None or version_key(version) > version_key(final)
 
     found: list[Candidate] = []
-    cut = str(release.get("candidate") or "")
+    cut = candidate_version(release.get("candidate"))
     if cut and "rc" in cut and newer(cut):
         elapsed = _number(why.get("age_minutes")) or _since_freeze(str(queue.get("freeze_holder") or ""), cut, now)
         stage = CI if why.get("candidate_ci") or why.get("checks") else CUT
@@ -123,7 +124,7 @@ def build(  # noqa: PLR0913 - the answers of three sm commands and the clock, by
             )
         )
     newest = dict_of(dict_of(metrics.get("rc")).get("newest"))
-    version = str(newest.get("version") or "")
+    version = candidate_version(newest.get("version"))
     if version and version != cut and "rc" in version and newer(version) and newest.get("published"):
         start = newest.get("created_at")
         try:

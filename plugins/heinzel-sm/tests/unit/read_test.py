@@ -28,6 +28,19 @@ def test_releases_show_the_flight_and_the_published_accepted_and_live_versions(c
     assert value.read_at is not None
 
 
+def test_releases_show_the_candidate_when_why_has_no_active_release(fake_sm):
+    why = json.loads((FIXTURES / "why.json").read_text())
+    why["release"] = {"active": False, "version": "1.4.0", "phase": "old CI"}
+    run = FakeRun({("why",): (0, json.dumps(why), "")})
+    value = releases(SmClient(SmSettings(executable=str(fake_sm)), run=run, background=False))
+    page = releases_page(value)
+    assert page.headline == "v1.4.3: in flight"
+    assert [(row.label, row.value) for row in page.sections[0].rows] == [
+        ("Version", "v1.4.3"),
+        ("Phase", "in flight"),
+    ]
+
+
 def test_a_newest_published_version_needs_no_older_one(fake_sm):
     run = FakeRun({("why", "1.4.3"): (0, (FIXTURES / "why-1.4.2.json").read_text(), "")})
     value = releases(SmClient(SmSettings(executable=str(fake_sm)), run=run, background=False))

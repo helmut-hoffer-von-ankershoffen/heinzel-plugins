@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from heinzel_sm import _candidates
 from heinzel_sm._facts import proof_gap, running_version
+from heinzel_sm._flow_wire import version as candidate_version
 from heinzel_sm._models import (
     Activity,
     Host,
@@ -31,7 +32,7 @@ from heinzel_sm._models import (
     UrgentBead,
     Wait,
 )
-from heinzel_sm._sm import VERSION, Answer, SmClient
+from heinzel_sm._sm import Answer, SmClient
 
 TAIL = re.compile(r"^(?P<version>[0-9]+\.[0-9]+\.[0-9]+(?:rc[1-9][0-9]*)?) tail: (?P<state>[^,]+)")
 """A line of `sm release`'s `tails`, e.g. `0.9.78 tail: ACCEPTED, acceptance run 48228068951`."""
@@ -71,7 +72,7 @@ def tails(data: dict[str, Any]) -> dict[str, str]:
     """Version to tail state (`ACCEPTED`, `NOT ACCEPTED (absorbed by 0.9.35)`, `tail running`)."""
     found: dict[str, str] = {}
     for line in _strings(data.get("tails")):
-        if match := TAIL.match(line):
+        if (match := TAIL.match(line)) and candidate_version(match["version"]):
             found[match["version"]] = match["state"].strip()
     return found
 
@@ -103,6 +104,16 @@ def _proven_live(data: dict[str, Any], staged: str | None) -> tuple[str | None, 
     return (running, None) if gap is None else (gap or None, running)
 
 
+def _release_flight(flight: dict[str, Any], release: dict[str, Any]) -> dict[str, Any]:
+    """Use sm's reported candidate when the detailed status has no active release to show."""
+    if flight.get("version") and not candidate_version(flight["version"]):
+        flight = {}
+    candidate = candidate_version(release.get("candidate"))
+    if (not flight.get("active") or not flight.get("version")) and candidate:
+        return {"active": True, "version": candidate}
+    return flight
+
+
 def releases(client: SmClient) -> Releases:
     """The release in flight (`sm why`), the tails (`sm release`) and the newest version's stages (`sm why X.Y.Z`)."""
     why, release = client.read("why"), client.read("release")
@@ -110,12 +121,11 @@ def releases(client: SmClient) -> Releases:
     if problem is not None or why.data is None or release.data is None:
         return Releases(problem=problem, read_at=read_at(why, release))
     flight = _dict(why.data.get("release"))
-    version = str(flight.get("version") or "") or None
-    blockers = _strings(flight.get("blockers"))
+    version = candidate_version(flight.get("version")) or None
     known = tails(release.data)
     accepted = max((v for v, state in known.items() if state.startswith("ACCEPTED")), key=_key, default=None)
     versions: set[str] = set(known)
-    if version and VERSION.fullmatch(version):
+    if version:
         versions.add(version)
     candidates: list[str] = sorted(versions, key=_key)
     answers = [why, release]
@@ -143,6 +153,8 @@ def releases(client: SmClient) -> Releases:
     if metrics.data is not None:
         answers.append(metrics)
     finals = [v for v in (published, accepted, live) if v and "rc" not in v]
+    displayed = _release_flight(flight, release.data)
+    blockers = _strings(displayed.get("blockers"))
     return Releases(
         candidates=_candidates.build(
             final=max(finals, key=_key, default=None),
@@ -154,12 +166,12 @@ def releases(client: SmClient) -> Releases:
         ),
         rc_rate=_candidates.rate(metrics.data or {}),
         read_at=read_at(*answers),
-        active=bool(flight.get("active")),
-        version=version,
-        phase=str(flight.get("phase") or ""),
-        next=str(flight.get("next") or "") or (blockers[0] if blockers else None),
+        active=bool(displayed.get("active")),
+        version=str(displayed.get("version") or "") or None,
+        phase=str(displayed.get("phase") or ""),
+        next=str(displayed.get("next") or "") or (blockers[0] if blockers else None),
         blockers=blockers,
-        notes=_strings(flight.get("lines")),
+        notes=_strings(displayed.get("lines")),
         newest=candidates[-1] if candidates else None,
         recent=[(v, known[v]) for v in reversed(candidates) if v in known][:RECENT_RELEASES],
         stages=newest_stages,

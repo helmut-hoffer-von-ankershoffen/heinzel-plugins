@@ -15,7 +15,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from heinzel_sm import _metrics
+from heinzel_sm import _flow, _flow_wire, _metrics, _pace
 from heinzel_sm._facts import (
     MINUTE,
     Reading,
@@ -49,6 +49,7 @@ from heinzel_sm._models import (
     SquareState,
     Tone,
     Verdict,
+    Wait,
     host_image,
     image_note,
     newest_image,
@@ -113,15 +114,17 @@ def published_version(releases: Reading) -> str:
     return _published(releases)
 
 
-def core_next(why: Reading) -> tuple[str, str, Tone]:
+def core_next(why: Reading, releases: Reading | None = None) -> tuple[str, str, Tone]:
     """What is expected next for Core: `(headline, detail, tone)`, from `sm why`."""
     if not why.usable:
         return "unknown", f"The release state: {why.why_not}.", "neutral"
     flight = dict_of(why.data.get("release"))
-    version = str(flight.get("version") or "")
+    version = _flow_wire.version(flight.get("version"))
     if flight.get("active") and version:
         phase = str(flight.get("phase") or "").strip()
         return f"{version}{f', {phase}' if phase else ''}", "", "ok"
+    if releases and releases.usable and (cut := _flow_wire.version(releases.data.get("candidate"))):
+        return f"{cut} in flight", "Stage not reported", "neutral"
     return "none in flight", "", "neutral"
 
 
@@ -161,7 +164,9 @@ def _verdict(releases: Reading, why: Reading, queue: Reading, main: Answer, now:
     if headline == "unknown":
         following = f"Release state unknown: {why.why_not}."
         tone = "warn"
-    elif headline == "none in flight" and (cut := str(releases.data.get("candidate") or "") if releases.usable else ""):
+    elif headline == "none in flight" and (
+        cut := _flow_wire.version(releases.data.get("candidate")) if releases.usable else ""
+    ):
         following = f"Core {cut} release candidate in flight."
     elif headline == "none in flight":
         clause = queue_words(queue)
@@ -269,7 +274,7 @@ def _delivery(releases: Reading, why: Reading, queue: Reading, activity: Reading
         coming = f"{len(pulls)} PR{'s' if len(pulls) != 1 else ''} in flight" if activity.usable else ""
         next_cell = None
         if product == "Core":
-            headline, _, tone = core_next(why)
+            headline, _, tone = core_next(why, releases)
             if headline == "none in flight":
                 next_cell = Cell(text="not started", detail=coming)
             else:
@@ -671,7 +676,28 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
         settings.stats_cache_seconds / MINUTE + settings.stale_minutes,
     )
     cut = _cut_median(releases, tickets, stages)
+    next_rows = _next_rows(why, queue, main, cut, now)
+    if (
+        releases.usable
+        and (candidate := _flow_wire.version(releases.data.get("candidate")))
+        and next_rows[0].value == "not started"
+    ):
+        next_rows[0] = next_rows[0].model_copy(
+            update={"value": f"{candidate} in flight", "detail": "The release stage has not been reported yet."}
+        )
+    waits: dict[str, Wait] = {}
+    if runners.usable:
+        for location in ("hosted", "self_hosted"):
+            row = dict_of(dict_of(runners.data.get("waits")).get(location))
+            if row:
+                try:
+                    waits[location] = Wait.model_validate(row)
+                except ValidationError:
+                    continue
     return Overview(
+        runner_waits=waits,
+        trends=_pace.trends(tickets),
+        flow=_flow.build(tickets, releases, why, queue, now, client=client, settings=settings, goals=goals),
         verdict=_verdict(releases, why, queue, main, now),
         sources=[reading.source for reading in readings],
         tiles=[
@@ -682,7 +708,7 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
         ],
         delivery=_delivery(releases, why, queue, tickets, now),
         runners=_runners(runners),
-        next=_next_rows(why, queue, main, cut, now),
+        next=next_rows,
         events=_events(releases, runners, tickets, main, now),
         read_at=min(reading.answer.read_at for reading in readings),
     )

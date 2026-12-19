@@ -198,7 +198,7 @@ def releases_widget(value: Releases) -> GraphicWidget | CardWidget:
     """The release in flight, or the latest published version, with the next step and the three versions."""
     if value.problem is not None:
         return problem_card(RELEASES, value.problem)
-    rate = rc_rate_line(value)
+    rate = value.pace or rc_rate_line(value)
     flight = " · ".join(_candidate_words(candidate) for candidate in value.candidates)
     return GraphicWidget(
         label=RELEASES,

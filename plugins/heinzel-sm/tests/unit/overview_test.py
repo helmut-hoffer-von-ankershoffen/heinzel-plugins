@@ -407,7 +407,8 @@ def test_a_host_with_cpu_and_pressure_gets_its_load_line_and_the_sizing_hint():
 
 def test_no_tile_or_cell_says_beads():
     """Tickets, not beads; the one exception is the source of the bug counts, named on owner request (i73m9)."""
-    text = build().model_dump_json().lower().replace("the beads tracker", "")
+    # The factory flow explicitly exposes its bead IDs. Keep this vocabulary check on the existing cards.
+    text = build().model_dump_json(exclude={"flow"}).lower().replace("the beads tracker", "")
     assert "bead" not in text
 
 
@@ -516,12 +517,10 @@ def test_the_footer_item_is_one_line_with_health_driver_queue_and_release():
     assert (item.presentation, item.icon) == ("icon", "rocket")
     assert item.tone == "bad"
     assert item.effect.path == ROUTES["overview"]
-    assert [line.text.split(":")[0] for line in item.detail[:3]] == [
-        "Throughput",
-        "Lead time",
-        "Quality",
-    ]  # the Overview cards' headlines
-    assert [line.text.split(":")[0] for line in item.detail[4:7]] == ["Driver", "Queue", "Release"]
+    assert {line.text.split(":")[0] for line in item.detail[:2]} == {"Queue", "Release"}
+    assert any(line.text.startswith("Core · ") for line in item.detail)
+    assert [line.text.split(":")[0] for line in item.detail[-4:-1]] == ["Lead time", "Quality", "Driver"]
+    assert item.detail[-1].text.startswith("Oldest reading:")
     assert len(item.detail) <= 10
 
 
@@ -810,3 +809,61 @@ def test_read_false_alone_makes_the_bugs_and_the_tickets_closed_unknown():
         shown = slide(page, "quality", name)
         assert (shown.value, shown.state) == ("unknown", "unknown"), name
     assert "not read" in slide(page, "quality", "Tickets closed").lines[0]
+
+
+def test_footer_explains_runner_and_reading_failures_without_raw_ssh_errors():
+    page = control(broken={("why",)})
+    lines = [line.text for line in health_item(page).detail]
+    assert any(line.startswith("Readings:") for line in lines)
+    assert any(line.startswith("Runner ") for line in lines)
+    assert not any("ssh" in line for line in lines)
+
+
+@pytest.mark.parametrize("cut", ["private path", "1.2.3rc1234567", "1.2.3rc0"])
+def test_invalid_candidate_is_never_used_as_a_fallback(cut):
+    class Bad(Stub):
+        def read(self, *args):
+            answer = super().read(*args)
+            if args == ("release",):
+                return Answer({**answer.data, "candidate": cut}, None, answer.read_at)
+            if args == ("why",):
+                return Answer({**answer.data, "release": {}}, None, answer.read_at)
+            return answer
+
+    assert cut not in _overview.build(Bad(), SmSettings(), NOW).model_dump_json()
+    assert cut not in _control.build(Bad(), SmSettings(), NOW).model_dump_json()
+    assert cut not in _read.releases(Bad()).model_dump_json()
+
+
+def test_unhealthy_fleet_preserves_driver_and_age_in_the_footer():
+    page = control(broken={("why",)})
+    fleet = [
+        page.parts[0].model_copy(update={"label": f"Runner mac{i}", "value": "offline", "tone": "bad"})
+        for i in range(12)
+    ]
+    fleet.append(page.parts[0].model_copy(update={"label": "Runner spare", "value": "gated", "tone": "warn"}))
+    item = health_item(page.model_copy(update={"parts": [*page.parts, *fleet]}))
+    assert any("check availability" in line.text for line in item.detail)
+    assert any(line.text.startswith("Readings:") for line in item.detail)
+    assert len(item.detail) <= 10
+    assert any("unreachable (13)" in line.text for line in item.detail)
+    assert item.detail[-2].text.startswith("Driver:")
+    assert item.detail[-1].text.startswith("Oldest reading:")
+
+
+def test_oversized_versions_do_not_reach_numeric_sort_or_release_views():
+    giant = "1.2.3rc" + "9" * 5000
+
+    class Oversized(Stub):
+        def read(self, *args):
+            answer = super().read(*args)
+            if args == ("release",):
+                return Answer(
+                    {"tails": [f"{giant} tail: ACCEPTED"], "tail_rows": [{"version": giant}]}, None, answer.read_at
+                )
+            if args == ("why",):
+                return Answer({"release": {"active": True, "version": giant}}, None, answer.read_at)
+            return answer
+
+    assert giant not in _read.releases(Oversized()).model_dump_json()
+    assert giant not in _overview.build(Oversized(), SmSettings(), NOW).model_dump_json()

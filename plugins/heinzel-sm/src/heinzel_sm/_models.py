@@ -29,6 +29,7 @@ type ProblemKind = Literal[
 class SmSettings(ModuleSettings):
     """Where sm is and what to watch: the `[sm]` table in the hz config, or `HZ_SM__<FIELD>` variables."""
 
+    release_notices: bool = Field(default=False, description="Notify when a Core release is verified live on the Mini.")
     executable: str | None = Field(
         default=None,
         description="Path to the sm program; empty: `sm` on PATH, else uvx with steuermaschine and its Heinzel plugin.",
@@ -139,6 +140,7 @@ class Releases(_Frozen):
         default_factory=list[Candidate], description="Release candidates newer than the newest final, not yet done."
     )
     rc_rate: RcRate | None = None
+    pace: str = ""
     unproven: str | None = Field(
         default=None, description="The version running on the Mini when it has no recorded health proof; never `live`."
     )
@@ -761,9 +763,72 @@ class Event(_Frozen):
     href: str | None = None
 
 
+class FactoryTrend(_Frozen):
+    """Samples in chronological order. None marks a gap in the observations."""
+
+    key: str
+    label: str
+    unit: str
+    values: list[int | None]
+    labels: list[str]
+    note: str = ""
+    target: int | None = None
+
+
+class FactoryItem(_Frozen):
+    """One observed work item, with only the associations reported by the source."""
+
+    id: str
+    state: str = ""
+    repo: str = ""
+    bead: str = ""
+    branch: str = ""
+    pr: int | None = None
+    title: str = ""
+    parent: str = ""
+    agent: str = ""
+    target: str = ""
+    seen: str = ""
+
+
+class FactoryStage(_Frozen):
+    """The count can be unknown even when a few individual items are visible."""
+
+    count: int | None = None
+    items: list[FactoryItem] = Field(default_factory=list[FactoryItem])
+    note: str = ""
+
+
+class FactoryFlow(_Frozen):
+    """The tracker, recorded checkouts, open pull requests, releases and agent assignments."""
+
+    beads: FactoryStage = Field(default_factory=FactoryStage)
+    worktrees: FactoryStage = Field(default_factory=FactoryStage)
+    prs: FactoryStage = Field(default_factory=FactoryStage)
+    rcs: FactoryStage = Field(default_factory=FactoryStage)
+    releases: FactoryStage = Field(default_factory=FactoryStage)
+    agents: FactoryStage = Field(default_factory=FactoryStage)
+    subagents: FactoryStage = Field(default_factory=FactoryStage)
+
+
+class FactoryReport(_Frozen):
+    """The operational subset of Overview, without display galleries or raw host histories."""
+
+    verdict: Verdict
+    flow: FactoryFlow
+    trends: list[FactoryTrend]
+    next: list[PageRow]
+    sources: list[Source]
+    runner_waits: dict[str, Wait]
+    read_at: AwareDatetime | None
+
+
 class Overview(_Frozen):
     """The Overview page as data: verdict, numbers, delivery matrix, runners, next and events."""
 
+    flow: FactoryFlow = Field(default_factory=FactoryFlow)
+    runner_waits: dict[str, Wait] = Field(default_factory=dict[str, Wait])
+    trends: list[FactoryTrend] = Field(default_factory=list[FactoryTrend])
     verdict: Verdict
     sources: list[Source] = Field(default_factory=list[Source])
     tiles: list[Tile] = Field(default_factory=list[Tile])
@@ -794,6 +859,7 @@ class ControlPlane(_Frozen):
 
     verdict: Verdict
     offers: list[VmOffer] = Field(default_factory=list[VmOffer])
+    pace: str = ""
     consequence: str = Field(default="", description="What the offer means for jobs now.")
     parts: list[PageRow] = Field(default_factory=list[PageRow], description="Each part, with its tone.")
     driver: str = Field(default="", description="The Mac whose sm runs the writing loops.")

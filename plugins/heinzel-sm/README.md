@@ -9,13 +9,20 @@ It is a developer plugin, not part of any profile: install it on purpose on each
 (`hz system plugin add heinzel-sm`). The iPhone app shows that Mac's workspace, so the cards follow you there.
 
 ```bash
+hz sm factory     # hourly Core publications, work links, agent reports, open bugs and runner waits
 hz sm releases    # the release in flight, its next step, the last published, accepted and live versions
 hz sm queue       # each queued pull request with its reason, main's CI and the main-red advice
 hz sm activity    # pull requests merged and opened, open ones by state, ticket flow and the oldest P0 or P1
 hz sm runners     # self-hosted runners, VM hosts, jobs, waits and the 7-day speed gain
 ```
 
-Add `--json` for scripts and agents.
+Use `hz sm factory --json` or the read-only MCP tool `sm_factory` for the same observations as Overview.
+The rocket in the header opens Overview. Focus the footer rocket for the queue, release and last hour of Core
+publications. Inspect the Releases card on Today or in the Mac menu for the same pace.
+
+Optional release notices are off by default. Enable Release Notices in SM settings to receive verified Core
+go-live events on the Mini through Heinzel’s notification policy. The first reading establishes a quiet baseline.
+Opening a notice takes you to Releases. The plugin never changes the release or queue.
 
 ## Today cards and tabs
 
@@ -27,7 +34,7 @@ One page with seven tabs, each its own route under `/plugins/sm/`; each card's O
 | Merge queue | main's CI, the main-red advice, each pull request with its state and one-line reason | `queue`: every reason in full and the verdict |
 | Activity | Merged and opened today and this week, open pull requests ready, needing work or held, tickets opened and closed today, open tickets by priority and type, the oldest P0 or P1 | `activity`: per repository, a 14-day chart of merges and closed tickets, open pull requests to tap through |
 | CI runners | Runners online and busy, jobs on the runner label now, the last 24 hours, the macOS queue wait | `runners`: VMs per host, job history with durations, hosted against self-hosted waits, the 7-day speed gain |
-| — | — | `overview`, `events`: releases, delivery and runners at a glance; releases that went live and failed runner jobs |
+| — | — | `overview`: Agent factory, delivery and runners; `events`: releases that went live and failed runner jobs |
 | Footer item | Health, driver, queue and release in one line; opens the Steuermaschine page | `control`: the VMs each Mac offers (read only until sm can change it) and each part's state |
 
 The cards are offered in the Mac's menu bar window too. The tabs need nothing from Heinzel beyond plugin SDK 1.
@@ -38,7 +45,9 @@ The cards are offered in the Mac's menu bar window too. The tabs need nothing fr
 | --- | --- |
 | Releases | `sm why`, `sm release`, `sm why VERSION` |
 | Merge queue | `sm why`, `sm queue list`, `sm why main` |
-| Activity | `sm status --activity` |
+| Activity and factory history | `sm status --activity` |
+| Factory assignments | `sm work stats --by worktree`, `sm work agents list` |
+| Factory PR and release links | `sm queue list`, `sm release`, `sm why`, `sm status --metrics` |
 | Runners | `sm status --runners` |
 
 Each answer is reused for five minutes (`cache_seconds`; the activity statistics for `stats_cache_seconds`), so a phone
@@ -60,6 +69,26 @@ Cores are squares and memory is a bar in GB, in the sizes each Mac reports; the 
 and a chart of slots open, VMs up and VMs in a job over the last 24 hours.
 
 ## Overview and tabs
+
+The **Agent factory** shows open beads, recorded worktrees and branches, open pull requests including drafts, and
+Core release candidates and stable releases in flight or published in the latest 24-hour window. Bead details cover
+building and review. Select a stage to inspect its rows, use **Filter work** to narrow them, and select a row to
+follow recorded links to other stages. Links use bead IDs, agent assignments and reported parent IDs, or matching
+repository and branch, PR number or release target.
+
+Agent assignments come from sm. On builds that expose only routes, the Agents stage shows routes for beads in
+building or review, with activity unverified. Subagents require explicit parent links from sm. When those links are
+unavailable, the subagent total is unknown. A dash indicates an unknown total, and partial sources may still
+provide individual rows.
+
+The publication charts count Core RCs and stable releases separately in hourly buckets over 24 hours, ending at
+the activity observation in UTC. The RC goal is four per hour. Open bugs shows 14 daily totals across all priorities
+for open, in-progress and blocked bugs, with a goal of zero. Unknown samples appear as gaps. Hover, tap or focus
+a chart and use the arrow keys to inspect an observation. **Latest** returns to the current reading.
+
+Overview refreshes every minute while open, using each source's normal cache or snapshot cadence. The source labels
+give the age and availability of each report. In snapshot mode, the producer includes the read-only worktree and
+agent reports.
 
 A tab shows at least what its Overview card shows. Throughput (calendar, timeline, by product), lead time from merge to
 published release (now, per release, by stage, by lane) and quality (bugs, accepted releases, tickets closed) are
@@ -130,9 +159,9 @@ Under launchd hz's PATH is short: the plugin also looks in `~/.local/bin`, `/opt
 <!-- screenshots:start -->
 ## Screenshots
 
-<img src="docs/assets/screenshots/overview-tab.png" alt="The Overview tab: three lead times with target ticks, VMs busy per working hour (G3), the bug history per priority; bars name their value — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/overview-tab.png" alt="The Agent factory shows hourly releases, open bugs and the work behind each stage — fictional sm answers" width="960">
 
-The Overview tab: three lead times with target ticks, VMs busy per working hour (G3), the bug history per priority; bars name their value — fictional sm answers
+The Agent factory shows hourly releases, open bugs and the work behind each stage — fictional sm answers
 
 <img src="docs/assets/screenshots/phone-overview-tab.png" alt="The Overview tab on a phone — fictional sm answers" width="960">
 

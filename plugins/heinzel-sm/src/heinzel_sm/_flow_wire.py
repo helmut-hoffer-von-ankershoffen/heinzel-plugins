@@ -1,0 +1,126 @@
+"""Project SM's two work reports before they enter the snapshot cache.
+
+The agent table includes its own absolute path. Worktree identifiers include the host and a home
+directory. Neither belongs in a snapshot. Ignore arbitrary table columns, free-form notes and URLs.
+"""
+
+import re
+from datetime import datetime
+from typing import Any, cast
+
+WORK = ("work", "stats", "--by", "worktree")
+AGENTS = ("work", "agents", "list")
+REPORTS = (WORK, AGENTS)
+
+_SECRET = re.compile(r"(?i)gh[pousr]_|github_pat_|sk-|xox[baprs]-|bearer|password|token[ =:]")
+_OPAQUE_ID = re.compile(r"[a-z0-9]{40,}", re.IGNORECASE)
+_NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}")
+_REPO = re.compile(r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+")
+_AGENT = re.compile(r"(?:/root(?:/[a-zA-Z0-9_-]+)*|[a-zA-Z0-9][a-zA-Z0-9_-]{0,47})")
+_BRANCH = re.compile(r"[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_.-]+)*")
+_BEAD = re.compile(r"(?:[a-z][a-z0-9]{0,20}-)?[a-z0-9]{3,8}(?:\.[a-z0-9]{1,6})*")
+VERSION = re.compile(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(?:rc[1-9][0-9]{0,5})?")
+_STATE = re.compile(r"[A-Za-z][A-Za-z _-]{0,28}")
+_MAX_LABEL = 110
+_TITLE = re.compile(r"[\w #.,:()+-]{1,110}")
+
+
+def safe(value: object, pattern: re.Pattern[str] = _NAME) -> str:
+    """One bounded identifier or label. Never coerce containers or return a partial match."""
+    if (
+        not isinstance(value, str)
+        or len(value) > _MAX_LABEL
+        or ".." in value
+        or _SECRET.search(value)
+        or _OPAQUE_ID.search(value)
+    ):
+        return ""
+    return value if pattern.fullmatch(value) else ""
+
+
+def number(value: object) -> int | None:
+    """A positive pull request number as used in the activity or queue document."""
+    text = str(value) if type(value) is int or isinstance(value, str) else ""
+    return int(text) if re.fullmatch(r"[1-9][0-9]{0,8}", text) else None
+
+
+def fields(row: dict[str, Any]) -> dict[str, Any]:
+    """Only explicit associations. An assignee may be a person, never assume they are an agent."""
+    return {
+        "agent": safe(row.get("agent"), _AGENT),
+        "parent": safe(row.get("parent"), _AGENT),
+        "bead": safe(row.get("bead"), _BEAD),
+        "repo": safe(row.get("repo"), _REPO),
+        "pr": number(row.get("pr")),
+        "branch": safe(row.get("branch"), _BRANCH),
+        "target": safe(row.get("target"), VERSION),
+        "state": safe(row.get("state") or row.get("status") or row.get("phase"), _STATE),
+        "title": safe(row.get("activity") or row.get("title") or row.get("role"), _TITLE),
+    }
+
+
+def _route(line: object) -> dict[str, Any]:
+    """SM's append-only routing table has four cells: bead, PR and role, agent ID, model."""
+    if not isinstance(line, str) or not line.startswith("|") or not line.endswith("|"):
+        return {}
+    cells = [part.strip() for part in line[1:-1].split("|")]
+    if len(cells) != 4:  # noqa: PLR2004 - fixed table format
+        return {}
+    bead, task, agent, _ = cells
+    match = re.fullmatch(r"(?:PR #([1-9][0-9]*)|-)(?: (builder|reviewer))?", task)
+    return fields(
+        {
+            "bead": bead,
+            "agent": agent,
+            "state": "registered",
+            "pr": match[1] if match else None,
+            "role": match[2] if match else "",
+        }
+    )
+
+
+def _agent(row: dict[str, Any]) -> dict[str, Any]:
+    item = fields({**row, "agent": row.get("agent") or row.get("id")})
+    if row.get("parent") and not item["parent"]:
+        return {}
+    if row.get("seen"):
+        try:
+            seen = datetime.fromisoformat(str(row["seen"]))
+        except ValueError:
+            return {}
+        if seen.tzinfo is None:
+            return {}
+        item["seen"] = seen.isoformat()
+    return item
+
+
+def project(args: tuple[str, ...], data: dict[str, Any]) -> dict[str, Any]:
+    """Discard private fields before caching. Missing collections stay missing."""
+    if args == WORK:
+        result: dict[str, Any] = {}
+        if type(data.get("open")) is int and data["open"] >= 0:
+            result["open"] = data["open"]
+        if isinstance(data.get("building"), list):
+            building: list[dict[str, Any]] = []
+            for row in data["building"]:
+                if not isinstance(row, dict):
+                    building.append({})
+                    continue
+                item = fields(cast("dict[str, Any]", row))
+                raw = cast("dict[str, Any]", row).get("worktree")
+                item["worktree"] = safe(raw.rsplit("/", 1)[-1]) if isinstance(raw, str) else ""
+                building.append(item)
+            result["building"] = building
+        return result
+    if isinstance(data.get("agents"), list) and data["agents"]:
+        return {
+            "agents": [_agent(cast("dict[str, Any]", row)) if isinstance(row, dict) else {} for row in data["agents"]]
+        }
+    if isinstance(data.get("rows"), list):
+        return {"routes": [item for row in data["rows"] if (item := _route(row)).get("agent") and item["bead"]]}
+    return {}
+
+
+def version(value: object) -> str:
+    """A bounded Core release identifier without its tag prefix."""
+    return safe(value, VERSION)

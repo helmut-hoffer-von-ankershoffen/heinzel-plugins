@@ -18,15 +18,17 @@ from pathlib import Path
 from time import monotonic
 from typing import TYPE_CHECKING, Any
 
+from heinzel_sm import _flow_wire
 from heinzel_sm._models import Problem, SmSettings
 
 if TYPE_CHECKING:
     from heinzel_sm._snapshot import Snapshots
 
-VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:rc[1-9][0-9]*)?")
+VERSION = _flow_wire.VERSION
 """A release version: a final X.Y.Z or a release candidate X.Y.ZrcN."""
 READ_ONLY: frozenset[tuple[str, ...]] = frozenset(
     {
+        *_flow_wire.REPORTS,
         ("release",),
         ("why",),
         ("why", "main"),
@@ -253,7 +255,11 @@ class SmClient:
             return Answer(None, problem, now)
         data = _document(done.stdout)
         if done.returncode == 0 and data is not None and "error" not in data:
+            if args in _flow_wire.REPORTS:
+                data = _flow_wire.project(args, data)
             return Answer(data, None, now)
+        if args in _flow_wire.REPORTS:
+            return Answer(None, Problem(kind="failed", message="The sm work report is unavailable."), now)
         return Answer(None, self._problem(args, done, data), now)
 
     def _problem(
