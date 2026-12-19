@@ -6,6 +6,7 @@ from typing import Any, cast
 
 from pydantic import ValidationError
 
+from heinzel_sm._flow_wire import version as candidate_version
 from heinzel_sm._models import Freshness, Source, TailRow
 from heinzel_sm._sm import Answer
 
@@ -130,7 +131,9 @@ def release_rows(reading: Reading) -> list[TailRow]:
     rows: list[TailRow] = []
     for row in list_of(reading.data.get("tail_rows")):
         try:
-            rows.append(TailRow.model_validate(row))
+            tail = TailRow.model_validate(row)
+            if candidate_version(tail.version):
+                rows.append(tail)
         except ValidationError:
             continue
     return rows

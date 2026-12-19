@@ -1,12 +1,16 @@
 """The plugin through Heinzel's real heads, with a fake sm program found through the setting. Offline."""
 
 import json
+from datetime import UTC, datetime, timedelta
 
+import anyio
 import pytest
 from fastapi.testclient import TestClient
 from heinzel import Config
-from heinzel.heads import web
+from heinzel.heads import mcp, web
 from heinzel.heads.cli import build
+from mcp import Client
+from sm_fakes import FIXTURES
 from typer.testing import CliRunner
 
 import heinzel_sm
@@ -77,3 +81,71 @@ def test_the_web_app_serves_every_tab(kernel):
         404,
         405,
     }
+
+
+def test_factory_is_available_in_cli_and_mcp_with_the_overview_data(kernel, fake_sm):
+    now = datetime.now(UTC)
+    published_at = (now - timedelta(minutes=10)).isoformat()
+    activity = json.loads((FIXTURES / "activity.json").read_text())
+    activity["releases"] = [
+        {"repo": "example-org/heinzel", "tag": tag, "published_at": published_at} for tag in ("v1.4.3rc1", "v1.4.2")
+    ]
+    activity["beads"]["bug_history"] = [
+        {"date": now.date().isoformat(), "P0": 0, "P1": 1, "P2": 1, "P3": 0},
+        {"date": (now + timedelta(days=1)).date().isoformat(), "P0": 0, "P1": 1, "P2": 1, "P3": 0},
+    ]
+    reports = {
+        "status --activity": activity,
+        "work stats --by worktree": {
+            "open": 26,
+            "building": [{"bead": "ex4m8", "phase": "building", "branch": "feat/ex4m8"}],
+        },
+        "work agents list": {"agents": [{"agent": "Aster", "bead": "ex4m8", "state": "building"}]},
+    }
+    script = fake_sm.read_text()
+    fake_sm.write_text(
+        script.replace(
+            'name = answers.get(" ".join(args[2:]))',
+            f"reports = json.loads({json.dumps(reports)!r})\n"
+            'command = " ".join(args[2:])\n'
+            "if command in reports:\n"
+            "    print(json.dumps(reports[command]))\n"
+            "    sys.exit(0)\n"
+            "name = answers.get(command)",
+        )
+    )
+
+    overview = json.loads(cli(kernel, "sm", "overview", "--json"))
+    factory = json.loads(cli(kernel, "sm", "factory", "--json"))
+
+    def summary(data):
+        return (
+            {row["key"]: (row["values"], row.get("target")) for row in data["trends"]},
+            {name: stage.get("count") for name, stage in data["flow"].items()},
+            data["verdict"],
+        )
+
+    trends, counts, _ = summary(overview)
+    assert {key: (values[-1], target) for key, (values, target) in trends.items()} == {
+        "rcs": (1, 4),
+        "releases": (1, None),
+        "bugs": (2, 0),
+    }
+    assert {name: counts[name] for name in ("beads", "worktrees", "prs", "agents", "subagents")} == {
+        "beads": 26,
+        "worktrees": 1,
+        "prs": 7,
+        "agents": 1,
+        "subagents": 0,
+    }
+    assert summary(factory) == summary(overview)
+    text = cli(kernel, "sm", "factory")
+    assert all(label in text for label in ("Release candidates", "Stable releases", "Open bugs"))
+
+    async def scenario():
+        async with Client(mcp.build(kernel, transport="stdio")) as agent:
+            result = await agent.call_tool("sm_factory", {})
+            assert not result.is_error, result.content
+            assert summary(json.loads(result.content[0].text)) == summary(overview)
+
+    anyio.run(scenario)

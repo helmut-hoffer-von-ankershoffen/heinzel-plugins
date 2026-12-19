@@ -50,6 +50,10 @@ class FakeRun:
                 raise answer
             code, stdout, stderr = answer
             return subprocess.CompletedProcess(command, code, stdout, stderr)
+        if args == ("work", "stats", "--by", "worktree"):
+            return subprocess.CompletedProcess(command, 0, '{"open": 1, "building": []}', "")
+        if args == ("work", "agents", "list"):
+            return subprocess.CompletedProcess(command, 0, '{"rows": []}', "")
         return subprocess.CompletedProcess(command, 0, (FIXTURES / ANSWERS[args]).read_text(), "")
 
     def sm_calls(self):

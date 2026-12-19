@@ -17,10 +17,52 @@ Control
 Merging is blocked: merge freeze is on.
 
 ● All sources fresh, oldest under 1 min old
+Agent factory
+Select a stage, then an item to see its links
+RCs/h 3
+Stable/h 1
+Bugs 9
+Release candidates
+Goal 4/h
+3
+per hour
+24 hours
+Hour ending 15 Jan 10:05 UTC
+○
+Beads
+26
+○
+Worktrees
+4
+○
+PRs
+7
+●
+RCs
+28
+○
+Releases
+2
+Agents
+2
+Subagents
+2
+RCs
+Core RCs in flight and published in 24 h.
+▸
+1.4.3rc28
+published
+▸
+1.4.3rc27
+published
+▸
+1.4.3rc26
+published
+Show all 28
 Delivery
 ↗
 Core
-3 PRs open, 1 need work, 15 merged in 7 d
+4 PRs open, 1 need work, 15 merged in 7 d
 Next release
 1.4.3, candidate CI
 2 PRs in flight
@@ -44,31 +86,31 @@ Throughput G3
 30 d
 90 d
 
-1.6 releases/day, 3 in 24 h
+5.6 releases/day, 31 in 24 h
 
-Thu 15 Jan: 1 published (Core 1)
+Thu 15 Jan: 23 published (Core 23)
 
-11 published in 7 days
+39 published in 7 days
 
-1.6 releases/day, 3 in 24 h
+5.6 releases/day, 31 in 24 h
 
 8 Jan
 15 Jan
 
-Thu 15 Jan: 1 published (Core 1)
+Thu 15 Jan: 23 published (Core 23)
 
-11 published in 7 days
+39 published in 7 days
 
-11 releases
+39 releases
 
 Core
-4
+32
 sm
 4
 Plugins
 3
 
-11 published in 7 days
+39 published in 7 days
 
 VMs busy: 17 % of offered time, target 70 %, not met
 
@@ -98,40 +140,40 @@ RC
 Plugin
 6 min, met; target 10 min, stretch 5 min
 Release
-4 h, not met; target 1 h
+3 h 25 min, not met; target 1 h
 
 RC: request to a release signed for Mac and iOS TestFlight. Plugin: merge to the wheel on PyPI. Release: merge to the stable release.
 
 6 merged pull requests in a release
 
-last 5 releases
+last 6 releases
 
 Core v1.4.0
-Core v1.4.2
+Core v1.4.3rc24
 
-Core v1.4.2: 9 h 8 min from merge to publish
+Core v1.4.3rc24: 42 min from merge to publish
 
 Median minutes from merge to publish, one bar per release.
 
 4 releases read
 
 candidate CI
-42 min
+28 min
 merge
 1 min
 tag and release
-27 min
+3 min
 PyPI
 2 min
 acceptance
 11 min
 
-Median per stage of 1.3.9, 1.4.0, 1.4.1, 1.4.2.
+Median per stage of 1.4.2, 1.4.3rc26, 1.4.3rc27, 1.4.3rc28.
 
 median per product
 
 Core
-4 h 10 min
+2 h 20 min
 sm
 4 h
 Plugins
@@ -311,10 +353,10 @@ How this is counted
 Next
 ETA	What
 
-≈ 12:29
-in 1 h 25 min
+≈ 11:19
+in 15 min
 	Core release · 1.4.3, candidate CI
-A release takes about 1 h 42 min from its start.
+A release takes about 32 min from its start.
 
 
 —
@@ -329,30 +371,30 @@ no ETA
 Held: merge freeze is on.
 Events
 ↗
+Thu 11:00 AM
+●
+Core v1.4.3rc28 released
+Thu 10:47 AM
+●
+Core v1.4.3rc27 released
 Thu 10:45 AM
 ●
 Core 1.4.2 live
+Thu 10:34 AM
+●
+Core v1.4.3rc26 released
 Thu 10:14 AM
 ■
 End-to-end web-1 failed on build-mac
+Thu 10:00 AM
+●
+Core v1.4.3rc25 released
+Thu 09:47 AM
+●
+Core v1.4.3rc24 released
 Thu 09:05 AM
 ●
 Merged Core #411: Show tides in the calendar
-Thu 09:00 AM
-●
-main CI passed
-Wed 06:30 PM
-●
-Plugins tides/v0.14.0 released
-Wed 05:40 PM
-●
-Merged Core #408: Keep the reply box on screen
-Wed 03:30 PM
-●
-sm v0.24.0 released
-Wed 12:00 PM
-●
-Merged sm #11: Say why a pull request waits
 Runners
 ⓘ
 ↗

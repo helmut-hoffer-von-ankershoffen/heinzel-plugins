@@ -9,7 +9,7 @@ from typing import cast
 
 from pydantic import ValidationError
 
-from heinzel_sm import _overview
+from heinzel_sm import _overview, _pace
 from heinzel_sm._facts import Reading, proof_gap, proof_words
 from heinzel_sm._models import (
     ControlPlane,
@@ -143,7 +143,7 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane
     driver = str(_object(queue.data.get("this_host") or runners.data.get("this_host")).get("driver") or "")
     queued, queue_tone = _queue_state(queue, _overview.main_green(client.read("why", "main")))
 
-    headline = _overview.core_next(why)[0]
+    headline = _overview.core_next(why, releases)[0]
     version = _overview.core_live(releases)[0]
     gap = proof_gap(releases.data) if version else None
     published = _overview.published_version(releases) if releases.usable else ""
@@ -166,7 +166,8 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane
     hosts = _hosts(runners.data) if runners.usable else []
     latest = newest_image(hosts, str(runners.data.get("golden_latest") or ""))
     offers = [_offer(host) for host in hosts]
-    cards = [_card(tile) for tile in _overview.build(client, settings, now).tiles if tile.key in CARD_KEYS]
+    overview = _overview.build(client, settings, now)
+    cards = [_card(tile) for tile in overview.tiles if tile.key in CARD_KEYS]
     cards.sort(key=lambda row: CARD_KEYS.index(row.href or ""))
     parts = [
         _data_part(sources),
@@ -187,6 +188,7 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane
         parts=parts,
         driver=driver,
         cards=cards,
+        pace=_pace.headline(overview.trends),
         queue=queued,
         release=release,
         sources=sources,

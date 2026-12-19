@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+Follow work from beads to releases on Overview. Inspect assignments and recorded links, compare hourly Core
+candidate and stable publications, and track open bugs over two weeks. Missing observations leave gaps.
+Open Overview from the header rocket, inspect the queue and hourly pace from the footer or check Releases on
+Today and in the Mac menu. Read the same data with `hz sm factory --json` and `sm_factory`. Opt in to a
+notification when Core is verified live on the Mini.
+
 ## 0.4.10
 
 The snapshot agent now starts Python with `-B` so its imports leave the tool directory unchanged while Heinzel

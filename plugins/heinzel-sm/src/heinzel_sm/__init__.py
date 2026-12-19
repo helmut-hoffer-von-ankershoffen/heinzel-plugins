@@ -20,17 +20,32 @@ from heinzel import (
     Check,
     DetailLine,
     GraphicWidget,
+    Kernel,
     ListWidget,
     Module,
     Navigate,
     NavSettings,
+    Notifications,
     Status,
     StatusItem,
 )
+from pydantic import JsonValue
 from rich.table import Table
 
-from heinzel_sm import _control, _overview, _present, _read, _snapshot
-from heinzel_sm._models import Activity, ControlPlane, Overview, Page, Queue, Releases, Runners, SmSettings, Tone
+from heinzel_sm import _control, _flow_wire, _notices, _overview, _pace, _present, _read, _snapshot
+from heinzel_sm._facts import Reading
+from heinzel_sm._models import (
+    Activity,
+    ControlPlane,
+    FactoryReport,
+    Overview,
+    Page,
+    Queue,
+    Releases,
+    Runners,
+    SmSettings,
+    Tone,
+)
 from heinzel_sm._sm import (
     Answer,
     Runner,
@@ -70,7 +85,15 @@ class SmService:
 
     def releases(self) -> Releases:
         """The release in flight and the last published, accepted and live versions."""
-        return self._stale(_read.releases(self.client))
+        result = self._stale(_read.releases(self.client))
+        if result.problem:
+            return result
+        budget = self.settings.stats_cache_seconds / 60 + self.settings.stale_minutes
+        activity = Reading("Activity", "sm status --activity", self.client.read("status", "--activity"), now(), budget)
+        pace = _pace.headline(_pace.trends(activity))
+        if activity.usable:
+            pace += f" · as of {activity.answer.read_at:%H:%M %Z}"
+        return result.model_copy(update={"pace": pace})
 
     def queue(self) -> Queue:
         """The merge queue, its reasons and main's CI."""
@@ -91,6 +114,13 @@ class SmService:
     def control(self) -> ControlPlane:
         """The Control Plane: the VM offer per Mac and whether each part answers."""
         return _control.build(self.client, self.settings, now())
+
+
+@module.job(schedule="* * * * *", name="release-notices", timeout="30s")
+def release_notices(service: SmService, kernel: Kernel) -> JsonValue:
+    """Optionally notify once when a new Core version is verified live on the Mini."""
+    notifications = kernel.resolve(Notifications) if kernel.provides(Notifications) else None
+    return _notices.poll(service.settings, service.client, notifications)
 
 
 def now() -> datetime:
@@ -125,6 +155,8 @@ def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run) -> lis
         lambda: _read.runners(client, settings.runner_label),
         lambda: _read.activity(client),
         lambda: client.read("status", "--metrics"),
+        lambda: client.read(*_flow_wire.WORK),
+        lambda: client.read(*_flow_wire.AGENTS),
     )
     with ThreadPoolExecutor(max_workers=len(reads)) as pool:
         for future in [pool.submit(read) for read in reads]:
@@ -185,6 +217,42 @@ def runners(service: SmService) -> Runners:
 def activity(service: SmService) -> Activity:
     """Show pull requests merged and opened today and this week, open ones by state, and ticket flow and backlog."""
     return service.activity()
+
+
+def render_factory(value: FactoryReport) -> Table:
+    """Compact terminal view. JSON and MCP retain every timed sample and recorded link."""
+    table = Table("Agent factory", value.verdict.sentence)
+    for trend in value.trends:
+        latest = trend.values[-1] if trend.values else None
+        target = f" · goal {trend.target}" if trend.target is not None else ""
+        table.add_row(trend.label, f"{latest if latest is not None else 'unknown'} {trend.unit}{target}")
+    for name in ("beads", "worktrees", "prs", "rcs", "releases", "agents", "subagents"):
+        stage = getattr(value.flow, name)
+        table.add_row(name, f"{stage.count if stage.count is not None else 'unknown'} · {stage.note}")
+    for name, wait in value.runner_waits.items():
+        if wait.p90_minutes is not None:
+            table.add_row(name, f"Runner wait p90 {wait.p90_minutes:g} min")
+    for item in [*value.flow.agents.items, *value.flow.subagents.items]:
+        parent = f" under {item.parent}" if item.parent else ""
+        table.add_row(item.id + parent, " · ".join(filter(None, (item.state, item.title, item.bead, item.branch))))
+    for row in value.next[:3]:
+        table.add_row(row.label, " · ".join(filter(None, (row.value, row.detail))))
+    return table
+
+
+@module.operation(render=render_factory, audience="everyday")
+def factory(service: SmService) -> FactoryReport:
+    """Inspect work and assignments, hourly RC and stable output, bug history, runner waits and blockers."""
+    page = service.overview()
+    return FactoryReport(
+        verdict=page.verdict,
+        flow=page.flow,
+        trends=page.trends,
+        next=page.next,
+        sources=page.sources,
+        runner_waits=page.runner_waits,
+        read_at=page.read_at,
+    )
 
 
 def render_overview(value: Overview) -> Table:
@@ -254,19 +322,28 @@ def _line(text: str, tone: Tone = "neutral") -> DetailLine:
 def health_item(value: ControlPlane) -> StatusItem:
     """Health, driver, queue and release in one footer item that opens the Steuermaschine page."""
     wrong = [part for part in value.parts if part.tone in {"warn", "bad"}]
-    shown = {"Merge queue", "Release"}  # said by their own lines below, so not again among the parts that need a look
-    tones: dict[str, Tone] = {part.label: part.tone for part in value.parts}
-    queue_tone, release_tone = tones.get("Merge queue", "neutral"), tones.get("Release", "neutral")
-    lines = [
-        *(_line(f"{row.label}: {row.value}", row.tone) for row in value.cards),
-        _line(value.verdict.sentence, value.verdict.tone),
-        _line(f"Driver: {value.driver or 'unknown'}"),
-        _line(f"Queue: {value.queue}", queue_tone),
-        _line(f"Release: {value.release}", release_tone),
-        *(
-            DetailLine(text=_present.clip(f"{part.label}: {part.value}", _present.TEXT), tone=part.tone)
+    tones = {part.label: part.tone for part in value.parts}
+    queue = _line(f"Queue: {value.queue}", tones.get("Merge queue", "neutral"))
+    release = _line(f"Release: {value.release}", tones.get("Release", "neutral"))
+    runners = []
+    for state, reason in (("bad", "unreachable"), ("warn", "check availability or image")):
+        hosts = [
+            part.label.removeprefix("Runner ")
             for part in wrong
-            if part.label not in shown
+            if part.label.startswith("Runner ") and part.tone == state
+        ]
+        if hosts:
+            summary = f"Runner hosts · {reason} ({len(hosts)}) · {', '.join(hosts)}"
+            runners.append(_line(summary, "bad" if state == "bad" else "warn"))
+    lines = [
+        *([queue, release] if queue.tone in {"warn", "bad"} else [release, queue]),
+        *(_line(f"{part.label}: {part.value}", part.tone) for part in wrong if part.label == "Readings"),
+        *runners,
+        _line(value.pace or "Core · last hour unverified"),
+        *(_line(f"{row.label}: {row.value}", row.tone) for row in value.cards if row.href in {"lead", "quality"}),
+        _line(f"Driver: {value.driver or 'unknown'}", tones.get("Driver", "neutral")),
+        _line(
+            f"Oldest reading: {_present.age_words(value.read_at, now())}" if value.read_at else "Reading age unknown"
         ),
     ]
     return StatusItem(
@@ -274,7 +351,7 @@ def health_item(value: ControlPlane) -> StatusItem:
         icon="rocket",
         presentation="icon",
         tone=value.verdict.tone,
-        detail=lines[:10],
+        detail=[*lines[:-2][:8], *lines[-2:]],  # always reserve driver and snapshot age
         effect=Navigate(path=ROUTES["overview"]),
     )
 
@@ -344,7 +421,8 @@ def runners_page(service: SmService) -> Page:
 )
 def releases_card(value: Releases) -> GraphicWidget | CardWidget:
     """The release phase and version, the next step, and the published, accepted and live versions."""
-    return _present.aged(_present.releases_widget(value), value.read_at, now(), value.stale_minutes)
+    card = _present.releases_widget(value)
+    return _present.aged(card, value.read_at, now(), value.stale_minutes)
 
 
 @module.widget(source="queue", name="merge-queue", refresh="1m", order=651, menu_bar="medium", detail=ROUTES["queue"])
@@ -388,6 +466,8 @@ for _name, _title, _source, _refresh in (
         fallback=f"Run hz sm {_name} for the text view.",
         refresh=_refresh,
     )
+
+module.action("overview", label="Steuermaschine", icon="rocket", effect=Navigate(path=ROUTES["overview"]), order=650)
 
 module.nav(
     title="Steuermaschine",
