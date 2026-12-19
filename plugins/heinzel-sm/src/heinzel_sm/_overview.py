@@ -38,6 +38,7 @@ from heinzel_sm._models import (
     Event,
     Host,
     HostSquares,
+    HostUsage,
     MemoryPart,
     Overview,
     PageRow,
@@ -508,6 +509,32 @@ def _slots(host: Host, slots: int, latest: str) -> list[SlotRow]:
     return rows
 
 
+SIZING_HINT = (
+    "How to read: dark bars while the CPU line runs near the top or the pressure strip is amber or red mean the VMs "
+    "are too big or this Mac is overloaded; few dark bars and a low CPU line mean capacity is unused."
+)
+
+
+def _percent(share: float | None) -> str:
+    return f"{round((share or 0) * 100)} %"
+
+
+def load_line(usage: HostUsage | None) -> str:
+    """The host's CPU busy (mean, p95) and memory pressure shares over 24 h, as sm reports them; empty without them."""
+    if usage is None:
+        return ""
+    parts: list[str] = []
+    if usage.cpu_busy_avg is not None and usage.cpu_busy_p95 is not None:
+        source = {"load": " (from load)", "mixed": " (partly from load)"}.get(usage.cpu_from, "")
+        parts.append(f"Mac CPU busy{source}: {usage.cpu_busy_avg:.0f} % on average, p95 {usage.cpu_busy_p95:.0f} %")
+    if usage.pressure_normal is not None:
+        parts.append(
+            f"memory pressure normal {_percent(usage.pressure_normal)}, warn {_percent(usage.pressure_warn)}, "
+            f"critical {_percent(usage.pressure_critical)} of the samples"
+        )
+    return "; ".join(parts) + "." if parts else ""
+
+
 def _host_squares(host: Host, latest: str) -> HostSquares:
     slots = max(host.slots or 0, len(host.vms))
     offline = host.availability == "offline" or bool(host.error)
@@ -536,6 +563,10 @@ def _host_squares(host: Host, latest: str) -> HostSquares:
         memory_total=memory_total,
         vms=_slots(host, slots, latest),
         history=host.history,
+        load=load_line(host.usage),
+        hint=SIZING_HINT
+        if host.usage and (host.usage.cpu_busy_avg is not None or host.usage.pressure_normal is not None)
+        else "",
         sizes="host" if cores_row else "unknown",
         summary=summary,
         image=image,
@@ -547,6 +578,11 @@ def glance(hosts: list[Host], named: str) -> RunnersGlance:
     """Every host as squares and bars, in its own reported sizes."""
     latest = newest_image(hosts, named)
     drawn = [_host_squares(host, latest) for host in hosts]
+    hinted = next((index for index, host in enumerate(drawn) if host.hint), None)
+    drawn = [
+        host.model_copy(update={"hint": ""}) if host.hint and index != hinted else host
+        for index, host in enumerate(drawn)
+    ]
     cores = [box for host in drawn for box in host.cores]
     total = sum(box.squares for box in cores)
 
