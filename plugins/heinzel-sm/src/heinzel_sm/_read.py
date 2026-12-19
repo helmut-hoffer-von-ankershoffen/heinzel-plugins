@@ -1,11 +1,13 @@
 """Turn sm's JSON answers into the three subjects; no GitHub logic of its own."""
 
 import re
+import time
 from datetime import datetime
 from typing import Any, Literal, cast
 
 from pydantic import ValidationError
 
+from heinzel_sm import _candidates
 from heinzel_sm._facts import proof_gap, running_version
 from heinzel_sm._models import (
     Activity,
@@ -31,7 +33,7 @@ from heinzel_sm._models import (
 )
 from heinzel_sm._sm import VERSION, Answer, SmClient
 
-TAIL = re.compile(r"^(?P<version>[0-9]+\.[0-9]+\.[0-9]+) tail: (?P<state>[^,]+)")
+TAIL = re.compile(r"^(?P<version>[0-9]+\.[0-9]+\.[0-9]+(?:rc[1-9][0-9]*)?) tail: (?P<state>[^,]+)")
 """A line of `sm release`'s `tails`, e.g. `0.9.78 tail: ACCEPTED, acceptance run 48228068951`."""
 ITEM = re.compile(r"^item (?P<key>.+?): (?P<reason>.+)$")
 """A line of `sm why`'s queue `stalls`, e.g. `item 1148: green checks and unmerged for 22 min: not armed`."""
@@ -40,12 +42,12 @@ OVERRIDE = "OVERRIDE main-red"
 PUBLISHED = "tag and release"
 LIVE = "Mini follow"
 RECENT_RELEASES = 8
+DAY_SECONDS = 24 * 60 * 60
 IN_QUEUE = ("queued", "needs work")
 """Queue-list states still in the queue; the list also keeps every merged entry."""
 
 
-def _key(version: str) -> tuple[int, ...]:
-    return tuple(int(part) for part in version.split("."))
+_key = _candidates.version_key
 
 
 def _dict(value: object) -> dict[str, Any]:
@@ -137,7 +139,20 @@ def releases(client: SmClient) -> Releases:
         if published and live:
             break
     live, unproven = _proven_live(release.data, live)
+    metrics = client.read("status", "--metrics")  # a candidate's ETA is optional: no answer means no estimate
+    if metrics.data is not None:
+        answers.append(metrics)
+    finals = [v for v in (published, accepted, live) if v and "rc" not in v]
     return Releases(
+        candidates=_candidates.build(
+            final=max(finals, key=_key, default=None),
+            release=release.data,
+            why=flight,
+            queue=_dict(why.data.get("queue")),
+            metrics=metrics.data or {},
+            now=datetime.now().astimezone(),
+        ),
+        rc_rate=_candidates.rate(metrics.data or {}),
         read_at=read_at(*answers),
         active=bool(flight.get("active")),
         version=version,
@@ -226,6 +241,7 @@ def queue(client: SmClient) -> Queue:
         seen.add((repo, pr))
         number = int(pr) if pr.isdecimal() else None
         title, url = titles.get((repo, number or 0), ("", ""))
+        added = _number(entry.get("added"))
         if not url and repo and number:
             url = f"https://github.com/{repo}/pull/{number}"
         items.append(
@@ -237,6 +253,7 @@ def queue(client: SmClient) -> Queue:
                 number=number,
                 title=title,
                 url=url,
+                idle_days=int((time.time() - added) // DAY_SECONDS) if added else None,
             )
         )
     try:
@@ -258,6 +275,7 @@ def queue(client: SmClient) -> Queue:
         items=items,
         main=main_ci(main.data),
         freeze=bool(state.get("merge_freeze")),
+        freeze_note=str(state.get("freeze_holder") or ""),
         verdict=str(state.get("verdict") or ""),
         advice=advice,
     )
@@ -326,12 +344,24 @@ def _ints(value: object) -> dict[str, int]:
     return {str(key): int(number) for key, number in _dict(value).items() if _number(number) is not None}
 
 
+def tracker_unread(beads: dict[str, Any], unknown: list[Any]) -> str | None:
+    """Why sm could not read the ticket tracker (`beads.read` false, or a `beads: ` line in `unknown`), or None.
+
+    Unread, sm's ticket figures are zeros that count nothing; every view says unknown instead.
+    """
+    said = [str(why).removeprefix("beads: ") for why in unknown if str(why).startswith("beads: ")]
+    if beads.get("read") is False or said:
+        return said[0] if said else "sm could not read it"
+    return None
+
+
 def activity(client: SmClient) -> Activity:
     """Pull request and bead statistics, per repository, and the 14-day trend (`sm status --activity`)."""
     answer = client.read("status", "--activity")
     if answer.problem is not None or answer.data is None:
         return Activity(problem=answer.problem, read_at=answer.read_at)
     prs, beads = _dict(answer.data.get("prs")), _dict(answer.data.get("beads"))
+    unread = tracker_unread(beads, _list(answer.data.get("unknown")))
     state = _ints(prs.get("open"))
     try:
         repos = {row.repo: row for row in map(RepoActivity.model_validate, _list(prs.get("repos")))}
@@ -367,6 +397,7 @@ def activity(client: SmClient) -> Activity:
             repos=sorted(repos.values(), key=lambda row: row.repo),
             open_prs=[PrRow.model_validate(row) for row in _list(prs.get("open_list"))],
             trend=[TrendDay.model_validate(day) for day in _list(answer.data.get("trend"))][-14:],
+            tickets_unknown=unread,
         )
     except ValidationError as error:
         problem = Problem(kind="failed", message=f"sm status --activity answered in an unknown shape: {error.title}.")

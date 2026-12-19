@@ -54,7 +54,7 @@
         },
         {
           "action": "wait",
-          "text": "Thu 15 Jan: P0 1, P1 2, P2 4, P3 2 (9 open bugs)"
+          "text": "Thu 15 Jan: P0 1, P1 2, P2 4, P3 2 (9 not closed)"
         }
       ]
     },

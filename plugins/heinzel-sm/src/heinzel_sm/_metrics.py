@@ -8,6 +8,7 @@ import re
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from statistics import median
+from typing import Any
 
 from heinzel_sm._facts import (
     DAY,
@@ -22,6 +23,7 @@ from heinzel_sm._facts import (
     words,
 )
 from heinzel_sm._models import Layer, Mark, Meter, Slide, TailRow, Tile, TileView, Tone
+from heinzel_sm._read import tracker_unread
 from heinzel_sm._sm import Answer
 
 NOT_YET = "not available yet"
@@ -394,8 +396,38 @@ def lead(activity: Reading, stages: dict[str, Answer], now: datetime, goals: Rea
 BUG_TONES: dict[str, Tone] = {"P0": "bad", "P1": "warn", "P2": "neutral", "P3": "ok"}
 
 
+def _tracker_gone(activity: Reading, beads: dict[str, Any]) -> str | None:
+    """Why sm could not read the bead tracker (its `read` and `unknown`), or None; unread, its zeros are no count."""
+    return tracker_unread(beads, list_of(activity.data.get("unknown")))
+
+
+def _split(beads: dict[str, Any], tracker: str) -> str:
+    """`Open 137, in progress 40, from the beads tracker.`; without the split (an older sm) only the tracker."""
+    by_status = dict_of(beads.get("bugs_by_status"))
+    if not by_status:
+        return f"Open or in progress, from the {tracker} tracker."
+    sums = {status: sum(int_of(n) or 0 for n in dict_of(by_status.get(status)).values()) for status in by_status}
+    parts = [f"open {sums.get('open', 0)}", f"in progress {sums.get('in_progress', 0)}"]
+    if sums.get("blocked"):
+        parts.append(f"blocked {sums['blocked']}")
+    return f"{', '.join(parts).capitalize()}, from the {tracker} tracker."
+
+
+def _window(history: list[dict[str, Any]], days: int) -> str:
+    """`In the last 7 d: 23 bugs opened, 9 closed.`; empty when sm does not count them per day (an older sm)."""
+    if not history or "opened" not in history[-1]:
+        return ""
+    opened = sum(int_of(day.get("opened")) or 0 for day in history)
+    shut = sum(int_of(day.get("closed")) or 0 for day in history)
+    return f" In the last {days} d: {opened} bugs opened, {shut} closed."
+
+
 def _bug_slides(activity: Reading, days: int) -> tuple[Slide, Slide]:
-    """(the bugs now by priority, the open bugs per priority over DAYS days) from `beads` of `sm status --activity`."""
+    """(the bugs not closed now by priority, the same over DAYS days) from `beads` of `sm status --activity`.
+
+    Not closed means open, in progress or blocked: a bug a Heinzel works on is still a bug. The bars are the count now,
+    the same in every range; the range picks the opened and closed counts and the days of the history.
+    """
     if not activity.usable:
         gone = [f"Bugs: {activity.why_not}."]
         return (
@@ -403,6 +435,13 @@ def _bug_slides(activity: Reading, days: int) -> tuple[Slide, Slide]:
             Slide(name="Bug history", value="unknown", state="unknown", lines=gone),
         )
     beads = dict_of(activity.data.get("beads"))
+    tracker = str(beads.get("tracker") or "beads")
+    if (why := _tracker_gone(activity, beads)) is not None:
+        gone = [f"Bugs: the {tracker} tracker was not read ({why}); no count is shown rather than a wrong 0."]
+        return (
+            Slide(name="Bugs", value="unknown", state="unknown", lines=gone),
+            Slide(name="Bug history", value="unknown", state="unknown", lines=gone),
+        )
     bugs_now = dict_of(beads.get("open_bugs_by_priority"))
     if not bugs_now:  # an sm that counts tickets only: say so, never mix the two
         count = int_of(dict_of(beads.get("open_by_kind")).get("bug"))
@@ -410,7 +449,7 @@ def _bug_slides(activity: Reading, days: int) -> tuple[Slide, Slide]:
         return (
             Slide(
                 name="Bugs",
-                value=NOT_YET if count is None else f"{count} open bugs",
+                value=NOT_YET if count is None else f"{count} bugs not closed",
                 state="known" if count is not None else "placeholder",
                 lines=[old],
             ),
@@ -418,15 +457,18 @@ def _bug_slides(activity: Reading, days: int) -> tuple[Slide, Slide]:
         )
     counts = [(name, int_of(bugs_now.get(name)) or 0) for name in BUG_TONES]
     total = sum(n for _, n in counts)
+    history = [dict_of(day) for day in list_of(beads.get("bug_history"))][-days:]
     bugs = Slide(
         name="Bugs",
-        value=f"{total} open bugs",
-        lines=["Bars: the open bugs by priority."],
+        value=f"{total} bugs not closed",
+        lines=[
+            _split(beads, tracker),
+            f"Bars: the bugs not closed now, by priority; the same in every range.{_window(history, days)}",
+        ],
         meters=[
             Meter(label=name, value=n, text=str(n), tone=BUG_TONES[name] if n else "neutral") for name, n in counts
         ],
     )
-    history = [dict_of(day) for day in list_of(beads.get("bug_history"))][-days:]
     if not history:
         return bugs, _empty("Bug history", "This sm does not report the bug history; update sm.")
     layers = [
@@ -437,13 +479,13 @@ def _bug_slides(activity: Reading, days: int) -> tuple[Slide, Slide]:
     titles: list[str] = []
     for index, day in enumerate(history):
         said = ", ".join(f"{layer.label} {layer.values[index]:.0f}" for layer in layers)
-        titles.append(f"{_date_words(str(day.get('date')))}: {said} ({totals[index]:.0f} open bugs)")
+        titles.append(f"{_date_words(str(day.get('date')))}: {said} ({totals[index]:.0f} not closed)")
     first, last = int(totals[0]), int(totals[-1])
     note = str(beads.get("bug_history_note") or "")
     chart = Slide(
         name="Bug history",
-        value=f"{last} open bugs, {'+' if last >= first else ''}{last - first} in {len(history)} days",
-        lines=[f"Open bugs per priority, one bar per day, P0 at the bottom. {note}".strip()],
+        value=f"{last} bugs not closed, {'+' if last >= first else ''}{last - first} in {len(history)} days",
+        lines=[f"Bugs not closed at the end of each day, by priority, P0 at the bottom. {note}".strip()],
         bars=totals,
         bar_labels=[str(history[0].get("date"))[5:], str(history[-1].get("date"))[5:]],
         bar_titles=titles,
@@ -461,11 +503,20 @@ def _date_words(text: str) -> str:
 
 def quality(releases: Reading, activity: Reading, rows: Sequence[TailRow]) -> Tile:
     definition = (
-        "Open bugs by priority now and over the range, releases accepted (from sm release) and tickets closed per day. "
-        "The bug history is rebuilt from the tracker's created and closed times."
+        "Bugs not closed (open, in progress or blocked) by priority now, from the beads tracker; the range sets the "
+        "days of the bug history and of the bugs opened and closed. Releases accepted (from sm release) and tickets "
+        "closed per day. The bug history is rebuilt from the tracker's created and closed times."
     )
     closed: Slide
-    if activity.usable:
+    gone = _tracker_gone(activity, dict_of(activity.data.get("beads"))) if activity.usable else None
+    if gone is not None:
+        closed = Slide(
+            name="Tickets closed",
+            value="unknown",
+            state="unknown",
+            lines=[f"Tickets: the tracker was not read ({gone}); no count is shown rather than a wrong 0."],
+        )
+    elif activity.usable:
         trend = [dict_of(day) for day in list_of(activity.data.get("trend"))]
         values = [float(int_of(day.get("beads_closed")) or 0) for day in trend]
         closed = (

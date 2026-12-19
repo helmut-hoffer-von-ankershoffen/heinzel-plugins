@@ -78,6 +78,7 @@ def test_failure_observability_contract():
             "--test",
             str(REPO / "tests/browser/diagnostics.test.mjs"),
             str(REPO / "tests/browser/diagnostic-adapter.test.mjs"),
+            str(REPO / "tests/browser/core-version.test.mjs"),
         ],
         cwd=REPO,
         check=True,

@@ -8,7 +8,7 @@ from sm_fakes import FIXTURES, FakeRun
 
 from heinzel_sm._models import SmSettings
 from heinzel_sm._present import releases_page, releases_widget
-from heinzel_sm._read import main_ci, queue, releases, runners, tails
+from heinzel_sm._read import _key, main_ci, queue, releases, runners, tails
 from heinzel_sm._sm import SmClient
 
 pytestmark = pytest.mark.unit
@@ -41,6 +41,32 @@ def test_a_blocker_is_the_next_step_when_sm_names_no_command(fake_sm):
     run = FakeRun({("why",): (0, json.dumps(why), "")})
     value = releases(SmClient(SmSettings(executable=str(fake_sm)), run=run, background=False))
     assert value.next == "candidate CI failed: Lint"
+
+
+@pytest.mark.parametrize(
+    ("line", "version"),
+    [
+        ("0.9.99 tail: ACCEPTED", "0.9.99"),
+        ("0.9.99rc1 tail: tail running", "0.9.99rc1"),
+        ("1.0.0rc2 tail: ACCEPTED, acceptance run 7", "1.0.0rc2"),
+        ("0.9.99rc12 tail: tail running", "0.9.99rc12"),
+    ],
+)
+def test_tails_read_finals_and_release_candidates(line, version):
+    assert list(tails({"tails": [line]})) == [version]
+
+
+@pytest.mark.parametrize(
+    "line", ["0.9.99rc0 tail: x", "0.9.99rc01 tail: x", "0.9.99RC1 tail: x", "0.9.99.dev1 tail: x", "0.9.99rc tail: x"]
+)
+def test_tails_refuse_other_spellings(line):
+    assert tails({"tails": [line]}) == {}
+
+
+def test_versions_sort_as_pep_440_does():
+    order = ["0.9.98", "0.9.99rc1", "0.9.99rc2", "0.9.99rc10", "0.9.99", "0.9.100rc1", "0.9.100", "1.0.0rc2", "1.0.0"]
+    shuffled = [order[i] for i in (5, 2, 8, 0, 6, 3, 1, 7, 4)]
+    assert sorted(shuffled, key=_key) == order
 
 
 def test_tails_read_only_well_formed_lines():
@@ -105,12 +131,12 @@ def test_a_newest_version_sm_could_not_read_is_unknown_never_the_older_one(fake_
     assert value.unread == "sm why 1.4.3: sm why 1.4.3 gave no answer within 180 s."
     assert ["why", "1.4.2"] not in run.sm_calls()
     page = releases_page(value)
-    versions = {row.label: row for row in page.sections[1].rows}
+    versions = {row.label: row for row in page.sections[2].rows}
     assert (versions["Published"].value, versions["Live"].value) == ("unknown", "unknown")
     assert versions["Live"].tone == "warn"
     assert versions["Live"].detail == f"Not read: {value.unread}"
     assert page.tone == "warn"
-    assert "1.4.2" not in page.sections[1].model_dump_json()
+    assert "1.4.2" not in page.sections[2].model_dump_json()
     assert [(row.label, row.value) for row in releases_widget(value).rows][::2] == [
         ("Published", "unknown"),
         ("Live", "unknown"),

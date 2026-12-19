@@ -1,12 +1,43 @@
 # Changelog
 
-## 0.4.7
+## 0.4.9
 
 Each Mac's chart on the Runners page shows the Mac itself on the same time axis: a line for its CPU busy (0 to 100 %)
 over the VM bars, and a strip under them for its memory pressure (amber warn, red critical; height: share of the
 quarter hour). Below it, the 24 h CPU mean and p95 and the pressure shares, and once a short hint on how to read it
 for VM sizing. Needs an sm that reports `hosts[].usage`; an older sm draws the chart as before. Before a Mac's
 sampler records CPU idle, the line comes from load per core and says so.
+
+## 0.4.8
+
+The Heinzel releases card keeps the newest final as its headline and adds the release candidates in flight: for each
+one its stage (cut, release PR CI, tail running, accepted), elapsed time, TestFlight state (in the internal group or
+not) and the time to the next stage, "about N min" from sm's measured median or "no estimate" (also "past median" when
+the usual time is over). A line gives metric 5b: candidates in the last 24 h against the target. "No release in
+flight" is shown only when no candidate and no final is in flight; the Overview sentence follows. The Releases page
+lists the same in a "Release candidates in flight" section. Reads `sm status --metrics`, which the snapshot producer
+already runs; no new GitHub calls.
+
+The Merge queue card has one heading and a count line (queued, need work, idle). A merge freeze names the release that
+holds it and since when; one line says "Next merge in about N min" for the first armed pull request. Every pull request
+reads the same way (repo and number, short title as a link, status word: armed, waiting for CI, not armed). Pull
+requests that need work are one "Needs work (N)" line; those idle for 5 days or more are marked idle and do not turn
+the queue to attention. The merge statistics are one short line. The CI runners card says "no data" for a macOS wait sm
+does not report.
+
+## 0.4.7
+
+The Releases view reads release candidate tails (`X.Y.ZrcN`) and `sm why X.Y.ZrcN`, and orders them below their final.
+
+## 0.4.6
+
+The Quality card's Bugs view counts every bug not closed (open, in progress or blocked) by priority, says how many are
+open and how many in progress, and names the tracker the numbers come from (beads). When sm could not read the tracker
+the view says unknown and why, never a row of zeros; so do the Tickets closed view and every ticket figure of the
+Activity tab and card. The range pills say what they change: the bugs opened and closed
+in the last 7, 30 or 90 days and the days of the bug history; the bars are the count now. The view dots sit at the
+bottom edge of every Overview card, at the same height in a row. Needs sm with contract 2 of `sm status --activity`
+for the split and the opened and closed counts; an older sm still shows the totals.
 
 ## 0.4.5
 

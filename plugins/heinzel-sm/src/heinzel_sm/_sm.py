@@ -23,7 +23,8 @@ from heinzel_sm._models import Problem, SmSettings
 if TYPE_CHECKING:
     from heinzel_sm._snapshot import Snapshots
 
-VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:rc[1-9][0-9]*)?")
+"""A release version: a final X.Y.Z or a release candidate X.Y.ZrcN."""
 READ_ONLY: frozenset[tuple[str, ...]] = frozenset(
     {
         ("release",),

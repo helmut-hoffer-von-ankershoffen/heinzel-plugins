@@ -7,7 +7,7 @@ Heinzel releases
 
 v1.4.3
 
-v1.4.3: candidate CI · just now
+v1.4.3: candidate CI · RCs: 5 in the last 24 h, target 8 per day · just now
 
 Next: sm why 1.4.3
 
@@ -17,19 +17,19 @@ Accepted
 v1.4.1
 Live
 —
-Merge queue · 2 queued · 1 needs work · just now
+Merge queue · just now
+2 queued · 1 idle
 Main CI red
 End-to-end web-3 (ubuntu-24.04), CI OK
 Main-red advice
 no override: main's failing job End-to-end web-3 (ubuntu-24.04) is not infrastr…
-ETA: all merged in about 1 h 15 min after the blocker clears
-merged 5 in 24 h, 31 in 7 days · median 48 min queued to merged
-2041 · queued · ETA 31 min · green 22 min
-waits until main is fixed
-plugins #87 · queued · ETA 1 h 15 min · green 81 min
-auto-merge not set: checks not settled
-sm #12 · needs work
-behind main: update it, then ship the new head
+Core #2041
+not armed · waits until main is fixed
+Plugins #87
+not armed · auto-merge not set: checks not settled
+Needs work (1)
+idle 5 d+: 1
+5 merged in 24 h · 31 in 7 d · median 48 min
 CI runners
 
 2 of 3 online

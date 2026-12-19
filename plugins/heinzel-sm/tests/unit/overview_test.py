@@ -196,7 +196,7 @@ def test_the_galleries_say_what_is_missing():
 def test_quality_counts_bugs_under_one_rule_and_accepted_releases():
     page = build()
     bugs = slide(page, "quality", "Bugs")
-    assert bugs.value == "7 open bugs"  # the bars count the same bugs
+    assert bugs.value == "7 bugs not closed"  # the bars count the same bugs
     assert [(m.label, m.value) for m in bugs.meters] == [
         ("P0", 1),
         ("P1", 2),
@@ -406,7 +406,8 @@ def test_a_host_with_cpu_and_pressure_gets_its_load_line_and_the_sizing_hint():
 
 
 def test_no_tile_or_cell_says_beads():
-    text = build().model_dump_json().lower()
+    """Tickets, not beads; the one exception is the source of the bug counts, named on owner request (i73m9)."""
+    text = build().model_dump_json().lower().replace("the beads tracker", "")
     assert "bead" not in text
 
 
@@ -711,7 +712,7 @@ def test_the_quality_card_has_a_bug_history_per_priority_for_each_range():
         assert len(chart.bar_titles) == days
         assert chart.bars[-1] == sum(layer.values[-1] for layer in chart.layers)
     last = slide(page, "quality", "Bug history", "7 d").bar_titles[-1]
-    assert re.match(r"^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}: P0 \d, P1 \d+, P2 \d+, P3 \d \(\d+ open bugs\)$", last)
+    assert re.match(r"^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}: P0 \d, P1 \d+, P2 \d+, P3 \d \(\d+ not closed\)$", last)
     assert "tracker" in slide(page, "quality", "Bug history").lines[0]
 
 
@@ -729,7 +730,7 @@ def test_an_sm_without_the_bug_history_says_so_and_never_mixes_tickets_with_bugs
             return answer
 
     page = _overview.build(Old(), SmSettings(), NOW)
-    assert slide(page, "quality", "Bugs").value == "7 open bugs"
+    assert slide(page, "quality", "Bugs").value == "7 bugs not closed"
     assert "update sm" in slide(page, "quality", "Bugs").lines[0]
     assert slide(page, "quality", "Bug history").state == "placeholder"
 
@@ -737,3 +738,75 @@ def test_an_sm_without_the_bug_history_says_so_and_never_mixes_tickets_with_bugs
 def test_the_pane_shows_the_rc_lead_time_first():
     cards = {row.label: row.value for row in control().cards}
     assert cards["Lead time"] == "RC 41 min, not met"
+
+
+class Beads(Stub):
+    """The overview fixture with its `beads` part changed by CHANGE and `unknown` set to UNKNOWN."""
+
+    def __init__(self, change, unknown=()):
+        super().__init__()
+        self.change, self.unknown = change, list(unknown)
+
+    def read(self, *args):
+        answer = super().read(*args)
+        if args != ("status", "--activity"):
+            return answer
+        return Answer(
+            {**answer.data, "beads": self.change(answer.data["beads"]), "unknown": self.unknown}, None, answer.read_at
+        )
+
+
+def _all_in_progress(beads):
+    history = [{**day, "opened": 1, "closed": 0} for day in beads["bug_history"]]
+    history[-1] = {**history[-1], "opened": 3}
+    return {
+        **beads,
+        "contract": 2,
+        "tracker": "beads",
+        "read": True,
+        "open_bugs_by_priority": {"P0": 13, "P1": 20, "P2": 7, "P3": 0},
+        "bugs_by_status": {
+            "open": {"P0": 0, "P1": 0, "P2": 0, "P3": 0},
+            "in_progress": {"P0": 13, "P1": 20, "P2": 7, "P3": 0},
+            "blocked": {"P0": 0, "P1": 0, "P2": 0, "P3": 0},
+        },
+        "bug_history": history,
+    }
+
+
+def test_bugs_that_are_all_in_progress_are_counted_with_the_split_and_the_tracker():
+    page = _overview.build(Beads(_all_in_progress), SmSettings(), NOW)
+    bugs = slide(page, "quality", "Bugs")
+    assert bugs.value == "40 bugs not closed"
+    assert [(m.label, m.value) for m in bugs.meters][:4] == [("P0", 13), ("P1", 20), ("P2", 7), ("P3", 0)]
+    assert bugs.lines[0] == "Open 0, in progress 40, from the beads tracker."
+    assert "the same in every range" in bugs.lines[1]
+    assert bugs.lines[1].endswith("In the last 7 d: 9 bugs opened, 0 closed.")  # six days of 1 and today's 3
+    assert slide(page, "quality", "Bugs", "30 d").lines[1].endswith("In the last 30 d: 32 bugs opened, 0 closed.")
+
+
+def test_an_unread_tracker_shows_unknown_never_zero_bugs():
+    def unread(beads):
+        return {**beads, "read": False, "open_bugs_by_priority": {"P0": 0, "P1": 0, "P2": 0, "P3": 0}}
+
+    page = _overview.build(Beads(unread, ["beads: the tracker refused (list --status, exit 1)"]), SmSettings(), NOW)
+    bugs = slide(page, "quality", "Bugs")
+    assert (bugs.value, bugs.state) == ("unknown", "unknown")
+    assert [m.label for m in bugs.meters] == ["Releases accepted"]  # no P0 to P3 bars of 0
+    assert "the tracker refused" in bugs.lines[0]
+    assert "wrong 0" in bugs.lines[0]
+    assert slide(page, "quality", "Bug history").state == "unknown"
+    # an sm before contract 2 says it only in `unknown`
+    page = _overview.build(Beads(lambda beads: beads, ["beads: the tracker refused"]), SmSettings(), NOW)
+    assert slide(page, "quality", "Bugs").value == "unknown"
+
+
+def test_read_false_alone_makes_the_bugs_and_the_tickets_closed_unknown():
+    def unread(beads):
+        return {**beads, "read": False}
+
+    page = _overview.build(Beads(unread), SmSettings(), NOW)  # no `beads: ` line in `unknown`: `read` alone decides
+    for name in ("Bugs", "Bug history", "Tickets closed"):
+        shown = slide(page, "quality", name)
+        assert (shown.value, shown.state) == ("unknown", "unknown"), name
+    assert "not read" in slide(page, "quality", "Tickets closed").lines[0]

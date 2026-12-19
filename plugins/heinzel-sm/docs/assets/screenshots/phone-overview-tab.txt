@@ -181,12 +181,12 @@ Quality Bugs
 30 d
 90 d
 
-10 open bugs
+9 bugs not closed
 
 P0
 1
 P1
-3
+2
 P2
 4
 P3
@@ -194,21 +194,23 @@ P3
 Releases accepted
 2 of 3
 
-Bars: the open bugs by priority.
+Open 6, in progress 3, from the beads tracker.
 
-9 open bugs, +0 in 7 days
+Bars: the bugs not closed now, by priority; the same in every range. In the last 7 d: 8 bugs opened, 3 closed.
+
+9 bugs not closed, +0 in 7 days
 
 01-09
 01-15
 
-Thu 15 Jan: P0 1, P1 2, P2 4, P3 2 (9 open bugs)
+Thu 15 Jan: P0 1, P1 2, P2 4, P3 2 (9 not closed)
 
 ■ P0
 ■ P1
 ■ P2
 ■ P3
 
-Open bugs per priority, one bar per day, P0 at the bottom. rebuilt from the tracker's created and closed times
+Bugs not closed at the end of each day, by priority, P0 at the bottom. rebuilt from the tracker's created and closed times
 
 2 of 3 releases accepted
 

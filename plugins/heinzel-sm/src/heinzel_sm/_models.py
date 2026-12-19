@@ -96,6 +96,25 @@ class Stage(_Frozen):
     end: str = ""
 
 
+class Candidate(_Frozen):
+    """One release candidate that is not yet fully done: where it stands and what comes next."""
+
+    version: str
+    stage: str = Field(description="cut, release PR CI, tail running or accepted.")
+    elapsed_minutes: float | None = Field(default=None, description="Since its cut; None when sm names no start.")
+    testflight: str = Field(default="", description="Its TestFlight state in words; empty when sm says nothing.")
+    next_stage: str = Field(default="", description="The next stage, in words.")
+    eta_minutes: float | None = Field(default=None, description="Minutes to the next stage from a median; None: none.")
+    median_minutes: float | None = Field(default=None, description="The median that ETA came from; None: no sample.")
+
+
+class RcRate(_Frozen):
+    """Metric 5b: release candidates published in the last 24 hours against the target."""
+
+    count: float
+    target: float | None = None
+
+
 class Releases(_Frozen):
     """Where Core's releases stand: the release in flight and the last published, accepted and live versions."""
 
@@ -116,6 +135,10 @@ class Releases(_Frozen):
     published: str | None = None
     accepted: str | None = None
     live: str | None = None
+    candidates: list[Candidate] = Field(
+        default_factory=list[Candidate], description="Release candidates newer than the newest final, not yet done."
+    )
+    rc_rate: RcRate | None = None
     unproven: str | None = Field(
         default=None, description="The version running on the Mini when it has no recorded health proof; never `live`."
     )
@@ -135,6 +158,7 @@ class QueueItem(_Frozen):
     number: int | None = None
     title: str = ""
     url: str = ""
+    idle_days: int | None = Field(default=None, description="Whole days since it entered the queue, when sm says when.")
 
 
 class MainCi(_Frozen):
@@ -203,6 +227,7 @@ class Queue(_Frozen):
     items: list[QueueItem] = Field(default_factory=list[QueueItem])
     main: MainCi | None = None
     freeze: bool = False
+    freeze_note: str = Field(default="", description="sm's words on who holds the merge freeze and since when.")
     verdict: str = ""
     advice: list[str] = Field(default_factory=list[str], description="The main-red advice, when there is one.")
     eta: QueueEta | None = None
@@ -529,6 +554,10 @@ class Activity(_Frozen):
     repos: list[RepoActivity] = Field(default_factory=list[RepoActivity])
     open_prs: list[PrRow] = Field(default_factory=list[PrRow])
     trend: list[TrendDay] = Field(default_factory=list[TrendDay])
+    tickets_unknown: str | None = Field(
+        default=None,
+        description="Why sm could not read the ticket tracker; set, every ticket figure is unknown, never 0.",
+    )
 
 
 # The Overview page: what the owner can use, three numbers, the delivery matrix and the runner squares

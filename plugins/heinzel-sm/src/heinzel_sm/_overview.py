@@ -161,6 +161,8 @@ def _verdict(releases: Reading, why: Reading, queue: Reading, main: Answer, now:
     if headline == "unknown":
         following = f"Release state unknown: {why.why_not}."
         tone = "warn"
+    elif headline == "none in flight" and (cut := str(releases.data.get("candidate") or "") if releases.usable else ""):
+        following = f"Core {cut} release candidate in flight."
     elif headline == "none in flight":
         clause = queue_words(queue)
         following = f"No release in flight{f'; {clause}' if clause else ''}."
