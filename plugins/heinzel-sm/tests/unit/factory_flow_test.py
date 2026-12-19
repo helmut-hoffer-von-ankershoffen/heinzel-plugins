@@ -206,7 +206,7 @@ def test_partial_history_older_than_the_last_day_can_still_prove_the_last_day():
     assert build(tickets=data, releases={}).releases.count == 1
 
 
-def test_an_assignment_without_a_tree_and_unparseable_routes_are_not_invented():
+def test_an_assignment_without_a_tree_and_invalid_routes_are_not_invented():
     work = {"building": [{"bead": BEAD, "phase": "review", "assignee": "a-person"}]}
     flow = build(work=work, agents={"rows": ["| too | short |"]})
     assert flow.beads.items[0].agent == ""
