@@ -221,3 +221,13 @@ def test_an_assignment_without_a_tree_and_unparseable_routes_are_not_invented():
 def test_preprojected_routes_still_require_a_matching_bead():
     data = _flow_wire.project(_flow_wire.AGENTS, {"rows": ["| ex-4m8 | - builder | /root/build | model |"]})
     assert build(work=WORK, agents=data).agents.count == 1
+
+
+@pytest.mark.parametrize(
+    "label", ["Bearer", "myPassword", "GHP_sample", "github_pat_sample", "xoxb-demo", "sk-demo", "A" * 40]
+)
+def test_sensitive_labels_are_rejected_even_when_they_fit_the_name_format(label):
+    from heinzel_sm._flow_wire import safe
+
+    assert safe(label) == ""
+    assert safe("A" * 39) == "A" * 39

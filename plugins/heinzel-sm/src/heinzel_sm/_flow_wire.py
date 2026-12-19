@@ -12,7 +12,8 @@ WORK = ("work", "stats", "--by", "worktree")
 AGENTS = ("work", "agents", "list")
 REPORTS = (WORK, AGENTS)
 
-_SECRET = re.compile(r"(?i)gh[pousr]_|github_pat_|sk-|xox[baprs]-|bearer|password|token[ =:]|[a-z0-9]{40,}")
+_SECRET = re.compile(r"(?i)gh[pousr]_|github_pat_|sk-|xox[baprs]-|bearer|password|token[ =:]")
+_OPAQUE_ID = re.compile(r"[a-z0-9]{40,}", re.IGNORECASE)
 _NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}")
 _REPO = re.compile(r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+")
 _AGENT = re.compile(r"(?:/root(?:/[a-zA-Z0-9_-]+)*|[a-zA-Z0-9][a-zA-Z0-9_-]{0,47})")
@@ -26,7 +27,13 @@ _TITLE = re.compile(r"[\w #.,:()+-]{1,110}")
 
 def safe(value: object, pattern: re.Pattern[str] = _NAME) -> str:
     """One bounded identifier or label. Never coerce containers or return a partial match."""
-    if not isinstance(value, str) or len(value) > _MAX_LABEL or ".." in value or _SECRET.search(value):
+    if (
+        not isinstance(value, str)
+        or len(value) > _MAX_LABEL
+        or ".." in value
+        or _SECRET.search(value)
+        or _OPAQUE_ID.search(value)
+    ):
         return ""
     return value if pattern.fullmatch(value) else ""
 
