@@ -24,11 +24,11 @@ def _unread(issue: object) -> bool:
 def observations(activity: Reading, end: datetime) -> tuple[dict[str, datetime], datetime | None]:
     """Unique Core publications and the first boundary with complete coverage, shared by both views."""
     data = activity.data if activity.usable else {}
-    rows = data.get("releases")
-    known = isinstance(rows, list) and not any(_unread(issue) for issue in list_of(data.get("unknown")))
+    rows = list_of(data.get("releases"))
+    known = isinstance(data.get("releases"), list) and not any(_unread(issue) for issue in list_of(data.get("unknown")))
     cut = any(short_repo(str(repo)) == "Core" for repo in list_of(data.get("releases_cut")))
     seen: dict[str, datetime] = {}
-    for row in map(dict_of, list_of(rows)):
+    for row in map(dict_of, rows):
         if short_repo(str(row.get("repo"))) != "Core":
             continue
         tag = str(row.get("tag"))
@@ -81,7 +81,8 @@ def _bugs(activity: Reading) -> FactoryTrend:
     for row in map(dict_of, history):
         counts = [row.get(f"P{i}") for i in range(4)]
         day = str(row.get("date"))
-        by_day[day] = sum(counts) if all(type(n) is int and n >= 0 for n in counts) else None
+        verified = [n for n in counts if type(n) is int and n >= 0]
+        by_day[day] = sum(verified) if len(verified) == len(counts) else None
     today = activity.answer.read_at.date()
     days = [(today - timedelta(days=i)).isoformat() for i in reversed(range(14))]
     return FactoryTrend(

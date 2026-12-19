@@ -322,10 +322,10 @@ def _line(text: str, tone: Tone = "neutral") -> DetailLine:
 def health_item(value: ControlPlane) -> StatusItem:
     """Health, driver, queue and release in one footer item that opens the Steuermaschine page."""
     wrong = [part for part in value.parts if part.tone in {"warn", "bad"}]
-    tones = {part.label: part.tone for part in value.parts}
+    tones: dict[str, Tone] = {part.label: part.tone for part in value.parts}
     queue = _line(f"Queue: {value.queue}", tones.get("Merge queue", "neutral"))
     release = _line(f"Release: {value.release}", tones.get("Release", "neutral"))
-    runners = []
+    runners: list[DetailLine] = []
     for state, reason in (("bad", "unreachable"), ("warn", "check availability or image")):
         hosts = [
             part.label.removeprefix("Runner ")
