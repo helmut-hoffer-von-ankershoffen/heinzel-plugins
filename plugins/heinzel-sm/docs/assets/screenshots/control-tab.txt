@@ -33,7 +33,7 @@ pro
 2 of 2
 air
 2 of 2
-ssh unreachable; 0 can take jobs
+supervisor down; 0 can take jobs
 
 2 of 6 offered VMs can take jobs now.
 
@@ -53,7 +53,7 @@ Runner pro
 ● busy ›
 image hz-golden-v7
 Runner air
-■ ssh unreachable ›
+■ offline ›
 v0.9.98
 Updates are off here, off
 0

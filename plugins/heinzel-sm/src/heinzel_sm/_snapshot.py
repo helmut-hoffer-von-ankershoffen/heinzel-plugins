@@ -122,6 +122,9 @@ class Snapshots:
         except (ValueError, KeyError, TypeError):
             return None, Problem(kind="failed", message=f"The snapshot of sm {' '.join(args)} is unreadable."), now
         if document.get("exit_code") == 0 and isinstance(document.get("data"), dict):
+            if document.get("last_error") and tuple(args) == ("status", "--runners"):
+                # Keep the last sample and its timestamp without leaking the failed command's diagnostic.
+                return {**document["data"], "_refresh_failed": True}, None, at
             return document["data"], None, at
         try:
             problem = Problem.model_validate(document["problem"])

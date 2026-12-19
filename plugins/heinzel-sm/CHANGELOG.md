@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+Today and Runners now include release jobs alongside shared and CI jobs. Incomplete GitHub reads and
+unreachable host probes show as unknown. The footer distinguishes unconfirmed Mac status from an outage.
+A shared merge freeze no longer implies an incident when SM cannot identify its owner.
+
 ## 0.5.0
 
 Follow work from beads to releases on Overview. Inspect assignments and recorded links, compare hourly Core

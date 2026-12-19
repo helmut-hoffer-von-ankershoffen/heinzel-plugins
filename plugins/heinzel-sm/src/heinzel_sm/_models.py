@@ -38,7 +38,7 @@ class SmSettings(ModuleSettings):
         default="heinzel-mac",
         min_length=1,
         max_length=40,
-        description="The self-hosted runner label whose running jobs the Runners page lists.",
+        description="Base runner label. Includes the corresponding -ci and -release job labels.",
     )
     read_from: Literal["auto", "snapshots", "sm"] = Field(
         default="auto",
@@ -273,9 +273,14 @@ class Runners(_Frozen):
     stale_minutes: int = Field(default=5, description="After how many minutes these facts count as stale.")
     read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
     problem: Problem | None = None
-    label: str = Field(default="heinzel-mac", description="The runner label whose jobs `jobs_now` lists.")
+    label: str = Field(default="heinzel-mac", description="Base label of the selected runner family.")
     runners: list[Runner] = Field(default_factory=list[Runner])
-    jobs_now: list[Job] = Field(default_factory=list[Job], description="Jobs running now on `label`.")
+    registrations_complete: bool = Field(default=True, description="Runner registration and busy data was read.")
+    jobs_complete: bool = Field(default=True, description="Running jobs were read without a reported gap.")
+    history_complete: bool = Field(default=True, description="The 24-hour job totals were read without a reported gap.")
+    jobs_now: list[Job] = Field(
+        default_factory=list[Job], description="Observed jobs on the base, CI and release labels."
+    )
     jobs_total: int = 0
     jobs_succeeded: int = 0
     jobs_failed: int = 0
@@ -468,6 +473,17 @@ class Host(_Loose):
     vm_mem_gb: float | None = None
     history: list[HostPoint] = Field(default_factory=list[HostPoint])
     usage: HostUsage | None = None
+
+
+def runner_host(host: Host) -> Host:
+    """Keep only configuration and verified availability when a host cannot run VMs."""
+    if host.error:
+        return Host(name=host.name, roles=host.roles, slots=host.slots, error="Host probe failed")
+    if host.supervisor == "down" or host.availability == "offline":
+        return Host(
+            name=host.name, roles=host.roles, slots=host.slots, supervisor=host.supervisor, availability="offline"
+        )
+    return host
 
 
 class Wait(_Loose):

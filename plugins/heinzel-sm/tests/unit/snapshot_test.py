@@ -279,3 +279,16 @@ def test_a_mac_that_reads_another_mac_runs_no_round(settings):
 def test_a_host_that_ssh_would_read_as_an_option_is_refused():
     with pytest.raises(ValueError, match="snapshot_host"):
         SmSettings(snapshot_host="-oProxyCommand=x")
+
+
+def test_failed_runner_refresh_keeps_the_sample_time_but_marks_the_counts_unknown(settings):
+    folder = _snapshot.directory(settings)
+    args = ("status", "--runners")
+    data = {"runners": [], "jobs_now": [], "hosts": [{"name": "mini", "slots": 2}], "this_host": {"driver": "mini"}}
+    _snapshot.save(folder, args, data, None, NOW)
+    _snapshot.save(folder, args, None, Problem(kind="busy", message="private"), NOW + timedelta(minutes=1))
+    value = runners(SmClient(settings, run=FakeRun(), background=False, snapshots=local(settings)), "heinzel-mac")
+    assert value.read_at == NOW
+    assert not value.registrations_complete
+    assert not value.jobs_complete
+    assert "private" not in value.model_dump_json()

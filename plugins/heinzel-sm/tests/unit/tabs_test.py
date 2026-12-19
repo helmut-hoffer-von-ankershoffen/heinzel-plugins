@@ -151,19 +151,22 @@ def test_the_runners_tab_shows_each_mac_its_availability_waits_and_the_speed_gai
     hosts = page.sections[0]
     assert hosts.title == "Hosts"
     assert [(r.label, r.value, r.tone) for r in hosts.rows] == [
-        ("mini", "gated", "warn"), ("pro", "busy 2/2", "neutral"), ("air", "offline", "bad")]  # fmt: skip
+        ("mini", "gated", "warn"), ("pro", "busy 2/2", "neutral"), ("air", "status unknown", "warn")]  # fmt: skip
     assert (
         hosts.rows[0].detail
         == "CI runner, release runner \u00b7 0 of 2 VMs up \u00b7 212 GB free \u00b7 memory: 6 GB free, needs 12"
     )
-    assert hosts.rows[2].detail == "CI runner \u00b7 ssh unreachable"
-    assert any(section.title == "Running now on heinzel-mac and heinzel-mac-ci" for section in page.sections)
+    assert hosts.rows[2].detail == "Host probe failed; capacity unknown"
+    assert any(
+        section.title == "GitHub jobs on heinzel-mac, heinzel-mac-ci and heinzel-mac-release"
+        for section in page.sections
+    )
     assert [job.label for job in value.jobs_now].count("heinzel-mac-ci") == 1
     speed = next(section for section in page.sections if section.title.startswith("Speed")).rows
     assert speed[0].value == "21.7x faster (18 s vs 6 min)"
     waits = next(section for section in page.sections if section.title == "Waiting for a runner").rows
     assert [row.label for row in waits] == [
-        "Hosted macOS now",
+        "Hosted macOS",
         "All hosted jobs, 7 days",
         "All self-hosted jobs, 7 days",
     ]

@@ -42,7 +42,7 @@ CI runners
 
 2 of 3 online
 
-1 busy · 2 jobs on heinzel-mac now · just now
+1 busy · 2 GitHub jobs · heinzel-mac family · just now
 
 Last 24 h
 41 jobs

@@ -325,16 +325,24 @@ def health_item(value: ControlPlane) -> StatusItem:
     tones: dict[str, Tone] = {part.label: part.tone for part in value.parts}
     queue = _line(f"Queue: {value.queue}", tones.get("Merge queue", "neutral"))
     release = _line(f"Release: {value.release}", tones.get("Release", "neutral"))
-    runners: list[DetailLine] = []
-    for state, reason in (("bad", "unreachable"), ("warn", "check availability or image")):
-        hosts = [
-            part.label.removeprefix("Runner ")
-            for part in wrong
-            if part.label.startswith("Runner ") and part.tone == state
-        ]
-        if hosts:
-            summary = f"Runner hosts · {reason} ({len(hosts)}) · {', '.join(hosts)}"
-            runners.append(_line(summary, "bad" if state == "bad" else "warn"))
+    runner_groups: dict[str, list[str]] = {
+        "offline": [],
+        _control.HOST_PROBE_UNKNOWN: [],
+        "check availability or image": [],
+    }
+    for part in wrong:
+        if part.label.startswith("Runner "):
+            reason = "check availability or image"
+            if part.tone == "bad":
+                reason = "offline"
+            elif part.value == _control.HOST_PROBE_UNKNOWN:
+                reason = _control.HOST_PROBE_UNKNOWN
+            runner_groups[reason].append(part.label.removeprefix("Runner "))
+    runners = [
+        _line(f"Runner hosts · {reason} ({len(hosts)}) · {', '.join(hosts)}", "bad" if reason == "offline" else "warn")
+        for reason, hosts in runner_groups.items()
+        if hosts
+    ]
     lines = [
         *([queue, release] if queue.tone in {"warn", "bad"} else [release, queue]),
         *(_line(f"{part.label}: {part.value}", part.tone) for part in wrong if part.label == "Readings"),

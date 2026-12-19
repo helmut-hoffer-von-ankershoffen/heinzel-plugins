@@ -53,7 +53,9 @@ from heinzel_sm._models import (
     host_image,
     image_note,
     newest_image,
+    runner_host,
 )
+from heinzel_sm._read import runner_gaps
 from heinzel_sm._sm import Answer, SmClient
 
 NOT_RECORDED = "live version not recorded on this Mac"
@@ -71,6 +73,9 @@ IN_FLIGHT = {"ready": "ready", "pending": "in CI"}
 
 def plain_blocker(blocker: str, main_green: bool) -> str:
     """Sm's blocker in words; a held queue beside a green main says both, so neither reads as wrong."""
+    # The unscoped legacy freeze file is shared by incident holds and normal release cuts.
+    if blocker == "merge freeze (incident)":
+        return "merge freeze (owner unconfirmed)"
     found = re.fullmatch(r"main red: pinned failure run (\d+)", blocker)
     if not found:
         return blocker
@@ -541,9 +546,23 @@ def load_line(usage: HostUsage | None) -> str:
 
 
 def _host_squares(host: Host, latest: str) -> HostSquares:
+    role = " · ".join(
+        "CI" if role == "runner-ci" else "release" if role == "runner-release" else role for role in host.roles
+    )
+    if host.error or host.availability == "offline":
+        word = "status unknown" if host.error else "offline"
+        reason = "Supervisor down" if host.supervisor == "down" else ""
+        return HostSquares(
+            name=host.name,
+            role=role,
+            word=word,
+            tone="warn" if host.error else "bad",
+            reason="Host probe failed; capacity unknown" if host.error else reason,
+            sizes="unknown",
+            summary=f"{host.name}: {word}",
+        )
     slots = max(host.slots or 0, len(host.vms))
-    offline = host.availability == "offline" or bool(host.error)
-    tone: Tone = "bad" if offline else "warn" if host.availability == "gated" else "ok"
+    tone: Tone = "warn" if host.availability == "gated" else "ok"
     cores_row = _cores(host, slots)
     memory_row, memory_total = _memory(host, slots)
     busy = sum(box.squares for box in cores_row if box.state == "busy")
@@ -557,12 +576,10 @@ def _host_squares(host: Host, latest: str) -> HostSquares:
         summary += f", {image}"
     return HostSquares(
         name=host.name,
-        role=" · ".join(
-            "CI" if role == "runner-ci" else "release" if role == "runner-release" else role for role in host.roles
-        ),
+        role=role,
         word=host.availability or "unknown",
         tone=tone,
-        reason="; ".join(_reasons(host)) or host.error,
+        reason="; ".join(_reasons(host)),
         cores=cores_row,
         memory=memory_row,
         memory_total=memory_total,
@@ -581,8 +598,9 @@ def _host_squares(host: Host, latest: str) -> HostSquares:
 
 def glance(hosts: list[Host], named: str) -> RunnersGlance:
     """Every host as squares and bars, in its own reported sizes."""
-    latest = newest_image(hosts, named)
-    drawn = [_host_squares(host, latest) for host in hosts]
+    projected = [runner_host(host) for host in hosts]
+    latest = newest_image(projected, named)
+    drawn = [_host_squares(host, latest) for host in projected]
     hinted = next((index for index, host in enumerate(drawn) if host.hint), None)
     drawn = [
         host.model_copy(update={"hint": ""}) if host.hint and index != hinted else host
@@ -603,13 +621,14 @@ def glance(hosts: list[Host], named: str) -> RunnersGlance:
     )
     caption = "Squares and bars show what VMs reserve, not measured load. Sizes are read from each host."
     if drawn and not total:
-        caption += " This sm does not report them yet."
+        caption += " Host sizes are unavailable."
     return RunnersGlance(line=line, caption=caption, hosts=drawn)
 
 
 def _runners(runners: Reading) -> RunnersGlance:
     if not runners.usable:
-        return RunnersGlance(line=f"Runners unknown: {runners.why_not}.", state="unknown")
+        reason = "the last refresh failed" if runners.data.get("_refresh_failed") is True else runners.why_not
+        return RunnersGlance(line=f"Runners unknown: {reason}.", state="unknown")
     raw = [dict_of(item) for item in list_of(runners.data.get("hosts"))] or (
         [dict_of(runners.data["host"])] if runners.data.get("host") else []
     )
@@ -656,6 +675,8 @@ def read_sources(
     queue = Reading("Queue", "sm queue list", got[("queue", "list")], now, fresh)
     tickets = Reading("Tickets and PRs", "sm status --activity", got[("status", "--activity")], now, slow)
     runners = Reading("Runners", "sm status --runners", got[("status", "--runners")], now, fresh)
+    if runners.usable and runners.data.get("_refresh_failed") is True:
+        runners.source = runners.source.model_copy(update={"state": "stale", "problem": "The last refresh failed."})
     return releases, why, queue, tickets, runners
 
 
@@ -686,7 +707,7 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
             update={"value": f"{candidate} in flight", "detail": "The release stage has not been reported yet."}
         )
     waits: dict[str, Wait] = {}
-    if runners.usable:
+    if runners.usable and not runner_gaps(runners.data)[1]:
         for location in ("hosted", "self_hosted"):
             row = dict_of(dict_of(runners.data.get("waits")).get(location))
             if row:

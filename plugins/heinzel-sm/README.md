@@ -150,7 +150,7 @@ Under launchd hz's PATH is short: the plugin also looks in `~/.local/bin`, `/opt
 | `sm.snapshot_dir` | `~/Library/Caches/heinzel-sm` | Where the producer writes |
 | `sm.snapshot_host` | empty | SSH name of the Mac whose snapshots this Mac reads (same `snapshot_dir`); empty: its own |
 | `sm.stale_minutes` | `15` | After how many minutes a card says its facts are stale |
-| `sm.runner_label` | `heinzel-mac` | The self-hosted runner label whose running jobs the Runners tab lists, together with `LABEL-ci` (`heinzel-mac-ci`) |
+| `sm.runner_label` | `heinzel-mac` | The self-hosted runner label whose running jobs the Runners tab lists, together with `LABEL-ci` and `LABEL-release`. Counts cover the sampled repository. Jobs labelled only for a host are outside this family. |
 | `sm.cache_seconds` | `300` | How long one `sm` answer is reused |
 | `sm.stats_cache_seconds` | `600` | How long the activity statistics are reused |
 
