@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.10
+
+The snapshot agent now starts Python with `-B` so its imports leave the tool directory unchanged while Heinzel
+verifies an update. If the agent is already installed, run `hz sm producer-install` once to refresh its launch command.
+
 ## 0.4.9
 
 Each Mac's chart on the Runners page shows the Mac itself on the same time axis: a line for its CPU busy (0 to 100 %)

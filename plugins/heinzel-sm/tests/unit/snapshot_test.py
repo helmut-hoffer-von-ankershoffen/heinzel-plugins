@@ -3,6 +3,7 @@
 import json
 import plistlib
 import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -137,7 +138,9 @@ def test_install_loads_the_agent_into_the_session_and_remove_unloads_it(tmp_path
         return subprocess.CompletedProcess(command, 0, "", "")
 
     path = _snapshot.install(settings, run=run, home=tmp_path)
-    assert plistlib.loads(path.read_bytes())["Label"] == _snapshot.LABEL
+    plist = plistlib.loads(path.read_bytes())
+    assert plist["Label"] == _snapshot.LABEL
+    assert plist["ProgramArguments"] == [sys.executable, "-B", "-m", "heinzel", "sm", "snapshot"]
     assert calls == [["/bin/launchctl", "bootout"], ["/bin/launchctl", "bootstrap"]]
     assert _snapshot.remove(run=run, home=tmp_path)
     assert not path.exists()

@@ -186,7 +186,8 @@ def agent(settings: SmSettings, program: Sequence[str] | None = None) -> dict[st
     folder = directory(settings)
     return {
         "Label": LABEL,
-        "ProgramArguments": list(program or [sys.executable, "-m", "heinzel", "sm", "snapshot"]),
+        # Imports must not write bytecode while the updater is verifying the same tool.
+        "ProgramArguments": list(program or [sys.executable, "-B", "-m", "heinzel", "sm", "snapshot"]),
         "StartInterval": INTERVAL_SECONDS,
         "RunAtLoad": True,
         "WatchPaths": [str(folder / REFRESH)],
