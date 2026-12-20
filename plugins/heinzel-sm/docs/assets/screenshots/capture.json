@@ -4,11 +4,11 @@
   "core_version": "0.9.98",
   "inputs_sha256": "b2b33ad148c2a8ac2a06b97e77953a8932ce03d0f2fa8da736c46eaec876d8a7",
   "images": {
-    "docs/assets/screenshots/overview-tab.png": "86e2cab086684269c0e27fcb23111aa36d65645d203c119db0b19b37525b48ee",
+    "docs/assets/screenshots/overview-tab.png": "8ecf4f63b99f29d48cb20ddca9273edb4332f5a00873625c5e1ebc76b5fac073",
     "docs/assets/screenshots/phone-overview-tab.png": "23395eaabdcd7bcd2659027dfac43054699bcfef10133a0a0bd7a247f169f331",
     "docs/assets/screenshots/control-tab.png": "bc38af77628e1c7b31f3f9e184bd8359df6d1b8aabbb494627717eb0ec85e454",
     "docs/assets/screenshots/today-sm.png": "d404147d399c21f3efd4f8f8701a38468f5d734123185931da6273b2224e3aeb",
-    "docs/assets/screenshots/phone-today-sm.png": "f501cc0ba70cc6a3a1771659c496786f1c79fc1ee80f0bf39a036edcb9f50f06",
+    "docs/assets/screenshots/phone-today-sm.png": "afdb2f523dbf394e3a89db3f0299acd2d1500b86b8db9cf4d4d1dd560d81a63a",
     "docs/assets/screenshots/runners-tab.png": "be39d5f942b30158c7e0b0ae1cc6d43a517cfcda0c8d375bea34ebdc80948052",
     "docs/assets/screenshots/phone-runners-tab.png": "8189561d0cb1a956867bf66008f122116c1c7f5ea2c88dfa67991d0627cdb23e",
     "docs/assets/screenshots/cli-queue.png": "b04849d8765653f9f3582fe33d66e24b0e0796bf269d6e2f451cccab1243b2b4"

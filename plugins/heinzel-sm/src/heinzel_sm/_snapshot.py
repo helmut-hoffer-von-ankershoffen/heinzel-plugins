@@ -17,7 +17,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
@@ -183,7 +183,7 @@ class Snapshots:
 
 
 @contextmanager
-def producer_lock(folder: Path, *, wait: bool) -> Iterator[bool]:
+def producer_lock(folder: Path, *, wait: bool) -> Generator[bool]:
     """Keep live snapshots single-writer across CLI and launchd processes.
 
     Yields:
