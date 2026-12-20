@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.9
+
+The release notice job no longer starts a new process every minute. It runs
+as one resident job that polls once a minute inside the process, and rests five
+minutes while notices are off. An idle Mac spends about a fifth of the CPU or
+less on it; the notices themselves are unchanged.
+
 ## 0.6.8
 
 The workflow separates open tickets and PRs, assigned worktrees and the last
