@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.14
+
+The sharing browser check now follows Share into More when the footer changes size during startup.
+It checks both positions before reporting a missing button.
+
 ## 0.9.13
 
 The sharing browser check reads Heinzelmännchen pre-release versions such as 0.9.99rc1 correctly, so it expects
