@@ -274,7 +274,7 @@ def timed(flow: FactoryFlow, queue: Reading, release: PageRow, by_pr: dict[Key, 
                     "timing_detail": release.detail or "",
                 }
             )
-            if release.value.partition(",")[0] == item.id
+            if not item.timing_detail and release.value.partition(",")[0] == item.id
             else item
             for item in stage.items
         ]

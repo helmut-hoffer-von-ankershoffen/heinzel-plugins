@@ -41,6 +41,7 @@ from heinzel_sm import (
     _pace,
     _present,
     _rc_eta,
+    _rc_status,
     _read,
     _snapshot,
 )
@@ -101,28 +102,28 @@ class SmService:
         activity = Reading("Activity", "sm status --activity", self.client.read("status", "--activity"), stamp, budget)
         versions = _overview.recent_versions(activity.data) if activity.usable else ()
 
-        def estimate(release: Answer, why: Answer) -> _rc_eta.Forecast | None:
-            data = release.data or {}
-            if not (data.get("candidate_requested_at") or data.get("candidate_pr")):
-                return None
-            age = self.settings.stale_minutes
-            current = Reading("Releases", "sm release", release, stamp, age)
-            state = Reading("Release state", "sm why", why, stamp, age)
+        why, release = self.client.read("why"), self.client.read("release")
+        age = self.settings.stale_minutes
+        current = Reading("Releases", "sm release", release, stamp, age)
+        state = Reading("Release state", "sm why", why, stamp, age)
+        forecast = None
+        if current.usable and (current.data.get("candidate_requested_at") or current.data.get("candidate_pr")):
             stages = {v: answer for v in versions if (answer := self.client.saved("why", v))}
             history = _connections.request_history(activity, stages, current.fresh_after)
-            return _rc_eta.forecast(current, state, activity, history)
+            forecast = _rc_eta.forecast(current, state, activity, history)
 
         result = self._stale(
             _read.releases(
                 self.client,
                 metrics_since=stamp - timedelta(minutes=budget),
                 recent_versions=versions,
-                forecast=estimate,
-                as_of=stamp,
+                forecast=forecast,
+                sources=(state, current),
             )
         )
         if result.problem:
             return result
+        result = _rc_status.releases(result, current)
         pace = _pace.headline(_pace.trends(activity))
         if (
             activity.usable

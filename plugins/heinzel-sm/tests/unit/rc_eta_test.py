@@ -121,3 +121,52 @@ def test_saved_answer_does_not_run_or_refresh_a_command():
     assert client.saved("why", VERSION) is None
     with pytest.raises(ValueError, match="read-only"):
         client.saved("release", "drive", VERSION)
+
+
+def handoff(state):
+    return {
+        "version": VERSION,
+        "state": state,
+        "pr": 1390,
+        "pr_opened_at": RELEASE["candidate_pr_opened_at"],
+        "requested_at": RELEASE["candidate_requested_at"],
+        "handed_off_at": "2026-12-20T09:59:51Z",
+    }
+
+
+@pytest.mark.parametrize("state", ["tagged", "published", "accepted", "rejected"])
+def test_handoff_supersedes_a_lagging_pr_forecast_in_every_view(monkeypatch, state):
+    subject, reports = service(monkeypatch)
+    reports.release["rc_handoffs"] = [handoff(state)]
+    factory = sm.factory(subject)
+    item = next(item for item in factory.flow.rcs.items if item.id == VERSION)
+    assert item.eta is None
+    assert factory.next[0].eta is None
+    assert "09:59" in item.timing_detail
+    assert "median" not in item.timing_detail
+    current = subject.releases()
+    assert all(c.eta_minutes is None for c in current.candidates)
+    assert current.active is (state in ("tagged", "published"))
+    if state == "accepted":
+        assert current.accepted_rc == VERSION
+        assert not current.candidates
+    else:
+        expected = "tail running" if state == "published" else state
+        assert [(c.version, c.stage) for c in current.candidates] == [(VERSION, expected)]
+
+
+def test_a_handed_off_rc_stays_visible_during_overlap_and_cannot_take_the_other_eta(monkeypatch):
+    subject, reports = service(monkeypatch)
+    reports.release = {"rc_handoffs": [handoff("published")]}
+    after = subject.releases()
+    assert after.active
+    assert after.version == VERSION
+    assert after.phase == "tail running"
+    assert after.candidates[0].elapsed_from == "request"
+    reports.release.update(RELEASE, candidate="0.9.99rc16", candidate_pr=1394)
+    newest, previous = subject.releases().candidates[:2]
+    assert newest.version == "0.9.99rc16"
+    assert newest.eta_minutes == pytest.approx(36.6)
+    assert previous.version == VERSION
+    assert previous.eta_minutes is None
+    assert subject.releases().version == newest.version

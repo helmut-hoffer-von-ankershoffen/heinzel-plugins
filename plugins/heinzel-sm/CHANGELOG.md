@@ -4,7 +4,9 @@
 
 See the estimated GitHub publication time on the active RC and expand it for the recorded
 request time and sample size. The estimate uses the same matched releases as the timing chart.
-Desktop panes can now show all five stages in one row at 540 px.
+Tagged RCs stay visible through publication and acceptance. Desktop panes can show all five
+stages in one row at 540 px. The snapshot producer can now refresh agents locally every minute
+between full rounds. Run `hz sm producer-install` once to update an existing producer.
 
 ## 0.6.4
 

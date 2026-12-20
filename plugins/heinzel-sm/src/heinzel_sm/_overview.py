@@ -15,7 +15,18 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from heinzel_sm import _candidates, _connections, _flow, _flow_wire, _forecast, _metrics, _pace, _rc_eta, _read
+from heinzel_sm import (
+    _candidates,
+    _connections,
+    _flow,
+    _flow_wire,
+    _forecast,
+    _metrics,
+    _pace,
+    _rc_eta,
+    _rc_status,
+    _read,
+)
 from heinzel_sm._facts import (
     MINUTE,
     Reading,
@@ -731,6 +742,7 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
             if item.id == candidate and item.jobs:
                 detail = f"PR #{item.pr} · " + ", ".join(job.name for job in item.jobs[:3])
         next_rows[0] = next_rows[0].model_copy(update={"value": f"{candidate} in flight", "detail": detail})
+    next_rows[0] = _rc_status.next_release(next_rows[0], releases)
     waits: dict[str, Wait] = {}
     if runners.usable and not runner_gaps(runners.data)[1]:
         for location in ("hosted", "self_hosted"):
