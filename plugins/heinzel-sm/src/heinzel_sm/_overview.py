@@ -15,7 +15,18 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from heinzel_sm import _candidates, _connections, _flow, _flow_wire, _forecast, _metrics, _pace, _read
+from heinzel_sm import (
+    _candidates,
+    _connections,
+    _flow,
+    _flow_wire,
+    _forecast,
+    _metrics,
+    _pace,
+    _rc_eta,
+    _rc_status,
+    _read,
+)
 from heinzel_sm._facts import (
     MINUTE,
     Reading,
@@ -717,7 +728,11 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
     )
     ci = Reading("Main CI", "sm why main", main, now, settings.stale_minutes)
     next_rows, by_pr = _next_rows(why, queue, ci, cut, now)
-    if (
+    connections = _connections.build(flow, tickets, queue, goals, stages, work=work)
+    history = next(edge for edge in connections if edge.destination == "rcs")
+    if clock := _rc_eta.forecast(releases, why, tickets, history):
+        next_rows[0] = clock.row(now)
+    elif (
         releases.usable
         and (candidate := _flow_wire.version(releases.data.get("candidate")))
         and next_rows[0].value == "not started"
@@ -727,6 +742,7 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
             if item.id == candidate and item.jobs:
                 detail = f"PR #{item.pr} · " + ", ".join(job.name for job in item.jobs[:3])
         next_rows[0] = next_rows[0].model_copy(update={"value": f"{candidate} in flight", "detail": detail})
+    next_rows[0] = _rc_status.next_release(next_rows[0], releases)
     waits: dict[str, Wait] = {}
     if runners.usable and not runner_gaps(runners.data)[1]:
         for location in ("hosted", "self_hosted"):
@@ -740,7 +756,7 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
         runner_waits=waits,
         trends=_pace.trends(tickets),
         flow=_connections.timed(flow, queue, next_rows[0], by_pr),
-        connections=_connections.build(flow, tickets, queue, goals, stages, work=work),
+        connections=connections,
         verdict=_verdict(releases, why, queue, main, now),
         sources=[reading.source for reading in readings],
         tiles=[

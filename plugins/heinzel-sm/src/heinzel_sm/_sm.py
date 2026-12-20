@@ -42,6 +42,7 @@ READ_ONLY: frozenset[tuple[str, ...]] = frozenset(
 SLOW: frozenset[tuple[str, ...]] = frozenset({("status", "--activity"), ("status", "--metrics")})
 """Reads that cost sm GitHub searches across repositories: reused for `stats_cache_seconds`."""
 TIMEOUT_SECONDS = 180
+WORKER_TIMEOUT_SECONDS = 15
 RECALL_SECONDS = 24 * 60 * 60
 """How old a kept answer may be and still be shown while the first fresh one is read."""
 BUSY = 75
@@ -128,6 +129,7 @@ class SmClient:
         record: Callable[[tuple[str, ...], Answer], object] | None = None,
         reuse: "Snapshots | None" = None,
         recall: "Snapshots | None" = None,
+        offline: bool = False,
     ) -> None:
         """Nothing runs until a command is asked for.
 
@@ -135,6 +137,7 @@ class SmClient:
         (the producer writes it to a file); with `reuse` (the producer), a slow command whose file is still
         fresh is not run again; with `recall`, a process that just started shows the last answer on file at once
         (with its own age) and reads a fresh one behind it, instead of making the first view wait for sm.
+        For the local worker-only tick, `offline` limits the command to 15 seconds and prevents uvx package requests.
         """
         self._settings = settings
         self._snapshots = snapshots
@@ -144,9 +147,29 @@ class SmClient:
         self._run = run
         self._clock = clock
         self._background = background
+        self._offline = offline
         self._lock = threading.Lock()
         self._answers: dict[tuple[str, ...], tuple[float, Answer]] = {}
         self._running: dict[tuple[str, ...], threading.Lock] = {}
+
+    def saved(self, *args: str) -> Answer | None:
+        """Read a retained report without starting a command or scheduling a refresh.
+
+        Raises:
+            ValueError: If the requested command is outside the read-only list.
+        """
+        if not allowed(args):
+            msg = f"sm {' '.join(args)} is not a read-only command this plugin may run"
+            raise ValueError(msg)
+        if self._snapshots is not None:
+            return self._store(args)
+        with self._lock:
+            cached = self._answers.get(args)
+        if cached is not None:
+            return cached[1]
+        if self._recall is not None:
+            return Answer(*self._recall.load(args, datetime.now(UTC)))
+        return None
 
     def read(self, *args: str) -> Answer:
         """Sm's JSON answer to `args`, at most `cache_seconds` old, or a stale one while it refreshes.
@@ -232,13 +255,16 @@ class SmClient:
             return Answer(None, missing(self._settings), now)
         line = [*command, "--format", "json", *args]
         environment = dict(os.environ) | {"PATH": search_path(), "NO_COLOR": "1"}
+        timeout = WORKER_TIMEOUT_SECONDS if self._offline else TIMEOUT_SECONDS
+        if self._offline:
+            environment["UV_OFFLINE"] = "1"
         try:
             done = self._run(
                 line,
                 capture_output=True,
                 text=True,
                 check=False,
-                timeout=TIMEOUT_SECONDS,
+                timeout=timeout,
                 env=environment,
                 cwd=Path.home(),
                 stdin=subprocess.DEVNULL,
@@ -246,7 +272,7 @@ class SmClient:
         except subprocess.TimeoutExpired:
             problem = Problem(
                 kind="timeout",
-                message=f"sm {_named(args)} gave no answer within {TIMEOUT_SECONDS} s.",
+                message=f"sm {_named(args)} gave no answer within {timeout} s.",
                 fix="It is tried again at the next refresh.",
             )
             return Answer(None, problem, now)
@@ -259,7 +285,12 @@ class SmClient:
                 data = _flow_wire.project(args, data)
             return Answer(data, None, now)
         if args in _flow_wire.REPORTS:
-            return Answer(None, Problem(kind="failed", message="The sm work report is unavailable."), now)
+            problem = (
+                _busy()
+                if done.returncode == BUSY
+                else Problem(kind="failed", message="The sm work report is unavailable.")
+            )
+            return Answer(None, problem, now)
         return Answer(None, self._problem(args, done, data), now)
 
     def _problem(
@@ -280,7 +311,7 @@ class SmClient:
                 "(check with `sm self config`).",
             )
         if done.returncode == BUSY:
-            return Problem(kind="busy", message="sm is busy.", fix="It is tried again at the next refresh.")
+            return _busy()
         where = "this Mac"
         if GH_MISSING.search(said) or not shutil.which("gh", path=search_path()):
             return Problem(
@@ -315,6 +346,10 @@ class SmClient:
         except (OSError, subprocess.TimeoutExpired):
             return True  # unknown: report sm's own error rather than guess
         return done.returncode == 0
+
+
+def _busy() -> Problem:
+    return Problem(kind="busy", message="sm is busy.", fix="It is tried again at the next refresh.")
 
 
 def _document(text: str) -> dict[str, Any] | None:

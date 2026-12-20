@@ -122,6 +122,12 @@ def _publications(
     return requests, finals, delivery
 
 
+def request_history(activity: Reading, stages: dict[str, Answer], fresh_after: datetime) -> FactoryTiming:
+    """The same matched sample for the Releases view, using only already retained observations."""
+    requests, _, _ = _publications(activity, stages, fresh_after)
+    return FactoryTiming(label="RC request → GitHub", note="", **_history(requests))
+
+
 def _stats(data: dict[str, Any], key: str) -> dict[str, Any]:
     empty: dict[str, Any] = {}
     return next((m for m in map(dict_of, list_of(data.get("metrics"))) if m.get("key") == key), empty)
@@ -261,8 +267,14 @@ def timed(flow: FactoryFlow, queue: Reading, release: PageRow, by_pr: dict[Key, 
 
     def candidates(stage: FactoryStage) -> list[FactoryItem]:
         return [
-            item.model_copy(update={"eta": release.eta, "timing": "Publication"})
-            if release.eta and release.value.partition(",")[0] == item.id
+            item.model_copy(
+                update={
+                    "eta": release.eta,
+                    "timing": "Publication" if release.eta else "",
+                    "timing_detail": release.detail or "",
+                }
+            )
+            if not item.timing_detail and release.value.partition(",")[0] == item.id
             else item
             for item in stage.items
         ]

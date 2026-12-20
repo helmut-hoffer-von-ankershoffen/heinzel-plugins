@@ -9,7 +9,7 @@ from typing import Any, Literal, cast
 from pydantic import ValidationError
 
 from heinzel_sm import _candidates, _forecast
-from heinzel_sm._facts import bug_totals, proof_gap, running_version, time_of
+from heinzel_sm._facts import Reading, bug_totals, proof_gap, running_version, time_of
 from heinzel_sm._flow_wire import version as candidate_version
 from heinzel_sm._models import (
     Activity,
@@ -34,6 +34,7 @@ from heinzel_sm._models import (
     Wait,
     runner_host,
 )
+from heinzel_sm._rc_eta import Forecast
 from heinzel_sm._sm import Answer, SmClient
 
 TAIL = re.compile(r"^(?P<version>[0-9]+\.[0-9]+\.[0-9]+(?:rc[1-9][0-9]*)?) tail: (?P<state>[^,]+)")
@@ -175,9 +176,11 @@ def releases(
     *,
     metrics_since: datetime | None = None,
     recent_versions: Sequence[str] = (),
+    forecast: Forecast | None = None,
+    sources: tuple[Reading, Reading] | None = None,
 ) -> Releases:
     """The release in flight (`sm why`), the tails (`sm release`) and the newest version's stages (`sm why X.Y.Z`)."""
-    why, release = client.read("why"), client.read("release")
+    why, release = (sources[0].answer, sources[1].answer) if sources else (client.read("why"), client.read("release"))
     problem = why.problem or release.problem
     if problem is not None or why.data is None or release.data is None:
         return Releases(problem=problem, read_at=read_at(why, release))
@@ -237,7 +240,8 @@ def releases(
             why=flight,
             queue=_dict(why.data.get("queue")),
             metrics=metrics_data or {},
-            now=read_at(why, release).astimezone(),
+            now=(sources[0].observed_at if sources and forecast else read_at(why, release)).astimezone(),
+            forecast=forecast,
             metrics_at=metrics.read_at,
         ),
         accepted_rc=candidate_version(accepted_build.get("version")) or None,

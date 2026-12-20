@@ -1,13 +1,14 @@
 """Snapshots: sm's answers written to files by a producer on the Mac that drives Heinzel, read on every Mac.
 
-The producer (`hz sm snapshot`, run every five minutes by a launchd agent in the person's session, where gh can read
-the keychain) runs the read-only commands and writes each answer atomically to `<dir>/<command>.json`:
+The launchd producer wakes every minute in the person's session, where gh can read the keychain. It reads the local
+worker report between five-minute rounds. Each command's answer is written atomically to `<dir>/<command>.json`:
 `{format, generated_at, command, exit_code, data | error, problem}`. By default every Mac runs its own sm and reads its
 own files, so sm's 40 to 100 s answers never hold up a card. A bead write asks for a fresh round by touching
 `<dir>/refresh`. With `sm.snapshot_host` a Mac reads that Mac's files over SSH instead and runs no round of its own, so
 one producer serves every Mac and GitHub is asked once.
 """
 
+import fcntl
 import json
 import os
 import plistlib
@@ -16,20 +17,22 @@ import shlex
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Generator, Sequence
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from heinzel_sm._models import Problem, SmSettings
 
 FORMAT = 1
 REFRESH = "refresh"
-"""Touched after a bead write; the agent watches it and runs a round at once."""
+"""Touched after a bead write; the agent watches it and coalesces requests within a minute."""
 LABEL = "app.heinzel.sm.snapshots"
 """The launchd label of the producer agent."""
-INTERVAL_SECONDS = 300
+WORKER_SECONDS = 60
+ROUND_SECONDS = 300
 TRANSIENT = frozenset({"timeout", "busy"})
 """Problems that say nothing about the facts: the last good answer stays, with the problem recorded next to it."""
 REMOTE_SECONDS = 60
@@ -179,19 +182,65 @@ class Snapshots:
 # The producer agent
 
 
+@contextmanager
+def producer_lock(folder: Path, *, wait: bool) -> Generator[bool]:
+    """Keep live snapshots single-writer across CLI and launchd processes.
+
+    Yields:
+        Whether this process is holding the producer lock.
+    """
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / ".producer.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        yield True  # closing the file releases the lock, including on failure
+
+
+def _modified(path: Path) -> float:
+    with suppress(FileNotFoundError):
+        return path.stat().st_mtime
+    return float("-inf")
+
+
+def producer_round(folder: Path, at: datetime, *, scheduled: bool) -> Literal["full", "workers"] | None:
+    """Select and record the next attempt under the producer lock, even if a command will fail."""
+    stamp = at.timestamp()
+    full = folder / ".last-full"
+    workers = folder / ".last-workers"
+    last_full = _modified(full)
+    request = _modified(folder / REFRESH)
+    full_due = not 0 <= stamp - last_full < ROUND_SECONDS
+    requested = last_full < request <= stamp and stamp - last_full >= WORKER_SECONDS
+    mode: Literal["full", "workers"]
+    if not scheduled or full_due or requested:
+        full.touch()
+        os.utime(full, (stamp, stamp))
+        mode = "full"
+    elif 0 <= stamp - _modified(workers) < WORKER_SECONDS:
+        return None
+    else:
+        mode = "workers"
+    workers.touch()
+    os.utime(workers, (stamp, stamp))
+    return mode
+
+
 def agent_path(home: Path | None = None) -> Path:
     """Where the producer's launchd agent is written."""
     return (home or Path.home()) / "Library" / "LaunchAgents" / f"{LABEL}.plist"
 
 
 def agent(settings: SmSettings, program: Sequence[str] | None = None) -> dict[str, Any]:
-    """The launchd agent: `hz sm snapshot` every five minutes, at login, and whenever `refresh` is touched."""
+    """Wake the producer every minute, at login, and whenever `refresh` is touched."""
     folder = directory(settings)
     return {
         "Label": LABEL,
         # Imports must not write bytecode while the updater is verifying the same tool.
-        "ProgramArguments": list(program or [sys.executable, "-B", "-m", "heinzel", "sm", "snapshot"]),
-        "StartInterval": INTERVAL_SECONDS,
+        "ProgramArguments": [*(program or [sys.executable, "-B", "-m", "heinzel", "sm", "snapshot"]), "--scheduled"],
+        "StartInterval": WORKER_SECONDS,
         "RunAtLoad": True,
         "WatchPaths": [str(folder / REFRESH)],
         "ProcessType": "Background",

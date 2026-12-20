@@ -226,7 +226,9 @@ def _running_row(value: Releases) -> GraphicRow:
 
 def _card_release(value: Releases) -> tuple[str | None, str]:
     if value.active and value.version:
-        return value.version, value.phase or "In flight"
+        return value.version, {"tagged": "Awaiting publication", "tail running": "Awaiting acceptance"}.get(
+            value.phase, value.phase or "In flight"
+        )
     if value.published:
         return value.published, "Published" if "rc" in value.published else "Stable"
     if value.candidates:

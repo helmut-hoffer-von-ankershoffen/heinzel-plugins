@@ -1,16 +1,20 @@
 """Snapshots: the producer writes sm's answers to files, every Mac reads its own."""
 
 import json
+import os
 import plistlib
 import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from heinzel import CardWidget, GraphicWidget, ListEntry, ListWidget
 from sm_fakes import FakeRun
 
-from heinzel_sm import _snapshot, reads_snapshots, snapshot_round
+import heinzel_sm
+from heinzel_sm import _flow, _flow_wire, _sm, _snapshot, reads_snapshots, snapshot_round
+from heinzel_sm._facts import Reading
 from heinzel_sm._models import Page, Problem, SmSettings
 from heinzel_sm._present import age_words, aged, aged_page
 from heinzel_sm._read import queue, releases, runners
@@ -129,8 +133,8 @@ def test_the_agent_runs_a_round_every_minute_and_on_refresh(tmp_path):
     settings = SmSettings(snapshot_dir=str(tmp_path / "s"))
     plist = _snapshot.agent(settings, ["/opt/hz/python", "-m", "heinzel", "sm", "snapshot"])
     assert plist["Label"] == "app.heinzel.sm.snapshots"
-    assert plist["ProgramArguments"][-2:] == ["sm", "snapshot"]
-    assert (plist["StartInterval"], plist["RunAtLoad"]) == (300, True)
+    assert plist["ProgramArguments"][-3:] == ["sm", "snapshot", "--scheduled"]
+    assert (plist["StartInterval"], plist["RunAtLoad"]) == (60, True)
     assert plist["WatchPaths"] == [str(tmp_path / "s" / "refresh")]
 
 
@@ -145,7 +149,7 @@ def test_install_loads_the_agent_into_the_session_and_remove_unloads_it(tmp_path
     path = _snapshot.install(settings, run=run, home=tmp_path)
     plist = plistlib.loads(path.read_bytes())
     assert plist["Label"] == _snapshot.LABEL
-    assert plist["ProgramArguments"] == [sys.executable, "-B", "-m", "heinzel", "sm", "snapshot"]
+    assert plist["ProgramArguments"] == [sys.executable, "-B", "-m", "heinzel", "sm", "snapshot", "--scheduled"]
     assert calls == [["/bin/launchctl", "bootout"], ["/bin/launchctl", "bootstrap"]]
     assert _snapshot.remove(run=run, home=tmp_path)
     assert not path.exists()
@@ -241,6 +245,132 @@ def test_the_producer_runs_the_slow_statistics_only_when_their_file_is_older_tha
     run = FakeRun()
     snapshot_round(settings, run=run)
     assert ["status", "--activity"] in run.sm_calls()
+
+
+@pytest.fixture
+def producer_time(monkeypatch):
+    stamp = NOW
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return stamp.astimezone(tz)
+
+    def advance(seconds):
+        nonlocal stamp
+        stamp = NOW + timedelta(seconds=seconds)
+        return stamp
+
+    monkeypatch.setattr(heinzel_sm, "now", lambda: stamp)
+    monkeypatch.setattr(_sm, "datetime", FrozenDateTime)
+    return advance
+
+
+def test_scheduled_rounds_refresh_only_workers_between_regular_rounds(settings, producer_time):
+    regular, statistics = [], []
+    for second in range(0, 661, 60):
+        producer_time(second)
+        run = FakeRun()
+        snapshot_round(settings, scheduled=True, run=run)
+        calls = run.sm_calls()
+        assert calls.count(list(_flow_wire.AGENTS)) == 1
+        assert snapshot_round(settings, scheduled=True, run=FakeRun()) == []
+        if ["status", "--runners"] in calls:
+            regular.append(second)
+        if ["status", "--activity"] in calls:
+            assert ["status", "--metrics"] in calls
+            statistics.append(second)
+        if second % 300:
+            assert calls == [list(_flow_wire.AGENTS)]
+            assert len(run.calls) == 1
+    assert regular == [0, 300, 600]
+    assert statistics == [0, 600]
+
+
+def test_manual_round_stays_explicit_and_refresh_file_wakes_a_full_round(settings, producer_time):
+    snapshot_round(settings, scheduled=True, run=FakeRun())
+    producer_time(30)
+    manual = FakeRun()
+    snapshot_round(settings.model_copy(update={"read_from": "sm"}), run=manual)
+    assert ["why", "main"] in manual.sm_calls()
+    assert snapshot_round(settings, scheduled=True, run=FakeRun()) == []
+
+    folder = _snapshot.directory(settings)
+    request = folder / _snapshot.REFRESH
+    request.touch()
+    stamp = producer_time(91).timestamp()
+    os.utime(request, (stamp, stamp))
+    run = FakeRun()
+    snapshot_round(settings, scheduled=True, run=run)
+    assert ["why", "main"] in run.sm_calls()
+    assert snapshot_round(settings, scheduled=True, run=FakeRun()) == []
+    stamp = producer_time(100).timestamp()
+    os.utime(request, (stamp, stamp))
+    throttled = FakeRun()
+    assert snapshot_round(settings, scheduled=True, run=throttled) == []
+    assert throttled.calls == []
+    producer_time(151)
+    delayed = FakeRun()
+    snapshot_round(settings, scheduled=True, run=delayed)
+    assert ["why", "main"] in delayed.sm_calls()
+
+
+def test_a_scheduled_wake_does_not_overlap_a_live_producer(settings):
+    with _snapshot.producer_lock(_snapshot.directory(settings), wait=True) as acquired:
+        assert acquired
+        run = FakeRun()
+        assert snapshot_round(settings, scheduled=True, run=run) == []
+        assert run.calls == []
+
+
+@pytest.mark.parametrize("failure", [(75, "", ""), subprocess.TimeoutExpired("sm", 15)])
+def test_worker_failures_keep_observation_times_and_retry_on_the_next_minute(settings, producer_time, failure):
+    args = _flow_wire.AGENTS
+    first = {"agent": "Aster", "state": "running", "seen": NOW.isoformat()}
+    snapshot_round(settings, scheduled=True, run=FakeRun({args: (0, json.dumps({"agents": [first]}), "")}))
+
+    class OfflineWorker(FakeRun):
+        def __call__(self, command, **options):
+            assert options["env"]["UV_OFFLINE"] == "1"
+            assert options["cwd"] == Path.home()
+            assert options["stdin"] == subprocess.DEVNULL
+            assert options["timeout"] == 15
+            return super().__call__(command, **options)
+
+    later = producer_time(60)
+    missed = OfflineWorker({args: failure})
+    assert snapshot_round(settings, scheduled=True, run=missed) == [file_name(args)]
+    data, problem, observed = local(settings).load(args, later)
+    assert observed == NOW
+    assert data["agents"][0]["seen"] == NOW.isoformat()
+    assert problem is None
+    assert missed.sm_calls() == [list(args)]
+    assert len(missed.calls) == 1
+
+    producer_time(119)
+    assert snapshot_round(settings, scheduled=True, run=OfflineWorker()) == []
+    at = producer_time(120)
+    refreshed = first | {"seen": at.isoformat()}
+    snapshot_round(settings, scheduled=True, run=OfflineWorker({args: (0, json.dumps({"agents": [refreshed]}), "")}))
+    reader = SmClient(settings, snapshots=local(settings))
+    answer = reader.read(*args)
+    assert answer.read_at == at
+    assert answer.data["agents"][0]["seen"] == at.isoformat()
+
+    for elapsed, expected in [(599, 1), (600, None)]:
+        current = at + timedelta(seconds=elapsed)
+        report = Reading("Agents", "sm work agents list", answer, current, 15)
+        agents, _ = _flow._agents(report, set(), current, tracked=True)
+        assert agents.count == expected
+
+
+@pytest.mark.parametrize("overrides", [{"snapshot_host": "build-mac"}, {"read_from": "sm"}])
+def test_scheduled_wakes_skip_remote_and_explicit_direct_reads(settings, overrides):
+    target = settings.model_copy(update=overrides)
+    run = FakeRun()
+    assert snapshot_round(target, scheduled=True, run=run) == []
+    assert run.calls == []
+    assert not _snapshot.directory(target).exists()
 
 
 def over_ssh(settings, *answers):

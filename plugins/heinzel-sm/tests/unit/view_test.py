@@ -273,3 +273,28 @@ draw();
 assert.match(history().props["aria-valuetext"], /^rc14 .*10 min$/);
 """,
     )
+
+
+def test_current_rc_has_one_deadline_and_preserves_utc_when_switching_stage(tmp_path):
+    run_workflow(
+        tmp_path,
+        r"""
+Date.now = () => Date.parse("2026-12-20T10:00:00Z");
+const eta = "2026-12-20T10:36:33Z";
+const id = "0.9.99rc15";
+const timing_detail = "Requested 09:56 UTC · 40 min median over 4 RCs";
+page.flow = {rcs: {count: 1, items: [{id, eta, timing: "Publication", timing_detail}]}, prs: {count: 1, items: []}};
+page.next = [{label: "Core release", value: id + ", in flight", tone: "neutral", detail: timing_detail, eta}];
+draw();
+assert.equal(labelled("Upcoming"), undefined);
+assert.match(content(tree), /10:36 UTC/);
+assert.ok(!content(tree).includes(timing_detail));
+click(find((node) => node.type === "button" && content(node).includes(id)));
+assert.ok(content(tree).includes(timing_detail));
+click(find((node) => node.props["data-flow-stage"] === "prs"));
+assert.match(content(labelled("Upcoming")), /10:36 UTC/);
+Date.now = () => Date.parse("2026-12-20T10:38:00Z");
+draw();
+assert.equal(labelled("Upcoming"), undefined);
+""",
+    )

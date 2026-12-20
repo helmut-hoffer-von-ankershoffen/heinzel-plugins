@@ -861,6 +861,7 @@ class FactoryItem(_Frozen):
     queued_at: AwareDatetime | None = None
     eta: AwareDatetime | None = Field(default=None, description="Estimated next milestone, anchored to the sample.")
     timing: str = Field(default="", description="Milestone or reason an estimate is unavailable.")
+    timing_detail: str = Field(default="", description="Request time and evidence for the publication estimate.")
     jobs: list[FactoryJob] = Field(default_factory=list[FactoryJob])
     merged_prs: list[str] = Field(default_factory=list[str])
 

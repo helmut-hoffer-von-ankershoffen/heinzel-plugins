@@ -11,6 +11,7 @@ from typing import Any
 from heinzel_sm._facts import dict_of, list_of, time_of
 from heinzel_sm._flow_wire import version as candidate_version
 from heinzel_sm._models import Candidate, RcRate
+from heinzel_sm._rc_eta import Forecast
 from heinzel_sm._sm import Answer
 
 CUT = "cut"
@@ -213,6 +214,7 @@ def build(  # noqa: PLR0913 - the answers of three sm commands and the clock, by
     metrics: dict[str, Any],
     now: datetime,
     metrics_at: datetime | None = None,
+    forecast: Forecast | None = None,
 ) -> list[Candidate]:
     """The candidates newer than the newest final that are not done, newest first."""
     median = publish_median(metrics)
@@ -225,18 +227,27 @@ def build(  # noqa: PLR0913 - the answers of three sm commands and the clock, by
     newest = dict_of(dict_of(metrics.get("rc")).get("newest"))
     version = candidate_version(newest.get("version"))
     published = newest.get("published") is True
+    clock = forecast if forecast and forecast.version == cut else None
+    if clock and clock.reason == "Already published":
+        cut = ""
     if "rc" in cut and newer(cut) and not (cut == version and published):
         owner = why if not why.get("version") or why.get("version") == cut else {}
         elapsed = _number(owner.get("age_minutes"))
         if elapsed is None:
             elapsed = _since_freeze(str(queue.get("freeze_holder") or ""), cut, now)
         stage = CI if owner.get("candidate_ci") or owner.get("checks") else CUT
+        if clock:
+            elapsed = (now - clock.requested).total_seconds() / 60 if clock.requested else None
+            median = clock.median
+            if stage == CUT and release.get("candidate_pr"):
+                stage = "PR recorded"
         step, eta = _eta(stage, elapsed, median)
         found.append(
             Candidate(
                 version=cut,
                 stage=stage,
                 elapsed_minutes=elapsed,
+                elapsed_from="request" if clock else "the cut",
                 testflight=testflight(why, cut, uploaded=False),
                 next_stage=step,
                 eta_minutes=eta,

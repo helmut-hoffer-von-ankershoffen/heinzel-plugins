@@ -1,5 +1,7 @@
 """One factory overview from independently timed, read-only SM reports."""
 
+from collections import Counter, defaultdict
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -13,6 +15,57 @@ from heinzel_sm._sm import SmClient
 
 _LIMIT = 60
 _WEEK_MINUTES = 7 * 24 * 60
+_HANDOFF_LIMIT = 8
+_RC_STATES = {
+    "tagged": "tagged, awaiting publication",
+    "published": "published, awaiting acceptance",
+    "accepted": "accepted",
+    "rejected": "rejected",
+}
+_TERMINAL = frozenset({"accepted", "rejected"})
+
+
+@dataclass(frozen=True)
+class RcHandoff:
+    """A local RC handoff and its recorded release PR."""
+
+    version: str
+    state: str
+    pr: int
+    handed_off_at: datetime
+    pr_opened_at: datetime
+    requested_at: datetime | None
+
+
+def handoffs(releases: Reading) -> list[RcHandoff]:
+    """The unique local RC handoffs observed in the last day, newest first."""
+    if not releases.usable:
+        return []
+    start = releases.observed_at - timedelta(days=1)
+    found: dict[str, set[RcHandoff]] = defaultdict(set)
+    for row in map(dict_of, list_of(releases.data.get("rc_handoffs"))[:_HANDOFF_LIMIT]):
+        version = wire.version(row.get("version"))
+        state = row.get("state")
+        handed_off = time_of(wire.stamp(row.get("handed_off_at")))
+        opened = time_of(wire.stamp(row.get("pr_opened_at")))
+        pr = wire.number(row.get("pr"))
+        if (
+            "rc" not in version
+            or not isinstance(state, str)
+            or state not in _RC_STATES
+            or not pr
+            or not handed_off
+            or not opened
+            or not start <= handed_off <= releases.cutoff
+            or opened > handed_off
+        ):
+            continue
+        requested = time_of(wire.stamp(row.get("requested_at")))
+        if requested and requested > opened:
+            requested = None
+        found[version].add(RcHandoff(version, state, pr, handed_off, opened, requested))
+    unique = (next(iter(rows)) for rows in found.values() if len(rows) == 1)
+    return sorted(unique, key=lambda row: row.handed_off_at, reverse=True)
 
 
 def _stage(items: list[FactoryItem], note: str, *, known: bool = True) -> FactoryStage:
@@ -186,7 +239,11 @@ def _flight(
         return None
     if flight.get("version") != candidate:
         flight = {}
-    pr = wire.number(flight.get("pull_request"))
+    pinned = wire.number(releases.data.get("candidate_pr"))
+    reported = wire.number(flight.get("pull_request"))
+    if pinned and reported and pinned != reported:
+        return FactoryItem(id=candidate, target=candidate, state="release PR changed")
+    pr = pinned or reported
     publishers = {wire.fields(dict_of(row))["repo"] for row in list_of(tickets.data.get("releases"))}
     core = {repo for repo in publishers if repo.endswith("/heinzel")}
     match = [
@@ -199,23 +256,86 @@ def _flight(
     if running and (not pr or pr == running.pr):
         item = running.model_copy(update={"jobs": jobs})
     state = "release PR CI" if item.jobs or flight.get("candidate_ci") or flight.get("checks") else "cut"
+    if pinned and state == "cut":
+        state = "PR recorded"
     return item.model_copy(update={"id": candidate, "target": candidate, "state": state})
 
 
-def _verdict(latest: dict[str, Any], state: str) -> str:
+def _verdict(latest: dict[str, Any]) -> str:
+    if latest.get("published") is not True:
+        return ""
     if latest.get("rejected") is True:
         return "rejected"
     if latest.get("accepted") is True:
         return "accepted"
-    if latest.get("published") is True and latest.get("accepted") is False and latest.get("rejected") is False:
+    if latest.get("accepted") is False and latest.get("rejected") is False:
         return "published, awaiting acceptance"
-    return state
+    return "published"
+
+
+def _handoff_state(state: str, observed: str, releases: Reading, goals: Reading | None) -> str:
+    if observed in _TERMINAL and goals is not None:
+        if state not in _TERMINAL or goals.cutoff > releases.cutoff:
+            return observed
+        if state != observed and goals.cutoff == releases.cutoff:
+            return "published"
+    if state == "tagged" and observed.startswith("published"):
+        return _RC_STATES["published"]
+    return _RC_STATES[state]
+
+
+def _handoff_repo(handoff: RcHandoff, tickets: Reading, prs: FactoryStage, existing: FactoryItem | None) -> str:
+    if not tickets.usable:
+        return ""
+    if existing and (existing.pr not in (None, handoff.pr) or existing.state == "release PR changed"):
+        return ""
+    publishers = {wire.fields(dict_of(row))["repo"] for row in list_of(tickets.data.get("releases"))}
+    publishers = {repo for repo in publishers if repo.endswith("/heinzel")}
+    matches = [item for item in prs.items if item.pr == handoff.pr and item.repo.endswith("/heinzel")]
+    candidates = publishers or {item.repo for item in matches}
+    if len(candidates) != 1:
+        return ""
+    repo = next(iter(candidates))
+    expected = f"release/v{handoff.version}"
+    if any(item.repo == repo and item.branch not in ("", expected) for item in matches):
+        return ""
+    return repo if not existing or existing.repo in ("", repo) else ""
+
+
+def _confirmed_publication(tickets: Reading, version: str) -> bool:
+    if not tickets.usable:
+        return False
+    records = {
+        (repo, time_of(row.get("published_at")))
+        for row in map(dict_of, list_of(tickets.data.get("releases")))
+        if row.get("tag") == f"v{version}" and (repo := wire.fields(row)["repo"]).endswith("/heinzel")
+    }
+    if len(records) != 1:
+        return False
+    _, at = next(iter(records))
+    return at is not None and at <= tickets.cutoff
+
+
+def _newest_verdict(goals: Reading | None) -> tuple[str, str]:
+    if not goals or not goals.usable:
+        return "", ""
+    latest = dict_of(dict_of(goals.data.get("rc")).get("newest"))
+    version = wire.version(latest.get("version"))
+    if "tag" in latest and latest["tag"] != f"v{version}":
+        return "", ""
+    if latest.get("accepted") is True and latest.get("rejected") is True:
+        return "", ""
+    if "published_at" in latest:
+        stamp = time_of(latest.get("published_at"))
+        if stamp is None or stamp > goals.cutoff:
+            return "", ""
+    return version, _verdict(latest)
 
 
 def _versions(
-    tickets: Reading, releases: Reading, goals: Reading | None, now: datetime, flight: FactoryItem | None
+    tickets: Reading, releases: Reading, goals: Reading | None, flight: FactoryItem | None, prs: FactoryStage
 ) -> tuple[FactoryStage, FactoryStage]:
-    history, known = _history(tickets, now)
+    history, known = _history(tickets, releases.observed_at)
     rows: dict[str, FactoryItem] = {}
     finals: dict[str, FactoryItem] = {}
     if flight:
@@ -225,15 +345,41 @@ def _versions(
         group = rows if "rc" in version else finals
         repo, pr = published.get(version, ("", None))
         group.setdefault(version, FactoryItem(id=version, target=version, state="published", repo=repo, pr=pr))
-    if goals and goals.usable:
-        latest = dict_of(dict_of(goals.data.get("rc")).get("newest"))
-        version = wire.version(latest.get("version"))
-        if version in rows:
-            rows[version] = rows[version].model_copy(update={"state": _verdict(latest, rows[version].state)})
+    latest_version, verdict = _newest_verdict(goals)
+    recent = handoffs(releases)
+    claims = Counter(handoff.pr for handoff in recent)
+    active = [flight.id] if flight and flight.id in rows else []
+    for handoff in recent:
+        version = handoff.version
+        item = rows.get(version)
+        published_state = "published" if version in history and _confirmed_publication(tickets, version) else ""
+        if version == latest_version:
+            published_state = verdict or published_state
+        state = _handoff_state(handoff.state, published_state, releases, goals)
+        repo = _handoff_repo(handoff, tickets, prs, item) if claims[handoff.pr] == 1 else ""
+        if repo and any(row.id != version and row.repo == repo and row.pr == handoff.pr for row in rows.values()):
+            repo = ""
+        rows[version] = FactoryItem(
+            id=version,
+            target=version,
+            state=state,
+            repo=repo,
+            pr=handoff.pr if repo else None,
+            timing_detail=f"Handed off {handoff.handed_off_at:%H:%M UTC}",
+        )
+    if verdict and latest_version in rows and all(handoff.version != latest_version for handoff in recent):
+        item = rows[latest_version]
+        rows[latest_version] = item.model_copy(update={"state": verdict if verdict != "published" else item.state})
+    order = dict.fromkeys([*active, *(handoff.version for handoff in recent), *rows])
     measured = known and releases.usable
+    rc_note = (
+        "Core RCs in flight, handed off or published in 24 h."
+        if recent
+        else "Core RCs in flight and published in 24 h."
+    )
     return _stage(
-        list(rows.values()),
-        "Core RCs in flight and published in 24 h." if measured else "Incomplete Core candidate data.",
+        [rows[v] for v in order],
+        rc_note if measured else "Incomplete Core candidate data.",
         known=measured,
     ), _stage(
         list(finals.values()),
@@ -266,7 +412,7 @@ def build(  # noqa: PLR0913 - the overview reports and its read-only client
     beads, worktrees, active = _work(work, tickets)
     agents, subagents = _agents(routes, active, now, tracked=worktrees.count is not None)
     prs = _link.branches(_prs(tickets, queue), runners, worktrees)
-    rcs, finals = _versions(tickets, releases, goals, now, _flight(releases, why, prs, tickets, runners))
+    rcs, finals = _versions(tickets, releases, goals, _flight(releases, why, prs, tickets, runners), prs)
     return FactoryFlow(
         beads=_link.merged(beads, queue, prs),
         worktrees=worktrees,

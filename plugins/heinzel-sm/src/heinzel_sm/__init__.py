@@ -32,7 +32,19 @@ from heinzel import (
 from pydantic import JsonValue
 from rich.table import Table
 
-from heinzel_sm import _control, _flow_wire, _notices, _overview, _pace, _present, _read, _snapshot
+from heinzel_sm import (
+    _connections,
+    _control,
+    _flow_wire,
+    _notices,
+    _overview,
+    _pace,
+    _present,
+    _rc_eta,
+    _rc_status,
+    _read,
+    _snapshot,
+)
 from heinzel_sm._facts import MINUTE, Reading
 from heinzel_sm._models import (
     Activity,
@@ -88,15 +100,30 @@ class SmService:
         budget = self._stats_minutes()
         stamp = now()
         activity = Reading("Activity", "sm status --activity", self.client.read("status", "--activity"), stamp, budget)
+        versions = _overview.recent_versions(activity.data) if activity.usable else ()
+
+        why, release = self.client.read("why"), self.client.read("release")
+        age = self.settings.stale_minutes
+        current = Reading("Releases", "sm release", release, stamp, age)
+        state = Reading("Release state", "sm why", why, stamp, age)
+        forecast = None
+        if current.usable and (current.data.get("candidate_requested_at") or current.data.get("candidate_pr")):
+            stages = {v: answer for v in versions if (answer := self.client.saved("why", v))}
+            history = _connections.request_history(activity, stages, current.fresh_after)
+            forecast = _rc_eta.forecast(current, state, activity, history)
+
         result = self._stale(
             _read.releases(
                 self.client,
                 metrics_since=stamp - timedelta(minutes=budget),
-                recent_versions=_overview.recent_versions(activity.data) if activity.usable else (),
+                recent_versions=versions,
+                forecast=forecast,
+                sources=(state, current),
             )
         )
         if result.problem:
             return result
+        result = _rc_status.releases(result, current)
         pace = _pace.headline(_pace.trends(activity))
         if (
             activity.usable
@@ -153,20 +180,32 @@ def reads_snapshots(settings: SmSettings) -> bool:
     return settings.read_from == "auto" and _snapshot.agent_path().exists()
 
 
-def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run) -> list[str]:
-    """One producer round: every read-only command the cards need, run live, each answer written to its file.
+def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run, scheduled: bool = False) -> list[str]:
+    """Write a full report on demand, or refresh the reports due on this producer wake.
 
     A Mac that reads another Mac's snapshots (`snapshot_host`) runs none, even with its agent still installed.
     """
-    if settings.snapshot_host:
+    if settings.snapshot_host or (scheduled and settings.read_from == "sm"):
         return []
     folder = _snapshot.directory(settings)
+    with _snapshot.producer_lock(folder, wait=not scheduled) as acquired:
+        mode = _snapshot.producer_round(folder, now(), scheduled=scheduled) if acquired else None
+        if mode is None:
+            return []
+        return _write_snapshots(settings, folder, run=run, workers_only=mode == "workers")
+
+
+def _write_snapshots(settings: SmSettings, folder: Path, *, run: Runner, workers_only: bool) -> list[str]:
     written_files: list[str] = []
 
     def record(args: tuple[str, ...], answer: Answer) -> None:
         written_files.append(_snapshot.save(folder, args, answer.data, answer.problem, answer.read_at).name)
 
-    client = SmClient(settings, run=run, background=False, record=record, reuse=_snapshot.Snapshots(settings))
+    snapshots = _snapshot.Snapshots(settings)
+    client = SmClient(settings, run=run, background=False, record=record, reuse=snapshots, offline=workers_only)
+    if workers_only:
+        client.read(*_flow_wire.AGENTS)
+        return written_files
     reads = (
         lambda: _read.releases(client),
         lambda: _read.queue(client),
@@ -179,7 +218,7 @@ def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run) -> lis
     with ThreadPoolExecutor(max_workers=len(reads)) as pool:
         for future in [pool.submit(read) for read in reads]:
             future.result()
-    _read_release_stages(client, _snapshot.Snapshots(settings))
+    _read_release_stages(client, snapshots)
     return sorted(set(written_files))
 
 
@@ -417,17 +456,17 @@ def _aged_page(page: Page, stale_minutes: int) -> Page:
 
 
 @module.operation(read_only=False, heads={"cli"}, agents="never", audience="expert")
-def snapshot(settings: SmSettings) -> list[str]:
+def snapshot(settings: SmSettings, scheduled: bool = False) -> list[str]:
     """Run one snapshot round: the read-only sm commands, each answer written to the snapshot folder.
 
-    The producer agent runs this every five minutes; run it by hand to fill the folder at once.
+    Run by hand to fill the folder at once. The launchd agent uses `--scheduled` to refresh only reports that are due.
     """
-    return snapshot_round(settings)
+    return snapshot_round(settings, scheduled=scheduled)
 
 
 @module.operation(name="producer-install", read_only=False, heads={"cli"}, agents="never", audience="expert")
 def producer_install(settings: SmSettings) -> str:
-    """Install the snapshot producer: a launchd agent in your session that runs `hz sm snapshot` every five minutes.
+    """Install the launchd producer in your session for minute-by-minute workers and five-minute snapshots.
 
     Install it in the session where gh is signed in. One producer is enough: set `sm.snapshot_host` on the other Macs.
     """
