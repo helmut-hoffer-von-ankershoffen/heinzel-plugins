@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1
+
+Today keeps the latest accepted candidate beside stable and labels the last hour of releases.
+Queue rows show the next action on small screens. Unconfirmed checks stay neutral and a branch
+that needs updating no longer appears green. Open the queue for full titles and check details.
+
 ## 0.6.0
 
 Activity on Today and in the menu bar now shows the open PRs by state, PRs merged today

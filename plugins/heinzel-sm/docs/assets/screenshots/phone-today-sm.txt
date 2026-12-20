@@ -7,7 +7,7 @@ Activity
 
 7 open PRs
 
-3 ready · 2 need work · 1 held · 1 draft · just now
+3 ready · 2 need work · 1 held · 1 draft
 
 PRs merged today
 4
@@ -17,7 +17,7 @@ Heinzel releases
 
 v1.4.3
 
-candidate CI · 3/4 RCs · 1 Stable in 60 min · just now
+candidate CI · Last hour · 3/4 RCs · 1 stable
 
 Published
 —
@@ -30,15 +30,15 @@ Merge queue · just now
 Main CI red
 End-to-end web-3 (ubuntu-24.04), CI OK
 Core #2041
-not armed · waits until main is fixed
+Waiting for main
 Plugins #87
-not armed · checks not settled
+Waiting for CI
 5 merged in 24 h · median 48 min
 CI runners
 
 2 of 3 online
 
-1 busy · 2 GitHub jobs · just now
+1 busy · 2 GitHub jobs
 
 Last 24 h
 41 jobs
