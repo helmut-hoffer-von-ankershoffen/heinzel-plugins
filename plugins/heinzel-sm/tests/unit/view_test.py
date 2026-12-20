@@ -43,6 +43,8 @@ const all = (node, test, found = []) => {
 const slide = (name, lines) => ({name, value: name, state: "known", bars: [], meters: [], marks: [], lines});
 const tile = {key: "quality", title: "Quality", definition: "Bugs", views: [{label: "7 d",
   slides: [slide("Bugs", ["one line"]), slide("History", Array.from({length: 40}, (_, i) => `day ${i}`))]}]};
+tile.views[0].slides[0].meters.push({label: "RC", value: 41, tone: "bad", target: 30, stretch: 20,
+  text: "41 min · target 30 min"});
 const where = () => ({pathname: "/plugins/sm/activity", search: ""});
 const sdk = {abi: 1, React, PaneTitle: "h2", router: {useLocation: where, useNavigate: () => () => {}}};
 const Page = createView(sdk);
@@ -50,7 +52,10 @@ const tree = expand(Page({data: {tone: "ok", headline: "fine", sections: [], til
 const strip = all(tree, (node) => String(node.props["aria-label"]).endsWith("views, swipe or use the dots"))[0];
 for (const run of effects) run();
 const dots = all(tree, (node) => node.props["aria-label"] === "Quality views")[0];
-console.log(JSON.stringify({style: strip.props.style, dots: dots.props.style, set}));
+const row = all(strip, (node) => node.props.role === "listitem")[0];
+const track = row.children.find((part) => part.props["aria-hidden"] === "true");
+console.log(JSON.stringify({style: strip.props.style, dots: dots.props.style, set, track: track.props.style,
+  ticks: track.children.slice(1).map((mark) => mark.props.style.left)}));
 """
 
 
@@ -85,3 +90,9 @@ def test_the_card_takes_the_height_of_the_slide_in_view(tmp_path):
     assert [2, 900] in second["set"]  # swiping to the tall slide makes the card taller
     measured = render(tmp_path, [120, 900], {2: 120})
     assert measured["style"]["height"] == 120
+
+
+def test_long_target_labels_cannot_squeeze_the_plot_on_a_phone(tmp_path):
+    result = render(tmp_path, [140, 320])
+    assert result["track"]["gridColumn"] == "1 / -1"
+    assert [round(float(tick.rstrip("%"))) for tick in result["ticks"]] == [73, 49]

@@ -184,6 +184,8 @@ def _candidate_row(candidate: Candidate) -> GraphicRow:
 def _live_tone(value: Releases) -> Tone:
     if value.live is None:
         return "warn" if value.unread else "neutral"
+    if not value.running:
+        return "neutral"
     return "ok" if value.live == value.published else "warn"
 
 
@@ -207,15 +209,18 @@ def releases_widget(value: Releases) -> GraphicWidget | CardWidget:
         status = "Stable" if value.published and "rc" not in value.published else "Published"
     rate = value.pace.removeprefix("Core · ") or (f"{value.rc_rate.count:g} RCs in 24 h" if value.rc_rate else "")
     caption = " · ".join(part for part in (status, rate) if part)
+    verified = GraphicRow(
+        label="Last verified" if value.live and not value.running else "Live",
+        value=clip(_known(value, value.live), VALUE),
+        tone=_live_tone(value),
+    )
     if same:
-        versions = [GraphicRow(label="Live", value=clip(_v(value.live), VALUE), tone="ok")] if value.active else []
+        versions = [verified] if value.active else []
     else:
         versions = [
             GraphicRow(label="Published", value=clip(_known(value, value.published), VALUE)),
             GraphicRow(label="Accepted", value=clip(_v(value.accepted), VALUE)),
-            _running_row(value)
-            if value.unproven
-            else GraphicRow(label="Live", value=clip(_known(value, value.live), VALUE), tone=_live_tone(value)),
+            _running_row(value) if value.unproven else verified,
         ]
     flights = [_candidate_row(c) for c in value.candidates if not value.active or c.version != value.version]
     current = next((c for c in value.candidates if value.active and c.version == value.version), None)
@@ -327,6 +332,8 @@ def _live_row(value: Releases) -> PageRow:
         return PageRow(label="Running", value=_v(value.unproven), detail=detail, tone="warn")
     if value.live is None and not value.unread:
         return PageRow(label="Live", value="not recorded", detail="Live version not recorded on this Mac")
+    if value.live and not value.running:
+        return _version_row(value, "Last verified", value.live, "Current version not reported", "neutral")
     return _version_row(value, "Live", value.live, "Running on the Mini", _live_tone(value))
 
 
@@ -1282,7 +1289,8 @@ def aged[W: GraphicWidget | ListWidget | CardWidget](
             )
         return widget.model_copy(update={"caption": clip(caption, TEXT), "tone": "warn"})
     # Keep the snapshot age separate from "Last hour" and "today". The title has its own line.
-    label = widget.label if words == "just now" else f"{widget.label} · {words}"
+    age = words.replace(" min ago", "m ago").replace(" h ago", "h ago")
+    label = widget.label if words == "just now" else f"{widget.label} · {age}"
     return widget.model_copy(update={"label": clip(label, TEXT)})
 
 

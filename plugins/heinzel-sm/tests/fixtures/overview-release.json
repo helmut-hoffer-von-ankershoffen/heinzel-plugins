@@ -2,6 +2,7 @@
  "live": "1.4.4",
  "state": {
   "live": "1.4.4",
+  "running": "1.4.4",
   "phase": "idle"
  },
  "tail_rows": [

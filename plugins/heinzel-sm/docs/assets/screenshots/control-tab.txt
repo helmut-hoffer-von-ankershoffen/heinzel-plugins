@@ -45,7 +45,7 @@ Driver
 Merge queue
 ▲ blocked: merge freeze is on ›
 Release
-● Core 1.4.2 live; 1.4.3, candidate CI ›
+Core last verified 1.4.2; 1.4.3, candidate CI ›
 Runner mini
 ▲ gated ›
 image hz-golden-v6, behind hz-golden-v7

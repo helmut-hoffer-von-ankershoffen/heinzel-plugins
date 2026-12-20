@@ -257,15 +257,15 @@ def _goal_found(goals: Reading, key: str) -> dict[str, object]:
 
 def _lead_row(label: str, minutes: float | None, target: float, stretch: float | None, missing: str) -> Meter:
     """One lead time as a bar with its target tick and, when there is one, its stretch tick."""
-    wanted = f"target {words(target)}" + (f", stretch {words(stretch)}" if stretch is not None else "")
+    wanted = f"target {words(target)}"
     if minutes is None:
-        return Meter(label=label, value=None, text=f"{missing}; {wanted}", target=target, stretch=stretch)
+        return Meter(label=label, value=None, text=f"{missing} · {wanted}", target=target, stretch=stretch)
     met = minutes <= target
     tone: Tone = "ok" if met else "bad"
     return Meter(
         label=label,
         value=minutes,
-        text=f"{words(minutes)}, {'met' if met else 'not met'}; {wanted}",
+        text=f"{words(minutes)} · {wanted}",
         tone=tone,
         target=target,
         stretch=stretch,
@@ -294,13 +294,15 @@ def _lead_slide(goals: Reading, days: int, middle: float | None, count: int) -> 
         else f"RC {words(rc)}, {'met' if rc <= (rows[0].target or 30.0) else 'not met'}"
     )
     return Slide(
-        name="Lead times",
+        name="Targets",
         value=head,
-        lines=[
+        details=[
+            "Bars show the median time. Dark marks show the target and light marks show the stretch target.",
             (
-                "RC: request to a release signed for Mac and iOS TestFlight. Plugin: merge to the wheel on PyPI. "
-                "Release: merge to the stable release."
+                "RC runs from request to signed Mac release and TestFlight. Plugin runs from merge to PyPI. "
+                "Release runs from merge to stable publication."
             ),
+            *(f"{row.label} stretch target {words(row.stretch)}" for row in rows if row.stretch is not None),
             f"{count} merged pull requests in a release"
             if count
             else "No merged pull request of the range is in a release.",
@@ -318,7 +320,7 @@ def lead(activity: Reading, stages: dict[str, Answer], now: datetime, goals: Rea
         "of its product (Core and sm), at most 1 h. Going live on a Mac comes after the publish and is not "
         "included. sm lists the merges of the last 14 days; G1 and G2 reach back as far as sm kept their samples."
     )
-    names = ("Lead times", "Per release", "By stage", "By lane", "G1", "G2")
+    names = ("Targets", "Per release", "By stage", "By lane", "G1", "G2")
     found = published(activity) if activity.usable else []
     done, waiting = _leads(activity, found)
     stage_meters, versions = _stage_meters(stages)
