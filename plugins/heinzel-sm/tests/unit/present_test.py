@@ -88,8 +88,8 @@ def test_the_queue_card_has_one_heading_a_count_the_blocker_and_each_pull_reques
         "Plugins #87",
         "5 merged in 24 h · median 48 min",
     ]
-    assert card.items[2].detail == "not armed · waits until main is fixed"
-    assert card.items[3].detail == "not armed · checks not settled"
+    assert card.items[2].detail == "Waiting for main"
+    assert card.items[3].detail == "Waiting for CI"
     assert card.items[0].tone == "bad"
     assert card.items[1].tone == "bad"
     assert all(len(entry.detail or "") <= 80 for entry in card.items)
@@ -106,15 +106,15 @@ def test_a_pull_request_row_is_repo_number_and_a_linked_title():
         url="https://github.com/example-org/steuermaschine/pull/239",
     )
     entry = queue_widget(Queue(items=[item], main=MainCi(state="green"))).items[1]
-    assert entry.text.startswith("sm #239 Show the release candidates")
-    assert entry.detail == "waiting for CI · 3 min"
+    assert entry.text == "sm #239"
+    assert entry.detail == "Waiting for CI · 3 min"
     assert entry.effect.url == "https://github.com/example-org/steuermaschine/pull/239"
 
 
 NOTE = "state/merge-freeze since 12-18 08:47; sm release resume 0.9.99rc5 unfinished (before PyPI); it lifts the freeze"
 
 
-def test_the_freeze_names_its_release_and_the_next_merge_follows_the_first_armed_pull_request():
+def test_the_freeze_names_its_release_and_suppresses_speculative_merge_times():
     items = [
         QueueItem(key="a", state="queued", reason="waiting 3 min: checks pending: Tests", repo="o/heinzel", number=5),
         QueueItem(key="b", state="needs work", reason="merge conflicts", repo="o/heinzel", number=6, idle_days=6),
@@ -123,10 +123,9 @@ def test_the_freeze_names_its_release_and_the_next_merge_follows_the_first_armed
     eta = QueueEta(after_blockers=True, items=[{"key": "a", "minutes": 12.0}])
     card = queue_widget(Queue(items=items, freeze=True, freeze_note=NOTE, eta=eta, main=MainCi(state="green")))
     texts = [entry.text for entry in card.items]
-    assert texts[:4] == [
+    assert texts[:3] == [
         "1 queued · 1 needs work · 1 idle",
         "Merge freeze · 0.9.99rc5",
-        "Next merge in about 12 min after the blocker clears",
         "Core #5",
     ]
     assert texts[-1] == "Review PRs"
@@ -400,3 +399,38 @@ def test_runner_api_removes_failed_probe_details(fake_sm):
     assert "private" not in value.model_dump_json()
     assert value.hosts[0].busy_slots is None
     assert value.hosts[0].availability != "offline"
+
+
+def test_diverged_pr_has_one_readable_action_even_if_the_queue_marked_it_armed():
+    item = QueueItem(
+        key="1376",
+        repo="o/heinzel",
+        number=1376,
+        state="queued",
+        reason="green checks and unmerged for 84 min: branch is diverged against main",
+        title="test: cover settings and loopback hygiene in every preflight",
+    )
+    entry = queue_widget(Queue(items=[item], main=MainCi(state="green"))).items[1]
+    assert (entry.text, entry.detail, entry.tone) == ("Core #1376", "Update branch from main", "warn")
+    assert item.title in str(queue_page(Queue(items=[item], main=MainCi(state="green"))))
+
+
+def test_short_title_stays_visible_and_missing_wait_time_is_not_zero():
+    item = QueueItem(key="1", repo="o/heinzel", number=1, state="queued", title="Fix wake", reason="checks pending")
+    entry = queue_widget(Queue(items=[item], main=MainCi(state="green"))).items[1]
+    assert (entry.text, entry.detail) == ("Core #1 Fix wake", "Waiting for CI")
+
+
+@pytest.mark.parametrize(
+    ("reason", "detail", "tone"),
+    [
+        ("merge rule: #1376 (1b34e0aa): required checks not green: CI OK", "Checks not green yet", "neutral"),
+        ("waiting 10 min: GitHub mergeStateStatus UNKNOWN", "Checking merge status", "neutral"),
+        ("failing checks: Lint, contracts and types", "Fix failing checks", "bad"),
+        ("not armed: main's CI run 123 has not completed", "Waiting for main", "neutral"),
+    ],
+)
+def test_unconfirmed_is_not_failure(reason, detail, tone):
+    item = QueueItem(key="1", repo="o/heinzel", number=1, state="queued", reason=reason)
+    row = queue_widget(Queue(items=[item], main=MainCi(state="green"))).items[1]
+    assert (row.detail, row.tone) == (detail, tone)

@@ -139,6 +139,7 @@ class Releases(_Frozen):
     candidates: list[Candidate] = Field(
         default_factory=list[Candidate], description="Release candidates newer than the newest final, not yet done."
     )
+    accepted_rc: str | None = Field(default=None, description="Latest published, accepted RC newer than stable.")
     rc_rate: RcRate | None = None
     pace: str = ""
     unproven: str | None = Field(

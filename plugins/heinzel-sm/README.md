@@ -30,8 +30,8 @@ One page with seven tabs, each its own route under `/plugins/sm/`; each card's O
 
 | Card | Shows | Its tab |
 | --- | --- | --- |
-| Heinzel releases | Release phase and version, the next command or blocker, published, accepted and live | `releases`: the stages of the newest version and sm's notes |
-| Merge queue | main's CI, the main-red advice, each pull request with its state and one-line reason | `queue`: every reason in full and the verdict |
+| Heinzel releases | Release phase, last-hour publication counts, stable and the latest accepted RC | `releases`: the stages of the newest version and sm's notes |
+| Merge queue | Main CI, linked PR numbers and the next action | `queue`: full titles, reasons and the verdict |
 | Activity | Open pull requests by state, PRs merged today and open bugs, with daily trends | `activity`: per repository, a 14-day chart of merges and closed tickets, open pull requests to tap through |
 | CI runners | Runners online and busy, jobs on the runner label now, the last 24 hours, the macOS queue wait | `runners`: VMs per host, job history with durations, hosted against self-hosted waits, the 7-day speed gain |
 | — | — | `overview`: Agent factory, delivery and runners; `events`: releases that went live and failed runner jobs |

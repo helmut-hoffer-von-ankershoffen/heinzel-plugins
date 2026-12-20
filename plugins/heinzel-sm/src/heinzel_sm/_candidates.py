@@ -91,6 +91,15 @@ def _done(stage: str, flight: str) -> bool:
     return stage == ACCEPTED and flight == "in the internal group"
 
 
+def accepted_rc(metrics: dict[str, Any], final: str | None) -> str | None:
+    """Keep the latest accepted build visible after it leaves the list of active candidates."""
+    latest = dict_of(dict_of(metrics.get("rc")).get("newest"))
+    version = candidate_version(latest.get("version"))
+    if "rc" not in version or latest.get("published") is not True or latest.get("accepted") is not True:
+        return None
+    return version if final is None or version_key(version) > version_key(final) else None
+
+
 def build(  # noqa: PLR0913 - the answers of three sm commands and the clock, by name
     *,
     final: str | None,
