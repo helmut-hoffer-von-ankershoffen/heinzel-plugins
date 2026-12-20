@@ -99,12 +99,18 @@ def test_a_round_writes_every_read_and_the_cards_read_the_same_from_files(settin
     assert reader_run.sm_calls() == []  # no sm ran for any of them
 
 
-def test_a_round_reads_the_stages_of_published_releases_once(settings):
+def test_a_round_reads_the_stages_of_verified_stable_releases_once(settings):
     class Published(FakeRun):
         def __call__(self, command, **options):
             if command[-2:] == ["why", "1.3.0"]:
-                stages = [{"name": "tag and release", "end": "2026-01-02T09:00:00Z"}]
-                return subprocess.CompletedProcess(command, 0, json.dumps({"stages": stages}), "")
+                stages = [
+                    {"name": name, "result": result, "end": "2026-01-02T09:00:00Z"}
+                    for name, result in (
+                        ("tag and release", "published"), ("PyPI", "success"),
+                        ("acceptance", "success"), ("Mini follow", "LIVE-OK"),
+                    )
+                ]  # fmt: skip
+                return subprocess.CompletedProcess(command, 0, json.dumps({"version": "1.3.0", "stages": stages}), "")
             done = super().__call__(command, **options)
             if command[-2:] == ["status", "--activity"]:
                 rows = [{"repo": "example-org/heinzel", "tag": "v1.3.0", "published_at": "2026-01-02T09:00:00Z"}]

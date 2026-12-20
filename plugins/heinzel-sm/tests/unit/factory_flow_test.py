@@ -430,3 +430,57 @@ def test_factory_commands_are_specific_and_never_derived_from_untrusted_text():
     assert flow.beads.features == 50
     assert flow.beads.ready_command == "sm work list ready --format json"
     assert build(tickets={"beads": {"read": False, "open_by_kind": {"feature": 0}}}).beads.features is None
+
+
+def test_worker_reports_keep_recent_outcomes_separate_from_running_counts():
+    workers = [AGENT] + [
+        AGENT | {"agent": f"worker-{i}", "parent": "Aster", "state": state}
+        for i, state in enumerate(["done", "blocked", "running", "failed", "running"])
+    ]
+    result = build(agents={"agents": workers})
+    assert result.agents.running == 1
+    assert (result.subagents.count, result.subagents.running) == (5, 2)
+    assert [row.state for row in result.subagents.items[:2]] == ["running", "running"]
+    assert build(agents={"agents": [AGENT | {"state": "done"}]}).agents.running == 0
+    assert build(agents={"agents": [AGENT | {"seen": ""}]}).agents.running is None
+    assert build(agents={"agents": workers}, age=20).agents.running is None
+
+
+def test_stable_points_to_the_last_unambiguous_preceding_same_version_rc():
+    def row(version, minutes):
+        return {"tag": f"v{version}", "repo": REPO, "published_at": (NOW - timedelta(minutes=minutes)).isoformat()}
+
+    rows = [row("1.0.0rc1", 5), row("1.0.0rc2", 4), row("2.0.0rc1", 3), row("1.0.0", 2), row("1.0.0rc3", 1)]
+
+    def previous(**extra):
+        return build(tickets={"releases": rows} | extra, releases={}).releases.items[0].previous_rc
+
+    assert previous() == "1.0.0rc2"
+    assert not previous(unknown=["releases of Core: failed"])
+    assert not previous(releases=[*rows, row("1.0.0rc4", 4)])
+    assert not previous(releases=[*rows, row("1.0.0rc4", 3) | {"repo": "other/heinzel"}])
+
+
+def test_release_intervals_are_completed_spans_and_never_computed_by_subtracting_medians():
+    from heinzel_sm import _rc_phases
+
+    publication = {"tag": "v1.0.0rc2", "repo": REPO, "published_at": (NOW - timedelta(minutes=1)).isoformat()}
+
+    def phases(records, history):
+        tickets = {"releases": history}
+        releases = {"rc_handoffs": records}
+        flow = build(tickets=tickets, releases=releases)
+        intervals = _rc_phases.intervals(flow, report(releases), report(tickets))
+        return [(item.label, item.median_minutes) for item in intervals]
+
+    expected = [("Request → PR opened", 5), ("PR opened → tag", 13), ("Tag → GitHub", 1)]
+    assert phases([handoff()], [publication]) == expected
+    assert phases([handoff()], []) == expected[:2]
+    assert phases([handoff(requested_at="")], [publication]) == expected[1:]
+    assert phases([handoff()], [publication, publication]) == expected[:2]
+    assert (
+        phases([handoff()], [publication | {"published_at": (NOW - timedelta(minutes=3)).isoformat()}]) == expected[:2]
+    )
+    assert not phases([handoff(), handoff(version="1.0.0rc1")], [publication])
+    assert not phases([handoff(), handoff(pr=43)], [publication])
+    assert not phases([handoff(pr_opened_at=NOW.isoformat())], [publication])

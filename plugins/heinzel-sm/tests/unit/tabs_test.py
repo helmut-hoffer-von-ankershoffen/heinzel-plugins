@@ -80,7 +80,7 @@ def test_the_activity_card_and_tab(client):
     assert isinstance(card, GraphicWidget)
     assert (card.value, card.caption, card.detail) == ("7 open PRs", "3 ready · 2 need work · 1 held · 1 draft", None)
     assert [(row.label, row.value) for row in card.rows] == [
-        ("PRs merged today", "4"),
+        ("Merged today", "4"),
         ("Open bugs", "8"),
     ]
     assert card.rows[1].spark is not None

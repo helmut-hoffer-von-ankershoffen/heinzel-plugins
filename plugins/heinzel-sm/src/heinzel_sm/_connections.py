@@ -21,7 +21,7 @@ from heinzel_sm._models import (
 from heinzel_sm._pace import observations
 from heinzel_sm._sm import Answer
 
-_LIMIT = 24
+HISTORY_LIMIT = 24
 _MAX_EPOCH = 253402300799
 type Key = tuple[str, int]
 
@@ -45,7 +45,7 @@ def _queue_times(queue: Reading, state: str) -> dict[Key, datetime]:
     return {k: t for k, seen in times.items() if len(seen) == 1 and (t := next(iter(seen))) and t <= queue.cutoff}
 
 
-def _measure(label: str, start: datetime, end: datetime) -> FactoryMeasurement:
+def measure(label: str, start: datetime, end: datetime) -> FactoryMeasurement:
     return FactoryMeasurement(label=label, at=end, minutes=round((end - start).total_seconds() / MINUTE, 2))
 
 
@@ -62,7 +62,7 @@ def _merges(activity: Reading, queue: Reading) -> list[FactoryMeasurement]:
     for key, times in ends.items():
         end = next(iter(times))
         if len(times) == 1 and end and starts[key] <= end <= min(queue.cutoff, activity.cutoff):
-            measured.append(_measure(f"{short_repo(key[0])} #{key[1]}", starts[key], end))
+            measured.append(measure(f"{short_repo(key[0])} #{key[1]}", starts[key], end))
     return measured
 
 
@@ -74,10 +74,45 @@ def _upload(rc: dict[str, Any], published: datetime, cutoff: datetime) -> dateti
     return at if at and published < at <= cutoff else None
 
 
+def matching_rc(answer: Answer | None, version: str, published: datetime, now: datetime) -> dict[str, Any]:
+    """The versioned receipt must agree with the publication's identity and time."""
+    if not answer or answer.problem or answer.read_at.tzinfo is None or not published <= answer.read_at <= now:
+        return {}
+    rc = dict_of((answer.data or {}).get("newest"))
+    if (
+        rc.get("version") != version
+        or ("tag" in rc and rc["tag"] != f"v{version}")
+        or time_of(rc.get("published_at")) != published
+    ):
+        return {}
+    return rc
+
+
+def complete_rc(answer: Answer, version: str, published: datetime, now: datetime) -> bool:
+    """A genuine upload and a terminal acceptance verdict let the producer reuse a receipt."""
+    rc = matching_rc(answer, version, published, now)
+    accepted, rejected = rc.get("accepted"), rc.get("rejected")
+    verdict = (accepted is True and rejected is False) or (accepted is False and rejected is True)
+    return rc.get("published") is True and verdict and _upload(rc, published, answer.read_at) is not None
+
+
+def core_versions(activity: Reading) -> dict[str, datetime]:
+    """Unambiguous Core publications, in publication order."""
+    seen, _ = observations(activity, activity.cutoff)
+    core = [r for r in map(dict_of, list_of(activity.data.get("releases"))) if short_repo(str(r.get("repo"))) == "Core"]
+    owners = {wire.fields(r)["repo"] for r in core}
+    if len(owners) != 1 or not all(owners):
+        return {}
+    counts = Counter(str(r.get("tag")) for r in core)
+    return {v: seen[v] for v in sorted(seen, key=seen.__getitem__) if counts[f"v{v}"] == 1}
+
+
 def _publications(
     activity: Reading,
     stages: dict[str, Answer],
     fresh_after: datetime,
+    *,
+    retained: dict[str, Answer] | None = None,
 ) -> tuple[list[FactoryMeasurement], list[FactoryMeasurement], FactoryTiming | None]:
     """Request, wheel delivery and promotion are independently observed for the same Core RC."""
     seen, since = observations(activity, activity.cutoff)
@@ -90,31 +125,40 @@ def _publications(
     uploads: list[FactoryMeasurement] = []
     receipts: list[datetime] = []
     latest: dict[str, datetime] = {}
+    used_retained = False
     for version, stamp in seen.items():
         base, _, suffix = version.partition("rc")
         if not suffix:
             continue
         if base in seen and stamp < seen[base]:
             latest[base] = max(latest.get(base, stamp), stamp)
-        answer = stages.get(version)
-        if not answer or answer.problem or answer.read_at < fresh_after or counts[f"v{version}"] != 1:
+        fresh = stages.get(version)
+        answer = fresh if fresh and fresh.read_at.tzinfo is not None and fresh.read_at >= fresh_after else None
+        if counts[f"v{version}"] != 1:
             continue
-        rc = dict_of((answer.data or {}).get("newest"))
-        if rc.get("version") != version or time_of(rc.get("published_at")) != stamp or stamp > answer.read_at:
+        if answer is None and retained is not None:
+            answer = retained.get(version)
+        rc = matching_rc(answer, version, stamp, activity.observed_at)
+        if answer is None or not rc:
             continue
         start = time_of(rc.get("start"))
         if rc.get("start_kind") == "request" and start and start <= stamp:
-            requests.append(_measure(version, start, stamp))
+            requests.append(measure(version, start, stamp))
         if at := _upload(rc, stamp, min(answer.read_at, activity.observed_at)):
-            uploads.append(_measure(version, stamp, at))
+            uploads.append(measure(version, stamp, at))
             receipts.append(answer.read_at)
-    finals = [_measure(v, at, seen[v]) for v, at in latest.items() if since is not None]
+            used_retained |= answer is not fresh or answer.read_at < fresh_after
+    finals = [measure(v, at, seen[v]) for v, at in latest.items() if since is not None]
     delivery = (
         FactoryTiming(
             label="GitHub → PyPI",
-            note="From GitHub publication to the recorded PyPI upload of the same RC.",
+            note=(
+                "From GitHub publication to the recorded PyPI upload of the same RC. Includes retained receipts."
+                if used_retained
+                else "From GitHub publication to the recorded PyPI upload of the same RC."
+            ),
             read_at=min(receipts),
-            **_history(uploads),
+            **history(uploads),
         )
         if uploads
         else None
@@ -125,7 +169,7 @@ def _publications(
 def request_history(activity: Reading, stages: dict[str, Answer], fresh_after: datetime) -> FactoryTiming:
     """The same matched sample for the Releases view, using only already retained observations."""
     requests, _, _ = _publications(activity, stages, fresh_after)
-    return FactoryTiming(label="RC request → GitHub", note="", **_history(requests))
+    return FactoryTiming(label="RC request → GitHub", note="", **history(requests))
 
 
 def _stats(data: dict[str, Any], key: str) -> dict[str, Any]:
@@ -153,7 +197,7 @@ def _pr_stats(data: dict[str, Any]) -> list[PageRow]:
 
 def _ci_stats(data: dict[str, Any]) -> list[PageRow]:
     metric = _stats(data, "lead")
-    names = {"CI": "Release PR CI", "wait for merge": "Wait for merge", "merge to published": "Merge → published"}
+    names = {"CI": "Stable PR CI", "wait for merge": "Stable merge wait", "merge to published": "Stable merge → GitHub"}
     count = int_of(metric.get("n"))
     if not count or count < 0:
         return []
@@ -164,8 +208,8 @@ def _ci_stats(data: dict[str, Any]) -> list[PageRow]:
     ]
 
 
-def _history(samples: list[FactoryMeasurement]) -> dict[str, Any]:
-    recent = sorted(samples, key=lambda sample: sample.at)[-_LIMIT:]
+def history(samples: list[FactoryMeasurement]) -> dict[str, Any]:
+    recent = sorted(samples, key=lambda sample: sample.at)[-HISTORY_LIMIT:]
     middle = median(row.minutes for row in recent) if recent else None
     return {"samples": recent, "median_minutes": round(middle, 2) if middle is not None else None}
 
@@ -178,11 +222,12 @@ def build(  # noqa: PLR0913 - share the overview's independently aged reports
     stages: dict[str, Answer],
     *,
     work: Reading | None = None,
+    retained: dict[str, Answer] | None = None,
 ) -> list[FactoryConnection]:
     """Observed transitions, the measured clocks around them and the reasons for gaps."""
     data = goals.data if goals.usable else {}
     # Work and per-version receipts use the same short freshness budget.
-    requests, finals, delivery = _publications(activity, stages, (work or activity).fresh_after)
+    requests, finals, delivery = _publications(activity, stages, (work or activity).fresh_after, retained=retained)
     checked = {item.bead for item in flow.worktrees.items if item.bead}
     assigned = sum(item.id in checked for item in flow.beads.items)
     tracked = flow.worktrees.count is not None and flow.beads.count is not None
@@ -196,7 +241,7 @@ def build(  # noqa: PLR0913 - share the overview's independently aged reports
         label="Queued → merged",
         read_at=min(activity.answer.read_at, queue.answer.read_at),
         note="Matched queue entries and merged PRs by repository and number. Checkout time is excluded.",
-        **_history(_merges(activity, queue)),
+        **history(_merges(activity, queue)),
     )
     primary = queued
     if work and openings:
@@ -204,7 +249,7 @@ def build(  # noqa: PLR0913 - share the overview's independently aged reports
             label="Worktree assigned → PR opened",
             read_at=min(work.answer.read_at, activity.answer.read_at),
             note="Matched a single assignment and PR on the same repository and branch.",
-            **_history([_measure(*span) for span in openings]),
+            **history([measure(*span) for span in openings]),
         )
     return [
         FactoryConnection(
@@ -218,7 +263,7 @@ def build(  # noqa: PLR0913 - share the overview's independently aged reports
             else "No recorded assignment times."
             if work and work.usable
             else "Waiting for a fresh worktree report.",
-            **_history([_measure(*span) for span in assignments]),
+            **history([measure(*span) for span in assignments]),
         ),
         FactoryConnection(
             source="worktrees",
@@ -231,19 +276,23 @@ def build(  # noqa: PLR0913 - share the overview's independently aged reports
             source="prs",
             destination="rcs",
             label="RC request → GitHub",
-            facts=_ci_stats(data),
             secondary=delivery,
             read_at=activity.answer.read_at,
-            note="Timed from the recorded request. Stage medians start when the release PR opens.",
-            **_history(requests),
+            note=(
+                "Timed from the recorded request, including retained receipts. ETA uses fresh receipts only."
+                if retained
+                else "Timed from the recorded request to GitHub publication."
+            ),
+            **history(requests),
         ),
         FactoryConnection(
             source="rcs",
             destination="releases",
             label="Last RC → stable",
+            facts=_ci_stats(data),
             read_at=activity.answer.read_at,
             note="Publication interval for the same Core version. A pending candidate has no stable finish.",
-            **_history(finals),
+            **history(finals),
         ),
     ]
 

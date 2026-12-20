@@ -1,7 +1,6 @@
 """Release candidates in flight, from sm's own answers: `sm release`, `sm why` and `sm status --metrics`.
 
-Nothing here asks GitHub. A stage time is a median sm already measured (`sm status --metrics`, the lead time's
-stages); where sm has no sample, the ETA is None and the view says so.
+Forecasts require matched candidate requests and publications. Stable release stages use different clocks.
 """
 
 import re
@@ -18,8 +17,6 @@ CUT = "cut"
 CI = "release PR CI"
 TAIL = "tail running"
 ACCEPTED = "accepted"
-PUBLISH_STAGES = ("CI", "wait for merge", "merge to published")
-"""The stages of the lead time (`request to RC published`), whose medians add up to the time to publish."""
 SINCE = re.compile(r"since (?P<month>\d\d)-(?P<day>\d\d) (?P<hour>\d\d):(?P<minute>\d\d)")
 """How sm names the start of a merge freeze held by a release, e.g. `since 12-18 08:48`."""
 GROUP = "in the internal group"
@@ -41,16 +38,8 @@ def _metric(metrics: dict[str, Any], key: str) -> dict[str, Any]:
     return next((m for m in map(dict_of, list_of(metrics.get("metrics"))) if m.get("key") == key), none)
 
 
-def publish_median(metrics: dict[str, Any]) -> float | None:
-    """The median minutes from the release PR to the published candidate: the sum of the stage medians, else None."""
-    lead = _metric(metrics, "lead")
-    stages = {str(s.get("name")): _number(s.get("minutes")) for s in map(dict_of, list_of(lead.get("stages")))}
-    parts = [stages.get(name) for name in PUBLISH_STAGES]
-    return sum(part for part in parts if part is not None) if all(part is not None for part in parts) else None
-
-
 def rate(metrics: dict[str, Any]) -> RcRate | None:
-    """Metric 5b: the candidates published in the last 24 hours and their target."""
+    """Metric 5b: stable versions and candidates published in the last 24 hours and their target."""
     found = _metric(metrics, "rcs_per_day")
     count = _number(found.get("value"))
     return RcRate(count=count, target=_number(found.get("target"))) if count is not None else None
@@ -217,7 +206,6 @@ def build(  # noqa: PLR0913 - the answers of three sm commands and the clock, by
     forecast: Forecast | None = None,
 ) -> list[Candidate]:
     """The candidates newer than the newest final that are not done, newest first."""
-    median = publish_median(metrics)
 
     def newer(version: str) -> bool:
         return final is None or version_key(version) > version_key(final)
@@ -236,9 +224,9 @@ def build(  # noqa: PLR0913 - the answers of three sm commands and the clock, by
         if elapsed is None:
             elapsed = _since_freeze(str(queue.get("freeze_holder") or ""), cut, now)
         stage = CI if owner.get("candidate_ci") or owner.get("checks") else CUT
+        median = clock.median if clock else None
         if clock:
             elapsed = (now - clock.requested).total_seconds() / 60 if clock.requested else None
-            median = clock.median
             if stage == CUT and release.get("candidate_pr"):
                 stage = "PR recorded"
         step, eta = _eta(stage, elapsed, median)

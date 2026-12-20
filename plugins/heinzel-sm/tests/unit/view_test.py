@@ -298,3 +298,35 @@ draw();
 assert.equal(labelled("Upcoming"), undefined);
 """,
     )
+
+
+def test_workflow_drills_into_phases_and_keeps_pr_evidence_after_merge(tmp_path):
+    run_workflow(
+        tmp_path,
+        r"""
+const at = "2026-12-19T10:00:00Z";
+const series = (label, minutes) => ({label, samples: [{label: "1.0.0rc2", at, minutes}]});
+page.connections = [{source:"prs", destination:"rcs", ...series("RC request", 30),
+  intervals: [series("PR opened → tag", 20), series("Tag → GitHub", 6)]}];
+const repo = "example-org/heinzel";
+page.flow = {subagents: {count: 4, running: 2, items: []},
+  rcs: {count:1, items:[{id:"1.0.0rc2", target:"1.0.0rc2", repo, pr:42}]},
+  releases: {count:1, items:[{id:"1.0.0", target:"1.0.0", previous_rc:"1.0.0rc2"}]},
+  prs: {count:1, items:[{id:"#43", pr:43, repo, action:"Fix failing checks"}]}};
+draw();
+assert.ok(labelled("Subagents 2 running"));
+click(labelled("Inspect PRs → RCs"));
+labelled("Timing interval").props.onChange({target:{value:"Tag → GitHub"}});
+draw();
+assert.match(labelled("Tag → GitHub history").props["aria-valuetext"], /6 min$/);
+click(button("RCs →"));
+click(find((node) => node.type === "button" && content(node).includes("1.0.0rc2")));
+assert.ok(find((node) => node.type === "a" && node.props.href === "https://github.com/" + repo + "/pull/42"));
+click(button("Stable · 1.0.0"));
+click(button("Last RC · 1.0.0rc2"));
+click(find((node) => node.props["data-flow-stage"] === "prs"));
+click(find((node) => node.type === "button" && node.props["aria-expanded"] !== undefined
+  && content(node).includes("#43")));
+assert.ok(find((node) => node.type === "a" && node.props.href === "https://github.com/" + repo + "/pull/43/checks"));
+""",
+    )

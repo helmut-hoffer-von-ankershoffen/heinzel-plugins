@@ -555,6 +555,8 @@ export default function createView(sdk) {
   const stagesAndAgents = [...stages, ...workers];
   const keyOf = (item) => [item.repo, item.id, item.bead, item.pr, item.branch, item.agent].join("|");
   const related = (a, b) => Boolean(
+    (a.previous_rc && a.previous_rc === b.id && b.target === b.id) ||
+    (b.previous_rc && b.previous_rc === a.id && a.target === a.id) ||
     (a.bead && a.bead === b.bead) ||
     (a.agent && (a.agent === b.agent || a.agent === b.parent)) || (a.parent && a.parent === b.agent) ||
     (a.repo && a.repo === b.repo && ((a.pr && a.pr === b.pr) ||
@@ -569,10 +571,13 @@ export default function createView(sdk) {
 
   function Connection({edge, show}) {
     const [clock, selectClock] = React.useState(null);
-    const series = [edge, edge.secondary].filter((interval) => interval?.samples?.length);
+    const series = [edge, ...(edge.intervals || []), edge.secondary].filter((interval) => interval?.samples?.length);
     const current = series.find((item) => item.label === clock) || series[0] || edge;
     const samples = current.samples || [];
-    const controls = series.length > 1 ? h("div", {role: "group", "aria-label": "Timing interval",
+    const controls = series.length > 2 ? h("select", {"aria-label": "Timing interval", value: current.label,
+      style: {...button, fontWeight: 600, fontSize: "0.9rem", padding: "0 0.5rem", border, width: "100%", maxWidth: "100%", minWidth: 0,
+        background: "var(--color-card)"}, onChange: (event) => selectClock(event.target.value)},
+      series.map((item) => h("option", {key: item.label, value: item.label}, item.label))) : series.length > 1 ? h("div", {role: "group", "aria-label": "Timing interval",
       style: {display: "flex", flexWrap: "wrap", gap: 4, flex: 1}},
       series.map((item) => h("button", {type: "button", key: item.label,
         "aria-pressed": current === item, onClick: () => selectClock(item.label),
@@ -615,7 +620,7 @@ export default function createView(sdk) {
     const linked = (key) => active && key !== selected ? (flow[key]?.items || []).filter((item) => related(active, item)).length : 0;
     const focus = edge ? edge.source + ":" + edge.destination : active ? keyOf(active) : selected;
     React.useEffect(() => {
-      const current = Object.fromEntries(stagesAndAgents.map(([key]) => [key, flow[key]?.count]));
+      const current = Object.fromEntries(stagesAndAgents.map(([key]) => [key, flow[key]?.running ?? flow[key]?.count]));
       const prior = previous.current;
       previous.current = {current, focus};
       if (!root.current || !prior.current || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
@@ -640,10 +645,13 @@ export default function createView(sdk) {
       const peers = linked(name);
       const endpoint = edge && (edge.source === name || edge.destination === name);
       const worker = workers.some(([key]) => key === name);
+      const running = worker && data.running != null;
+      const total = running ? data.running : data.count;
+      const qualifier = worker && total != null ? running ? " running" : " reported" : "";
       const vertical = !worker && !stacked;
       const outline = current || peers || endpoint ? "1px solid " + accent : border;
       return h("button", {type: "button", key: name, "data-flow-stage": name, "aria-pressed": current, onClick: () => show(name), title: data.note,
-        "aria-label": label + " " + (data.count ?? "unknown") + (recent ? ", 24-hour view" : "") + (peers ? ", " + peers + " linked" : ""),
+        "aria-label": label + " " + (total ?? "unknown") + qualifier + (recent ? ", 24-hour view" : "") + (peers ? ", " + peers + " linked" : ""),
         style: {...button, ...WRAP, textAlign: "left", display: "flex", flexFlow: vertical ? "column" : "row", gap: 5,
           alignItems: vertical ? "start" : "center", justifyContent: "space-between", border: outline,
           color: ink, background: current ? "var(--color-muted)" : "var(--color-card)",
@@ -652,7 +660,7 @@ export default function createView(sdk) {
         h("span", {style: {...small, color: current ? "inherit" : small.color}}, label,
           recent ? condensed ? h("span", {style: {display: "block"}}, "24 h") : " · 24 h" : null),
         h("span", {style: {...WRAP, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap"}},
-          h("strong", {style: {...figures, fontSize: worker ? "1rem" : "1.2rem"}}, data.count ?? "—"),
+          h("span", {style: small}, h("strong", {style: {...figures, color: ink, fontSize: worker ? "1rem" : "1.2rem"}}, total ?? "—"), qualifier),
           peers ? h("span", {style: small}, peers, " linked") : null));
     };
     const connector = (key, index) => {
@@ -677,7 +685,7 @@ export default function createView(sdk) {
           h("div", {key: entry[0], style: {display: "flex", minWidth: 0,
             gridColumn: stacked ? 2 : 2 * index + 1, gridRow: stacked ? index + 1 : 1}}, pill(entry)),
           index < stages.length - 1 ? connector(entry[0], index) : null])),
-      h("div", {style: {display: "flex", gap: 6}}, workers.map(pill)));
+      h("div", {style: {display: "grid", gridTemplateColumns: width < 348 ? "1fr" : "1fr 1fr", gap: 6}}, workers.map(pill)));
   }
 
   function Upcoming({rows, visible = []}) {
@@ -754,6 +762,8 @@ export default function createView(sdk) {
           style: {...button, ...WRAP, cursor: "text", border, padding: "0.5rem 0.75rem", width: "min(14rem, 100%)"}}) : null),
       h("div", {style: {minWidth: 0}}, visible.map((item) => {
         const picked = item === active;
+        const prUrl = item.pr && item.repo ? "https://github.com/" + item.repo + "/pull/" + item.pr : "";
+        const evidence = item.action === "Fix failing checks" ? prUrl + "/checks" : prUrl;
         const links = picked ? all.flatMap(([key, label]) => key === selected ? [] :
           (flow[key]?.items || []).filter((peer) => related(item, peer)).map((peer) => [key, label, peer])) : [];
         const path = [item.repo && shortName(item.repo), item.bead && item.bead !== item.id && item.bead, item.branch && item.branch !== item.id && (!item.target || picked) && item.branch,
@@ -774,6 +784,9 @@ export default function createView(sdk) {
             item.queued_at || timing ? h("div", {style: {width: "100%"}},
               [item.queued_at && "Queued " + utcStamp(item.queued_at), timing].filter(Boolean).join(" · ")) : null,
             item.timing_detail ? h("div", {style: {...small, width: "100%"}}, item.timing_detail) : null,
+            prUrl ? h("a", {href: evidence, style: {...button, ...WRAP, display: "inline-flex", alignItems: "center", border, padding: "0.25rem 0.5rem"},
+              onClick: (event) => { event.preventDefault(); go(evidence); }},
+              evidence === prUrl ? "Open PR #" : "Checks for #", item.pr, " ↗") : null,
             item.merged_prs?.length ? h("div", {style: {width: "100%", ...WRAP}}, "Merged · ", item.merged_prs.map((pr) => {
               const [repo, number] = pr.split("#");
               const url = "https://github.com/" + repo + "/pull/" + number;
@@ -785,7 +798,7 @@ export default function createView(sdk) {
                 job.minutes != null ? h("span", {style: figures}, job.minutes, " min") : null))) : null,
             links.length ? links.map(([key, label, peer]) => h("button", {type: "button", key: key + keyOf(peer),
               onClick: () => follow(key, peer), style: {...button, ...WRAP, border, padding: "0.25rem 0.5rem"}},
-              label, " · ", peer.id)) : item.jobs?.length || item.merged_prs?.length || item.action ? null : "No recorded links to other stages") : null);
+              item.previous_rc === peer.id ? "Last RC" : peer.previous_rc === item.id ? "Stable" : label, " · ", peer.id)) : item.jobs?.length || item.merged_prs?.length || prUrl || item.timing_detail ? null : "No recorded links to other stages") : null);
       }), !matches.length ? h("p", {style: {...small, margin: 0}}, query ? "No matching work" :
         stage.count === 0 ? "Nothing in this stage" : "No item details available") : null,
       matches.length > 3 ? h("button", {type: "button", "aria-expanded": expanded, onClick: () => { expand(!expanded); choose(null); },

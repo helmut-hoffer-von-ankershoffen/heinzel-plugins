@@ -1284,7 +1284,7 @@ def activity_widget(value: Activity) -> GraphicWidget | CardWidget:
         caption=(states or None) if value.prs_complete else "Partial PR data",
         rows=[
             GraphicRow(
-                label="PRs merged today",
+                label="Merged today",
                 value=str(value.merged_today) if value.prs_complete else UNKNOWN,
                 spark=_daily("Merged PRs", [day.merged for day in value.trend]) if value.prs_complete else None,
             ),

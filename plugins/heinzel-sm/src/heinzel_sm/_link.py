@@ -5,6 +5,7 @@ from collections import defaultdict
 from heinzel_sm import _flow_wire as wire
 from heinzel_sm._facts import Reading, dict_of, list_of
 from heinzel_sm._models import FactoryBacklog, FactoryItem, FactoryStage
+from heinzel_sm._pace import observations
 from heinzel_sm._read import runner_gaps
 
 type Key = tuple[str, int]
@@ -93,3 +94,26 @@ def targets(prs: FactoryStage, versions: list[FactoryItem]) -> FactoryStage:
         target = next(iter(matches)) if len(matches) == 1 and not item.target else item.target
         items.append(item.model_copy(update={"target": target}))
     return prs.model_copy(update={"items": items})
+
+
+def preceding_rc(tickets: Reading, finals: dict[str, FactoryItem], visible: set[str]) -> dict[str, FactoryItem]:
+    """The same publication interval as the chart. This is chronology, not an assertion of identical builds."""
+    seen, since = observations(tickets, tickets.cutoff)
+    owners = {
+        repo
+        for row in map(dict_of, list_of(tickets.data.get("releases")))
+        if (repo := wire.fields(row)["repo"]).endswith("/heinzel")
+    }
+    if since is None or len(owners) != 1:
+        return finals
+    result = finals.copy()
+    for version, final in finals.items():
+        if version not in seen:
+            continue
+        earlier = [v for v in seen if v.startswith(f"{version}rc") and seen[v] < seen[version]]
+        if earlier:
+            last = max(seen[v] for v in earlier)
+            near = [v for v in earlier if seen[v] == last]
+            if len(near) == 1 and near[0] in visible:
+                result[version] = final.model_copy(update={"previous_rc": near[0]})
+    return result
