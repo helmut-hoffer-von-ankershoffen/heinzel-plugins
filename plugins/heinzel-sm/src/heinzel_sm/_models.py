@@ -140,7 +140,13 @@ class Releases(_Frozen):
     candidates: list[Candidate] = Field(
         default_factory=list[Candidate], description="Release candidates newer than the newest final, not yet done."
     )
+    release_links: dict[str, str] = Field(default_factory=dict[str, str])
+    metrics_at: AwareDatetime | None = Field(default=None, description="Time of the independent RC metrics sample.")
+    live_at: AwareDatetime | None = Field(
+        default=None, description="Time of the health check for the verified version."
+    )
     accepted_rc: str | None = Field(default=None, description="Latest published, accepted RC newer than stable.")
+    accepted_rc_testflight: str = ""
     rc_rate: RcRate | None = None
     pace: str = ""
     unproven: str | None = Field(
@@ -162,6 +168,9 @@ class QueueItem(_Frozen):
     number: int | None = None
     title: str = ""
     url: str = ""
+    unarmed: bool = Field(
+        default=False, description="Auto-merge explicitly off, even if a different wait takes priority."
+    )
     idle_days: int | None = Field(default=None, description="Whole days since it entered the queue, when sm says when.")
 
 
@@ -317,6 +326,7 @@ class PageSection(_Frozen):
     title: str
     rows: list[PageRow] = Field(default_factory=list[PageRow])
     empty: str | None = None
+    preview: int = Field(default=5, ge=0, description="Rows before the disclosure. Zero folds the section.")
 
 
 class Series(_Frozen):
@@ -796,6 +806,27 @@ class FactoryTrend(_Frozen):
     target: int | None = None
 
 
+class FactoryMeasurement(_Frozen):
+    """One completed observation. Its end time and label identify the sample."""
+
+    label: str
+    at: AwareDatetime
+    minutes: float = Field(ge=0, allow_inf_nan=False)
+
+
+class FactoryConnection(_Frozen):
+    """A stage transition with its precise clock and at most 24 matched observations."""
+
+    source: str
+    destination: str
+    label: str
+    note: str
+    samples: list[FactoryMeasurement] = Field(default_factory=list[FactoryMeasurement])
+    median_minutes: float | None = None
+    facts: list[PageRow] = Field(default_factory=list[PageRow])
+    read_at: AwareDatetime | None = None
+
+
 class FactoryJob(_Frozen):
     """A running check observed on this exact release branch and repository."""
 
@@ -819,7 +850,11 @@ class FactoryItem(_Frozen):
     seen: str = ""
     action: str = ""
     inspect_command: str = ""
+    queued_at: AwareDatetime | None = None
+    eta: AwareDatetime | None = Field(default=None, description="Estimated next milestone, anchored to the sample.")
+    timing: str = Field(default="", description="Milestone or reason an estimate is unavailable.")
     jobs: list[FactoryJob] = Field(default_factory=list[FactoryJob])
+    merged_prs: list[str] = Field(default_factory=list[str])
 
 
 class FactoryStage(_Frozen):
@@ -854,6 +889,7 @@ class FactoryReport(_Frozen):
 
     verdict: Verdict
     flow: FactoryFlow
+    connections: list[FactoryConnection] = Field(default_factory=list[FactoryConnection])
     trends: list[FactoryTrend]
     next: list[PageRow]
     sources: list[Source]
@@ -865,6 +901,7 @@ class Overview(_Frozen):
     """The Overview page as data: verdict, numbers, delivery matrix, runners, next and events."""
 
     flow: FactoryFlow = Field(default_factory=FactoryFlow)
+    connections: list[FactoryConnection] = Field(default_factory=list[FactoryConnection])
     runner_waits: dict[str, Wait] = Field(default_factory=dict[str, Wait])
     trends: list[FactoryTrend] = Field(default_factory=list[FactoryTrend])
     verdict: Verdict
@@ -887,7 +924,9 @@ class VmOffer(_Frozen):
     host: str
     offered: int | None = Field(default=None, description="VM slots the Mac offers; None while sm does not say.")
     most: int = Field(default=2, description="macOS runs at most two macOS guests per Mac.")
-    usable: int | None = Field(default=None, description="How many can take a job now; None while unknown.")
+    usable: int | None = Field(default=None, description="Capacity after gates, including occupied VMs.")
+    busy: int | None = Field(default=None, description="VMs in jobs, when reported.")
+    free: int | None = Field(default=None, description="Unoccupied capacity after gates, when known.")
     note: str = Field(default="", description="Why fewer can take a job than are offered.")
     tone: Tone = "neutral"
 

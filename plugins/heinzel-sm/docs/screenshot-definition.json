@@ -10,12 +10,13 @@
       "caption": "The Agent factory shows hourly releases, open bugs and the work behind each stage \u2014 fictional sm answers",
       "viewport": {
         "width": 1280,
-        "height": 1920
+        "height": 1250
       },
       "steps": [
         {
           "action": "wait",
-          "text": "Delivery"
+          "role": "group",
+          "name": "Delivery flow"
         },
         {
           "action": "wait",
@@ -34,27 +35,8 @@
           "optional": true
         },
         {
-          "action": "click",
-          "role": "button",
-          "name_regex": "^G3$"
-        },
-        {
-          "action": "click",
-          "role": "button",
-          "name_regex": "^Bug history$"
-        },
-        {
-          "action": "hover",
-          "role": "region",
-          "name": "Delivery"
-        },
-        {
           "action": "wait",
-          "text": "Wed 20:00: 2 % (4.8 of 240.0 VM-minutes in a job)"
-        },
-        {
-          "action": "wait",
-          "text": "Thu 15 Jan: P0 1, P1 2, P2 4, P3 2 (9 not closed)"
+          "text": "Delivery by product"
         }
       ]
     },
@@ -65,12 +47,13 @@
       "caption": "The Overview tab on a phone \u2014 fictional sm answers",
       "viewport": {
         "width": 390,
-        "height": 1920
+        "height": 1440
       },
       "steps": [
         {
           "action": "wait",
-          "text": "Delivery"
+          "role": "group",
+          "name": "Delivery flow"
         },
         {
           "action": "wait",
@@ -89,18 +72,8 @@
           "optional": true
         },
         {
-          "action": "click",
-          "role": "button",
-          "name_regex": "^G3$"
-        },
-        {
-          "action": "hover",
-          "role": "region",
-          "name": "Delivery"
-        },
-        {
           "action": "wait",
-          "text": "Wed 20:00: 2 % (4.8 of 240.0 VM-minutes in a job)"
+          "text": "Delivery by product"
         }
       ]
     },

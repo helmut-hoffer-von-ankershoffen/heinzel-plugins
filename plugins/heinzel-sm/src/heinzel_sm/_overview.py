@@ -15,7 +15,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from heinzel_sm import _flow, _flow_wire, _metrics, _pace
+from heinzel_sm import _connections, _flow, _flow_wire, _forecast, _metrics, _pace, _read
 from heinzel_sm._facts import (
     MINUTE,
     Reading,
@@ -142,14 +142,10 @@ def queue_words(queue: Reading) -> str | None:
     if not queue.usable:
         return None
     stats = dict_of(queue.data.get("stats"))
-    eta = dict_of(queue.data.get("eta"))
     queued = int_of(stats.get("queued"))
     if not queued:
         return None
-    total = eta.get("total_minutes")
-    after = " once merging resumes" if eta.get("after_blockers") else ""
-    ahead = f", all merged in about {words(float(total))}{after}" if isinstance(total, int | float) else ""
-    return f"{queued} pull request{'s' if queued != 1 else ''} queued{ahead}"
+    return f"{queued} pull request{'s' if queued != 1 else ''} queued"
 
 
 def _verdict(releases: Reading, why: Reading, queue: Reading, main: Answer, now: datetime) -> Verdict:
@@ -181,7 +177,7 @@ def _verdict(releases: Reading, why: Reading, queue: Reading, main: Answer, now:
         following = f"Core {cut} release candidate in flight."
     elif headline == "none in flight":
         clause = queue_words(queue)
-        following = f"No release in flight{f'; {clause}' if clause else ''}."
+        following = f"{clause}." if clause else ""
     else:
         following = f"Core {headline} releasing."
     stats = dict_of(queue.data.get("stats")) if queue.usable else {}
@@ -189,7 +185,7 @@ def _verdict(releases: Reading, why: Reading, queue: Reading, main: Answer, now:
     if blockers:
         details.append(f"Merging is blocked: {plain_blocker(blockers[0], main_green(main))}.")
         tone = "warn" if tone in ("ok", "neutral") else tone
-    return Verdict(tone=tone, sentence=f"{use} {following}", details=details)
+    return Verdict(tone=tone, sentence=f"{use} {following}".rstrip(), details=details)
 
 
 def main_green(main: Answer) -> bool:
@@ -355,9 +351,11 @@ def _merges(activity: Reading) -> list[Event]:
 def _green_runs(main: Answer) -> list[Event]:
     found: list[Event] = []
     for run in map(dict_of, list_of((main.data or {}).get("runs"))):
-        at = time_of(run.get("created"))
+        end = time_of(run.get("completed_at") or run.get("completedAt") or run.get("completed"))
+        at = end or time_of(run.get("created"))
         if at is not None and run.get("conclusion") == "success":
-            found.append(Event(at=at, text="main CI passed", kind="run", tone="ok"))
+            text = "main CI passed" if end else "main CI started · later passed"
+            found.append(Event(at=at, text=text, kind="run", tone="ok"))
     return found
 
 
@@ -398,9 +396,14 @@ def _release_next(why: Reading, cut: float | None, held: str, now: datetime) -> 
         parts.append(f"Once cut, a release takes about {words(cut)}.")
     elif headline != "unknown":
         age = dict_of(why.data.get("release")).get("age_minutes")
-        left = cut - (float(age) if isinstance(age, int | float) else 0.0)
-        if left > 0:
-            eta = now + timedelta(minutes=left)
+        if not isinstance(age, int | float) or isinstance(age, bool) or age < 0:
+            return PageRow(
+                label="Core release", value=value, tone=tone, detail="Start time unknown.", href="/plugins/sm/releases"
+            )
+        left = cut - float(age)
+        expected = why.answer.read_at + timedelta(minutes=left)
+        if expected > now:
+            eta = expected
             parts.append(f"A release takes about {words(cut)} from its start.")
         else:
             parts.append(f"Running longer than the usual {words(cut)}.")
@@ -416,41 +419,40 @@ def _release_next(why: Reading, cut: float | None, held: str, now: datetime) -> 
     )
 
 
-def _next_rows(why: Reading, queue: Reading, main: Answer, cut: float | None, now: datetime) -> list[PageRow]:
-    held = _held(queue, main)
+def _next_rows(
+    why: Reading, queue: Reading, main: Reading, cut: float | None, now: datetime
+) -> tuple[list[PageRow], dict[tuple[str, int], PageRow]]:
+    """One forecast per repository and PR, also used by the interactive workflow."""
+    held = _held(queue, main.answer)
     rows = [_release_next(why, cut, held, now)]
+    by_pr: dict[tuple[str, int], PageRow] = {}
     if not queue.usable:
-        return rows
-    etas = {
-        str(dict_of(i).get("key")): dict_of(i).get("minutes")
-        for i in list_of(dict_of(queue.data.get("eta")).get("items"))
-    }
-    queued = {
-        str(entry.get("key")): entry
-        for entry in map(dict_of, list_of(queue.data.get("entries")))
-        if entry.get("status") == "queued"
-    }
-    keys = [*etas, *(key for key in queued if key not in etas)]
-    seen: set[tuple[str, str]] = set()
-    for key in keys:
-        entry = queued.get(key, {})
-        repo, number = short_repo(str(entry.get("repo") or "")), str(entry.get("pr") or "")
-        if number and (repo, number) in seen:
+        return rows, by_pr
+    value = _read.queue_snapshot(why.answer, queue.answer, main.answer, {})
+    value = _forecast.project(value, queue.answer.read_at, now)
+    for item in value.items:
+        if item.state != "queued":
             continue
-        seen.add((repo, number))
-        minutes = etas.get(key)
-        eta = now + timedelta(minutes=float(minutes)) if isinstance(minutes, int | float) and not held else None
-        rows.append(
-            PageRow(
-                label=f"{repo} #{number}" if repo and number else f"Pull request {key}",
-                value="merge",
-                detail=f"Held: {held}." if held else None if eta else "No estimate yet.",
-                eta=eta,
-                tone="warn" if held else "neutral",
-                href="/plugins/sm/queue",
-            )
+        eta = _forecast.deadline(value, item, now) if main.usable and why.usable else None
+        detail = None if eta else "No estimate yet."
+        if held:
+            detail = f"Held: {held}."
+        elif item.unarmed or "not armed" in item.reason:
+            detail = "Auto-merge off"
+        row = PageRow(
+            label=f"{short_repo(item.repo)} #{item.number}"
+            if item.repo and item.number
+            else f"Pull request {item.key}",
+            value="merge",
+            detail=detail,
+            eta=eta,
+            tone="warn" if held else "neutral",
+            href="/plugins/sm/queue",
         )
-    return rows[:NEXT_ITEMS]
+        rows.append(row)
+        if item.repo and item.number:
+            by_pr[item.repo, item.number] = row
+    return rows[:NEXT_ITEMS], by_pr
 
 
 # Runners
@@ -709,7 +711,8 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
     flow = _flow.build(
         tickets, releases, why, queue, now, client=client, settings=settings, goals=goals, runners=runners
     )
-    next_rows = _next_rows(why, queue, main, cut, now)
+    ci = Reading("Main CI", "sm why main", main, now, settings.stale_minutes)
+    next_rows, by_pr = _next_rows(why, queue, ci, cut, now)
     if (
         releases.usable
         and (candidate := _flow_wire.version(releases.data.get("candidate")))
@@ -732,7 +735,8 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
     return Overview(
         runner_waits=waits,
         trends=_pace.trends(tickets),
-        flow=flow,
+        flow=_connections.timed(flow, queue, next_rows[0], by_pr),
+        connections=_connections.build(flow, tickets, queue, goals, stages),
         verdict=_verdict(releases, why, queue, main, now),
         sources=[reading.source for reading in readings],
         tiles=[

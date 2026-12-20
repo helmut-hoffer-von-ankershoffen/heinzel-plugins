@@ -228,12 +228,12 @@ def test_delivery_has_one_row_per_product_with_the_pull_requests_on_their_way():
     assert rows[2].pulls == []
 
 
-def test_only_what_is_under_way_has_an_eta_and_a_held_queue_has_none():
+def test_an_unstarted_release_and_an_unverified_or_held_queue_have_no_eta():
     core, queued = build().next
     assert (core.label, core.value) == ("Core release", "not started")
     assert core.eta is None  # nothing says when it is cut: no time that only moves with the clock
     assert core.detail.startswith("Once cut, a release takes about ")
-    assert (queued.label, queued.eta) == ("Core #57", NOW + timedelta(minutes=30))
+    assert (queued.label, queued.eta, queued.detail) == ("Core #57", None, "No estimate yet.")
 
     class Held(Stub):
         def read(self, *args):
@@ -297,7 +297,7 @@ def test_a_running_version_without_a_health_proof_is_not_called_live(recorded, w
     assert (cell.text, cell.detail, cell.tone, cell.heading) == ("1.4.9", f"running, {words}", "warn", "Running")
     control = _control.build(Running("1.4.9", recorded), SmSettings(), NOW)
     part = next(part for part in control.parts if part.label == "Release")
-    assert part.value.startswith(f"Core 1.4.9 running, {words};")
+    assert part.value == f"Core 1.4.9 running, {words}"
     assert part.tone == "warn"
     assert "1.4.9 live" not in page.model_dump_json() + control.model_dump_json()
 
@@ -309,7 +309,7 @@ def test_last_health_check_without_a_current_probe_is_history():
     cell = page.delivery[0].live
     assert (cell.heading, cell.detail, cell.tone) == ("Last verified", "2 h ago", "neutral")
     part = next(p for p in _control.build(source, SmSettings(), NOW).parts if p.label == "Release")
-    assert part.value.startswith("Core last verified 1.4.4;")
+    assert part.value == "Core last verified 1.4.4"
     assert part.tone == "neutral"
 
 
@@ -423,8 +423,8 @@ def test_a_host_with_cpu_and_pressure_gets_its_load_line_and_the_sizing_hint():
 
 def test_no_tile_or_cell_says_beads():
     """Tickets, not beads; the one exception is the source of the bug counts, named on owner request (i73m9)."""
-    # The factory flow explicitly exposes its bead IDs. Keep this vocabulary check on the existing cards.
-    text = build().model_dump_json(exclude={"flow"}).lower().replace("the beads tracker", "")
+    # The factory flow and its connections explicitly name beads. Check vocabulary on the existing cards.
+    text = build().model_dump_json(exclude={"flow", "connections"}).lower().replace("the beads tracker", "")
     assert "bead" not in text
 
 
@@ -493,9 +493,10 @@ def test_each_mac_shows_its_offer_and_how_many_can_take_a_job():
     assert (mini.offered, mini.usable, mini.note) == (2, 2, "")
     assert (pro.offered, pro.usable, pro.tone) == (2, 1, "warn")
     assert pro.note.startswith("memory")
-    assert pro.note.endswith("1 can take jobs")
+    assert (mini.free, mini.busy, pro.free, pro.busy) == (1, 1, 1, 0)
+    assert (air.free, air.busy) == (None, None)
     assert (air.offered, air.usable, air.tone) == (2, None, "warn")
-    assert page.consequence == "3 of 4 offered VMs can take jobs now. Not known: air."
+    assert page.consequence == "2 free · 1 busy · 1 unavailable · 2 of 3 hosts measured"
 
 
 def test_the_verdict_names_what_needs_a_look():
@@ -504,7 +505,7 @@ def test_the_verdict_names_what_needs_a_look():
     assert page.verdict.sentence == "Check Driver, Runner air."
     parts = {part.label: part for part in page.parts}
     assert parts["Readings"].value == "5 of 5 fresh"
-    assert parts["Merge queue"].value == "1 pull request queued, all merged in about 30 min"
+    assert parts["Merge queue"].value == "1 pull request queued"
 
 
 def test_unreadable_runners_offer_nothing_and_say_why():
@@ -527,18 +528,19 @@ def test_the_driver_and_a_blocked_queue_come_from_sm():
     assert page.queue == "blocked: main red"
 
 
-def test_the_footer_item_is_one_line_with_health_driver_queue_and_release():
-    item = health_item(control())
+def test_footer_shows_operational_exceptions_before_release_queue_and_pace():
+    page = control()
+    item = health_item(page)
     assert item.text == "sm: 2 to check"
-    assert (item.presentation, item.icon) == ("icon", "rocket")
-    assert item.tone == "warn"
-    assert any("status unknown (1) · air" in line.text for line in item.detail)
+    assert (item.presentation, item.icon, item.tone) == ("icon", "rocket", "warn")
     assert item.effect.path == ROUTES["overview"]
-    assert {line.text.split(":")[0] for line in item.detail[:2]} == {"Queue", "Release"}
-    assert any(line.text.startswith("Core · ") for line in item.detail)
-    assert [line.text.split(":")[0] for line in item.detail[-4:-1]] == ["Lead time", "Quality", "Driver"]
-    assert item.detail[-1].text.startswith("Oldest reading:")
-    assert len(item.detail) <= 10
+    lines = [line.text for line in item.detail]
+    assert lines[:2] == ["Runner status unknown · air", "SM driver unknown"]
+    assert page.queue in lines
+    assert page.release in lines
+    assert page.pace in lines
+    assert lines[-1].startswith("Oldest sample ")
+    assert len(lines) <= 6
 
 
 def test_many_problems_still_fit_the_footer_item():
@@ -551,10 +553,10 @@ def test_many_problems_still_fit_the_footer_item():
 def test_an_unknown_offer_is_said_not_guessed():
     offer = _control._offer(Host.model_validate({"name": "air", "error": "ssh timed out"}))
     assert (offer.offered, offer.usable, offer.tone) == (None, None, "warn")
-    assert _control._consequence([offer]) == "The offer is unknown."
+    assert _control._consequence([offer]) == "Free capacity unknown."
 
 
-def test_every_tab_has_at_least_what_its_overview_card_shows():
+def test_detail_tabs_share_relevant_tiles_and_keep_delivery_and_next_on_overview():
     class Service:
         def overview(self):
             return build()
@@ -573,24 +575,30 @@ def test_every_tab_has_at_least_what_its_overview_card_shows():
 
     over, service = build(), Service()
     releases = heinzel_sm.releases_page(service)
-    assert (releases.tiles, releases.delivery, releases.next) == (over.tiles, over.delivery, over.next[:1])
-    assert heinzel_sm.queue_page(service).next == over.next
+    overview = heinzel_sm.overview_page(service)
+    assert overview.delivery == over.delivery
+    assert overview.delivery
+    assert overview.next == over.next
+    assert overview.next
+    assert releases.tiles == [tile for tile in over.tiles if tile.key != "quality"]
+    assert releases.delivery == releases.next == []
+    queue = heinzel_sm.queue_page(service)
+    assert queue.delivery == queue.next == []
     runners = heinzel_sm.runners_page(service).runners
     assert runners.hosts == over.runners.hosts
     assert runners.line == over.runners.line
     assert [t.key for t in heinzel_sm.activity_page(service).tiles] == ["quality"]
 
 
-def test_the_footer_headlines_are_the_overview_cards_own_and_no_part_is_said_twice():
+def test_overview_metrics_stay_on_overview_and_footer_shows_each_operational_fact_once():
     page = control()
     cards = {tile.title: tile.views[0].slides[0].value for tile in _overview.build(Stub(), SmSettings(), NOW).tiles}
     assert [(row.label, row.value) for row in page.cards] == [
         (name, cards[name]) for name in ("Throughput", "Lead time", "Quality")
     ]
-    texts = [line.text.split(":")[0] for line in health_item(page).detail]
-    assert texts.count("Queue") == 1
-    assert "Merge queue" not in texts
-    assert texts.count("Release") == 1
+    lines = [line.text for line in health_item(page).detail]
+    assert lines.count(page.release) == lines.count(page.queue) == 1
+    assert not any(line.startswith(("Lead time", "Quality", "Throughput")) for line in lines)
 
 
 def test_the_release_line_says_published_and_live_when_they_differ():
@@ -828,12 +836,20 @@ def test_read_false_alone_makes_the_bugs_and_the_tickets_closed_unknown():
     assert "not read" in slide(page, "quality", "Tickets closed").lines[0]
 
 
-def test_footer_explains_runner_and_reading_failures_without_raw_ssh_errors():
-    page = control(broken={("why",)})
+def test_footer_explains_reading_failures_without_raw_ssh_errors():
+    page = control(broken={("why",)}, ages={("release",): 120})
     lines = [line.text for line in health_item(page).detail]
-    assert any(line.startswith("Readings:") for line in lines)
-    assert any(line.startswith("Runner ") for line in lines)
+    assert "No current reading for Release state" in lines
+    assert "Stale reading for Releases" in lines
+    assert "Runner status unknown · air" in lines
     assert not any("ssh" in line for line in lines)
+
+
+def test_failed_attempts_do_not_make_missing_facts_look_fresh():
+    page = control(broken=set(FILES))
+    lines = [line.text for line in health_item(page).detail]
+    assert any("No current reading" in line for line in lines)
+    assert not any("sample" in line or "last hour" in line or "ago" in line for line in lines)
 
 
 @pytest.mark.parametrize("cut", ["private path", "1.2.3rc1234567", "1.2.3rc0"])
@@ -852,21 +868,22 @@ def test_invalid_candidate_is_never_used_as_a_fallback(cut):
     assert cut not in _read.releases(Bad()).model_dump_json()
 
 
-def test_unhealthy_fleet_preserves_driver_and_age_in_the_footer():
+def test_unhealthy_fleet_groups_exceptions_without_crowding_out_the_evidence_age():
     page = control(broken={("why",)})
     fleet = [
-        page.parts[0].model_copy(update={"label": f"Runner mac{i}", "value": "offline", "tone": "bad"})
+        page.parts[0].model_copy(update={"label": f"Runner mac-{i}", "value": "offline", "tone": "bad"})
         for i in range(12)
     ]
     fleet.append(page.parts[0].model_copy(update={"label": "Runner spare", "value": "gated", "tone": "warn"}))
     item = health_item(page.model_copy(update={"parts": [*page.parts, *fleet]}))
-    assert any("check availability" in line.text for line in item.detail)
-    assert any(line.text.startswith("Readings:") for line in item.detail)
-    assert len(item.detail) <= 10
-    assert any("offline (12)" in line.text for line in item.detail)
-    assert any("status unknown (1) · air" in line.text for line in item.detail)
-    assert item.detail[-2].text.startswith("Driver:")
-    assert item.detail[-1].text.startswith("Oldest reading:")
+    lines = [line.text for line in item.detail]
+    assert any(line.startswith("12 runners offline") for line in lines)
+    assert "Runner status unknown · air" in lines
+    assert "Runner gated · spare" in lines
+    assert "No current reading for Release state" in lines
+    assert "SM driver unknown" in lines
+    assert lines[-1].startswith("Oldest sample ")
+    assert len(lines) <= 10
 
 
 def test_oversized_versions_do_not_reach_numeric_sort_or_release_views():

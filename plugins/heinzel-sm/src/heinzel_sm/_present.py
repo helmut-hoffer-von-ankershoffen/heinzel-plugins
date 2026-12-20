@@ -2,6 +2,7 @@
 
 import re
 from datetime import datetime
+from math import isfinite
 
 from heinzel import (
     CardWidget,
@@ -15,6 +16,7 @@ from heinzel import (
     Sparkline,
 )
 
+from heinzel_sm import _forecast
 from heinzel_sm._control import HOST_PROBE_UNKNOWN, host_offline
 from heinzel_sm._facts import needs_work, proof_words, short_repo, words
 from heinzel_sm._models import (
@@ -54,7 +56,7 @@ CONCLUSION_TONES: dict[str, Tone] = {"success": "ok", "failure": "bad"}
 NONE = "—"
 RELEASES = "Heinzel releases"
 QUEUE = "Merge queue"
-RUNNERS = "CI runners"
+RUNNERS = "Registered runners"
 ROLE_WORDS = {"runner-ci": "CI runner", "runner-release": "release runner"}
 AVAILABILITY_TONES: dict[str, Tone] = {
     "idle": "ok",
@@ -120,7 +122,7 @@ def problem_page(title: str, problem: Problem, commands: list[str]) -> Page:
 
 
 def _release_tone(value: Releases) -> Tone:
-    if value.blockers:
+    if value.blockers or any(candidate.stage == "rejected" for candidate in value.candidates):
         return "bad"
     if value.unread or value.active or value.unproven or (value.published and value.live != value.published):
         return "warn"
@@ -130,25 +132,40 @@ def _release_tone(value: Releases) -> Tone:
 def _release_line(value: Releases) -> str:
     if value.active:
         return f"{_v(value.version)}: {value.phase or 'in flight'}"
-    if value.candidates:
-        count = len(value.candidates)
-        return f"{count} release candidate{'s' if count != 1 else ''} in flight"
-    return "No release in flight"
+    current = next((candidate for candidate in value.candidates if candidate.stage != "accepted"), None)
+    if current:
+        stage = "awaiting acceptance" if current.stage == "tail running" else current.stage
+        return f"{_v(current.version)} · {stage}"
+    if value.published:
+        return f"{'Published' if 'rc' in value.published else 'Stable'} {_v(value.published)} · no active cut"
+    if value.accepted_rc:
+        return f"Accepted candidate {_v(value.accepted_rc)}"
+    if value.unproven or value.live:
+        return f"{'Running' if value.unproven else 'Last verified'} {_v(value.unproven or value.live)}"
+    return "No active cut"
 
 
 def rc_rate_line(value: Releases) -> str | None:
-    """Metric 5b in one line: `RCs: 4 in the last 24 h, target 8 per day`; None when sm reports none."""
-    rate = value.rc_rate
-    if rate is None:
+    """Observed candidate publications over 24 hours; the hourly goal lives with its pace measure."""
+    if value.rc_rate is None:
         return None
-    target = f", target {rate.target:g} per day" if rate.target is not None else ""
-    return f"RCs: {rate.count:g} in the last 24 h{target}"
+    count = value.rc_rate.count
+    return f"{count:g} RC{'s' if count != 1 else ''} published in the last 24 h"
+
+
+def _past_publish_median(candidate: Candidate) -> float | None:
+    median = candidate.median_minutes
+    if candidate.next_stage == "published" and median is not None and candidate.elapsed_minutes is not None:
+        return median if candidate.elapsed_minutes >= median else None
+    return None
 
 
 def _eta_text(candidate: Candidate) -> str:
     """The wait to the next stage from a median, or plainly that there is no estimate."""
-    if candidate.eta_minutes is None and candidate.median_minutes is not None and candidate.next_stage == "published":
-        return f"published: past the usual {words(candidate.median_minutes)}"
+    if not candidate.next_stage:
+        return ""
+    if (past := _past_publish_median(candidate)) is not None:
+        return f"published: past the usual {words(past)}"
     if candidate.eta_minutes is None:
         return f"{candidate.next_stage}: no estimate"
     return f"{candidate.next_stage} in about {words(candidate.eta_minutes)}"
@@ -161,6 +178,13 @@ def _elapsed_words(candidate: Candidate) -> str:
 
 def _candidate_row(candidate: Candidate) -> GraphicRow:
     """Name the next milestone on the card. Only quote an ETA when one is available."""
+    if not candidate.next_stage or candidate.stage in {"accepted", "rejected"}:
+        return GraphicRow(
+            label=clip(_v(candidate.version), VALUE),
+            value=candidate.stage.capitalize(),
+            hint=clip(candidate.testflight, TEXT) or None,
+            tone="ok" if candidate.stage == "accepted" else "bad" if candidate.stage == "rejected" else "neutral",
+        )
     if candidate.stage == "tail running":
         return GraphicRow(
             label=clip(_v(candidate.version), VALUE),
@@ -170,7 +194,7 @@ def _candidate_row(candidate: Candidate) -> GraphicRow:
             tone="neutral",
         )
     eta = f"ETA {words(candidate.eta_minutes)}" if candidate.eta_minutes is not None else "no estimate"
-    if candidate.eta_minutes is None and candidate.median_minutes is not None and candidate.next_stage == "published":
+    if _past_publish_median(candidate) is not None:
         eta = "past median"
     return GraphicRow(
         label=clip(_v(candidate.version), VALUE),
@@ -199,14 +223,29 @@ def _running_row(value: Releases) -> GraphicRow:
     )
 
 
+def _card_release(value: Releases) -> tuple[str | None, str]:
+    if value.active and value.version:
+        return value.version, value.phase or "In flight"
+    if value.published:
+        return value.published, "Published" if "rc" in value.published else "Stable"
+    if value.candidates:
+        return value.candidates[0].version, value.candidates[0].stage
+    if value.accepted_rc:
+        return value.accepted_rc, "Accepted RC"
+    if value.unproven:
+        return value.unproven, "Running"
+    return value.live, "Last verified"
+
+
 def releases_widget(value: Releases) -> GraphicWidget | CardWidget:
     """The release in flight, or the latest published version, with the next step and the three versions."""
     if value.problem is not None:
         return problem_card(RELEASES, value.problem)
     same = value.published and value.published == value.accepted == value.live and not value.unproven
-    status = (value.phase or "In flight") if value.active else "No release in flight"
-    if not value.active and (value.candidates or value.accepted_rc):
-        status = "Stable" if value.published and "rc" not in value.published else "Published"
+    primary, status = _card_release(value)
+    current = next((c for c in value.candidates if c.version == primary and value.active), None)
+    if same and not value.running and not value.active:
+        status += " · last verified"
     rate = value.pace.removeprefix("Core · ") or (f"{value.rc_rate.count:g} RCs in 24 h" if value.rc_rate else "")
     caption = " · ".join(part for part in (status, rate) if part)
     verified = GraphicRow(
@@ -222,8 +261,20 @@ def releases_widget(value: Releases) -> GraphicWidget | CardWidget:
             GraphicRow(label="Accepted", value=clip(_v(value.accepted), VALUE)),
             _running_row(value) if value.unproven else verified,
         ]
-    flights = [_candidate_row(c) for c in value.candidates if not value.active or c.version != value.version]
-    current = next((c for c in value.candidates if value.active and c.version == value.version), None)
+    flights = [_candidate_row(c) for c in value.candidates if c.version != primary]
+    if (
+        value.accepted_rc
+        and value.accepted_rc != primary
+        and not any(c.version == value.accepted_rc for c in value.candidates)
+    ):
+        flights.append(
+            GraphicRow(
+                label="Accepted RC",
+                value=clip(_v(value.accepted_rc), VALUE),
+                hint=clip(value.accepted_rc_testflight or "TestFlight not reported for this build", TEXT),
+                tone="ok",
+            )
+        )
     if current:
         elapsed = words(current.elapsed_minutes) if current.elapsed_minutes is not None else ""
         stage = current.stage if current.stage != value.phase else ""
@@ -231,17 +282,19 @@ def releases_widget(value: Releases) -> GraphicWidget | CardWidget:
             stage = "Awaiting acceptance"
         eta = f"ETA {words(current.eta_minutes)}" if current.eta_minutes is not None else ""
         detail = " · ".join(part for part in (stage, elapsed, eta) if part)
-    elif value.accepted_rc and not value.active and not value.candidates and value.accepted_rc != value.published:
-        detail = f"Accepted · {_v(value.accepted_rc)}"
     else:
-        detail = value.next if not value.candidates and value.next and not value.next.startswith("sm ") else ""
+        detail = next(iter(value.blockers), "") or (
+            value.next if value.next and not value.next.startswith("sm ") else ""
+        )
+    if not detail:
+        detail = next((row.value for row in _note_rows(value.notes) if row.label == "iOS"), "")
     return GraphicWidget(
         label=RELEASES,
         size="small",
-        value=clip(_v(value.version) if value.active else _known(value, value.published), VALUE),
-        caption=clip(caption, TEXT),
+        value=clip(_known(value, primary), VALUE),
+        caption=clip(caption if primary else "No active cut", TEXT),
         detail=clip(detail, DETAIL) or None,
-        rows=[*versions, *flights[:2]],
+        rows=[*versions, *flights],
         tone=_release_tone(value),
     )
 
@@ -297,6 +350,7 @@ def _ios_line(text: str) -> str:
     """The TestFlight state of the newest build; builds it superseded say nothing any more."""
     parts = [part.removeprefix("ios: ") for part in text.split("; ios: ") if " superseded by " not in part]
     said = "; ".join(parts) or text
+    said = re.sub(r"\bbuild ([0-9]+) \([0-9.]+ \(\1\)\)", r"build \1", said)
     return SHOUTED.sub(lambda found: found[0].lower().replace("_", " ").replace("-", " "), said)
 
 
@@ -311,7 +365,8 @@ def _note_row(line: str) -> PageRow:
             tone="warn" if failed else "neutral",
         )
     if line.startswith("ios: "):
-        return PageRow(label="iOS", value=_ios_line(line.removeprefix("ios: ")))
+        status = _ios_line(line.removeprefix("ios: "))
+        return PageRow(label="iOS", value=status, tone="warn" if "not clean" in status else "neutral")
     return PageRow(label="Note", value=line)
 
 
@@ -328,79 +383,113 @@ def _note_rows(notes: list[str]) -> list[PageRow]:
 
 def _live_row(value: Releases) -> PageRow:
     if value.unproven:
-        detail = f"On the Mini; {proof_words(_v(value.live) if value.live else '')}"
+        detail = proof_words(_v(value.live) if value.live else "")
         return PageRow(label="Running", value=_v(value.unproven), detail=detail, tone="warn")
     if value.live is None and not value.unread:
-        return PageRow(label="Live", value="not recorded", detail="Live version not recorded on this Mac")
+        return PageRow(label="Live", value="not recorded", detail="No recorded health check")
+    at = f"Verified {when(value.live_at.isoformat())} · " if value.live_at else ""
     if value.live and not value.running:
-        return _version_row(value, "Last verified", value.live, "Current version not reported", "neutral")
-    return _version_row(value, "Live", value.live, "Running on the Mini", _live_tone(value))
+        return _version_row(
+            value, "Last verified", value.live, at.removeprefix("Verified ") + "Current version not reported", "neutral"
+        )
+    return _version_row(value, "Live", value.live, at + "Running version reported", _live_tone(value))
 
 
 def _candidate_page_row(candidate: Candidate) -> PageRow:
     elapsed = f"{words(candidate.elapsed_minutes)} since the cut" if candidate.elapsed_minutes is not None else ""
-    parts = (elapsed, f"TestFlight: {candidate.testflight}" if candidate.testflight else "", _eta_text(candidate))
+    milestone = "" if candidate.stage == "tail running" and candidate.eta_minutes is None else _eta_text(candidate)
+    parts = (elapsed, f"TestFlight: {candidate.testflight}" if candidate.testflight else "", milestone)
     return PageRow(
         label=_v(candidate.version),
-        value=candidate.stage,
+        value="Awaiting acceptance" if candidate.stage == "tail running" else candidate.stage.capitalize(),
         detail=" · ".join(part for part in parts if part),
-        tone="ok" if candidate.stage == "accepted" else "neutral",
+        tone="bad" if candidate.stage == "rejected" else "ok" if candidate.stage == "accepted" else "neutral",
     )
 
 
-def _candidate_rows(value: Releases) -> list[PageRow]:
-    rows = [_candidate_page_row(candidate) for candidate in value.candidates]
-    if rate := rc_rate_line(value):
-        rows.append(PageRow(label="Rate", value=rate))
-    return rows
+def _candidate_rows(value: Releases, notes: list[PageRow]) -> list[PageRow]:
+    ios = {row.value.partition(" ")[0]: row for row in notes if row.label == "iOS"}
+    rows: list[PageRow] = []
+    for candidate in value.candidates:
+        note = ios.pop(_v(candidate.version), None)
+        fact = note.value.partition(" ")[2].removeprefix("TestFlight ") if note else candidate.testflight
+        row = _candidate_page_row(candidate.model_copy(update={"testflight": fact}))
+        rows.append(row.model_copy(update={"href": value.release_links.get(candidate.version)}))
+    if value.accepted_rc and not any(c.version == value.accepted_rc for c in value.candidates):
+        label = _v(value.accepted_rc)
+        note = ios.pop(label, None)
+        fact = note.value.partition(" ")[2].removeprefix("TestFlight ") if note else value.accepted_rc_testflight
+        rows.append(
+            PageRow(
+                label=label,
+                value="Accepted",
+                href=value.release_links.get(value.accepted_rc),
+                detail=f"TestFlight: {fact}" if fact else "TestFlight not reported for this build",
+                tone="ok",
+            )
+        )
+    return [*rows, *ios.values()]
+
+
+def _version_rows(value: Releases) -> list[PageRow]:
+    live = _live_row(value)
+    if value.published and value.published == value.accepted:
+        row = _version_row(value, "Published and accepted", value.published, "Release tail accepted", "neutral")
+        if value.live == value.published and not value.unproven:
+            if value.running:
+                detail = live.detail
+            elif value.live_at:
+                detail = f"Last verified {when(value.live_at.isoformat())} · current version not reported"
+            else:
+                detail = "Health check recorded · current version not reported"
+            return [row.model_copy(update={"detail": detail, "tone": live.tone})]
+        return [row.model_copy(update={"detail": None}), live]
+    return [
+        _version_row(value, "Published", value.published, "Tagged and released", "neutral"),
+        PageRow(label="Accepted", value=_v(value.accepted), detail="Release tail accepted"),
+        live,
+    ]
 
 
 def releases_page(value: Releases) -> Page:
-    """Everything sm says about the releases, on one page."""
+    """Deployment proof, the builds being delivered and the milestones behind them."""
     commands = ["sm why", "sm release", *([f"sm why {value.newest}"] if value.newest else [])]
     if value.problem is not None:
         return problem_page("Releases", value.problem, commands)
-    flight = [
-        PageRow(label="Version", value=_v(value.version)),
-        PageRow(label="Phase", value=value.phase or "in flight"),
-    ]
-    flight += [PageRow(label="Blocker", value=blocker, tone="bad") for blocker in value.blockers]
-    if value.next and value.next not in value.blockers:
-        flight.append(PageRow(label="Next", value=value.next))
+    sections: list[PageSection] = []
+    actions = [PageRow(label="Blocker", value=blocker, tone="bad") for blocker in value.blockers]
+    if value.next and value.next not in value.blockers and value.next not in commands:
+        actions.append(PageRow(label="Next", value=value.next))
+    if actions:
+        sections.append(PageSection(title="Release actions", rows=actions))
+    notes = _note_rows(value.notes)
+    builds = _candidate_rows(value, notes)
+    if builds:
+        sections.append(PageSection(title="Release candidates and TestFlight", rows=builds))
+    sections.append(PageSection(title="Versions", rows=_version_rows(value)))
+    if value.newest and (value.stages or value.unread):
+        sections.append(
+            PageSection(
+                title=f"Stages of {_v(value.newest)}",
+                preview=0,
+                rows=_stage_rows(value.stages),
+                empty=f"Not read: {value.unread}" if value.unread else None,
+            )
+        )
+    history = [_tail_row(version, state) for version, state in value.recent]
+    if history:
+        sections.append(PageSection(title="Recent releases", preview=0, rows=history))
+    remaining = [row for row in notes if row.label != "iOS"]
+    if remaining:
+        sections.append(PageSection(title="From sm", rows=remaining))
     return Page(
         title="Releases",
         headline=_release_line(value),
         tone=_release_tone(value),
-        summary=f"Next: {value.next}" if value.next else None,
+        summary=rc_rate_line(value),
         read_at=value.read_at,
         commands=commands,
-        sections=[
-            PageSection(title="Release in flight", rows=flight if value.active else [], empty="No release in flight."),
-            PageSection(
-                title="Release candidates in flight",
-                rows=_candidate_rows(value),
-                empty="No release candidate in flight.",
-            ),
-            PageSection(
-                title="Versions",
-                rows=[
-                    _version_row(value, "Published", value.published, "Tagged and released", "neutral"),
-                    PageRow(label="Accepted", value=_v(value.accepted), detail="Release tail accepted"),
-                    _live_row(value),
-                ],
-            ),
-            PageSection(
-                title=f"Stages of {_v(value.newest)}",
-                rows=_stage_rows(value.stages),
-                empty=f"Not read: {value.unread}" if value.unread else "sm reports no stages.",
-            ),
-            PageSection(
-                title="Recent releases",
-                rows=[_tail_row(version, state) for version, state in value.recent],
-                empty="sm reports no release.",
-            ),
-            PageSection(title="From sm", rows=_note_rows(value.notes), empty="No notes."),
-        ],
+        sections=sections,
     )
 
 
@@ -431,10 +520,18 @@ def _summary(*parts: str | None) -> str | None:
 
 def _eta_words(value: Queue) -> str | None:
     eta = value.eta
-    if eta is None or eta.total_minutes is None or not any(item.state == "queued" for item in value.items):
+    queued = [item for item in value.items if item.state == "queued"]
+    if (
+        eta is None
+        or eta.total_minutes is None
+        or not isfinite(eta.total_minutes)
+        or eta.total_minutes <= 0
+        or not _forecast.supported(value)
+        or not queued
+        or any(not _forecast.eligible(item) for item in queued)
+    ):
         return None
-    after = " after the blocker clears" if eta.after_blockers else ""
-    return f"all merged in about {_minutes(eta.total_minutes)}{after}"
+    return f"all merged in about {_minutes(eta.total_minutes)}"
 
 
 def _stats_words(value: Queue) -> str | None:
@@ -446,12 +543,16 @@ def _stats_words(value: Queue) -> str | None:
         if stats.queued_to_merged_median_minutes
         else ""
     )
-    return f"merged {stats.merged_24h} in 24 h, {stats.merged_7d} in 7 days{median}"
+    return f"{stats.merged_24h} in 24 h, {stats.merged_7d} in 7 days{median}"
 
 
-def _eta_of(value: Queue, key: str) -> str:
-    found = next((item for item in value.eta.items if item.key == key), None) if value.eta else None
-    return f"ETA {_minutes(found.minutes)}" if found and found.minutes is not None else ""
+def _eta_of(value: Queue, item: QueueItem) -> str:
+    if not value.eta or not _forecast.supported(value) or not _forecast.eligible(item):
+        return ""
+    matches = [row.minutes for row in value.eta.items if row.key == item.key]
+    if len(matches) != 1 or (minutes := matches[0]) is None or not isfinite(minutes) or minutes <= 0:
+        return ""
+    return _minutes(minutes)
 
 
 def _main_line(value: Queue) -> str:
@@ -524,7 +625,7 @@ def _badge(item: QueueItem) -> tuple[str, Tone]:
     """The status of a pull request in one or two words and its tone: armed, waiting for CI, not armed, needs work."""
     if item.state != "queued":
         return ("idle" if _idle(item) else item.state), "neutral" if _idle(item) else "warn"
-    if "not armed" in item.reason:
+    if "not armed" in item.reason or item.unarmed:
         return "not armed", "warn"
     if WAITING.search(item.reason):
         return "waiting for CI", "neutral"
@@ -558,21 +659,10 @@ def freeze_words(value: Queue) -> str:
     return f"Merge freeze: release {release['version']}{cutting}" + (f" since {since['time']}" if since else "")
 
 
-def _first_armed(value: Queue) -> QueueItem | None:
-    """The first queued pull request that is armed: its ETA is the next merge."""
-    return next((item for item in value.items if _badge(item)[0] in ("armed", "waiting for CI")), None)
-
-
 def _next_merge(value: Queue) -> str | None:
-    item = _first_armed(value)
-    if item is None or value.eta is None:
-        return None
-    found = next((row for row in value.eta.items if row.key == item.key), None)
-    if found is None or found.minutes is None:
-        return None
-    if value.freeze or value.eta.after_blockers or (value.main and value.main.state != "green"):
-        return None  # The release or CI blocker is already the next event.
-    return f"Next merge in about {_minutes(found.minutes)}"
+    first = next((item for item in value.items if item.state == "queued"), None)
+    eta = _eta_of(value, first) if first else ""
+    return f"Next merge in about {eta}" if eta else None
 
 
 QUEUE_LINE = 29
@@ -591,7 +681,7 @@ def _row(item: QueueItem) -> ListEntry:
         detail, tone = "Checking merge status", "neutral"
     elif reason.startswith("required checks not green:"):
         detail, tone = "Checks not green yet", "neutral"
-    elif reason == "checks not settled" or badge == "waiting for CI":
+    elif reason == "checks not settled" or WAITING.search(reason) or badge == "waiting for CI":
         waited = WAITED.search(item.reason)
         detail = f"Waiting for CI · {waited['age']}" if waited else "Waiting for CI"
     elif reason.startswith("failing checks:"):
@@ -649,7 +739,25 @@ def queue_widget(value: Queue) -> ListWidget | CardWidget:
         entries.append(ListEntry(text=clip(text, TEXT)))
     work = _work_entry(value)
     room = LIST_ITEMS - len(entries) - (1 if work else 0)
-    entries += [_row(item) for item in value.items if item.state == "queued"][: max(room, 0)]
+    queued = [_row(item) for item in value.items if item.state == "queued"]
+    for detail, phrase in (
+        ("Waiting for main", "waiting for main"),
+        ("Checks not green yet", "awaiting green checks"),
+        ("Update branch from main", "need branch updates"),
+    ):
+        matching = [row for row in queued if row.detail == detail]
+        if len(matching) > 1:
+            first = queued.index(matching[0])
+            queued = [row for row in queued if row.detail != detail]
+            queued.insert(
+                first,
+                ListEntry(
+                    text=f"{len(matching)} PRs {phrase}",
+                    tone=matching[0].tone,
+                    effect=Navigate(path="/plugins/sm/queue"),
+                ),
+            )
+    entries += queued[: max(room, 0)]
     if work:
         entries.append(work)
     if value.stats is not None and len(entries) < LIST_ITEMS:
@@ -663,12 +771,9 @@ def _eta_rows(value: Queue) -> list[PageRow]:
     rows: list[PageRow] = []
     if text := _eta_words(value):
         basis = value.eta.basis if value.eta else ""
-        rows.append(
-            PageRow(label="Queue", value=text, detail="Estimate from the last 7 days' CI times" if basis else None)
-        )
+        rows.append(PageRow(label="Queue estimate", value=text, detail=basis or None))
     if value.stats is not None:
         rows.append(PageRow(label="Merged", value=_stats_words(value) or NONE))
-        rows.append(PageRow(label="In queue", value=_counts(value)))
         green = value.main is not None and value.main.last_completed == "green"
         rows += [
             PageRow(label="Blocker", value=plain_blocker(blocker, green), tone="warn")
@@ -681,14 +786,34 @@ def _pr_label(item: QueueItem) -> str:
     return f"{short_repo(item.repo)} #{item.number}" if item.repo and item.number else item.key
 
 
+def _main_wait(item: QueueItem) -> bool:
+    return item.state == "queued" and "main's CI run" in item.reason and "has not completed" in item.reason
+
+
 def _pr_row(value: Queue, item: QueueItem) -> PageRow:
-    eta = _eta_of(value, item.key)
-    reason = plain_reason(item.reason) if item.reason else ""
     badge, tone = _badge(item)
-    idle = f"idle {item.idle_days} d" if _idle(item) else ""
+    eta = _eta_of(value, item)
+    reason = plain_reason(item.reason)
+    status = {"armed": "Auto-merge on", "not armed": "Auto-merge off"}.get(badge, badge)
+    if badge == "needs work" and reason == "merge conflicts":
+        status, reason = "Resolve conflicts", ""
+    elif _main_wait(item) or "is diverged against main" in item.reason:
+        green = GREEN_FOR.match(item.reason)
+        reason = f"checks green · waited {green['age']}" if green else ""
+        if "is diverged against main" in item.reason:
+            status = "Update branch" + (" · auto-merge off" if badge == "not armed" else "")
+            tone = "warn"
+        else:
+            status = "Waiting for main"
+    elif reason.startswith("required checks not green: "):
+        reason = f"Awaiting green checks · {reason.removeprefix('required checks not green: ')}"
+        status = "Auto-merge off" if badge == "not armed" else "Checks not green yet"
+        tone = "warn"
+    elif badge == "not armed":
+        reason = reason.replace("auto-merge not set: ", "")
     return PageRow(
         label=_pr_label(item),
-        value=" · ".join(part for part in (badge, idle if idle and badge != "idle" else "", eta) if part),
+        value=f"{status} · ETA {eta}" if eta else status,
         detail=" · ".join(part for part in (item.title, reason) if part) or None,
         tone=tone,
         href=item.url or None,
@@ -698,7 +823,6 @@ def _pr_row(value: Queue, item: QueueItem) -> PageRow:
 def _main_rows(value: Queue) -> list[PageRow]:
     rows: list[PageRow] = []
     if value.main is not None:
-        rows.append(PageRow(label="CI", value=_main_line(value), tone=MAIN_TONE[value.main.state]))
         if value.main.run is not None:
             repo = next((item.repo for item in value.items if item.repo.endswith("/heinzel")), "")
             rows.append(
@@ -722,24 +846,27 @@ def queue_page(value: Queue) -> Page:
     if value.problem is not None:
         return problem_page(QUEUE, value.problem, commands)
     held = bool(value.stats and value.stats.blockers)
-    green = value.main is not None and value.main.last_completed == "green"
     advice = [PageRow(label="Advice", value=HEX.sub("", line), tone="warn") for line in value.advice]
+    # Needs-work entries are outside the merge order. Keep the queue itself in source order.
+    attention = [item for item in _needs_work(value) if not _idle(item)]
+    remaining = [item for item in value.items if item.state == "queued" or _idle(item)]
+    waiting = sum(_main_wait(item) for item in value.items)
     return Page(
         title=QUEUE,
         headline=f"{_counts(value)} · {_main_line(value)}" + (" · merging held" if held else ""),
         tone="warn" if held and _queue_tone(value) != "bad" else _queue_tone(value),
-        summary=_summary(this_host_line(value.this_host)),
+        summary=f"Auto-merge waits for main CI on {waiting} PRs." if waiting > 1 else None,
         read_at=value.read_at,
         commands=commands,
         sections=[
             PageSection(
                 title="Pull requests",
-                rows=[_pr_row(value, item) for item in value.items],
+                rows=[_pr_row(value, item) for item in [*attention, *remaining]],
                 empty="Nothing is queued.",
             ),
-            *([PageSection(title="Expected and stats", rows=_eta_rows(value))] if value.eta or value.stats else []),
+            *([PageSection(title="Queue history and estimates", rows=rows)] if (rows := _eta_rows(value)) else []),
             PageSection(title="main", rows=_main_rows(value)),
-            *([PageSection(title="Main-red advice", rows=advice)] if advice or not green else []),
+            *([PageSection(title="Main-red advice", rows=advice)] if advice else []),
         ],
     )
 
@@ -796,9 +923,12 @@ def runners_widget(value: Runners) -> GraphicWidget | CardWidget:
                 tone="warn" if value.jobs_failed or not value.history_complete else "ok",
             ),
             GraphicRow(
-                label="macOS wait",
+                label="macOS wait" if value.macos_wait_median is not None else "Hosted macOS",
                 value=clip(
-                    _minutes(value.macos_wait_median) if value.macos_wait_median is not None else "no data", VALUE
+                    _minutes(value.macos_wait_median)
+                    if value.macos_wait_median is not None
+                    else (f"{value.macos_queued} waiting" if value.macos_queued is not None else "no data"),
+                    VALUE,
                 ),
                 detail=clip(f"max {_minutes(value.macos_wait_max)}", VALUE)
                 if value.macos_wait_max is not None
@@ -828,6 +958,10 @@ def _speed_rows(value: Runners) -> list[PageRow]:
     hosted, own = value.speed_hosted, value.speed_self_hosted
     if hosted is None and own is None:
         return []
+    if not any(
+        side.wait_median_minutes is not None or side.run_median_minutes is not None for side in (hosted, own) if side
+    ):
+        return [PageRow(label="Comparison", value="No comparable runs")]
     return [
         PageRow(
             label="macOS job wait",
@@ -847,12 +981,16 @@ def _speed_rows(value: Runners) -> list[PageRow]:
 
 def _wait_row(label: str, wait: Wait | None) -> PageRow:
     if wait is None:
-        return PageRow(label=label, value=NONE)
-    return PageRow(
-        label=label,
-        value=f"median {_minutes(wait.median_minutes)}",
-        detail=f"p90 {_minutes(wait.p90_minutes)} · {wait.jobs or 0} jobs",
-    )
+        return PageRow(label=label, value="No sample")
+    count = f"{wait.jobs} jobs" if wait.jobs is not None else None
+    if wait.median_minutes is None:
+        return PageRow(
+            label=label,
+            value=count or "No sample",
+            detail=f"90th percentile {_minutes(wait.p90_minutes)}" if wait.p90_minutes is not None else None,
+        )
+    percentile = f"90th percentile {_minutes(wait.p90_minutes)}" if wait.p90_minutes is not None else None
+    return PageRow(label=label, value=f"median {_minutes(wait.median_minutes)}", detail=_summary(percentile, count))
 
 
 def _job_counts(value: Runners) -> str:
@@ -971,7 +1109,7 @@ def runners_page(value: Runners) -> Page:
     latest = newest_image(value.hosts, value.golden_latest)
     return Page(
         title="Runners",
-        headline=f"{_online(value)} · {_runners_line(value)}",
+        headline=f"Registered runners · {_online(value)} · {_runners_line(value)}",
         tone=_runners_tone(value),
         summary=_summary(
             this_host_line(value.this_host),
@@ -983,7 +1121,7 @@ def runners_page(value: Runners) -> Page:
         commands=commands,
         sections=[
             *(
-                [PageSection(title="Hosts", rows=[_host_row(host, latest) for host in value.hosts])]
+                [PageSection(title="Host details", preview=0, rows=[_host_row(host, latest) for host in value.hosts])]
                 if value.hosts
                 else []
             ),
@@ -997,7 +1135,7 @@ def runners_page(value: Runners) -> Page:
             ),
             PageSection(title="VMs", rows=_vm_rows(value.hosts, latest), empty="No VMs reported."),
             PageSection(
-                title=f"GitHub jobs on {value.label}, {value.label}-ci and {value.label}-release",
+                title="Active GitHub jobs",
                 rows=[
                     PageRow(
                         label=job.job,
@@ -1014,7 +1152,12 @@ def runners_page(value: Runners) -> Page:
                     PageRow(
                         label="Hosted macOS",
                         value=NONE if value.macos_queued is None else f"{value.macos_queued} waiting",
-                        detail=f"median {_minutes(value.macos_wait_median)}, longest {_minutes(value.macos_wait_max)}",
+                        detail=_summary(
+                            f"median {_minutes(value.macos_wait_median)}"
+                            if value.macos_wait_median is not None
+                            else None,
+                            f"longest {_minutes(value.macos_wait_max)}" if value.macos_wait_max is not None else None,
+                        ),
                     ),
                     *(
                         [
@@ -1028,6 +1171,7 @@ def runners_page(value: Runners) -> Page:
             ),
             PageSection(
                 title="Job history, last 24 hours",
+                preview=2,
                 rows=[
                     PageRow(
                         label="Jobs",
@@ -1063,7 +1207,7 @@ def _urgent_line(value: Activity) -> str | None:
     if urgent is None:
         return None
     age = f" · {urgent.age_days:.0f} d" if urgent.age_days is not None else ""
-    return f"Oldest P{urgent.priority}: {urgent.title or urgent.id}{age}"
+    return f"Oldest P{urgent.priority} ticket: {urgent.title or urgent.id}{age}"
 
 
 def _daily(name: str, values: list[float | None]) -> Sparkline | None:
@@ -1117,23 +1261,80 @@ def activity_widget(value: Activity) -> GraphicWidget | CardWidget:
     )
 
 
-def _repo_line(row: RepoActivity, tickets_read: bool = True) -> str:
-    """A repository's open pull requests by state and its ticket flow (unknown when the tracker was not read)."""
-    tickets = (
-        f"tickets: {row.beads_open} open, {row.beads_opened_today} opened, {row.beads_closed_today} closed today"
-        if tickets_read
-        else "tickets: unknown"
-    )
-    return (
-        f"PRs: {row.opened_today} opened today, {row.ready} ready, {needs_work(row.needs_work)}, {row.pending} in CI, "
-        f"{row.held} held · {tickets}"
+def _repo_line(row: RepoActivity, *, tickets_read: bool, prs_read: bool) -> str | None:
+    """Summarize activity in this repository; a missing source remains visible."""
+    prs = [
+        f"{n} {name}"
+        for n, name in (
+            (row.opened_today, "opened today"),
+            (row.ready, "ready"),
+            (row.pending, "in CI"),
+            (row.held, "held"),
+        )
+        if n
+    ]
+    if row.needs_work:
+        prs.append(needs_work(row.needs_work))
+    tickets = [
+        f"{n} {name}"
+        for n, name in (
+            (row.beads_open, "open"),
+            (row.beads_opened_today, "opened today"),
+            (row.beads_closed_today, "closed today"),
+        )
+        if n
+    ]
+    return _summary(
+        "PRs: " + ", ".join(prs) if prs_read and prs else None,
+        "tickets: unknown" if not tickets_read else "tickets: " + ", ".join(tickets) if tickets else None,
     )
 
 
 def _says_something(row: RepoActivity) -> bool:
     """Whether a repository has anything open or merged to show."""
-    counts = (row.merged_week, row.opened_today, row.ready, row.needs_work, row.pending, row.held, row.beads_open)
+    counts = (
+        row.merged_today,
+        row.merged_week,
+        row.opened_today,
+        row.opened_week,
+        row.ready,
+        row.needs_work,
+        row.pending,
+        row.held,
+        row.beads_open,
+        row.beads_opened_today,
+        row.beads_closed_today,
+    )
     return any(counts)
+
+
+def _activity_chart(value: Activity) -> Chart | None:
+    if not value.trend:
+        return None
+    series: list[Series] = []
+    summaries: list[str] = []
+    if value.prs_complete:
+        merged = [float(day.merged) for day in value.trend]
+        series.append(Series(name="Merged PRs", values=merged))
+        summaries.append(f"{sum(day.merged for day in value.trend)} merged PRs")
+    else:
+        summaries.append("PR counts incomplete")
+    if value.tickets_unknown:
+        summaries.append("closed tickets unknown")
+    else:
+        closed = [float(day.beads_closed) for day in value.trend]
+        series.append(Series(name="Closed tickets", values=closed))
+        summaries.append(f"{sum(day.beads_closed for day in value.trend)} closed tickets")
+    return (
+        Chart(
+            title=f"Last {len(value.trend)} days",
+            summary=" · ".join(summaries),
+            labels=[day.date[5:] for day in value.trend],
+            series=series,
+        )
+        if series
+        else None
+    )
 
 
 def activity_page(value: Activity) -> Page:
@@ -1167,41 +1368,28 @@ def activity_page(value: Activity) -> Page:
     elif urgent is not None:
         beads.append(
             PageRow(
-                label=f"Oldest P{urgent.priority}",
+                label=f"Oldest P{urgent.priority} ticket",
                 value=urgent.title or urgent.id,
                 detail=f"{urgent.id}" + (f" · {urgent.age_days:.0f} days open" if urgent.age_days is not None else ""),
                 tone="bad" if urgent.priority == 0 else "warn",
             )
         )
+    p0 = _p(value, "P0")
+    headline = (
+        f"PRs today · {value.merged_today} merged · {value.opened_today} opened"
+        if value.prs_complete
+        else "PR counts incomplete"
+    )
+    if p0:
+        headline += f" · {p0} open P0 ticket{'s' if p0 != 1 else ''}"
     return Page(
         title=ACTIVITY,
-        headline=f"{value.merged_today} merged and {value.opened_today} opened today"
-        + (f" · {_p(value, 'P0')} open P0" if _p(value, "P0") else ""),
-        tone="warn" if _p(value, "P0") else "ok",
+        headline=headline,
+        tone="warn" if p0 or not value.prs_complete else "ok",
         summary=_urgent_line(value),
         read_at=value.read_at,
         commands=commands,
-        chart=Chart(
-            title="Last 14 days",
-            summary=f"Merged pull requests {sum(d.merged for d in value.trend)}"
-            + (
-                ", closed tickets unknown"
-                if value.tickets_unknown
-                else f", closed tickets {sum(d.beads_closed for d in value.trend)}"
-            )
-            + f" over {len(value.trend)} days",
-            labels=[day.date[5:] for day in value.trend],
-            series=[
-                Series(name="Merged PRs", values=[float(day.merged) for day in value.trend]),
-                *(
-                    []
-                    if value.tickets_unknown
-                    else [Series(name="Closed tickets", values=[float(day.beads_closed) for day in value.trend])]
-                ),
-            ],
-        )
-        if value.trend
-        else None,
+        chart=_activity_chart(value),
         sections=[
             PageSection(
                 title="Pull requests",
@@ -1216,16 +1404,21 @@ def activity_page(value: Activity) -> Page:
                     PageRow(label="In CI", value=str(value.pending)),
                     PageRow(label="Needs work", value=str(value.needs_work), tone="warn" if value.needs_work else "ok"),
                     PageRow(label="Held", value=str(value.held)),
-                ],
+                ]
+                if value.prs_complete
+                else [PageRow(label="PR totals", value="Incomplete", tone="warn")],
             ),
             PageSection(title="Tickets", rows=beads),
             PageSection(
                 title="Per repository",
+                preview=0,
                 rows=[
                     PageRow(
                         label=short_repo(row.repo),
-                        value=f"{row.merged_today} merged today, {row.merged_week} in 7 days",
-                        detail=_repo_line(row, tickets_read=value.tickets_unknown is None),
+                        value=f"{row.merged_today} merged today · {row.merged_week} in 7 days"
+                        if value.prs_complete
+                        else "Partial PR data",
+                        detail=_repo_line(row, tickets_read=value.tickets_unknown is None, prs_read=value.prs_complete),
                     )
                     for row in value.repos
                     if _says_something(row)
@@ -1234,6 +1427,7 @@ def activity_page(value: Activity) -> Page:
             ),
             PageSection(
                 title="Open pull requests",
+                preview=3,
                 rows=[
                     PageRow(
                         label=f"{short_repo(pr.repo)} #{pr.number}",
@@ -1244,7 +1438,7 @@ def activity_page(value: Activity) -> Page:
                     )
                     for pr in value.open_prs
                 ],
-                empty="No open pull request.",
+                empty="No open pull request." if value.prs_complete else "Open pull requests unavailable.",
             ),
         ],
     )

@@ -2,13 +2,14 @@
 
 import re
 import time
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, Literal, cast
 
 from pydantic import ValidationError
 
-from heinzel_sm import _candidates
-from heinzel_sm._facts import bug_totals, proof_gap, running_version
+from heinzel_sm import _candidates, _forecast
+from heinzel_sm._facts import bug_totals, proof_gap, running_version, time_of
 from heinzel_sm._flow_wire import version as candidate_version
 from heinzel_sm._models import (
     Activity,
@@ -115,7 +116,55 @@ def _release_flight(flight: dict[str, Any], release: dict[str, Any]) -> dict[str
     return flight
 
 
-def releases(client: SmClient) -> Releases:
+def _release_notes(displayed: dict[str, Any], flight: dict[str, Any]) -> list[str]:
+    notes = _strings(displayed.get("lines"))
+    ios = flight.get("ios")
+    if isinstance(ios, str) and ios and not any(note.startswith("ios: ") for note in notes):
+        notes.append(ios)
+    return notes
+
+
+def _tag_link(build: dict[str, Any], links: dict[str, str]) -> None:
+    version = candidate_version(build.get("version"))
+    url = f"https://github.com/helmut-hoffer-von-ankershoffen/heinzel/releases/tag/v{version}"
+    if version and build.get("published") is True and build.get("url") == url:
+        links[version] = url
+
+
+def _last_accepted_rc(
+    client: SmClient,
+    metrics: dict[str, Any],
+    final: str | None,
+    versions: Sequence[str],
+    since: datetime | None,
+) -> dict[str, Any]:
+    newest = _dict(_dict(metrics.get("rc")).get("newest"))
+    accepted = _candidates.accepted_rc(metrics, final)
+    latest = candidate_version(newest.get("version"))
+    if accepted:
+        return newest
+    if "rc" not in latest:
+        return {}
+    # The producer already collects these versioned receipts. A newly published build can still be awaiting acceptance.
+    for version in reversed(versions):
+        if not candidate_version(version) or "rc" not in version or _key(version) >= _key(latest):
+            continue
+        if final and _key(version) <= _key(final):
+            continue
+        answer = client.read("why", version)
+        if answer.problem or answer.data is None or (since and answer.read_at < since):
+            continue
+        if _candidates.accepted_rc({"rc": answer.data}, final) == version:
+            return _dict(answer.data["newest"])
+    return {}
+
+
+def releases(
+    client: SmClient,
+    *,
+    metrics_since: datetime | None = None,
+    recent_versions: Sequence[str] = (),
+) -> Releases:
     """The release in flight (`sm why`), the tails (`sm release`) and the newest version's stages (`sm why X.Y.Z`)."""
     why, release = client.read("why"), client.read("release")
     problem = why.problem or release.problem
@@ -133,6 +182,7 @@ def releases(client: SmClient) -> Releases:
     newest_stages: list[Stage] = []
     published: str | None = None
     live: str | None = None
+    proof_times: dict[str, datetime] = {}
     unread: str | None = None
     for candidate in reversed(candidates[-2:]):  # the newest, else the one before it
         answer = client.read("why", candidate)
@@ -147,34 +197,52 @@ def releases(client: SmClient) -> Releases:
             published = candidate
         if live is None and _result(found, LIVE).startswith("LIVE-OK"):
             live = candidate
+            verified_at = next((time_of(stage.end) for stage in found if stage.name == LIVE), None)
+            if verified_at is not None:
+                proof_times[candidate] = verified_at
         if published and live:
             break
     live, unproven = _proven_live(release.data, live)
     metrics = client.read("status", "--metrics")  # a candidate's ETA is optional: no answer means no estimate
-    if metrics.data is not None:
-        answers.append(metrics)
+    metrics_data = metrics.data if metrics_since is None or metrics.read_at >= metrics_since else None
+    recorded = [
+        at
+        for row in map(_dict, _list(release.data.get("tail_rows")))
+        if live and row.get("version") == live and (at := time_of(row.get("live_at"))) and at <= release.read_at
+    ]
+    live_at = max(recorded, default=proof_times.get(live or ""))
     finals = [v for v in (published, accepted, live) if v and "rc" not in v]
     final = max(finals, key=_key, default=None)
     displayed = _release_flight(flight, release.data)
     blockers = _strings(displayed.get("blockers"))
+    notes = _release_notes(displayed, flight)
+    accepted_build = _last_accepted_rc(client, metrics_data or {}, final, recent_versions, metrics_since)
+    links: dict[str, str] = {}
+    _tag_link(_dict(_dict((metrics_data or {}).get("rc")).get("newest")), links)
+    _tag_link(accepted_build, links)
     return Releases(
         candidates=_candidates.build(
             final=final,
             release=release.data,
             why=flight,
             queue=_dict(why.data.get("queue")),
-            metrics=metrics.data or {},
-            now=datetime.now().astimezone(),
+            metrics=metrics_data or {},
+            now=read_at(why, release).astimezone(),
+            metrics_at=metrics.read_at,
         ),
-        accepted_rc=_candidates.accepted_rc(metrics.data or {}, final),
-        rc_rate=_candidates.rate(metrics.data or {}),
+        accepted_rc=candidate_version(accepted_build.get("version")) or None,
+        accepted_rc_testflight=_candidates.build_testflight(accepted_build, flight),
+        release_links=links,
+        metrics_at=metrics.read_at if metrics.data is not None else None,
+        live_at=live_at,
+        rc_rate=_candidates.rate(metrics_data or {}),
         read_at=read_at(*answers),
         active=bool(displayed.get("active")),
         version=str(displayed.get("version") or "") or None,
         phase=str(displayed.get("phase") or ""),
         next=str(displayed.get("next") or "") or (blockers[0] if blockers else None),
         blockers=blockers,
-        notes=_strings(displayed.get("lines")),
+        notes=notes,
         newest=candidates[-1] if candidates else None,
         recent=[(v, known[v]) for v in reversed(candidates) if v in known][:RECENT_RELEASES],
         stages=newest_stages,
@@ -225,13 +293,8 @@ def _reason(entry: dict[str, Any]) -> str:
     return next((text for name in order if (text := str(entry.get(name) or ""))), "")
 
 
-def queue(client: SmClient) -> Queue:
-    """The queue and its reasons (`sm why`), each entry's state (`sm queue list`) and main's CI (`sm why main`)."""
-    why, listed, main = client.read("why"), client.read("queue", "list"), client.read("why", "main")
-    problem = why.problem or listed.problem or main.problem
-    if problem is not None or why.data is None or listed.data is None or main.data is None:
-        return Queue(problem=problem, read_at=read_at(why, listed, main))
-    state = _dict(why.data.get("queue"))
+def _queue_stalls(state: dict[str, Any]) -> tuple[dict[str, str], list[str]]:
+    """Preserve both the common hold and the PR-specific action SM reports."""
     reasons: dict[str, str] = {}
     advice: list[str] = []
     for line in _strings(state.get("stalls")):
@@ -242,11 +305,44 @@ def queue(client: SmClient) -> Queue:
         elif reason.startswith(OVERRIDE):
             advice.append(reason)
         elif match:
-            reasons.setdefault(match["key"], reason)
+            key = match["key"]
+            first = reasons.setdefault(key, reason)
+            # SM can report both a shared arming wait and a branch-specific merge rule.
+            if "is diverged against main" in reason and "main's CI run" in first and reason not in first:
+                reasons[key] = f"{first}; {reason}"
+    return reasons, advice
+
+
+def _queue_forecast(listed: dict[str, Any], state: dict[str, Any]) -> QueueEta | None:
+    forecast = _dict(listed.get("eta"))
+    if not forecast:
+        return None
+    eta = QueueEta.model_validate(forecast)
+    held = state.get("blocked") or state.get("held") or listed.get("blocked")
+    if forecast.get("estimate") is not True or held:
+        return eta.model_copy(update={"estimate": False})
+    return eta
+
+
+def queue(client: SmClient, *, as_of: datetime | None = None) -> Queue:
+    """The queue and its reasons (`sm why`), each entry's state (`sm queue list`) and main's CI (`sm why main`)."""
+    why, listed, main = client.read("why"), client.read("queue", "list"), client.read("why", "main")
+    problem = why.problem or listed.problem or main.problem
+    if problem is not None or why.data is None or listed.data is None or main.data is None:
+        return Queue(problem=problem, read_at=read_at(why, listed, main))
+    result = queue_snapshot(why, listed, main, _titles(client))
+    return _forecast.project(result, listed.read_at, as_of) if as_of else result
+
+
+def queue_snapshot(why: Answer, listed: Answer, main: Answer, titles: dict[tuple[str, int], tuple[str, str]]) -> Queue:
+    """Project the same captured answers for the queue and factory, without further reads."""
+    if listed.data is None:
+        return Queue(problem=listed.problem)
+    state = _dict((why.data or {}).get("queue"))
+    reasons, advice = _queue_stalls(state)
     entries = {str(entry.get("key")): entry for entry in map(_dict, _list(listed.data.get("entries")))}
     keys = _strings(state.get("queued"))
     keys += [key for key, entry in entries.items() if entry.get("status") in IN_QUEUE and key not in keys]
-    titles = _titles(client)
     items: list[QueueItem] = []
     seen: set[tuple[str, str]] = set()
     for key in keys:
@@ -265,6 +361,7 @@ def queue(client: SmClient) -> Queue:
                 key=key,
                 state=str(entry.get("status") or "queued"),
                 reason=reasons.get(key) or _reason(entry),
+                unarmed=any("not armed" in str(entry.get(field)) for field in ("detail", "wait_reason")),
                 repo=repo,
                 number=number,
                 title=title,
@@ -273,7 +370,7 @@ def queue(client: SmClient) -> Queue:
             )
         )
     try:
-        eta = QueueEta.model_validate(listed.data["eta"]) if isinstance(listed.data.get("eta"), dict) else None
+        eta = _queue_forecast(listed.data, state)
         stats = QueueStats.model_validate(listed.data["stats"]) if isinstance(listed.data.get("stats"), dict) else None
         this = (
             ThisHost.model_validate(listed.data["this_host"])
@@ -289,7 +386,7 @@ def queue(client: SmClient) -> Queue:
         stats=stats,
         this_host=this,
         items=items,
-        main=main_ci(main.data),
+        main=main_ci(main.data or {}),
         freeze=bool(state.get("merge_freeze")),
         freeze_note=str(state.get("freeze_holder") or ""),
         verdict=str(state.get("verdict") or ""),

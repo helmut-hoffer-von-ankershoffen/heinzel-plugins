@@ -72,10 +72,25 @@ def host_offline(host: Host) -> bool:
     return not host.error and (host.availability == "offline" or host.supervisor == "down")
 
 
+def _occupancy(host: Host, usable: int | None) -> tuple[int | None, int | None]:
+    """A slot ceiling includes occupied VMs. Never infer spare slots from a failed or partial probe."""
+    if usable == 0:
+        return 0, 0
+    jobs = sum(bool(vm.job) for vm in host.vms)
+    observed = host.busy_slots
+    if observed is None and (host.availability == "idle" or (host.vms and len(host.vms) == usable)):
+        observed = jobs
+    if observed is None or observed < jobs or (observed == 0 and host.availability == "busy"):
+        return None, None
+    if usable is None or observed > usable or host.availability not in {"busy", "idle", "gated"}:
+        return observed, None
+    return observed, usable - observed
+
+
 def _offer(host: Host) -> VmOffer:
-    """The offer of one Mac, and how much of it can take a job now."""
+    """Distinguish the configured limit, capacity after gates and current occupancy."""
     if host.error:
-        return VmOffer(host=host.name, offered=host.slots, note="Host probe failed; capacity unknown", tone="warn")
+        return VmOffer(host=host.name, offered=host.slots, note="Host probe failed", tone="warn")
     reason = "; ".join(host.reasons)
     if host_offline(host):
         usable: int | None = 0
@@ -85,41 +100,36 @@ def _offer(host: Host) -> VmOffer:
         usable, tone = len(host.vms), "warn"  # running VMs go on; a gate stops new ones
     else:
         usable, tone = host.slots, "neutral"
-    offered = host.slots
-    if usable is not None and offered is not None:
-        usable = min(usable, offered)
-    note = f"{reason}; {usable} can take jobs" if reason and usable is not None else reason
-    return VmOffer(host=host.name, offered=offered, usable=usable, note=note, tone=tone)
-
-
-def _said_once(offers: list[VmOffer]) -> tuple[list[VmOffer], str]:
-    """A reason several Macs share is said once below the offers, not on each of their lines."""
-    hosts: dict[str, list[str]] = {}
-    for offer in offers:
-        reason = offer.note.partition("; ")[0]
-        if "; " in offer.note:
-            hosts.setdefault(reason, []).append(offer.host)
-    shared = {reason: names for reason, names in hosts.items() if len(names) > 1}
-    shortened = [
-        offer.model_copy(update={"note": offer.note.partition("; ")[2]})
-        if offer.note.partition("; ")[0] in shared
-        else offer
-        for offer in offers
-    ]
-    return shortened, "".join(f" {', '.join(names)}: {reason}." for reason, names in shared.items())
+    if usable is not None and host.slots is not None:
+        usable = min(usable, host.slots)
+    busy, free = _occupancy(host, usable)
+    return VmOffer(host=host.name, offered=host.slots, usable=usable, busy=busy, free=free, note=reason, tone=tone)
 
 
 def _consequence(offers: list[VmOffer]) -> str:
-    known = [
-        (offer.offered, offer.usable) for offer in offers if offer.offered is not None and offer.usable is not None
-    ]
+    """Count only measured hosts and explicitly scope partial totals."""
+    known = [offer for offer in offers if offer.free is not None]
     if not known:
-        return "The offer is unknown."
-    offered = sum(pair[0] for pair in known)
-    usable = sum(pair[1] for pair in known)
-    text = f"{usable} of {offered} offered VMs can take jobs now."
-    unknown = [offer.host for offer in offers if offer.offered is None or offer.usable is None]
-    return f"{text} Not known: {', '.join(unknown)}." if unknown else text
+        return "Free capacity unknown."
+    free = sum(offer.free or 0 for offer in known)
+    busy = sum(offer.busy or 0 for offer in known)
+    held = sum(max(0, (offer.offered or 0) - (offer.usable or 0)) for offer in known)
+    counts = [f"{free} free", f"{busy} busy"]
+    if held:
+        counts.append(f"{held} unavailable")
+    if len(known) < len(offers):
+        counts.append(f"{len(known)} of {len(offers)} hosts measured")
+    return " · ".join(counts)
+
+
+def _shared_reasons(offers: list[VmOffer]) -> tuple[list[VmOffer], str]:
+    groups: dict[str, list[str]] = {}
+    for offer in offers:
+        if offer.note:
+            groups.setdefault(offer.note, []).append(offer.host)
+    shared = {note: names for note, names in groups.items() if len(names) > 1}
+    rows = [offer.model_copy(update={"note": ""}) if offer.note in shared else offer for offer in offers]
+    return rows, "".join(f" · {note} ({', '.join(names)})" for note, names in shared.items())
 
 
 def _host_part(host: Host, latest: str) -> PageRow:
@@ -173,7 +183,7 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane
         live = f"Core {_overview.NOT_RECORDED}"
     else:
         live = "Core unknown"
-    release = f"{live}; {headline}"
+    release = live if headline == "none in flight" else f"{live} · {headline}"
     unsure = headline == "unknown" or not releases.usable or gap is not None
     release_tone: Tone = "warn" if unsure else "ok" if version and observed else "neutral"
 
@@ -192,9 +202,9 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane
     ]
     wrong = [part for part in parts if part.tone in {"warn", "bad"}]
     consequence = _consequence(offers) if runners.usable else f"Runners unknown: {runners.why_not}."
-    offers, shared = _said_once(offers)
     tone: Tone = "bad" if any(part.tone == "bad" for part in wrong) else "warn" if wrong else "ok"
     sentence = f"Check {', '.join(part.label for part in wrong)}." if wrong else "All parts answer."
+    offers, shared = _shared_reasons(offers)
     return ControlPlane(
         verdict=Verdict(tone=tone, sentence=sentence),
         offers=offers,

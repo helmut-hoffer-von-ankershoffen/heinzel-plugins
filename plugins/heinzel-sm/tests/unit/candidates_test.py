@@ -68,9 +68,9 @@ def widget(found, **fields):
 
 def test_only_a_final_says_no_release_in_flight_and_the_rate():
     value, card = widget(candidates())
-    assert (card.value, card.caption) == ("v1.4.2", "No release in flight · 4 RCs in 24 h")
+    assert (card.value, card.caption) == ("v1.4.2", "Stable · last verified · 4 RCs in 24 h")
     assert card.rows == []  # Identical published, accepted and live versions share the headline.
-    assert releases_page(value).sections[1].rows[-1].value == "RCs: 4 in the last 24 h, target 8 per day"
+    assert releases_page(value).summary == "4 RCs published in the last 24 h"
 
 
 def test_a_published_candidate_with_its_tail_running_keeps_the_final_as_the_headline():
@@ -80,7 +80,7 @@ def test_a_published_candidate_with_its_tail_running_keeps_the_final_as_the_head
         ("1.5.0rc1", "tail running", "in the internal group")
     ]
     assert card.value == "v1.4.2"
-    assert card.caption == "Stable · 4 RCs in 24 h"
+    assert card.caption == "Stable · last verified · 4 RCs in 24 h"
     assert card.detail is None
     row = card.rows[-1]
     assert (row.label, row.value, row.detail) == ("v1.5.0rc1", "Acceptance", "Pending")
@@ -93,7 +93,7 @@ def test_a_candidate_that_is_only_cut_gets_its_eta_from_the_median_publish_time(
         queue={"freeze_holder": "merge-freeze since 12-18 08:48; sm release resume 1.5.0rc2 unfinished"},
     )
     assert [(c.version, c.stage, c.elapsed_minutes) for c in found] == [("1.5.0rc2", "cut", 12.0)]
-    assert found[0].testflight == "not uploaded yet"
+    assert found[0].testflight == ""
     assert found[0].eta_minutes == pytest.approx(18.0)  # 30 min median, 12 min elapsed
     _, card = widget(found)
     assert card.rows[-1].detail == "ETA 18 min"
@@ -108,7 +108,7 @@ def test_a_candidate_whose_release_pr_checks_run_is_in_release_pr_ci():
 def test_an_accepted_candidate_stays_until_it_is_in_the_internal_group():
     waiting = candidates(why={"ios": UPLOADED}, metrics=rc_metrics(accepted=True))
     assert [(c.stage, c.testflight, c.next_stage) for c in waiting] == [
-        ("accepted", "uploaded, not in the internal group", "in the internal TestFlight group")
+        ("accepted", "build 7 processing", "in the internal TestFlight group")
     ]
     assert candidates(why={"ios": GROUP}, metrics=rc_metrics(accepted=True)) == []
 
@@ -122,8 +122,10 @@ def test_without_a_sample_the_estimate_is_none_and_the_page_says_so():
     assert found[0].eta_minutes is None
     value, card = widget(found)
     assert card.rows[-1].detail == "no estimate"
-    detail = releases_page(value).sections[1].rows[0].detail
-    assert detail == "12 min since the cut · TestFlight: not uploaded yet · published: no estimate"
+    detail = (
+        next(s for s in releases_page(value).sections if s.title == "Release candidates and TestFlight").rows[0].detail
+    )
+    assert detail == "12 min since the cut · published: no estimate"
 
 
 def test_a_candidate_older_than_the_newest_final_is_not_in_flight():
@@ -153,4 +155,60 @@ def test_completed_rc_is_visible_alongside_stable_only_with_proof(published, acc
     assert accepted_rc == expected
     card = releases_widget(Releases(published=final, accepted=final, live=final, accepted_rc=accepted_rc))
     assert card.value == f"v{final}"
-    assert card.detail == ("Accepted · v1.5.0rc1" if expected else None)
+    assert [row.value for row in card.rows if row.label == "Accepted RC"] == ([f"v{expected}"] if expected else [])
+
+
+@pytest.mark.parametrize(
+    ("info", "expected"),
+    [
+        ("", ""),
+        ("ios: v1.5.0rc14 TestFlight build 88 VALID, in the internal group", ""),
+        ("ios: v1.5.0rc1 TestFlight step running since 10:00", "step running since 10:00"),
+        (
+            "ios: v1.5.0rc1 TestFlight build 87 VALID, not in the internal group",
+            "build 87 valid, not in the internal group",
+        ),
+        ("ios: v1.4.0 NOT-CLEAN superseded by v1.5.0rc1 build 87", ""),
+    ],
+)
+def test_candidate_testflight_requires_an_observation_of_the_same_version(info, expected):
+    assert _candidates.build_testflight({"version": "1.5.0rc1"}, {"ios": info}) == expected
+
+
+def test_a_published_candidate_remains_accepted_when_testflight_has_no_evidence():
+    metrics = rc_metrics(accepted=True)
+    metrics["rc"]["newest"]["stages"] = []
+    assert not candidates(metrics=metrics, why={"ios": "ios: v1.5.0rc2 TestFlight build 8 in the internal group"})
+    assert _candidates.accepted_rc(metrics, "1.4.2") == "1.5.0rc1"
+
+
+def test_named_internal_group_milestone_keeps_its_own_build_number():
+    stage = {"name": "TestFlight build in internal group", "done": True, "detail": "1.5.0rc1 = TestFlight 1.5.0 (87)"}
+    newest = {"version": "1.5.0rc1", "stages": [stage]}
+    assert _candidates.build_testflight(newest, {}) == "build 87 · in the internal group"
+    assert not _candidates.build_testflight({**newest, "version": "1.5.0rc2"}, {})
+    assert not _candidates.build_testflight({**newest, "stages": [{**stage, "done": "false"}]}, {})
+
+
+def test_published_evidence_supersedes_a_cut_of_that_same_version():
+    found = candidates(release={"candidate": "1.5.0rc1"}, metrics=rc_metrics())
+    assert [(item.version, item.stage) for item in found] == [("1.5.0rc1", "tail running")]
+
+
+@pytest.mark.parametrize("holder", ["v1.5.0rc20 since 12-18 08:48", "v1.5.0rc2 since 13-88 00:00"])
+def test_missing_cut_time_does_not_make_an_overdue_estimate(holder):
+    found = candidates(release={"candidate": "1.5.0rc2"}, queue={"freeze_holder": holder})
+    assert found[0].elapsed_minutes is None
+    assert found[0].eta_minutes is None
+    _, card = widget(found)
+    assert card.rows[-1].detail == "no estimate"
+
+
+def test_stable_release_uses_one_proof_timestamp_and_keeps_the_daily_count_separate_from_hourly_pace():
+    value, _ = widget([], live_at=NOW)
+    page = releases_page(value)
+    versions = next(section for section in page.sections if section.title == "Versions")
+    assert len(versions.rows) == 1
+    assert versions.rows[0].detail.lower().count("verified") == 1
+    assert "current version not reported" in versions.rows[0].detail
+    assert page.summary == "4 RCs published in the last 24 h"

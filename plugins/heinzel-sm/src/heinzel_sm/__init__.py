@@ -11,7 +11,7 @@ import subprocess
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
 
@@ -85,11 +85,18 @@ class SmService:
 
     def releases(self) -> Releases:
         """The release in flight and the last published, accepted and live versions."""
-        result = self._stale(_read.releases(self.client))
+        budget = self._stats_minutes()
+        stamp = now()
+        activity = Reading("Activity", "sm status --activity", self.client.read("status", "--activity"), stamp, budget)
+        result = self._stale(
+            _read.releases(
+                self.client,
+                metrics_since=stamp - timedelta(minutes=budget),
+                recent_versions=_overview.recent_versions(activity.data) if activity.usable else (),
+            )
+        )
         if result.problem:
             return result
-        budget = self.settings.stats_cache_seconds / 60 + self.settings.stale_minutes
-        activity = Reading("Activity", "sm status --activity", self.client.read("status", "--activity"), now(), budget)
         pace = _pace.headline(_pace.trends(activity))
         if (
             activity.usable
@@ -101,15 +108,18 @@ class SmService:
 
     def queue(self) -> Queue:
         """The merge queue, its reasons and main's CI."""
-        return self._stale(_read.queue(self.client))
+        return self._stale(_read.queue(self.client, as_of=now()))
 
     def runners(self) -> Runners:
         """Self-hosted runners, jobs and the hosted macOS wait."""
         return self._stale(_read.runners(self.client, self.settings.runner_label))
 
+    def _stats_minutes(self) -> int:
+        return self.settings.stale_minutes + self.settings.stats_cache_seconds // MINUTE
+
     def activity(self) -> Activity:
         """Pull request and ticket statistics and the 14-day trend."""
-        return self._stale(_read.activity(self.client))
+        return _read.activity(self.client).model_copy(update={"stale_minutes": self._stats_minutes()})
 
     def overview(self) -> Overview:
         """The Overview: verdict, three numbers, delivery matrix, runner squares, next and events."""
@@ -244,9 +254,19 @@ def render_factory(value: FactoryReport) -> Table:
     for item in [*value.flow.agents.items, *value.flow.subagents.items]:
         parent = f" under {item.parent}" if item.parent else ""
         table.add_row(item.id + parent, " · ".join(filter(None, (item.state, item.title, item.bead, item.branch))))
-    for row in value.next[:3]:
-        table.add_row(row.label, " · ".join(filter(None, (row.value, row.detail))))
+    _factory_timings(value, table)
     return table
+
+
+def _factory_timings(value: FactoryReport, table: Table) -> None:
+    for link in value.connections:
+        if link.median_minutes is not None:
+            table.add_row(link.label, f"Median {link.median_minutes:g} min · {len(link.samples)} samples")
+        for fact in link.facts:
+            table.add_row(fact.label, fact.value)
+    for row in value.next[:3]:
+        eta = row.eta.strftime("ETA %d %b %H:%M %Z") if row.eta else ""
+        table.add_row(row.label, " · ".join(filter(None, (row.value, eta, row.detail))))
 
 
 @module.operation(render=render_factory, audience="everyday")
@@ -256,6 +276,7 @@ def factory(service: SmService) -> FactoryReport:
     return FactoryReport(
         verdict=page.verdict,
         flow=page.flow,
+        connections=page.connections,
         trends=page.trends,
         next=page.next,
         sources=page.sources,
@@ -304,7 +325,9 @@ def render_control(value: ControlPlane) -> Table:
     table = Table("Control Plane", value.verdict.sentence)
     for offer in value.offers:
         offered = "unknown" if offer.offered is None else f"{offer.offered} of {offer.most} VMs offered"
-        table.add_row(offer.host, offered + (f" ({offer.note})" if offer.note else ""))
+        available = f"{offer.free} free" if offer.free is not None else "free capacity unknown"
+        busy = f"{offer.busy} busy" if offer.busy is not None else ""
+        table.add_row(offer.host, " · ".join(part for part in (offered, available, busy, offer.note) if part))
     for part in value.parts:
         table.add_row(part.label, part.value)
     return table
@@ -329,46 +352,49 @@ def _line(text: str, tone: Tone = "neutral") -> DetailLine:
 
 @module.status(source="control", name="health", order=650, refresh="1m", slots={"footer": True})
 def health_item(value: ControlPlane) -> StatusItem:
-    """Health, driver, queue and release in one footer item that opens the Steuermaschine page."""
+    """Name operational exceptions first; keep the release, queue and Core pace within reach."""
     wrong = [part for part in value.parts if part.tone in {"warn", "bad"}]
     tones: dict[str, Tone] = {part.label: part.tone for part in value.parts}
-    queue = _line(f"Queue: {value.queue}", tones.get("Merge queue", "neutral"))
-    release = _line(f"Release: {value.release}", tones.get("Release", "neutral"))
-    runner_groups: dict[str, list[str]] = {
-        "offline": [],
-        _control.HOST_PROBE_UNKNOWN: [],
-        "check availability or image": [],
-    }
-    for part in wrong:
-        if part.label.startswith("Runner "):
-            reason = "check availability or image"
-            if part.tone == "bad":
-                reason = "offline"
-            elif part.value == _control.HOST_PROBE_UNKNOWN:
-                reason = _control.HOST_PROBE_UNKNOWN
-            runner_groups[reason].append(part.label.removeprefix("Runner "))
-    runners = [
-        _line(f"Runner hosts · {reason} ({len(hosts)}) · {', '.join(hosts)}", "bad" if reason == "offline" else "warn")
-        for reason, hosts in runner_groups.items()
-        if hosts
-    ]
-    lines = [
-        *([queue, release] if queue.tone in {"warn", "bad"} else [release, queue]),
-        *(_line(f"{part.label}: {part.value}", part.tone) for part in wrong if part.label == "Readings"),
-        *runners,
-        _line(value.pace or "Core · last hour unverified"),
-        *(_line(f"{row.label}: {row.value}", row.tone) for row in value.cards if row.href in {"lead", "quality"}),
-        _line(f"Driver: {value.driver or 'unknown'}", tones.get("Driver", "neutral")),
-        _line(
-            f"Oldest reading: {_present.age_words(value.read_at, now())}" if value.read_at else "Reading age unknown"
-        ),
-    ]
+    alerts: list[DetailLine] = []
+    for state, wording in [("missing", "No current reading for"), ("stale", "Stale reading for")]:
+        names = [source.name for source in value.sources if source.state == state]
+        if names:
+            alerts.append(_line(f"{wording} {', '.join(names)}", tones.get("Readings", "warn")))
+    groups: dict[str, list[str]] = {}
+    for part in (part for part in wrong if part.label.startswith("Runner ")):
+        issue = (
+            part.value if part.value in {"offline", "gated", _control.HOST_PROBE_UNKNOWN} else "image needs attention"
+        )
+        groups.setdefault(issue, []).append(part.label.removeprefix("Runner "))
+    for status, hosts in sorted(groups.items(), key=lambda group: group[0] != "offline"):
+        label = "Runner" if len(hosts) == 1 else f"{len(hosts)} runners"
+        reason = "Runner status unknown" if status == _control.HOST_PROBE_UNKNOWN else f"{label} {status}"
+        text = f"{reason} · {', '.join(hosts)}"
+        alerts.append(_line(text, "bad" if status == "offline" else "warn"))
+    if not value.driver:
+        alerts.append(_line("SM driver unknown", "warn"))
+
+    facts: list[DetailLine] = []
+    known = [source for source in value.sources if source.state != "missing" and source.read_at]
+    queue = value.queue
+    if queue and "queue" not in queue and "pull request" not in queue:
+        queue = f"Merge queue {queue}"
+    for label, text in [("Merge queue", queue), ("Release", value.release)]:
+        if known and text:
+            tone = tones.get(label, "neutral")
+            (alerts if tone in {"bad", "warn"} else facts).append(_line(text, tone))
+    if known and value.pace:
+        facts.append(_line(value.pace))
+    # A missing read's timestamp is the failed attempt. Only age actual evidence.
+    observed = min((source.read_at for source in known if source.read_at), default=None)
+    evidence = [_line(f"Oldest sample {_present.age_words(observed, now())}")] if observed else []
+    lines = [*alerts, *facts]
     return StatusItem(
         text=f"sm: {len(wrong)} to check" if wrong else "sm: all good",
         icon="rocket",
         presentation="icon",
         tone=value.verdict.tone,
-        detail=[*lines[:-2][:8], *lines[-2:]],  # always reserve driver and snapshot age
+        detail=[*lines[: 10 - len(evidence)], *evidence],
         effect=Navigate(path=ROUTES["overview"]),
     )
 
@@ -414,7 +440,7 @@ def releases_page(service: SmService) -> Page:
     """The Releases detail page as data."""
     page = _present.releases_page(value := service.releases())
     over = service.overview()
-    shown = {"tiles": over.tiles, "delivery": over.delivery, "next": over.next[:1]}
+    shown = {"tiles": [tile for tile in over.tiles if tile.key != "quality"]}
     return _aged_page(page.model_copy(update=shown), value.stale_minutes)
 
 
@@ -422,7 +448,7 @@ def releases_page(service: SmService) -> Page:
 def queue_page(service: SmService) -> Page:
     """The Merge queue detail page as data."""
     page = _present.queue_page(value := service.queue())
-    return _aged_page(page.model_copy(update={"next": service.overview().next}), value.stale_minutes)
+    return _aged_page(page, value.stale_minutes)
 
 
 @module.operation(audience="expert")

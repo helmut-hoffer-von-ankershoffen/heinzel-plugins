@@ -8,7 +8,7 @@ import re
 from datetime import datetime
 from typing import Any
 
-from heinzel_sm._facts import dict_of, list_of
+from heinzel_sm._facts import dict_of, list_of, time_of
 from heinzel_sm._flow_wire import version as candidate_version
 from heinzel_sm._models import Candidate, RcRate
 
@@ -56,21 +56,34 @@ def rate(metrics: dict[str, Any]) -> RcRate | None:
 
 def testflight(why_release: dict[str, Any], version: str, uploaded: bool) -> str:
     """The TestFlight state of one candidate in words, from the `ios:` line of `sm why`."""
-    segments = [part for part in str(why_release.get("ios") or "").split("; ios: ") if f"v{version} " in part]
-    if segments:
-        return "in the internal group" if GROUP in segments[0] else "uploaded, not in the internal group"
-    return "uploaded, not in the internal group" if uploaded else "not uploaded yet"
+    prefix = f"v{version} "
+    for segment in str(why_release.get("ios") or "").split("; ios: "):
+        line = segment.removeprefix("ios: ")
+        if line.startswith(prefix):
+            status = line.removeprefix(prefix)
+            if status.startswith("TestFlight build ") and status.endswith(", in the internal group"):
+                return GROUP
+            if " superseded by " in status:
+                return "superseded by " + status.partition(" superseded by ")[2]
+            if status.startswith("TestFlight "):
+                return status.removeprefix("TestFlight ").replace("_", " ").lower()
+            if status.startswith("NOT-CLEAN"):
+                return "checks failed"
+    return "upload accepted; group not reported" if uploaded else ""
 
 
 def _since_freeze(holder: str, version: str, now: datetime) -> float | None:
     """Minutes since the freeze that names this candidate began (sm names no other start of an unpublished cut)."""
-    found = SINCE.search(holder) if version in holder else None
+    found = SINCE.search(holder) if re.search(rf"(?<![\w.])v?{re.escape(version)}(?![\w.])", holder) else None
     if found is None:
         return None
-    start = now.replace(
-        month=int(found["month"]), day=int(found["day"]), hour=int(found["hour"]), minute=int(found["minute"]),
-        second=0, microsecond=0,
-    )  # fmt: skip
+    try:
+        start = now.replace(
+            month=int(found["month"]), day=int(found["day"]), hour=int(found["hour"]), minute=int(found["minute"]),
+            second=0, microsecond=0,
+        )  # fmt: skip
+    except ValueError:
+        return None
     minutes = (now - start).total_seconds() / 60
     return minutes if minutes >= 0 else None
 
@@ -88,16 +101,62 @@ def _eta(stage: str, elapsed: float | None, median: float | None) -> tuple[str, 
 
 
 def _done(stage: str, flight: str) -> bool:
-    return stage == ACCEPTED and flight == "in the internal group"
+    return stage == ACCEPTED and (
+        not flight or flight == GROUP or flight.endswith(" · " + GROUP) or flight.startswith("superseded by ")
+    )
 
 
 def accepted_rc(metrics: dict[str, Any], final: str | None) -> str | None:
     """Keep the latest accepted build visible after it leaves the list of active candidates."""
     latest = dict_of(dict_of(metrics.get("rc")).get("newest"))
     version = candidate_version(latest.get("version"))
-    if "rc" not in version or latest.get("published") is not True or latest.get("accepted") is not True:
+    if (
+        "rc" not in version
+        or latest.get("published") is not True
+        or latest.get("accepted") is not True
+        or latest.get("rejected") is True
+    ):
         return None
     return version if final is None or version_key(version) > version_key(final) else None
+
+
+def build_testflight(build: dict[str, Any], why: dict[str, Any]) -> str:
+    """Match the iOS observation or a completed milestone to this exact RC, including the build number if recorded."""
+    version = candidate_version(build.get("version"))
+    if not version:
+        return ""
+    status = testflight(why, version, uploaded=False)
+    if status and status != GROUP:
+        return status
+    done = [stage for stage in map(dict_of, list_of(build.get("stages"))) if stage.get("done") is True]
+    for stage in done:
+        if stage.get("name") != "TestFlight build in internal group":
+            continue
+        detail = str(stage.get("detail") or "")
+        if not detail:
+            return GROUP
+        if found := re.fullmatch(rf"{re.escape(version)} = TestFlight [0-9.]+ \(([0-9]+)\)", detail):
+            return f"build {found[1]} · {GROUP}"
+    uploaded = any(stage.get("name") == TESTFLIGHT_UPLOADED for stage in done) or time_of(build.get("upload_accepted"))
+    return status or ("upload accepted; group not reported" if uploaded else "")
+
+
+def _published_candidate(version: str, newest: dict[str, Any], why: dict[str, Any], now: datetime) -> Candidate | None:
+    start = time_of(newest.get("created_at"))
+    elapsed = (now - start).total_seconds() / 60 if start is not None and start <= now else None
+    flight = build_testflight(newest, why)
+    if newest.get("rejected") is True:
+        stage, step = "rejected", ""
+    elif newest.get("accepted") is True:
+        stage = ACCEPTED
+        step = "in the internal TestFlight group" if flight and flight != "upload accepted; group not reported" else ""
+    elif newest.get("accepted") is False:
+        stage, step = TAIL, "accepted"
+    else:
+        stage, step = "published", ""
+    if _done(stage, flight):
+        return None
+    return Candidate(version=version, stage=stage, elapsed_minutes=elapsed, testflight=flight, next_stage=step)
 
 
 def build(  # noqa: PLR0913 - the answers of three sm commands and the clock, by name
@@ -108,6 +167,7 @@ def build(  # noqa: PLR0913 - the answers of three sm commands and the clock, by
     queue: dict[str, Any],
     metrics: dict[str, Any],
     now: datetime,
+    metrics_at: datetime | None = None,
 ) -> list[Candidate]:
     """The candidates newer than the newest final that are not done, newest first."""
     median = publish_median(metrics)
@@ -117,9 +177,15 @@ def build(  # noqa: PLR0913 - the answers of three sm commands and the clock, by
 
     found: list[Candidate] = []
     cut = candidate_version(release.get("candidate"))
-    if cut and "rc" in cut and newer(cut):
-        elapsed = _number(why.get("age_minutes")) or _since_freeze(str(queue.get("freeze_holder") or ""), cut, now)
-        stage = CI if why.get("candidate_ci") or why.get("checks") else CUT
+    newest = dict_of(dict_of(metrics.get("rc")).get("newest"))
+    version = candidate_version(newest.get("version"))
+    published = newest.get("published") is True
+    if "rc" in cut and newer(cut) and not (cut == version and published):
+        owner = why if not why.get("version") or why.get("version") == cut else {}
+        elapsed = _number(owner.get("age_minutes"))
+        if elapsed is None:
+            elapsed = _since_freeze(str(queue.get("freeze_holder") or ""), cut, now)
+        stage = CI if owner.get("candidate_ci") or owner.get("checks") else CUT
         step, eta = _eta(stage, elapsed, median)
         found.append(
             Candidate(
@@ -132,30 +198,11 @@ def build(  # noqa: PLR0913 - the answers of three sm commands and the clock, by
                 median_minutes=median,
             )
         )
-    newest = dict_of(dict_of(metrics.get("rc")).get("newest"))
-    version = candidate_version(newest.get("version"))
-    if version and version != cut and "rc" in version and newer(version) and newest.get("published"):
-        start = newest.get("created_at")
-        try:
-            elapsed = (now - datetime.fromisoformat(str(start))).total_seconds() / 60
-        except ValueError:
-            elapsed = None
-        uploaded = any(
-            s.get("name") == TESTFLIGHT_UPLOADED and s.get("done") for s in map(dict_of, list_of(newest.get("stages")))
-        )
-        stage = ACCEPTED if newest.get("accepted") else TAIL
-        flight = testflight(why, version, uploaded)
-        if not _done(stage, flight):
-            step, eta = _eta(stage, elapsed, median)
-            found.append(
-                Candidate(
-                    version=version,
-                    stage=stage,
-                    elapsed_minutes=elapsed,
-                    testflight=flight,
-                    next_stage=step,
-                    eta_minutes=eta,
-                    median_minutes=median,
-                )
-            )
+    if (
+        "rc" in version
+        and newer(version)
+        and published
+        and (candidate := _published_candidate(version, newest, why, metrics_at or now))
+    ):
+        found.append(candidate)
     return sorted(found, key=lambda c: version_key(c.version), reverse=True)
