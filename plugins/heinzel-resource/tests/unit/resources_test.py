@@ -246,3 +246,24 @@ def test_large_disks_read_in_terabytes_and_the_table_shows_both_sizes(probe, mon
     output = console.export_text()
     assert "1.5 TB of 4.0 TB" in output
     assert "10 GB of 16 GB" in output
+
+
+def test_cpu_is_one_smoothed_reading_for_footer_card_and_health(probe, monkeypatch):
+    from heinzel_resource import SMOOTHING_SECONDS, machine, overview, sampling
+
+    clock = [10.0]
+    readings = iter([90.0, 10.0, 20.0, 40.0])
+    monkeypatch.setattr("heinzel_resource.monotonic", lambda: clock[0])
+    monkeypatch.setattr("heinzel_resource.psutil.cpu_percent", lambda *, interval: next(readings))
+    service = ResourceService()
+    for tick in range(3):
+        clock[0] = 10.0 + 2 * tick
+        sample = service.sample()
+    assert sample.cpu_percent == pytest.approx(40.0)  # mean of 90, 10, 20, not the last snapshot
+    footer = next(m.value for m in machine(sample).meters if m.label == "CPU")
+    card = overview(sample).value
+    assert footer == sample.cpu_percent
+    assert card == f"CPU {sample.cpu_percent:.0f}%"
+    assert sampling(service)[0].detail.endswith("available")  # same cached sample
+    clock[0] = 10.0 + SMOOTHING_SECONDS + 2.5  # old readings age out of the window
+    assert service.sample().cpu_percent == pytest.approx(30.0)  # only 20 and 40 remain

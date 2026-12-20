@@ -1,6 +1,7 @@
 """Bounded local measurements of the machine running hz, viewed by every head."""
 
 import inspect
+from collections import deque
 from collections.abc import Callable
 from datetime import UTC, datetime
 from math import isfinite
@@ -20,6 +21,8 @@ module = Module("resource", "Show this computer's CPU, memory, disk and load.")
 
 SAMPLE_SECONDS = 0.1
 CACHE_SECONDS = 1.0
+# Every view reports CPU as the mean of the readings of this many seconds, never one 100 ms snapshot.
+SMOOTHING_SECONDS = 5.0
 PERCENT_WARNING = 75
 PERCENT_BAD = 90
 PERCENT_MAX = 100
@@ -54,6 +57,7 @@ class ResourceService:
         self._lock = Lock()
         self._sample: Resources | None = None
         self._expires = 0.0
+        self._cpu_readings: deque[tuple[float, float]] = deque()
 
     def sample(self) -> Resources:
         """Collect at most once a second; CPU measurement waits for a 100 ms interval."""
@@ -63,6 +67,7 @@ class ResourceService:
             problems: list[str] = []
             # A positive interval takes its own before/after readings, even on a new request thread.
             cpu = _read(lambda: psutil.cpu_percent(interval=SAMPLE_SECONDS), "CPU usage", problems, maximum=100)
+            cpu = self._smoothed(cpu)
             memory, memory_used, memory_total = _memory(problems)
             disk_free, disk_total = _disk(problems)
             load = _read(lambda: psutil.getloadavg()[0], "Load average", problems)
@@ -82,6 +87,16 @@ class ResourceService:
             )
             self._expires = monotonic() + CACHE_SECONDS
             return self._sample
+
+    def _smoothed(self, cpu: float | None) -> float | None:
+        """Mean of the valid readings in the last SMOOTHING_SECONDS; the one CPU figure of every view."""
+        now = monotonic()
+        while self._cpu_readings and now - self._cpu_readings[0][0] > SMOOTHING_SECONDS:
+            self._cpu_readings.popleft()
+        if cpu is None:
+            return None
+        self._cpu_readings.append((now, cpu))
+        return sum(value for _, value in self._cpu_readings) / len(self._cpu_readings)
 
 
 def _read(
