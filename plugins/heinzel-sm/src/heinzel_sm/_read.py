@@ -154,17 +154,19 @@ def releases(client: SmClient) -> Releases:
     if metrics.data is not None:
         answers.append(metrics)
     finals = [v for v in (published, accepted, live) if v and "rc" not in v]
+    final = max(finals, key=_key, default=None)
     displayed = _release_flight(flight, release.data)
     blockers = _strings(displayed.get("blockers"))
     return Releases(
         candidates=_candidates.build(
-            final=max(finals, key=_key, default=None),
+            final=final,
             release=release.data,
             why=flight,
             queue=_dict(why.data.get("queue")),
             metrics=metrics.data or {},
             now=datetime.now().astimezone(),
         ),
+        accepted_rc=_candidates.accepted_rc(metrics.data or {}, final),
         rc_rate=_candidates.rate(metrics.data or {}),
         read_at=read_at(*answers),
         active=bool(displayed.get("active")),
@@ -179,6 +181,7 @@ def releases(client: SmClient) -> Releases:
         published=published,
         accepted=accepted,
         live=live,
+        running=running_version(release.data) or None,
         unproven=unproven,
         unread=unread,
     )

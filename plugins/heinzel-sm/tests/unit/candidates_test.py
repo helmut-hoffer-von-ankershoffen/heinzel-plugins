@@ -83,8 +83,8 @@ def test_a_published_candidate_with_its_tail_running_keeps_the_final_as_the_head
     assert card.caption == "Stable · 4 RCs in 24 h"
     assert card.detail is None
     row = card.rows[-1]
-    assert (row.label, row.value, row.detail) == ("v1.5.0rc1", "tail running", "no estimate")
-    assert row.hint == "tail running 58 min; accepted: no estimate"
+    assert (row.label, row.value, row.detail) == ("v1.5.0rc1", "Acceptance", "Pending")
+    assert row.hint == "Published · awaiting acceptance"
 
 
 def test_a_candidate_that_is_only_cut_gets_its_eta_from_the_median_publish_time():
@@ -135,3 +135,22 @@ def test_a_cut_past_the_usual_time_says_so_instead_of_inventing_an_estimate():
     _value, card = widget(found)
     assert card.rows[-1].detail == "past median"
     assert card.rows[-1].hint == "cut 33 min; published: past the usual 30 min"
+
+
+@pytest.mark.parametrize(
+    ("published", "accepted", "final", "expected"),
+    [
+        (True, True, "1.4.2", "1.5.0rc1"),
+        (True, True, "1.5.0", None),
+        (True, False, "1.4.2", None),
+        (True, "false", "1.4.2", None),
+        (False, True, "1.4.2", None),
+    ],
+)
+def test_completed_rc_is_visible_alongside_stable_only_with_proof(published, accepted, final, expected):
+    metrics = {"rc": {"newest": {"version": "1.5.0rc1", "published": published, "accepted": accepted}}}
+    accepted_rc = _candidates.accepted_rc(metrics, final)
+    assert accepted_rc == expected
+    card = releases_widget(Releases(published=final, accepted=final, live=final, accepted_rc=accepted_rc))
+    assert card.value == f"v{final}"
+    assert card.detail == ("Accepted · v1.5.0rc1" if expected else None)
