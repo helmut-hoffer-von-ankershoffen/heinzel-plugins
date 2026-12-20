@@ -2,7 +2,7 @@
 
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import Any, Literal, cast
 
@@ -34,6 +34,7 @@ from heinzel_sm._models import (
     Wait,
     runner_host,
 )
+from heinzel_sm._rc_eta import Forecast
 from heinzel_sm._sm import Answer, SmClient
 
 TAIL = re.compile(r"^(?P<version>[0-9]+\.[0-9]+\.[0-9]+(?:rc[1-9][0-9]*)?) tail: (?P<state>[^,]+)")
@@ -175,6 +176,8 @@ def releases(
     *,
     metrics_since: datetime | None = None,
     recent_versions: Sequence[str] = (),
+    forecast: Callable[[Answer, Answer], Forecast | None] | None = None,
+    as_of: datetime | None = None,
 ) -> Releases:
     """The release in flight (`sm why`), the tails (`sm release`) and the newest version's stages (`sm why X.Y.Z`)."""
     why, release = client.read("why"), client.read("release")
@@ -230,6 +233,7 @@ def releases(
     links: dict[str, str] = {}
     _tag_link(_dict(_dict((metrics_data or {}).get("rc")).get("newest")), links)
     _tag_link(accepted_build, links)
+    clock = forecast(release, why) if forecast else None
     return Releases(
         candidates=_candidates.build(
             final=final,
@@ -237,7 +241,8 @@ def releases(
             why=flight,
             queue=_dict(why.data.get("queue")),
             metrics=metrics_data or {},
-            now=read_at(why, release).astimezone(),
+            now=(as_of if as_of and clock else read_at(why, release)).astimezone(),
+            forecast=clock,
             metrics_at=metrics.read_at,
         ),
         accepted_rc=candidate_version(accepted_build.get("version")) or None,

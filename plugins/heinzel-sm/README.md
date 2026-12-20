@@ -70,6 +70,15 @@ and a chart of slots open, VMs up and VMs in a job over the last 24 hours.
 
 ## Overview and tabs
 
+Select **RCs** and open the current version for its release PR, observed jobs and timing.
+The GitHub publication estimate adds the median **RC request → GitHub** interval to the
+recorded UTC request. It requires three or more matched results among the four latest
+Core versions. A new refresh cannot move the request time. If the estimate has passed,
+the detail shows how late it is. Conflicting or stale reports and known blockers suppress
+the estimate. PyPI availability and acceptance are separate milestones.
+The same timing and evidence are in `flow.rcs.items[].eta` and `timing_detail` in the
+factory CLI and MCP response.
+
 Select **PRs** to see failed checks, conflicts and outdated branches first. Select a release
 to inspect running jobs. A job link requires the same Core repository, release branch and
 open pull request. The **Beads** tab distinguishes open features from work currently assigned.

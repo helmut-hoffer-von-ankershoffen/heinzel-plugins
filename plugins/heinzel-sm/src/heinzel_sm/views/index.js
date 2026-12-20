@@ -475,14 +475,15 @@ export default function createView(sdk) {
     const when = (eta) => {
       if (!eta) return ["—", "no ETA"];
       const at = new Date(eta), left = Math.round((at - Date.now()) / 60000);
-      const day = at.toDateString() === new Date().toDateString() ? "" : at.toLocaleDateString([], {weekday: "short"}) + " ";
+      const utc = at.toISOString();
+      const sameDay = utc.slice(0, 10) === new Date(Date.now()).toISOString().slice(0, 10);
       const rest = left < 1 ? "now" : left < 60 ? `in ${left} min` : `in ${Math.floor(left / 60)} h ${left % 60} min`;
-      return [`≈ ${day}${clock(eta)}`, rest];
+      return ["≈ " + (sameDay ? utc.slice(11, 16) + " UTC" : utcStamp(eta)), rest];
     };
     return h("table", {style: {width: "100%", borderCollapse: "collapse", textAlign: "left"}},
       h("thead", null, h("tr", {style: MUTED}, h("th", {scope: "col", style: {fontWeight: 400, width: "7rem"}}, "ETA"), h("th", {scope: "col", style: {fontWeight: 400}}, "What"))),
       h("tbody", null, rows.map((row, i) => { const [at, left] = when(row.eta); return h("tr", {key: i, style: {borderTop: "1px solid var(--color-border)", verticalAlign: "top"}},
-        h("td", {style: {padding: "0.375rem 0.5rem 0.375rem 0"}}, h("div", {style: {fontWeight: 600, whiteSpace: "nowrap", ...(row.eta ? {} : MUTED)}}, at), h("div", {style: MUTED}, left)),
+        h("td", {style: {padding: "0.375rem 0.5rem 0.375rem 0"}}, h("div", {style: {fontWeight: 600, ...(row.eta ? {} : MUTED)}}, at), h("div", {style: MUTED}, left)),
         h("td", {style: {...WRAP, padding: "0.375rem 0"}},
           h("a", {href: row.href, onClick: (e) => { e.preventDefault(); go(row.href); }, style: {color: "inherit", textDecoration: "none"}},
             h("strong", null, row.label), ` · ${row.value}`),
@@ -679,7 +680,15 @@ export default function createView(sdk) {
       h("div", {style: {display: "flex", gap: 6}}, workers.map(pill)));
   }
 
-  function Factory({flow, trends, connections = []}) {
+  function Upcoming({rows, visible = []}) {
+    const due = rows.filter((row) => row.eta && Date.parse(row.eta) > Date.now() &&
+      !visible.some((item) => item.eta === row.eta && (row.value.split(",")[0] === item.id ||
+        (item.repo && item.pr && row.label === shortName(item.repo) + " #" + item.pr)))).slice(0, 3);
+    return due.length ? h("section", {"aria-label": "Upcoming", style: CARD},
+      h(Head, {title: "Upcoming"}), h(NextTable, {rows: due})) : null;
+  }
+
+  function Factory({flow, trends, connections = [], next = []}) {
     const go = useGo();
     const board = React.useRef(null);
     const [width, resize] = React.useState(800);
@@ -716,7 +725,8 @@ export default function createView(sdk) {
       .join(" ").toLowerCase().includes(query.trim().toLowerCase()));
     const show = (name, id = null) => { inspect(null); select(name); search(""); expand(false); choose(id); };
     const follow = (name, item) => { following.current = true; show(name, keyOf(item)); expand(true); };
-    return h("section", {ref: board, "aria-label": "Agent factory", style: {...CARD, ...WRAP, display: "grid", gap: "0.875rem"}},
+    const visible = expanded ? matches : matches.slice(0, 3);
+    return h(React.Fragment, null, h("section", {ref: board, "aria-label": "Agent factory", style: {...CARD, ...WRAP, display: "grid", gap: "0.875rem"}},
       h("div", {style: {display: "flex", alignItems: "baseline", flexWrap: "wrap", gap: "0.5rem", justifyContent: "space-between"}},
         h("h2", {style: {margin: 0, fontSize: "1.15rem", fontWeight: 650}}, "Agent factory"),
         blocked.length ? h("button", {type: "button", onClick: () => follow("prs", blocked[0]), style: {
@@ -742,7 +752,7 @@ export default function createView(sdk) {
         stage.items?.length > 3 || query ? h("input", {type: "search", placeholder: "Filter work", "aria-label": "Filter work",
           value: query, onChange: (event) => { search(event.target.value); choose(null); expand(false); },
           style: {...button, ...WRAP, cursor: "text", border, padding: "0.5rem 0.75rem", width: "min(14rem, 100%)"}}) : null),
-      h("div", {style: {minWidth: 0}}, (expanded ? matches : matches.slice(0, 3)).map((item) => {
+      h("div", {style: {minWidth: 0}}, visible.map((item) => {
         const picked = item === active;
         const links = picked ? all.flatMap(([key, label]) => key === selected ? [] :
           (flow[key]?.items || []).filter((peer) => related(item, peer)).map((peer) => [key, label, peer])) : [];
@@ -779,20 +789,20 @@ export default function createView(sdk) {
       }), !matches.length ? h("p", {style: {...small, margin: 0}}, query ? "No matching work" :
         stage.count === 0 ? "Nothing in this stage" : "No item details available") : null,
       matches.length > 3 ? h("button", {type: "button", "aria-expanded": expanded, onClick: () => { expand(!expanded); choose(null); },
-        style: {...button, fontWeight: 600, fontSize: "0.875rem"}}, expanded ? "Show fewer" : "Show all " + matches.length) : null)));
+        style: {...button, fontWeight: 600, fontSize: "0.875rem"}}, expanded ? "Show fewer" : "Show all " + matches.length) : null))),
+      h(Upcoming, {rows: next, visible: edge ? [] : visible}));
   }
 
   function OverviewBody({page}) {
     const v = page.verdict;
-    const due = page.next.filter((row) => row.eta && Date.parse(row.eta) > Date.now()).slice(0, 3);
     return h(React.Fragment, null,
       h("div", {style: {...WRAP, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.375rem 0.75rem"}},
         h("p", {role: "status", style: {...WRAP, flex: "1 1 16rem", margin: 0}},
           ["bad", "warn"].includes(v.tone) ? h(Tone, {tone: v.tone}) : null, " ", v.sentence),
         h(Chips, {sources: page.sources}),
         v.details.map((d, i) => h("p", {key: i, style: {...WRAP, flexBasis: "100%", margin: 0}}, d))),
-      page.flow ? h(Factory, {flow: page.flow, trends: page.trends, connections: page.connections}) : null,
-      due.length ? h("section", {"aria-label": "Upcoming", style: CARD}, h(Head, {title: "Upcoming"}), h(NextTable, {rows: due})) : null,
+      page.flow ? h(Factory, {flow: page.flow, trends: page.trends, connections: page.connections, next: page.next})
+        : h(Upcoming, {rows: page.next}),
       h("section", {"aria-label": "Delivery", style: CARD},
         h(More, {label: "Delivery by product"}, h(Delivery, {rows: page.delivery}))),
       h("section", {"aria-label": "Recent events", style: CARD}, h(Head, {title: "Recent events", to: BASE + "events"}),

@@ -32,7 +32,18 @@ from heinzel import (
 from pydantic import JsonValue
 from rich.table import Table
 
-from heinzel_sm import _control, _flow_wire, _notices, _overview, _pace, _present, _read, _snapshot
+from heinzel_sm import (
+    _connections,
+    _control,
+    _flow_wire,
+    _notices,
+    _overview,
+    _pace,
+    _present,
+    _rc_eta,
+    _read,
+    _snapshot,
+)
 from heinzel_sm._facts import MINUTE, Reading
 from heinzel_sm._models import (
     Activity,
@@ -88,11 +99,26 @@ class SmService:
         budget = self._stats_minutes()
         stamp = now()
         activity = Reading("Activity", "sm status --activity", self.client.read("status", "--activity"), stamp, budget)
+        versions = _overview.recent_versions(activity.data) if activity.usable else ()
+
+        def estimate(release: Answer, why: Answer) -> _rc_eta.Forecast | None:
+            data = release.data or {}
+            if not (data.get("candidate_requested_at") or data.get("candidate_pr")):
+                return None
+            age = self.settings.stale_minutes
+            current = Reading("Releases", "sm release", release, stamp, age)
+            state = Reading("Release state", "sm why", why, stamp, age)
+            stages = {v: answer for v in versions if (answer := self.client.saved("why", v))}
+            history = _connections.request_history(activity, stages, current.fresh_after)
+            return _rc_eta.forecast(current, state, activity, history)
+
         result = self._stale(
             _read.releases(
                 self.client,
                 metrics_since=stamp - timedelta(minutes=budget),
-                recent_versions=_overview.recent_versions(activity.data) if activity.usable else (),
+                recent_versions=versions,
+                forecast=estimate,
+                as_of=stamp,
             )
         )
         if result.problem:

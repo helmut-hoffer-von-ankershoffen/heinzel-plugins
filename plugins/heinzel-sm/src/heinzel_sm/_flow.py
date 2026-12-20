@@ -186,7 +186,11 @@ def _flight(
         return None
     if flight.get("version") != candidate:
         flight = {}
-    pr = wire.number(flight.get("pull_request"))
+    pinned = wire.number(releases.data.get("candidate_pr"))
+    reported = wire.number(flight.get("pull_request"))
+    if pinned and reported and pinned != reported:
+        return FactoryItem(id=candidate, target=candidate, state="release PR changed")
+    pr = pinned or reported
     publishers = {wire.fields(dict_of(row))["repo"] for row in list_of(tickets.data.get("releases"))}
     core = {repo for repo in publishers if repo.endswith("/heinzel")}
     match = [
@@ -199,6 +203,8 @@ def _flight(
     if running and (not pr or pr == running.pr):
         item = running.model_copy(update={"jobs": jobs})
     state = "release PR CI" if item.jobs or flight.get("candidate_ci") or flight.get("checks") else "cut"
+    if pinned and state == "cut":
+        state = "PR recorded"
     return item.model_copy(update={"id": candidate, "target": candidate, "state": state})
 
 

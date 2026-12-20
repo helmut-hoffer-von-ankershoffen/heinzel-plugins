@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.5
+
+See the estimated GitHub publication time on the active RC and expand it for the recorded
+request time and sample size. The estimate uses the same matched releases as the timing chart.
+Desktop panes can now show all five stages in one row at 540 px.
+
 ## 0.6.4
 
 Inspect worktree assignment and PR opening times when recorded by SM. Switch between measured intervals

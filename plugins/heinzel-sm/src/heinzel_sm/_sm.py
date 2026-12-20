@@ -148,6 +148,25 @@ class SmClient:
         self._answers: dict[tuple[str, ...], tuple[float, Answer]] = {}
         self._running: dict[tuple[str, ...], threading.Lock] = {}
 
+    def saved(self, *args: str) -> Answer | None:
+        """Read a retained report without starting a command or scheduling a refresh.
+
+        Raises:
+            ValueError: If the requested command is outside the read-only list.
+        """
+        if not allowed(args):
+            msg = f"sm {' '.join(args)} is not a read-only command this plugin may run"
+            raise ValueError(msg)
+        if self._snapshots is not None:
+            return self._store(args)
+        with self._lock:
+            cached = self._answers.get(args)
+        if cached is not None:
+            return cached[1]
+        if self._recall is not None:
+            return Answer(*self._recall.load(args, datetime.now(UTC)))
+        return None
+
     def read(self, *args: str) -> Answer:
         """Sm's JSON answer to `args`, at most `cache_seconds` old, or a stale one while it refreshes.
 

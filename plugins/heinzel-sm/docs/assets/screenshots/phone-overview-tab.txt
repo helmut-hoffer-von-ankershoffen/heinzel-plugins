@@ -64,7 +64,7 @@ Show all 28
 Upcoming
 ETA	What
 
-≈ 11:19
+≈ 10:19 UTC
 in 15 min
 	Core release · 1.4.3, candidate CI
 A release takes about 32 min from its start.
