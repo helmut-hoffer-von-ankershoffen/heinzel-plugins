@@ -38,7 +38,7 @@ def test_the_releases_card_shows_the_flight_the_next_step_and_three_versions(cli
     assert isinstance(card, GraphicWidget)
     assert (card.value, card.caption, card.detail) == (
         "v1.4.3",
-        "candidate CI · 5 RCs in 24 h",
+        "candidate CI · 5 Core versions published in the last 24 h",
         None,
     )
     assert [(row.label, row.value) for row in card.rows] == [
@@ -60,7 +60,7 @@ def test_stored_health_proof_does_not_imply_a_current_observation(client):
 
 def test_an_idle_release_shows_the_published_version():
     card = releases_widget(Releases(published="1.4.2", accepted="1.4.2", live="1.4.2"))
-    assert (card.value, card.caption, card.tone) == ("v1.4.2", "No release in flight", "ok")
+    assert (card.value, card.caption, card.tone) == ("v1.4.2", "Stable · last verified", "ok")
     assert releases_widget(Releases(blockers=["x"], active=True, version="1.4.3")).tone == "bad"
 
 
@@ -68,20 +68,13 @@ def test_the_releases_page_lists_flight_versions_stages_and_notes(client):
     page = releases_page(releases(client))
     assert page.headline == "v1.4.3: candidate CI"
     assert [section.title for section in page.sections] == [
-        "Release in flight",
-        "Release candidates in flight",
         "Versions",
         "Stages of v1.4.3",
         "Recent releases",
         "From sm",
     ]
     assert page.commands == ["sm why", "sm release", "sm why 1.4.3"]
-    flight = page.sections[0].rows
-    assert [(row.label, row.value) for row in flight] == [
-        ("Version", "v1.4.3"),
-        ("Phase", "candidate CI"),
-        ("Next", "sm why 1.4.3"),
-    ]
+    assert "Release actions" not in {section.title for section in page.sections}
     blocked = releases_page(Releases(active=True, version="1.4.3", blockers=["Lint failed"], next="Lint failed"))
     assert [(row.label, row.tone) for row in blocked.sections[0].rows][-1] == ("Blocker", "bad")
 
@@ -167,7 +160,8 @@ def test_the_queue_page_keeps_every_reason_whole(client):
     assert page.headline == "3 queued · 1 idle · main CI red · merging held"
     assert page.tone == "bad"
     main = next(section for section in page.sections if section.title == "main")
-    assert [row.label for row in main.rows] == ["CI", "Run", "Failing", "Failing", "Merge freeze"]
+    assert [row.label for row in main.rows] == ["Run", "Failing", "Failing", "Merge freeze"]
+    assert page.model_dump_json().count("main CI red") == 1
 
 
 def test_queue_tones():
@@ -190,11 +184,11 @@ def test_the_runners_card_and_page(client):
     ]
     page = runners_page(value)
     assert [section.title for section in page.sections] == [
-        "Hosts",
+        "Host details",
         "Speed gain, last 7 days",
         "Self-hosted runners",
         "VMs",
-        "GitHub jobs on heinzel-mac, heinzel-mac-ci and heinzel-mac-release",
+        "Active GitHub jobs",
         "Waiting for a runner",
         "Job history, last 24 hours",
     ]
@@ -321,7 +315,7 @@ def test_the_releases_card_and_page_say_running_but_unproven(fake_sm, recorded, 
 
 def test_the_runners_card_says_no_data_instead_of_a_dash_for_the_macos_wait():
     card = runners_widget(Runners(runners=[]))
-    assert [(row.label, row.value, row.detail) for row in card.rows][1] == ("macOS wait", "no data", None)
+    assert [(row.label, row.value, row.detail) for row in card.rows][1] == ("Hosted macOS", "no data", None)
 
 
 def _sample(fake_sm, **overrides):

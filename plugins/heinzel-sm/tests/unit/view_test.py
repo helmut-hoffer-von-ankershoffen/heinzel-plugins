@@ -1,4 +1,4 @@
-"""The Overview cards: a card is as tall as the slide in view, never as its tallest hidden slide."""
+"""Render the SM view and exercise its controls using a small React stand-in."""
 
 import json
 from pathlib import Path
@@ -9,16 +9,27 @@ from nodejs_wheel import node
 pytestmark = pytest.mark.unit
 VIEW = Path(__file__).resolve().parents[2] / "src" / "heinzel_sm" / "views" / "index.js"
 
+TREE_HELPERS = """
+const element = (type, props, ...children) => ({type, props: props || {}, children: children.flat()});
+const all = (node, test, found = []) => {
+  if (!node || typeof node !== "object") return found;
+  if (test(node)) found.push(node);
+  for (const child of node.children || []) all(child, test, found);
+  return found;
+};
+"""
+
 # A React stand-in: elements are plain objects; `useState` answers a preset value per call, `useRef` the fake strip
 # to the card, and the layout effects are collected so the test runs them like the browser would after the render.
 HARNESS = """
 import createView from %(view)s;
+%(helpers)s
 const scenario = %(scenario)s;
 const effects = [], set = [];
 let calls = 0;
 const slides = scenario.heights.map((offsetHeight) => ({offsetHeight}));
 const React = {
-  createElement: (type, props, ...children) => ({type, props: props || {}, children: children.flat()}),
+  createElement: element,
   Fragment: "fragment",
   useState: (initial) => {
     const index = calls++;
@@ -33,12 +44,6 @@ const expand = (node) => {
   if (!node || typeof node !== "object") return node;
   if (typeof node.type === "function") return expand(node.type(node.props));
   return {...node, children: (node.children || []).map(expand)};
-};
-const all = (node, test, found = []) => {
-  if (!node || typeof node !== "object") return found;
-  if (test(node)) found.push(node);
-  for (const child of node.children || []) all(child, test, found);
-  return found;
 };
 const slide = (name, lines) => ({name, value: name, state: "known", bars: [], meters: [], marks: [], lines});
 const tile = {key: "quality", title: "Quality", definition: "Bugs", views: [{label: "7 d",
@@ -59,13 +64,19 @@ console.log(JSON.stringify({style: strip.props.style, dots: dots.props.style, se
 """
 
 
-def render(tmp_path: Path, heights: list[int], state: dict[int, object] | None = None) -> dict:
+def run_view_script(tmp_path: Path, source: str) -> str:
     script = tmp_path / "harness.mjs"
-    scenario = {"heights": heights, "state": state or {}}
-    script.write_text(HARNESS % {"view": json.dumps(VIEW.as_uri()), "scenario": json.dumps(scenario)})
+    script.write_text(source)
     # The Node.js that pyright[nodejs] brings into every test environment, so this never depends on the machine.
-    done = node([str(script)], return_completed_process=True, capture_output=True, text=True, timeout=30, check=True)
-    return json.loads(done.stdout)
+    done = node([str(script)], return_completed_process=True, capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
+
+def render(tmp_path: Path, heights: list[int], state: dict[int, object] | None = None) -> dict:
+    scenario = {"heights": heights, "state": state or {}}
+    source = HARNESS % {"view": json.dumps(VIEW.as_uri()), "helpers": TREE_HELPERS, "scenario": json.dumps(scenario)}
+    return json.loads(run_view_script(tmp_path, source))
 
 
 def test_the_strip_neither_grows_nor_stretches_its_slides(tmp_path):
@@ -96,3 +107,124 @@ def test_long_target_labels_cannot_squeeze_the_plot_on_a_phone(tmp_path):
     result = render(tmp_path, [140, 320])
     assert result["track"]["gridColumn"] == "1 / -1"
     assert [round(float(tick.rstrip("%"))) for tick in result["ticks"]] == [73, 49]
+
+
+# Keep state for mounted components across redraws so assertions follow actual event handlers.
+WORKFLOW_HARNESS = """
+import assert from "node:assert/strict";
+import createView from %(view)s;
+%(helpers)s
+let mounted = new Map(), nextMounted, hooks, hookIndex;
+const React = {
+  createElement: element,
+  Fragment: "fragment",
+  useState: (initial) => {
+    const state = hooks, index = hookIndex++;
+    if (!(index in state)) state[index] = initial;
+    return [state[index], (value) => { state[index] = value; }];
+  },
+  useRef: (initial) => ({current: initial}),
+  useEffect: () => {},
+  useLayoutEffect: () => {},
+};
+const expand = (node, path = "page") => {
+  if (!node || typeof node !== "object") return node;
+  if (typeof node.type === "function") {
+    const key = path + "/" + node.type.name + ":" + (node.props.key ?? "");
+    hooks = mounted.get(key) || [];
+    hookIndex = 0;
+    nextMounted.set(key, hooks);
+    return expand(node.type(node.props), key);
+  }
+  return {...node, children: node.children.map((child, index) => expand(child, path + "/" + index))};
+};
+const navigations = [];
+const Page = createView({abi: 1, React, PaneTitle: "h2", router: {
+  useLocation: () => ({pathname: "/plugins/sm/overview", search: ""}),
+  useNavigate: () => (href) => navigations.push(href),
+}});
+const page = {verdict: {tone: "ok", sentence: "Fine", details: []}, sources: [], next: [], delivery: [], events: []};
+let tree;
+const draw = () => {
+  nextMounted = new Map();
+  tree = expand(React.createElement(Page, {data: page}));
+  mounted = nextMounted;
+};
+const find = (test) => all(tree, test)[0];
+const labelled = (label) => find((node) => node.props["aria-label"] === label);
+const content = (node) => node && typeof node === "object" ? node.children.map(content).join("") : node ?? "";
+const button = (label) => find((node) => node.type === "button" && content(node) === label);
+const click = (node) => { node.props.onClick(); draw(); };
+%(steps)s
+"""
+
+
+def run_workflow(tmp_path: Path, steps: str) -> None:
+    run_view_script(
+        tmp_path, WORKFLOW_HARNESS % {"view": json.dumps(VIEW.as_uri()), "helpers": TREE_HELPERS, "steps": steps}
+    )
+
+
+def test_workflow_arrow_opens_timing_history_and_returns_to_stage(tmp_path):
+    run_workflow(
+        tmp_path,
+        r"""
+const route = "Worktrees → PRs";
+const arrow = () => labelled("Inspect " + route);
+const history = () => labelled("Worktree to PR history");
+const at = "2026-12-19T10:00:00Z";
+page.flow = {worktrees: {count: 1, items: [{id: "worktree-a"}]}, prs: {count: 1, items: [{id: "#42"}]}};
+page.connections = [{source: "worktrees", destination: "prs", label: "Worktree to PR", note: "Matched PRs",
+  samples: [{label: "#41", at, minutes: 5}, {label: "#42", at, minutes: 15}], median_minutes: 10, read_at: at}];
+draw();
+assert.equal(arrow().props["aria-pressed"], false);
+assert.equal(history(), undefined);
+click(arrow());
+assert.equal(arrow().props["aria-pressed"], true);
+assert.match(content(labelled(route)), /10 min\s*sample median/);
+assert.equal(history().props["aria-valuenow"], 1);
+assert.match(history().props["aria-valuetext"], /^#42 .*15 min$/);
+let prevented = false;
+history().props.onKeyDown({key: "ArrowLeft", preventDefault: () => { prevented = true; }});
+draw();
+assert.equal(prevented, true);
+assert.equal(history().props["aria-valuenow"], 0);
+assert.match(history().props["aria-valuetext"], /^#41 .*5 min$/);
+click(button("Latest"));
+assert.equal(history().props["aria-valuenow"], 1);
+click(button("Open queue ↗"));
+assert.deepEqual(navigations, ["/plugins/sm/queue"]);
+click(button("PRs →"));
+assert.equal(arrow().props["aria-pressed"], false);
+assert.equal(history(), undefined);
+assert.equal(labelled("PRs 1").props["aria-pressed"], true);
+assert.ok(find((node) => node.type === "strong" && content(node) === "#42"));
+""",
+    )
+
+
+def test_workflow_follows_a_recorded_pr_without_linking_a_reused_branch(tmp_path):
+    run_workflow(
+        tmp_path,
+        """
+const repo = "example/core", branch = "work/shared";
+page.flow = {
+  worktrees: {count: 1, items: [{id: "worktree-a", repo, branch, pr: 42}]},
+  prs: {count: 3, items: [
+    {id: "#41", repo, branch, pr: 41}, {id: "#42", repo, branch, pr: 42},
+    {id: "#42 elsewhere", repo: "example/other", pr: 42},
+  ]},
+};
+const item = (id) => find((node) => node.type === "button" && node.props["aria-expanded"] !== undefined &&
+  all(node, (child) => child.type === "strong" && content(child) === id).length);
+draw();
+click(labelled("Worktrees 1"));
+click(item("worktree-a"));
+assert.ok(labelled("PRs 3, 1 linked"));
+assert.equal(button("PRs · #41"), undefined);
+assert.equal(button("PRs · #42 elsewhere"), undefined);
+click(button("PRs · #42"));
+assert.equal(item("#42").props["aria-expanded"], true);
+assert.equal(item("#41").props["aria-expanded"], false);
+""",
+    )

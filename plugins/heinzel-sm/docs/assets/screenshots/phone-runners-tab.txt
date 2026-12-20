@@ -12,7 +12,7 @@ Runners
 Events
 Control
 
-▲ Attention 2 of 3 online · 1 busy · 2 GitHub jobs
+▲ Attention Registered runners · 2 of 3 online · 1 busy · 2 GitHub jobs
 
 This Mac: Air · CI runner · driver: Mini · 3 of 41 jobs failed in 24 h
 
@@ -45,7 +45,7 @@ memory: 6 GB free, needs 12
 0
 11:05
 23:05
-now
+11:05
 VM slots open
 VMs up
 VMs in a job
@@ -53,7 +53,7 @@ Mac CPU busy, 0 to 100 %
 memory pressure warn
 critical
 Average of 1.7 slots open: 0.9 VMs up, 0.6 in a job. Mac CPU busy: 42 % on average, p95 99 %; memory pressure normal 83 %, warn 14 %, critical 2 % of the samples.
-How to read: dark bars while the CPU line runs near the top or the pressure strip is amber or red mean the VMs are too big or this Mac is overloaded; few dark bars and a low CPU line mean capacity is unused.
+How to read this chart
 pro
 ● busy
 CI · release
@@ -77,7 +77,7 @@ up 3 min · image hz-golden-v7
 0
 11:05
 23:05
-now
+11:05
 VM slots open
 VMs up
 VMs in a job
@@ -89,23 +89,7 @@ air
 ■ offline
 CI
 Supervisor down
-cores
-size not reported
-memory
-size not reported
-
-No history yet: this Mac or this sm does not report it.
-
-Hosts
-mini
-▲ gated · old image
-CI runner, release runner · 0 of 2 VMs up · image hz-golden-v6, behind hz-golden-v7 · 212 GB free · memory: 6 GB free, needs 12
-pro
-busy 2/2
-CI runner, release runner · 2 of 2 VMs up · image hz-golden-v7 · 180 GB free
-air
-■ offline
-CI runner · supervisor down
+Host details (3)
 Speed gain, last 7 days
 macOS job wait
 ● 21.7x faster (18 s vs 6 min)
@@ -119,7 +103,7 @@ Registered
 runner-c
 ▲ offline, stale registration
 GitHub still lists this runner, but its VM is gone (drained, finished or restarted); the host's supervisor removes it at its next start · build-linux · self-hosted, linux
-GitHub jobs on heinzel-mac, heinzel-mac-ci and heinzel-mac-release
+Active GitHub jobs
 macOS-specific tests
 Core
 since 15 Jan 10:02
@@ -129,13 +113,13 @@ since 2 Jan 10:00
 Waiting for a runner
 Hosted macOS
 2 waiting
-median 6 min, longest 19 min
+median 6 min · longest 19 min
 All hosted jobs, 7 days
 median 6 min
-p90 17 min · 64 jobs
+90th percentile 17 min · 64 jobs
 All self-hosted jobs, 7 days
 median 18 s
-p90 1 min · 212 jobs
+90th percentile 1 min · 212 jobs
 Job history, last 24 hours
 Jobs
 ▲ 41
@@ -143,12 +127,7 @@ Jobs
 Unit
 ● success
 sm · build-mac · 15 Jan 09:30 · took 3 min · waited 12 s
-End-to-end web-1
-■ failure
-Core · build-mac · 15 Jan 09:00 · took 14 min · waited 24 s
-macOS-specific tests
-● success
-Core · GitHub Actions 12 · 15 Jan 08:40 · took 21 min · waited 8 min
+2 more · Job history, last 24 hours
 v0.9.98
 Updates are off here, off
 0

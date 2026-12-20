@@ -102,12 +102,13 @@ def test_an_empty_live_field_is_not_recorded_never_not_live(fake_sm, live):
     assert core is not None
     assert (core.text, core.detail) == ("not recorded", "live version not recorded on this Mac")
     assert overview.verdict.sentence.startswith("Core 1.4.2 is released; live version not recorded on this Mac.")
-    assert plane.release.startswith("Core live version not recorded on this Mac;")
+    assert plane.release == "Core live version not recorded on this Mac · 1.4.3, candidate CI"
     said = overview.model_dump_json() + plane.model_dump_json()
     assert "not live" not in said
     assert "not yet" not in core.model_dump_json()
-    row = next(row for row in releases_page(Releases()).sections[2].rows if row.label == "Live")
-    assert (row.value, row.detail) == ("not recorded", "Live version not recorded on this Mac")
+    section = next(s for s in releases_page(Releases()).sections if s.title == "Versions")
+    row = next(row for row in section.rows if row.label == "Live")
+    assert (row.value, row.detail) == ("not recorded", "No recorded health check")
 
 
 def test_a_full_gated_host_keeps_its_reason():
@@ -140,22 +141,24 @@ def test_release_ci_and_ios_lines_read_in_words():
         "  Plan: failure",
         "ios: v1.0.1 TestFlight build 6 IN_BETA_TESTING; ios: v1.0.0 NOT-CLEAN superseded by v1.0.1 build 6",
     ]
-    rows = releases_page(Releases(notes=notes)).sections[-1].rows
+    page = releases_page(Releases(notes=notes))
+    rows = [r for s in page.sections for r in s.rows if r.label in {"Release CI", "iOS"}]
     assert [(row.label, row.value, row.detail) for row in rows] == [
-        ("Release CI", "Release 1.0.1 failed", "Plan: failure"),
         ("iOS", "v1.0.1 TestFlight build 6 in beta testing", None),
+        ("Release CI", "Release 1.0.1 failed", "Plan: failure"),
     ]
 
 
 def test_a_reason_two_macs_share_is_said_once(fake_sm):
     data = json.loads((FIXTURES / "runners.json").read_text())
     for host in data["hosts"][:2]:
-        host.update(availability="idle", reasons=["memory: low"], slots=2, vms=[{"name": "a"}], error="")
+        host.update(availability="idle", busy_slots=0, reasons=["memory: low"], slots=2, vms=[{"name": "a"}], error="")
     run = FakeRun({("status", "--runners"): (0, json.dumps(data), "")})
     settings = SmSettings(executable=str(fake_sm))
     plane = _control.build(SmClient(settings, run=run, background=False), settings, datetime.now(UTC))
-    assert plane.consequence.endswith(" mini, pro: memory: low.")
-    assert [offer.note for offer in plane.offers][:2] == ["1 can take jobs", "1 can take jobs"]
+    assert plane.consequence.endswith("memory: low (mini, pro)")
+    assert [(offer.note, offer.busy, offer.free) for offer in plane.offers[:2]] == [("", 0, 1), ("", 0, 1)]
+    assert plane.model_dump_json().count("memory: low") == 1
 
 
 def test_a_vm_job_reads_as_name_and_branch():

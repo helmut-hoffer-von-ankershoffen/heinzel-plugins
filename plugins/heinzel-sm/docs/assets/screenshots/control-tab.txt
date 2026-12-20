@@ -19,41 +19,29 @@ Activity
 Runners
 Events
 Control
-
-■ Problem Check Merge queue, Runner mini, Runner air.
-
-● All sources fresh, oldest under 1 min old
 VMs offered
 ⓘ
 ↗
+
+0 free · 2 busy · 4 unavailable
+
 mini
-2 of 2
-memory: 6 GB free, needs 12; 0 can take jobs
+0 free · 0 busy · 2 offered
+memory: 6 GB free, needs 12 · image hz-golden-v6, behind hz-golden-v7
 pro
-2 of 2
+0 free · 2 busy · 2 offered
+image hz-golden-v7
 air
-2 of 2
-supervisor down; 0 can take jobs
-
-2 of 6 offered VMs can take jobs now.
-
-Parts
-Readings
-● 5 of 5 fresh
+0 free · 0 busy · 2 offered
+supervisor down
+Coordination
 Driver
 ● mini
 Merge queue
 ▲ blocked: merge freeze is on ›
 Release
-Core last verified 1.4.2; 1.4.3, candidate CI ›
-Runner mini
-▲ gated ›
-image hz-golden-v6, behind hz-golden-v7
-Runner pro
-● busy ›
-image hz-golden-v7
-Runner air
-■ offline ›
+Core last verified 1.4.2 · 1.4.3, candidate CI ›
+● Oldest sample under 1 min old
 v0.9.98
 Updates are off here, off
 0

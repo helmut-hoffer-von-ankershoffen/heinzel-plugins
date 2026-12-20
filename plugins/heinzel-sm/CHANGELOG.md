@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.3
+
+Explore linked work, agents and recent timings from the workflow on Overview. Select an arrow to see
+individual measurements and their median. The CLI and MCP expose the same observations and estimates.
+
+Today, menu and footer group repeated waits and surface the next action. Control distinguishes busy and
+free VMs. Releases shows accepted candidates and TestFlight evidence by build. Queue estimates expire
+with their evidence. History, stages and long lists expand on their own tabs.
+
 ## 0.6.2
 
 Release views distinguish the last successful health check from a current service reading.

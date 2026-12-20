@@ -17,11 +17,11 @@ hz sm runners     # self-hosted runners, VM hosts, jobs, waits and the 7-day spe
 ```
 
 Use `hz sm factory --json` or the read-only MCP tool `sm_factory` for the same observations as Overview.
-The rocket in the header opens Overview. Focus the footer rocket for the queue, release and last hour of Core
-publications. Inspect the Releases card on Today or in the Mac menu for the same pace.
+The rocket in the header opens Overview. Focus the footer rocket for runner or data problems, the merge queue, Core release and hourly publication counts. Inspect the Releases card on Today or in the Mac menu for the same pace.
 
-Optional release notices are off by default. Enable Release Notices in SM settings to receive verified Core
-go-live events on the Mini through Heinzel’s notification policy. The first reading establishes a quiet baseline.
+Optional release notices are off by default. Enable Release Notices in SM settings for a timestamped notice when a Core
+version passes its live check. Repeat checks of the same version are quiet. The first reading and each return after a
+gap establish a new baseline.
 Opening a notice takes you to Releases. The plugin never changes the release or queue.
 
 ## Today cards and tabs
@@ -34,8 +34,8 @@ One page with seven tabs, each its own route under `/plugins/sm/`; each card's O
 | Merge queue | Main CI, linked PR numbers and the next action | `queue`: full titles, reasons and the verdict |
 | Activity | Open pull requests by state, PRs merged today and open bugs, with daily trends | `activity`: per repository, a 14-day chart of merges and closed tickets, open pull requests to tap through |
 | CI runners | Runners online and busy, jobs on the runner label now, the last 24 hours, the macOS queue wait | `runners`: VMs per host, job history with durations, hosted against self-hosted waits, the 7-day speed gain |
-| — | — | `overview`: Agent factory, delivery and runners; `events`: releases that went live and failed runner jobs |
-| Footer item | Health, driver, queue and release in one line; opens the Steuermaschine page | `control`: the VMs each Mac offers (read only until sm can change it) and each part's state |
+| — | — | `overview`: Agent factory, delivery by product and recent events. `events` includes releases, merges, successful CI and failed jobs |
+| Footer item | Active problems, queue, release, Core pace and the age of the evidence; opens Overview | `control`: the VMs each Mac offers (read only until sm can change it) and each part's state |
 
 The cards are offered in the Mac's menu bar window too. The tabs need nothing from Heinzel beyond plugin SDK 1.
 
@@ -97,10 +97,22 @@ Overview refreshes every minute while open, using each source's normal cache or 
 give the age and availability of each report. In snapshot mode, the producer includes the read-only worktree and
 agent reports.
 
-A tab shows at least what its Overview card shows. Throughput (calendar, timeline, by product), lead time from merge to
-published release (now, per release, by stage, by lane) and quality (bugs, accepted releases, tickets closed) are
-galleries: swipe or use the dots. Their history comes from `sm status --activity` (published GitHub releases and merged
-pull requests), so it does not depend on what one Mac recorded. Next shows an estimated time on every row.
+Select an arrow between stages to inspect the available measurements. Worktree reports give assignments without a
+start time. The queue chart shows the last 24 matched PRs in completion order. Each observation measures queue entry
+to merge for one repository and PR number. RC durations require an explicit request time and a matching GitHub
+publication. The final interval compares the last candidate and stable publication for the same Core version.
+It does not establish which changes shipped. A missing interval stays empty.
+
+In `hz sm factory --json` and `sm_factory`, `connections[].samples` contains each observation's label, timestamp and
+duration in minutes. Adjacent summaries use their own labelled populations. Estimates on `flow.prs.items[].eta`
+require a current green main, an eligible PR and a unique, unexpired forecast. Refreshing a snapshot preserves its
+absolute deadline. The workflow briefly highlights selections, recorded links and changes to counts. The operating
+system's reduced motion preference disables these transitions.
+
+**Releases** contains release stages and the throughput, lead time and acceleration galleries. **Activity** contains
+quality history. Swipe or choose a dot to inspect other measures. Open a disclosure for the full list of jobs,
+PRs or events. **Control** distinguishes a host's offered slots, VMs already in jobs and free capacity.
+Unreachable hosts do not contribute free slots.
 
 Optionally a Mac can read snapshots instead of asking sm on every read, because sm needs gh and gh keeps its token in
 the login keychain, which only the person's own session can open:
@@ -114,7 +126,8 @@ hz sm producer-remove    # stop it; the files stay
 Each round runs the read-only commands above and writes each answer atomically to
 `~/Library/Caches/heinzel-sm/<command>.json` as `{format, generated_at, command, exit_code, data | error}`
 (`sm.read_from = "auto"` switches to them once the agent is installed). Every card shows how old its facts are, and
-after `sm.stale_minutes` (15) it says **stale** and turns to attention.
+after `sm.stale_minutes` (15 by default) it shows **stale**. Slow statistics have an additional
+`sm.stats_cache_seconds` allowance.
 
 One producer serves every Mac, so GitHub is asked once. Install it on one Mac (best the one that drives the queue)
 and on every other Mac name that one; its files are then read over SSH (key-based, `ssh NAME true` must work):

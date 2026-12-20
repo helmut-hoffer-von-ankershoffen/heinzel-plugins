@@ -85,7 +85,11 @@ def test_a_round_writes_every_read_and_the_cards_read_the_same_from_files(settin
     live = SmClient(settings, run=FakeRun(), background=False)
     reader_run = FakeRun()
     stored = SmClient(settings, run=reader_run, background=False, snapshots=local(settings))
-    assert releases(stored).model_dump(exclude={"read_at"}) == releases(live).model_dump(exclude={"read_at"})
+    cached, direct = releases(stored), releases(live)
+    assert cached.metrics_at == stored.read("status", "--metrics").read_at
+    assert direct.metrics_at == live.read("status", "--metrics").read_at
+    times = {"read_at", "metrics_at"}
+    assert cached.model_dump(exclude=times) == direct.model_dump(exclude=times)
     assert queue(stored).items == queue(live).items
     assert runners(stored, "heinzel-mac").jobs_total == 41
     assert reader_run.sm_calls() == []  # no sm ran for any of them

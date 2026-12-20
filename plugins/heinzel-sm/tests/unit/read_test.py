@@ -35,10 +35,7 @@ def test_releases_show_the_candidate_when_why_has_no_active_release(fake_sm):
     value = releases(SmClient(SmSettings(executable=str(fake_sm)), run=run, background=False))
     page = releases_page(value)
     assert page.headline == "v1.4.3: in flight"
-    assert [(row.label, row.value) for row in page.sections[0].rows] == [
-        ("Version", "v1.4.3"),
-        ("Phase", "in flight"),
-    ]
+    assert "Release actions" not in {section.title for section in page.sections}
 
 
 def test_a_newest_published_version_needs_no_older_one(fake_sm):
@@ -144,13 +141,100 @@ def test_a_newest_version_sm_could_not_read_is_unknown_never_the_older_one(fake_
     assert value.unread == "sm why 1.4.3: sm why 1.4.3 gave no answer within 180 s."
     assert ["why", "1.4.2"] not in run.sm_calls()
     page = releases_page(value)
-    versions = {row.label: row for row in page.sections[2].rows}
+    version_section = next(section for section in page.sections if section.title == "Versions")
+    versions = {row.label: row for row in version_section.rows}
     assert (versions["Published"].value, versions["Live"].value) == ("unknown", "unknown")
     assert versions["Live"].tone == "warn"
     assert versions["Live"].detail == f"Not read: {value.unread}"
     assert page.tone == "warn"
-    assert "1.4.2" not in page.sections[2].model_dump_json()
+    assert "1.4.2" not in version_section.model_dump_json()
     assert [(row.label, row.value) for row in releases_widget(value).rows][::2] == [
         ("Published", "unknown"),
         ("Live", "unknown"),
     ]
+
+
+def test_release_metrics_age_separately_and_previous_acceptance_stays_version_bound():
+    from datetime import UTC, datetime, timedelta
+
+    from heinzel_sm._sm import Answer
+
+    stamp = datetime(2026, 12, 20, 10, tzinfo=UTC)
+    older = stamp - timedelta(minutes=7)
+    tag = "https://github.com/helmut-hoffer-von-ankershoffen/heinzel/releases/tag/v"
+    build = {"version": "1.5.0rc2", "published": True, "accepted": False, "url": tag + "1.5.0rc1"}
+    previous = {"version": "1.5.0rc1", "published": True, "accepted": True, "url": tag + "1.5.0rc1"}
+    receipts = {
+        ("why",): Answer({"release": {}, "queue": {}}, None, stamp),
+        ("release",): Answer({}, None, stamp),
+        ("status", "--metrics"): Answer({"rc": {"newest": build}}, None, older),
+        ("why", "1.5.0rc1"): Answer({"newest": previous}, None, stamp),
+        ("why", "1.5.0rc2"): Answer(None, None, stamp),
+    }
+
+    class Snapshots:
+        def read(self, *args):
+            return receipts[args]
+
+    value = releases(Snapshots(), metrics_since=older, recent_versions=["1.5.0rc1", "1.5.0rc2"])
+    assert (value.read_at, value.metrics_at, value.accepted_rc) == (stamp, older, "1.5.0rc1")
+    assert value.release_links == {"1.5.0rc1": tag + "1.5.0rc1"}
+    assert releases_widget(value).value == "v1.5.0rc2"
+    assert any(row.value == "v1.5.0rc1" for row in releases_widget(value).rows)
+    stale = releases(Snapshots(), metrics_since=stamp)
+    assert (stale.read_at, stale.metrics_at) == (stamp, older)
+    assert not stale.candidates
+    assert not stale.accepted_rc
+    assert not stale.release_links
+
+
+@pytest.mark.parametrize(
+    ("changed", "delay", "state"),
+    [
+        ({}, 1, "accepted"),
+        ({"rejected": True, "accepted": False}, 1, "rejected"),
+        ({"version": "1.5.0rc1"}, 1, "tail running"),
+        ({"tag": "v1.5.0rc1"}, 1, "tail running"),
+        ({"published_at": "2026-12-20T09:00:01Z"}, 1, "tail running"),
+        ({"published_at": None}, 1, "tail running"),
+        ({"published": False}, 1, "tail running"),
+        ({"accepted": "true"}, 1, "tail running"),
+        ({}, 0, "tail running"),
+        ({}, -1, "tail running"),
+    ],
+)
+def test_only_a_newer_matching_receipt_can_settle_the_candidate_without_refreshing_metrics(changed, delay, state):
+    from datetime import UTC, datetime, timedelta
+
+    from heinzel_sm._sm import Answer
+
+    stamp = datetime(2026, 12, 20, 10, tzinfo=UTC)
+    build = {
+        "version": "1.5.0rc2",
+        "tag": "v1.5.0rc2",
+        "published": True,
+        "published_at": "2026-12-20T09:00:00Z",
+        "accepted": False,
+        "rejected": False,
+    }
+    proof = {**build, "accepted": True, **changed}
+    receipts = {
+        ("why",): Answer({"release": {}, "queue": {}}, None, stamp),
+        ("release",): Answer({}, None, stamp),
+        ("status", "--metrics"): Answer({"rc": {"newest": build}}, None, stamp),
+        ("why", "1.5.0rc2"): Answer({"newest": proof}, None, stamp + timedelta(minutes=delay)),
+    }
+
+    class Snapshots:
+        def read(self, *args):
+            return receipts[args]
+
+    value = releases(Snapshots(), metrics_since=stamp, recent_versions=["1.5.0rc2"])
+    assert value.metrics_at == stamp
+    assert build["accepted"] is False
+    if state == "accepted":
+        assert value.accepted_rc == "1.5.0rc2"
+        assert not value.candidates
+    else:
+        assert not value.accepted_rc
+        assert [c.stage for c in value.candidates] == [state]

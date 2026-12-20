@@ -94,7 +94,7 @@ def test_the_activity_card_and_tab(client):
         "Pull requests", "Tickets", "Per repository", "Open pull requests",
     ]  # fmt: skip
     plugins = next(row for row in page.sections[2].rows if row.label == "Plugins")
-    assert "tickets: 7 open, 1 opened, 1 closed today" in (plugins.detail or "")
+    assert "tickets: 7 open, 1 opened today, 1 closed today" in (plugins.detail or "")
     assert page.sections[3].rows[0].href == "https://github.com/example-org/heinzel/pull/412"
     assert page.sections[1].rows[-1].href is None
 
@@ -183,7 +183,7 @@ def test_the_runners_tab_shows_each_mac_its_availability_waits_and_the_speed_gai
     assert page.commands == ["sm status --runners"]
     assert page.summary == "This Mac: Air \u00b7 CI runner \u00b7 driver: Mini \u00b7 3 of 41 jobs failed in 24 h"
     hosts = page.sections[0]
-    assert hosts.title == "Hosts"
+    assert (hosts.title, hosts.preview) == ("Host details", 0)
     assert [(r.label, r.value, r.tone) for r in hosts.rows] == [
         ("mini", "gated", "warn"), ("pro", "busy 2/2", "neutral"), ("air", "status unknown", "warn")]  # fmt: skip
     assert (
@@ -191,10 +191,7 @@ def test_the_runners_tab_shows_each_mac_its_availability_waits_and_the_speed_gai
         == "CI runner, release runner \u00b7 0 of 2 VMs up \u00b7 212 GB free \u00b7 memory: 6 GB free, needs 12"
     )
     assert hosts.rows[2].detail == "Host probe failed; capacity unknown"
-    assert any(
-        section.title == "GitHub jobs on heinzel-mac, heinzel-mac-ci and heinzel-mac-release"
-        for section in page.sections
-    )
+    assert any(section.title == "Active GitHub jobs" for section in page.sections)
     assert [job.label for job in value.jobs_now].count("heinzel-mac-ci") == 1
     speed = next(section for section in page.sections if section.title.startswith("Speed")).rows
     assert speed[0].value == "21.7x faster (18 s vs 6 min)"
@@ -216,18 +213,19 @@ def test_slower_runs_read_plainly(client, run):
     assert (rows[0].value, rows[1].value) == ("2 min vs 1 min hosted", NONE)
 
 
-def test_the_queue_shows_the_eta_the_stats_and_this_mac(client):
+def test_the_queue_keeps_this_mac_in_data_only_and_reports_estimate_inputs(client):
     value = queue(client)
     assert value.eta is not None
     assert value.eta.total_minutes == 75
     assert value.stats.merged_7d == 31
     page = queue_page(value)
-    assert page.summary.startswith("This Mac: Air \u00b7 CI runner \u00b7 driver: Mini")
-    rows = next(s for s in page.sections if s.title == "Expected and stats").rows
-    assert rows[0].value == "all merged in about 1 h 15 min after the blocker clears"
-    assert rows[1].value == "merged 5 in 24 h, 31 in 7 days \u00b7 median 48 min queued to merged"
+    assert this_host_line(value.this_host) == "This Mac: Air · CI runner · driver: Mini"
+    assert page.summary is None
+    rows = next(s for s in page.sections if s.title == "Queue history and estimates").rows
+    assert not any(row.label == "Queue estimate" for row in rows)
+    assert rows[0].value == "5 in 24 h, 31 in 7 days \u00b7 median 48 min queued to merged"
     queued = next(s for s in page.sections if s.title == "Pull requests").rows
-    assert queued[0].value == "not armed \u00b7 ETA 31 min"
+    assert queued[0].value == "Auto-merge off"
     assert queued[0].href == "https://github.com/example-org/heinzel/pull/2041"
 
 
