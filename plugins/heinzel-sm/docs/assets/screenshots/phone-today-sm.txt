@@ -9,7 +9,7 @@ Activity
 
 3 ready · 2 need work · 1 held · 1 draft
 
-PRs merged today
+Merged today
 4
 Open bugs
 9

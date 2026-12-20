@@ -7,8 +7,8 @@
     "docs/assets/screenshots/overview-tab.png": "93581bb76c8461c9fcd6f8c5cdfc1a09ff9b8e997111be4dd586a6f7d7c38012",
     "docs/assets/screenshots/phone-overview-tab.png": "dba52fa80943656bf94889d34f28a0075cccae468bd744208ccd28367bb69d6e",
     "docs/assets/screenshots/control-tab.png": "bc38af77628e1c7b31f3f9e184bd8359df6d1b8aabbb494627717eb0ec85e454",
-    "docs/assets/screenshots/today-sm.png": "d404147d399c21f3efd4f8f8701a38468f5d734123185931da6273b2224e3aeb",
-    "docs/assets/screenshots/phone-today-sm.png": "8fc4577eace128d0343cefe98f05e1ec106887535969d383b5a783ca52159fd4",
+    "docs/assets/screenshots/today-sm.png": "bc9f1b03d77ed6103b6a40b1869d54c2ac794e2fde590b5a17667ba9d6650048",
+    "docs/assets/screenshots/phone-today-sm.png": "19e0c673f9931ec1c67a31d71c314c3d94f15bcd1898ee4fc4d380c105945ff5",
     "docs/assets/screenshots/runners-tab.png": "be39d5f942b30158c7e0b0ae1cc6d43a517cfcda0c8d375bea34ebdc80948052",
     "docs/assets/screenshots/phone-runners-tab.png": "8189561d0cb1a956867bf66008f122116c1c7f5ea2c88dfa67991d0627cdb23e",
     "docs/assets/screenshots/cli-queue.png": "b04849d8765653f9f3582fe33d66e24b0e0796bf269d6e2f451cccab1243b2b4"
@@ -17,8 +17,8 @@
     "overview-tab.txt": "fa1a744bd064f1a0d3b400652af413d5abb84923e8a06cdfe35db75f1bfa206a",
     "phone-overview-tab.txt": "9b880789d4e872e448f9fc9cad3124723ba01cc252c13d8cea42743882a87b92",
     "control-tab.txt": "6808df3b85e1628a4aade366ebdf13aa586f809ae74055432eccee3b3660cbec",
-    "today-sm.txt": "74b3064f7b6b1afa0e5d066f478cba5822bc9b4e6497567862e4ce264ace4db3",
-    "phone-today-sm.txt": "99c38b92ef0976b2b679b7550c0d8dab02b92721cb2637d3c869724b8785a5e2",
+    "today-sm.txt": "c95187000ebbd811785ea25016f27cf92f9b80dd0f4bec5399e4c9099e66ec78",
+    "phone-today-sm.txt": "9d4aae2da13bccb5d5966ef36c7dd798175977d29ea192b34e06a42a71c27bdb",
     "runners-tab.txt": "586df3098e937012408bf0a47416e78e7c5d8e9c2cc600554a265011571baeb4",
     "phone-runners-tab.txt": "7e499d2c2acbf3645ab5d7faae9854d4e63c9fb7016d3ff79ce54399508c9564",
     "cli-queue.txt": "abee403fef68cc608b0d40503e155ef7a9876630787a6c0ae1b6a1f8ed58317b"
