@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.18
+
+The World clock toolbar tooltip identifies its badge as the number of time zones currently in working hours on Heinzel versions that support badge labels.
+
 ## 0.9.17
 
 The Today widget "Timezones" and the menu bar's World clock open the world clock in the sidebar from an Open button in their corner (Heinzel 0.9.78 and later; older cores show no button).
