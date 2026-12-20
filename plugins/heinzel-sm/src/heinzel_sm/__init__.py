@@ -179,20 +179,32 @@ def reads_snapshots(settings: SmSettings) -> bool:
     return settings.read_from == "auto" and _snapshot.agent_path().exists()
 
 
-def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run) -> list[str]:
-    """One producer round: every read-only command the cards need, run live, each answer written to its file.
+def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run, scheduled: bool = False) -> list[str]:
+    """Write a full report on demand, or refresh the reports due on this producer wake.
 
     A Mac that reads another Mac's snapshots (`snapshot_host`) runs none, even with its agent still installed.
     """
-    if settings.snapshot_host:
+    if settings.snapshot_host or (scheduled and settings.read_from == "sm"):
         return []
     folder = _snapshot.directory(settings)
+    with _snapshot.producer_lock(folder, wait=not scheduled) as acquired:
+        mode = _snapshot.producer_round(folder, now(), scheduled=scheduled) if acquired else None
+        if mode is None:
+            return []
+        return _write_snapshots(settings, folder, run=run, workers_only=mode == "workers")
+
+
+def _write_snapshots(settings: SmSettings, folder: Path, *, run: Runner, workers_only: bool) -> list[str]:
     written_files: list[str] = []
 
     def record(args: tuple[str, ...], answer: Answer) -> None:
         written_files.append(_snapshot.save(folder, args, answer.data, answer.problem, answer.read_at).name)
 
-    client = SmClient(settings, run=run, background=False, record=record, reuse=_snapshot.Snapshots(settings))
+    snapshots = _snapshot.Snapshots(settings)
+    client = SmClient(settings, run=run, background=False, record=record, reuse=snapshots, offline=workers_only)
+    if workers_only:
+        client.read(*_flow_wire.AGENTS)
+        return written_files
     reads = (
         lambda: _read.releases(client),
         lambda: _read.queue(client),
@@ -205,7 +217,7 @@ def snapshot_round(settings: SmSettings, *, run: Runner = subprocess.run) -> lis
     with ThreadPoolExecutor(max_workers=len(reads)) as pool:
         for future in [pool.submit(read) for read in reads]:
             future.result()
-    _read_release_stages(client, _snapshot.Snapshots(settings))
+    _read_release_stages(client, snapshots)
     return sorted(set(written_files))
 
 
@@ -443,17 +455,17 @@ def _aged_page(page: Page, stale_minutes: int) -> Page:
 
 
 @module.operation(read_only=False, heads={"cli"}, agents="never", audience="expert")
-def snapshot(settings: SmSettings) -> list[str]:
+def snapshot(settings: SmSettings, scheduled: bool = False) -> list[str]:
     """Run one snapshot round: the read-only sm commands, each answer written to the snapshot folder.
 
-    The producer agent runs this every five minutes; run it by hand to fill the folder at once.
+    Run by hand to fill the folder at once. The launchd agent uses `--scheduled` to refresh only reports that are due.
     """
-    return snapshot_round(settings)
+    return snapshot_round(settings, scheduled=scheduled)
 
 
 @module.operation(name="producer-install", read_only=False, heads={"cli"}, agents="never", audience="expert")
 def producer_install(settings: SmSettings) -> str:
-    """Install the snapshot producer: a launchd agent in your session that runs `hz sm snapshot` every five minutes.
+    """Install the launchd producer in your session for minute-by-minute workers and five-minute snapshots.
 
     Install it in the session where gh is signed in. One producer is enough: set `sm.snapshot_host` on the other Macs.
     """
