@@ -40,14 +40,15 @@
       },
       "steps": [
         {
-          "action": "wait",
+          "action": "click",
+          "within_role": "banner",
           "role": "button",
           "name": "Open calendar"
         },
         {
           "action": "click",
-          "role": "button",
-          "name": "Open calendar"
+          "role": "radio",
+          "name": "Week"
         },
         {
           "action": "wait",
@@ -55,25 +56,10 @@
           "name": "Previous week"
         },
         {
-          "action": "wait",
-          "text": "Calendars (2)"
-        },
-        {
           "action": "click",
-          "role": "heading",
-          "name": "Calendar"
-        },
-        {
-          "action": "press",
-          "key": "Tab"
-        },
-        {
-          "action": "press",
-          "key": "Tab"
-        },
-        {
-          "action": "press",
-          "key": "Enter"
+          "within_role": "region",
+          "role": "button",
+          "name": "All 2 calendars"
         },
         {
           "action": "wait",
