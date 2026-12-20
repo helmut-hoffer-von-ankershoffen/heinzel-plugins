@@ -85,8 +85,10 @@ def test_the_web_app_serves_every_tab(kernel):
 
 def test_factory_is_available_in_cli_and_mcp_with_the_overview_data(kernel, fake_sm):
     now = datetime.now(UTC)
+    key = "a" * 64
     published_at = (now - timedelta(minutes=10)).isoformat()
     activity = json.loads((FIXTURES / "activity.json").read_text())
+    activity["prs"]["open_list"][0].update(branch_key=key, opened_at=(now - timedelta(minutes=20)).isoformat())
     activity["releases"] = [
         {"repo": "example-org/heinzel", "tag": tag, "published_at": published_at} for tag in ("v1.4.3rc1", "v1.4.2")
     ]
@@ -99,6 +101,21 @@ def test_factory_is_available_in_cli_and_mcp_with_the_overview_data(kernel, fake
         "work stats --by worktree": {
             "open": 26,
             "building": [{"bead": "ex4m8", "phase": "building", "branch": "feat/ex4m8"}],
+            "assignments": [
+                {
+                    "bead": "ex4m8",
+                    "created_at": (now - timedelta(minutes=50)).isoformat(),
+                    "assigned_at": (now - timedelta(minutes=40)).isoformat(),
+                    "branch_key": key,
+                }
+            ],
+        },
+        "why 1.4.3rc1": {
+            "newest": {
+                "version": "1.4.3rc1",
+                "published_at": published_at,
+                "stages": [{"name": "PyPI", "at": (now - timedelta(minutes=7)).isoformat(), "done": True}],
+            }
         },
         "work agents list": {"agents": [{"agent": "Aster", "bead": "ex4m8", "state": "building"}]},
     }
@@ -119,6 +136,11 @@ def test_factory_is_available_in_cli_and_mcp_with_the_overview_data(kernel, fake
     factory = json.loads(cli(kernel, "sm", "factory", "--json"))
 
     def summary(data):
+        assert key not in json.dumps(data)
+        first, second, third, _ = data["connections"]
+        assert first["median_minutes"] == 10
+        assert second["median_minutes"] == 20
+        assert third["secondary"]["median_minutes"] == 3
         return (
             {row["key"]: (row["values"], row.get("target")) for row in data["trends"]},
             {name: stage.get("count") for name, stage in data["flow"].items()},
@@ -141,6 +163,7 @@ def test_factory_is_available_in_cli_and_mcp_with_the_overview_data(kernel, fake
     assert summary(factory) == summary(overview)
     text = cli(kernel, "sm", "factory")
     assert all(label in text for label in ("Release candidates", "Stable releases", "Open bugs"))
+    assert "GitHub → PyPI" in text
 
     async def scenario():
         async with Client(mcp.build(kernel, transport="stdio")) as agent:

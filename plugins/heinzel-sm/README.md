@@ -80,8 +80,8 @@ starting a feature. An open feature may still have dependencies.
 The **Agent factory** shows open beads, recorded worktrees and branches, open pull requests including drafts, and
 Core release candidates and stable releases in flight or published in the latest 24-hour window. Bead details cover
 building and review. Select a stage to inspect its rows, use **Filter work** to narrow them, and select a row to
-follow recorded links to other stages. Links use bead IDs, agent assignments and reported parent IDs, or matching
-repository and branch, PR number or release target.
+follow recorded links to other stages. Links use bead IDs, agent assignments and reported parent IDs, or a PR number or release target in
+the same repository. A branch name alone cannot establish a link.
 
 Agent assignments come from sm. On builds that expose only routes, the Agents stage shows routes for beads in
 building or review, with activity unverified. Subagents require explicit parent links from sm. When those links are
@@ -91,20 +91,25 @@ provide individual rows.
 The publication charts count Core RCs and stable releases separately in hourly buckets over 24 hours, ending at
 the activity observation in UTC. The RC goal is four per hour. Open bugs shows 14 daily totals across all priorities
 for open, in-progress and blocked bugs, with a goal of zero. Unknown samples appear as gaps. Hover, tap or focus
-a chart and use the arrow keys to inspect an observation. **Latest** returns to the current reading.
+a chart and use the arrow keys, Home and End to inspect an observation. Select a bar to keep it in view across
+refreshes while it remains in the sample. **Latest** returns to the current reading.
 
 Overview refreshes every minute while open, using each source's normal cache or snapshot cadence. The source labels
 give the age and availability of each report. In snapshot mode, the producer includes the read-only worktree and
 agent reports.
 
-Select an arrow between stages to inspect the available measurements. Worktree reports give assignments without a
-start time. The queue chart shows the last 24 matched PRs in completion order. Each observation measures queue entry
-to merge for one repository and PR number. RC durations require an explicit request time and a matching GitHub
-publication. The final interval compares the last candidate and stable publication for the same Core version.
-It does not establish which changes shipped. A missing interval stays empty.
+Select an arrow between stages, then an interval if more than one has measurements. Each history keeps up to
+24 observations in completion order. SM records new assignments as work begins. An undated assignment stays
+unknown. Matching an assignment to an opened PR requires an unambiguous repository and branch and no conflicting
+bead evidence. Older producers can still show queue entry to merge for PRs matched by repository and number.
+
+RC durations require an explicit request and a matching GitHub publication. A completed PyPI upload can also
+be timed from publication. The last candidate and stable publication must share a Core version. This interval
+does not establish which changes shipped. A missing interval stays empty.
 
 In `hz sm factory --json` and `sm_factory`, `connections[].samples` contains each observation's label, timestamp and
-duration in minutes. Adjacent summaries use their own labelled populations. Estimates on `flow.prs.items[].eta`
+duration in minutes. An additional clock, when present, has its own samples, median and source time in
+`connections[].secondary`. Adjacent summaries use their own labelled populations. Estimates on `flow.prs.items[].eta`
 require a current green main, an eligible PR and a unique, unexpired forecast. Refreshing a snapshot preserves its
 absolute deadline. The workflow briefly highlights selections, recorded links and changes to counts. The operating
 system's reduced motion preference disables these transitions.

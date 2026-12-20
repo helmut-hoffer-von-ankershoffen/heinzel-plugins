@@ -498,11 +498,18 @@ export default function createView(sdk) {
   const stages = [["beads", "Beads"], ["worktrees", "Worktrees"], ["prs", "PRs"], ["rcs", "RCs"], ["releases", "Releases"]];
   const workers = [["agents", "Agents"], ["subagents", "Subagents"]];
 
-  function Trend({trend}) {
+  function Trend({trend, controls}) {
     const {values, labels, target, label, unit} = trend;
-    const [point, setPoint] = React.useState(null);
+    const [anchor, pin] = React.useState(null);
+    const [hover, preview] = React.useState(null);
+    const ids = trend.ids || labels;
+    const point = ids.indexOf(hover ?? anchor);
+    const setPoint = (index) => {
+      preview(null);
+      pin(index == null || index === values.length - 1 ? null : ids[index]);
+    };
     const slider = React.useRef(null);
-    const i = point === null ? values.length - 1 : Math.min(point, values.length - 1);
+    const i = point < 0 ? values.length - 1 : point;
     const current = values[i];
     const peak = Math.max(1, target || 0, ...values.filter(Number.isFinite));
     const known = values.some(Number.isFinite);
@@ -511,13 +518,13 @@ export default function createView(sdk) {
     const describe = (index) => labels[index] + " · " + (values[index] ?? "Unknown") + " " + unit;
     return h("section", {"aria-label": label, style: {...WRAP, padding: "0.875rem", border, borderRadius: "0.75rem"}},
       h("div", {style: {display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 6, flexWrap: "wrap"}},
-        h("strong", {style: {fontSize: "0.9rem"}}, label),
+        controls || h("strong", {style: {fontSize: "0.9rem"}}, label),
         target != null ? h("span", {style: small}, "Goal ", target, trend.key === "rcs" ? "/h" : "") : null),
       h("div", {style: {display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap", marginBlock: "0.35rem"}},
         h("strong", {style: {...figures, fontSize: "1.65rem"}}, current ?? "—"),
         h("span", {style: small}, current == null ? "Unknown" : duration ? (i === values.length - 1 ? "min · latest" : "min · selected") :
           trend.key === "bugs" ? "unresolved" : unit),
-        h("span", {style: {...small, marginLeft: "auto"}}, values.length, duration ? " samples" : trend.key === "bugs" ? " days" : " hours")),
+        h("span", {style: {...small, marginLeft: "auto"}}, values.length, duration ? (values.length === 1 ? " sample" : " samples") : trend.key === "bugs" ? " days" : " hours")),
       known ? h("div", {ref: slider, role: "slider", tabIndex: 0, "aria-label": label + " history", "aria-valuemin": 0,
         "aria-valuemax": values.length - 1, "aria-valuenow": i, "aria-valuetext": describe(i),
         onKeyDown: (event) => {
@@ -525,12 +532,12 @@ export default function createView(sdk) {
           if (typeof index === "number") { event.preventDefault(); setPoint(Math.max(0, Math.min(values.length - 1, index))); }
           else if (event.key === "Escape") setPoint(null);
         },
-        onPointerLeave: (e) => { if (e.pointerType === "mouse") setPoint(null); },
+        onPointerLeave: (e) => { if (e.pointerType === "mouse") preview(null); },
         style: {display: "flex", alignItems: "end", height: 56, position: "relative", borderBottom: border, cursor: "crosshair"}},
         target > 0 ? h("div", {"aria-hidden": true, style: {position: "absolute", bottom: (target / peak * 90) + "%",
           width: "100%", borderTop: "1px dashed var(--color-muted-foreground)"}}) : null,
         values.map((value, j) => h("span", {key: j, title: describe(j), "aria-hidden": true,
-          onPointerMove: (e) => { if (e.pointerType === "mouse") setPoint(j); }, onPointerDown: () => setPoint(j),
+          onPointerMove: (e) => { if (e.pointerType === "mouse") preview(ids[j]); }, onPointerDown: () => setPoint(j),
           style: {display: "flex", alignItems: "end", flex: 1, height: "100%", justifyContent: "center",
             background: i === j ? "var(--color-muted)" : "transparent"}},
           h("span", {style: {display: "block", height: value == null ? "100%" : Math.max(4, value / peak * 90) + "%",
@@ -541,7 +548,7 @@ export default function createView(sdk) {
         h("span", {style: WRAP}, duration ? "" : trend.key === "bugs" ? "As of " : "Hour ending ", labels[i]),
         h("button", {type: "button", onClick: () => {
           setPoint(null); slider.current?.focus();
-        }, style: {...button, ...small, textDecoration: "underline", visibility: point !== null && i < values.length - 1 ? "visible" : "hidden"}}, "Latest")));
+        }, style: {...button, ...small, textDecoration: "underline", visibility: i < values.length - 1 ? "visible" : "hidden"}}, "Latest")));
   }
 
   const stagesAndAgents = [...stages, ...workers];
@@ -555,12 +562,23 @@ export default function createView(sdk) {
 
   const utcStamp = (at) => new Date(at).toLocaleDateString([], {month: "short", day: "numeric", timeZone: "UTC"})
     + " " + new Date(at).toISOString().slice(11, 16) + " UTC";
-  const minutes = (n) => Math.round(n * 10) / 10 + " min";
+  const minutes = (n) => (n < 1 ? n : Math.round(n * 10) / 10) + " min";
   const stageName = (key) => stagesAndAgents.find(([id]) => id === key)?.[1];
   const routeName = (edge) => stageName(edge.source) + " → " + stageName(edge.destination);
 
   function Connection({edge, show}) {
-    const samples = edge.samples || [];
+    const [clock, selectClock] = React.useState(null);
+    const series = [edge, edge.secondary].filter((interval) => interval?.samples?.length);
+    const current = series.find((item) => item.label === clock) || series[0] || edge;
+    const samples = current.samples || [];
+    const controls = series.length > 1 ? h("div", {role: "group", "aria-label": "Timing interval",
+      style: {display: "flex", flexWrap: "wrap", gap: 4, flex: 1}},
+      series.map((item) => h("button", {type: "button", key: item.label,
+        "aria-pressed": current === item, onClick: () => selectClock(item.label),
+        style: {...button, ...WRAP, fontSize: "0.85rem", fontWeight: current === item ? 650 : 450,
+          padding: "0.25rem 0.6rem", color: current === item ? ink : small.color,
+          border: current === item ? border : "1px solid transparent", background: current === item ? "var(--color-muted)" : "transparent"}},
+        item.label))) : null;
     const go = useGo();
     const tab = edge.destination === "prs" ? "queue" : edge.destination === "worktrees" ? null : "releases";
     return h("section", {"aria-label": routeName(edge), style: {...WRAP, display: "grid", gap: 8}},
@@ -568,15 +586,16 @@ export default function createView(sdk) {
         h("strong", null, routeName(edge)),
         h("button", {type: "button", onClick: () => show(edge.destination), style: {...button, ...small}},
           stageName(edge.destination), " →")),
-      samples.length ? h(Trend, {trend: {label: edge.label, key: edge.destination, unit: "min",
-        values: samples.map((s) => Math.round(s.minutes * 10) / 10),
+      samples.length ? h(Trend, {controls, trend: {label: current.label, key: edge.destination, unit: "min",
+        ids: samples.map((s) => current.label + "|" + s.at + "|" + s.label),
+        values: samples.map((s) => s.minutes < 1 ? s.minutes : Math.round(s.minutes * 10) / 10),
         labels: samples.map((s) => s.label + " · " + utcStamp(s.at))}}) : h("strong", {style: small}, edge.label),
-      edge.median_minutes != null ? h("div", {style: {display: "flex", alignItems: "baseline", gap: 6}},
-        h("strong", {style: figures}, minutes(edge.median_minutes)), h("span", {style: small}, "sample median")) : null,
-      edge.facts?.length ? h("div", {role: "list"}, edge.facts.map((row) => h(Row, {key: row.label, row}))) : null,
-      h("div", {style: small}, !samples.length && edge.source !== "beads" ? "No matched timings. " : "", edge.note),
+      current.median_minutes != null ? h("div", {style: {display: "flex", alignItems: "baseline", gap: 6}},
+        h("strong", {style: figures}, minutes(current.median_minutes)), h("span", {style: small}, "sample median")) : null,
+      edge.facts?.length && (current === edge || edge.destination === "prs") ? h("div", {role: "list"}, edge.facts.map((row) => h(Row, {key: row.label, row}))) : null,
+      h("div", {style: small}, !samples.length && edge.source !== "beads" ? "No matched timings. " : "", current.note),
       h("div", {style: {...small, display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8}},
-        edge.read_at ? h("time", {dateTime: edge.read_at}, "Sampled ", utcStamp(edge.read_at)) : null,
+        current.read_at ? h("time", {dateTime: current.read_at}, "Sampled ", utcStamp(current.read_at)) : null,
         tab ? h("button", {type: "button", onClick: () => go(BASE + tab), style: {...button, ...small, fontWeight: 600}},
           tab === "queue" ? "Open queue ↗" : "Release stages ↗") : null));
   }
@@ -631,7 +650,8 @@ export default function createView(sdk) {
       const hop = connections.find((c) => c.source === key);
       if (!hop) return null;
       const pressed = edge?.source === key;
-      const tooltip = routeName(hop) + " · " + hop.label + (hop.median_minutes != null ? " · median " + minutes(hop.median_minutes) : "");
+      const metric = hop.samples?.length ? hop : (hop.secondary || hop);
+      const tooltip = routeName(hop) + " · " + metric.label + (metric.median_minutes != null ? " · median " + minutes(metric.median_minutes) : "");
       return h("button", {type: "button", onClick: () => inspect(pressed ? null : key), key: key + "-link",
         "aria-pressed": pressed, "aria-label": "Inspect " + routeName(hop), title: tooltip,
         style: {...button, padding: 0, display: "grid", placeItems: "center", fontSize: "1.125rem", fontWeight: 600,

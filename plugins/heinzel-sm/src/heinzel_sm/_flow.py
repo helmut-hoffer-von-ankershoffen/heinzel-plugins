@@ -242,6 +242,11 @@ def _versions(
     )
 
 
+def work_report(client: SmClient, settings: SmSettings, now: datetime) -> Reading:
+    """One work report supplies both current counts and historical assignments."""
+    return Reading("Work", "sm work stats --by worktree", client.read(*wire.WORK), now, settings.stale_minutes)
+
+
 def build(  # noqa: PLR0913 - the overview reports and its read-only client
     tickets: Reading,
     releases: Reading,
@@ -253,9 +258,10 @@ def build(  # noqa: PLR0913 - the overview reports and its read-only client
     settings: SmSettings,
     goals: Reading | None = None,
     runners: Reading | None = None,
+    work: Reading | None = None,
 ) -> FactoryFlow:
     """Derive each stage independently. A missing source never counts as an empty result."""
-    work = Reading("Work", "sm work stats --by worktree", client.read(*wire.WORK), now, settings.stale_minutes)
+    work = work or work_report(client, settings, now)
     routes = Reading("Agents", "sm work agents list", client.read(*wire.AGENTS), now, settings.stale_minutes)
     beads, worktrees, active = _work(work, tickets)
     agents, subagents = _agents(routes, active, now, tracked=worktrees.count is not None)

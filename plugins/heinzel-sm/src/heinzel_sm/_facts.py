@@ -82,13 +82,15 @@ class Reading:
 
     def __init__(self, name: str, command: str, answer: Answer, now: datetime, budget_minutes: float) -> None:
         self.answer = answer
+        self.observed_at = now
+        self.fresh_after = now - timedelta(minutes=budget_minutes)
+        self.cutoff = min(answer.read_at, now)
         self.data: dict[str, Any] = {}
-        minutes = (now - answer.read_at).total_seconds() / MINUTE
         state: Freshness
         problem: str | None
         if answer.problem is not None or answer.data is None:
             state, problem = "missing", (answer.problem.message if answer.problem else "No answer.")
-        elif minutes > budget_minutes:
+        elif answer.read_at < self.fresh_after:
             state, problem = "stale", None
         else:
             state, problem = "fresh", None
