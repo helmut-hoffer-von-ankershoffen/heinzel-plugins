@@ -68,8 +68,8 @@ def widget(found, **fields):
 
 def test_only_a_final_says_no_release_in_flight_and_the_rate():
     value, card = widget(candidates())
-    assert (card.value, card.caption) == ("v1.4.2", "No release in flight · RCs: 4 in the last 24 h, target 8 per day")
-    assert [row.label for row in card.rows] == ["Published", "Accepted", "Live"]
+    assert (card.value, card.caption) == ("v1.4.2", "No release in flight · 4 RCs in 24 h")
+    assert card.rows == []  # Identical published, accepted and live versions share the headline.
     assert releases_page(value).sections[1].rows[-1].value == "RCs: 4 in the last 24 h, target 8 per day"
 
 
@@ -80,8 +80,8 @@ def test_a_published_candidate_with_its_tail_running_keeps_the_final_as_the_head
         ("1.5.0rc1", "tail running", "in the internal group")
     ]
     assert card.value == "v1.4.2"
-    assert card.caption == "RCs: 4 in the last 24 h, target 8 per day"
-    assert card.detail == "1.5.0rc1: tail running 58 min, TestFlight in the internal group"
+    assert card.caption == "Stable · 4 RCs in 24 h"
+    assert card.detail is None
     row = card.rows[-1]
     assert (row.label, row.value, row.detail) == ("v1.5.0rc1", "tail running", "no estimate")
     assert row.hint == "tail running 58 min; accepted: no estimate"

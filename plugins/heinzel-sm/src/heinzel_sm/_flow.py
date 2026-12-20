@@ -5,12 +5,13 @@ from typing import Any
 
 from heinzel_sm import _flow_wire as wire
 from heinzel_sm._facts import Reading, dict_of, int_of, list_of, short_repo, time_of
-from heinzel_sm._models import FactoryFlow, FactoryItem, FactoryStage, SmSettings
+from heinzel_sm._models import FactoryBacklog, FactoryFlow, FactoryItem, FactoryJob, FactoryStage, SmSettings
 from heinzel_sm._pace import observations
-from heinzel_sm._read import tracker_unread
+from heinzel_sm._read import runner_gaps, tracker_unread
 from heinzel_sm._sm import SmClient
 
 _LIMIT = 60
+_WEEK_MINUTES = 7 * 24 * 60
 
 
 def _stage(items: list[FactoryItem], note: str, *, known: bool = True) -> FactoryStage:
@@ -24,12 +25,18 @@ def _sum(value: object) -> int | None:
     return sum(int(n) for n in numbers.values())
 
 
-def _work(work: Reading, tickets: Reading) -> tuple[FactoryStage, FactoryStage, set[str]]:
+def _work(work: Reading, tickets: Reading) -> tuple[FactoryBacklog, FactoryStage, set[str]]:
     data = wire.project(wire.WORK, work.data) if work.usable else {}
     beads = dict_of(tickets.data.get("beads"))
     count = int_of(data.get("open"))
-    if count is None and tickets.usable and not tracker_unread(beads, list_of(tickets.data.get("unknown"))):
-        count = _sum(beads.get("open_by_kind"))
+    features = None
+    if tickets.usable and not tracker_unread(beads, list_of(tickets.data.get("unknown"))):
+        kinds = dict_of(beads.get("open_by_kind"))
+        total = _sum(kinds)
+        if total is not None:
+            features = int_of(kinds.get("feature", 0))
+            if count is None:
+                count = total
     current: dict[str, FactoryItem] = {}
     trees: list[FactoryItem] = []
     rows = data.get("building")
@@ -47,7 +54,7 @@ def _work(work: Reading, tickets: Reading) -> tuple[FactoryStage, FactoryStage, 
     note = "Open beads. Details cover building and review." if count is not None else "Tracker count unavailable."
     scope = "Recorded assignments in building or review." if known else "Worktree assignments unavailable."
     return (
-        FactoryStage(count=count, items=list(current.values())[:_LIMIT], note=note),
+        FactoryBacklog(count=count, items=list(current.values())[:_LIMIT], note=note, features=features),
         _stage(trees, scope, known=known),
         set(current),
     )
@@ -84,6 +91,16 @@ def _agents(report: Reading, active: set[str], now: datetime, *, tracked: bool) 
     return agents, _stage(children, child_note, known=explicit and known)
 
 
+def _action(reason: object, repo: str, pr: int) -> tuple[str, str]:
+    """Only show known, read-only diagnostics. Never forward a free-form reason as a command."""
+    if not isinstance(reason, str) or not repo[0].isalnum():
+        return "", ""
+    if reason.startswith("CI red:"):
+        return "Fix failing checks", f"gh pr checks {pr} -R {repo}"
+    label = {"merge state DIRTY": "Resolve conflicts", "merge state BEHIND": "Update branch"}.get(reason)
+    return (label, f"gh pr view {pr} -R {repo}") if label else ("", "")
+
+
 def _prs(tickets: Reading, queue: Reading) -> FactoryStage:
     data = tickets.data if tickets.usable else {}
     prs = dict_of(data.get("prs"))
@@ -100,7 +117,8 @@ def _prs(tickets: Reading, queue: Reading) -> FactoryStage:
             known = False
             continue
         values = wire.fields({**links.get((repo, pr), {}), **row, "pr": pr})
-        items.append(FactoryItem(id=f"#{pr}", **values))
+        action, inspect = _action(row.get("why"), repo, pr)
+        items.append(FactoryItem(id=f"#{pr}", action=action, inspect_command=inspect, **values))
     count = _sum(prs.get("open"))
     if count is None:
         count = len(items)
@@ -120,7 +138,42 @@ def _history(tickets: Reading, now: datetime) -> tuple[list[str], bool]:
     return [v for v in sorted(seen, key=seen.__getitem__, reverse=True) if seen[v] > start], known
 
 
-def _flight(releases: Reading, why: Reading, prs: FactoryStage) -> FactoryItem | None:
+def _running(
+    tickets: Reading, runners: Reading | None, version: str, prs: FactoryStage
+) -> tuple[FactoryItem | None, list[FactoryJob]]:
+    """Cross-check a running job against both the Core publication history and an open PR."""
+    if not runners or not runners.usable or runner_gaps(runners.data)[1] or not tickets.usable:
+        return None, []
+    repos = {wire.fields(dict_of(row))["repo"] for row in list_of(tickets.data.get("releases"))}
+    core = [repo for repo in repos if repo.endswith("/heinzel")]
+    if len(core) != 1:
+        return None, []
+    branch = f"release/v{version}"
+    rows = [
+        row
+        for row in map(dict_of, list_of(runners.data.get("jobs_now")))
+        if row.get("repo") == core[0] and row.get("branch") == branch
+    ]
+    ids = {wire.number(row.get("pr")) for row in rows}
+    matches = [item for item in prs.items if item.repo == core[0] and item.pr in ids and item.branch in ("", branch)]
+    if len(ids) != 1 or len(matches) != 1:
+        return None, []
+    jobs: list[FactoryJob] = []
+    for row in rows[:_LIMIT]:
+        minutes = row.get("elapsed_minutes")
+        elapsed = (
+            float(minutes)
+            if isinstance(minutes, int | float) and not isinstance(minutes, bool) and 0 <= minutes < _WEEK_MINUTES
+            else None
+        )
+        name = wire.fields({"title": row.get("job")})["title"] or "CI job"
+        jobs.append(FactoryJob(name=name, minutes=elapsed))
+    return matches[0].model_copy(update={"branch": branch}), jobs
+
+
+def _flight(
+    releases: Reading, why: Reading, prs: FactoryStage, tickets: Reading, runners: Reading | None
+) -> FactoryItem | None:
     candidate = wire.version(releases.data.get("candidate")) if releases.usable else ""
     flight = dict_of(why.data.get("release")) if why.usable else {}
     if not candidate:
@@ -130,7 +183,10 @@ def _flight(releases: Reading, why: Reading, prs: FactoryStage) -> FactoryItem |
     pr = wire.number(flight.get("pull_request"))
     match = [row for row in prs.items if pr and row.pr == pr and short_repo(row.repo) == "Core"]
     item = match[0] if len(match) == 1 else FactoryItem(id=candidate, pr=pr)
-    state = "release PR CI" if flight.get("candidate_ci") or flight.get("checks") else "cut"
+    running, jobs = _running(tickets, runners, candidate, prs)
+    if running and (not pr or pr == running.pr):
+        item = running.model_copy(update={"jobs": jobs})
+    state = "release PR CI" if item.jobs or flight.get("candidate_ci") or flight.get("checks") else "cut"
     return item.model_copy(update={"id": candidate, "target": candidate, "state": state})
 
 
@@ -182,6 +238,7 @@ def build(  # noqa: PLR0913 - the overview reports and its read-only client
     client: SmClient,
     settings: SmSettings,
     goals: Reading | None = None,
+    runners: Reading | None = None,
 ) -> FactoryFlow:
     """Derive each stage independently. A missing source never counts as an empty result."""
     work = Reading("Work", "sm work stats --by worktree", client.read(*wire.WORK), now, settings.stale_minutes)
@@ -189,7 +246,7 @@ def build(  # noqa: PLR0913 - the overview reports and its read-only client
     beads, worktrees, active = _work(work, tickets)
     agents, subagents = _agents(routes, active, now, tracked=worktrees.count is not None)
     prs = _prs(tickets, queue)
-    rcs, finals = _versions(tickets, releases, goals, now, _flight(releases, why, prs))
+    rcs, finals = _versions(tickets, releases, goals, now, _flight(releases, why, prs, tickets, runners))
     return FactoryFlow(
         beads=beads,
         worktrees=worktrees,

@@ -2,25 +2,25 @@
   "format": 2,
   "plugin": "heinzel-sm",
   "core_version": "0.9.98",
-  "inputs_sha256": "b3497ac9befac248282fa192e4fe4c3bf5395b831bac1dd396ea1166d34d61d0",
+  "inputs_sha256": "d7c6612c34423d228d224e01b02c7cc4e7d4479f9bc19687e558ccb92f72f983",
   "images": {
-    "docs/assets/screenshots/overview-tab.png": "0c3d1cce02a31e41c23099fc2387f32315aebf3b48f31547bde655d7409284d2",
-    "docs/assets/screenshots/phone-overview-tab.png": "8a69583c4a2c857a091475adfea25161dc32812ce46c9e4f9e33e13664ea8daa",
+    "docs/assets/screenshots/overview-tab.png": "691503c237498e8279f6a947462fbe49f2ace46b07fb8f35e0356b9c4fcecd59",
+    "docs/assets/screenshots/phone-overview-tab.png": "2b619113d54204f3979d3a1665ce6ffaaeb033c269b16f1ac8ab189de11a1e1e",
     "docs/assets/screenshots/control-tab.png": "12bcdbbe670ef50e4974faaece8f3bab3d4d516841a0f1e8679ea9ec8a64caf9",
-    "docs/assets/screenshots/today-sm.png": "392a7cbf04c380b007a892fff9f7602bf70520669c09f9fd2918b67b8c55faad",
-    "docs/assets/screenshots/phone-today-sm.png": "638d940444482cb6a615063d4f35feb219e8f3df2698f0df9828982332985dea",
-    "docs/assets/screenshots/runners-tab.png": "8ee184e98e4d6997f57b9dea9e9de67c02fd070660ab402c31a8a213e6ef4260",
-    "docs/assets/screenshots/phone-runners-tab.png": "0f1f71a1bfb8869597dbdb8797b2611d51b633b416b7c33e8fac412dcd0c32df",
+    "docs/assets/screenshots/today-sm.png": "d6a0d3bb2eb57a8f4bab2b6a6aaef97dc27a818641ba449d58dc13ea5b351fe2",
+    "docs/assets/screenshots/phone-today-sm.png": "953b4426b6666eb1d1f6d5013707aed407b1e1337090b75ffd3cdd6ce1e40db1",
+    "docs/assets/screenshots/runners-tab.png": "813a68855c3bf5f8d9f02ad344a0ab622a736dc8ef71781cd07bea93e3ebbb43",
+    "docs/assets/screenshots/phone-runners-tab.png": "ce707d1fc24985bb0c8ad4a87f1dbee9ff050adb1bc92d5040cc4b742869ac4a",
     "docs/assets/screenshots/cli-queue.png": "c5ec8047b53ccf5b945f6c9ee43654df4034da3a8f24906374590a0fd59646e1"
   },
   "transcripts": {
-    "overview-tab.txt": "238012f5799331d981d834edb1f56edbda579c873325d7a3bdc2054d64fb2c3e",
-    "phone-overview-tab.txt": "69a38bf726c24261e474aab5f3d7354af9c4ff7b7e4e473a497cdb01cb313b78",
+    "overview-tab.txt": "70bb5496dd4e610a659dab5c4e75bddf2781ab799a667fff98ccd56416a3a11f",
+    "phone-overview-tab.txt": "30f96c17076fc9d86adda3564b88fa251223db7ce5d24173131dc6f89815b90b",
     "control-tab.txt": "34909f672599c060347817358cf42278ac355993034fec854cad1d303404ed49",
-    "today-sm.txt": "837f67ed91ec949cc39ce89eb2033646fc786879c31328d7a1f809aed273f09f",
-    "phone-today-sm.txt": "85e4ec942eb3ab3f5586d62375633122099370330091f5d5e1958a664ea70789",
-    "runners-tab.txt": "4390b2f06e9a1cebd5a6778cc597800c042fd9f91d7fd08fc9a9118d0f2cb0f5",
-    "phone-runners-tab.txt": "df6723f71e5ca6dc88b9e1f6f913876420c6a2d5ad62767385d204d1e0e96f3a",
+    "today-sm.txt": "f211f853354e21fc6915f4c913c2315211e8f412a27206d21beeb5f4dac70699",
+    "phone-today-sm.txt": "c42be3e20caa86234fd343d27a891189e22c6db6b62a6c91ab7a82d27e3ba383",
+    "runners-tab.txt": "e3f168ea525366f09722e4f0a90b9ae74a4eedd77040546900c5e86599a2e189",
+    "phone-runners-tab.txt": "848d3ea3a76455dd287ff27bacbe9e6619bd111906cafda16c4505360ad77a0b",
     "cli-queue.txt": "17709fcb4a348d5ae20b93c4d950503a5a2c99863131498186654f32225bb340"
   }
 }

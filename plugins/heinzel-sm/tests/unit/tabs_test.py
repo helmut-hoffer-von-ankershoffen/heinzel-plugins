@@ -78,13 +78,13 @@ def test_the_activity_card_and_tab(client):
     value = activity(client)
     card = activity_widget(value)
     assert isinstance(card, GraphicWidget)
-    assert (card.value, card.detail) == ("4 merged", "Oldest P1: Widgets flicker after waking from sleep · 6 d")
+    assert (card.value, card.caption, card.detail) == ("7 open PRs", "3 ready · 2 need work · 1 held · 1 draft", None)
     assert [(row.label, row.value) for row in card.rows] == [
-        ("Merged/day", "21 week"),
-        ("Open PRs", "3 ready"),
-        ("Tickets today", "+5 -4"),
-        ("Open tickets", "P0 0 · P1 3"),
+        ("PRs merged today", "4"),
+        ("Open bugs", "8"),
     ]
+    assert card.rows[1].spark is not None
+    assert card.rows[1].spark.values[-1] == 8
     assert card.rows[0].spark is not None
     assert len(card.rows[0].spark.values) == 14
     page = activity_page(value)
@@ -111,9 +111,7 @@ def test_an_unread_tracker_shows_unknown_tickets_never_zeros(client, run, unknow
     )
     card = activity_widget(value)
     assert isinstance(card, GraphicWidget)
-    assert [(row.label, row.value) for row in card.rows][2:] == [("Tickets", "unknown")]
-    assert card.detail is not None
-    assert card.detail.startswith("Tickets unknown")
+    assert (card.rows[1].label, card.rows[1].value, card.rows[1].spark) == ("Open bugs", "unknown", None)
     page = activity_page(value)
     assert [(row.label, row.value) for row in page.sections[1].rows] == [("Tickets", "unknown")]
     assert page.chart is not None
@@ -133,8 +131,44 @@ def test_activity_problems_and_odd_shapes(client, run):
     bad = SmClient(client._settings, run=FakeRun({("status", "--activity"): (0, '{"prs": {"open_list": [{}]}}', "")}))
     assert activity(bad).problem.kind == "failed"
     empty = Activity(open_by_priority={"P0": 1})
-    assert activity_widget(empty).tone == "bad"
+    assert activity_widget(empty).tone == "neutral"
     assert activity_page(empty).chart is None
+
+
+def test_activity_keeps_units_and_scope_even_with_a_large_backlog(client):
+    value = activity(client).model_copy(
+        update={
+            "merged_today": 17,
+            "merged_week": 204,
+            "open_by_priority": {"P0": 24, "P1": 136},
+            "open_by_kind": {"feature": 150, "bug": 78},
+            "ready": 0,
+            "needs_work": 6,
+            "drafts": 0,
+            "held": 0,
+        }
+    )
+    card = activity_widget(value)
+    assert card.value == "6 open PRs"
+    assert card.tone == "neutral"
+    assert card.caption == "6 need work"
+    assert card.rows[0].value == "17"
+    assert card.rows[1].value == "78"
+    assert card.rows[1].spark is None  # The last historical sample reports a different count.
+    assert "204" not in card.model_dump_json()
+    assert "…" not in card.model_dump_json()
+    assert "204 in 7 days" in activity_page(value).model_dump_json()
+
+
+def test_partial_pr_data_does_not_count_an_unread_repo_as_zero(client, run):
+    data = json.loads((FIXTURES / "activity.json").read_text())
+    data["unknown"] = ["prs: repo unreachable"]
+    run.overrides[("status", "--activity")] = (0, json.dumps(data), "")
+    card = activity_widget(activity(client))
+    assert card.value == "PRs unknown"
+    assert card.rows[0].value == "unknown"
+    assert card.rows[0].spark is None
+    assert card.rows[1].value == "8"
 
 
 # Runners with hosts

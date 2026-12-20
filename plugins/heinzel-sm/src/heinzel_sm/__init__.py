@@ -33,7 +33,7 @@ from pydantic import JsonValue
 from rich.table import Table
 
 from heinzel_sm import _control, _flow_wire, _notices, _overview, _pace, _present, _read, _snapshot
-from heinzel_sm._facts import Reading
+from heinzel_sm._facts import MINUTE, Reading
 from heinzel_sm._models import (
     Activity,
     ControlPlane,
@@ -91,8 +91,12 @@ class SmService:
         budget = self.settings.stats_cache_seconds / 60 + self.settings.stale_minutes
         activity = Reading("Activity", "sm status --activity", self.client.read("status", "--activity"), now(), budget)
         pace = _pace.headline(_pace.trends(activity))
-        if activity.usable:
-            pace += f" · as of {activity.answer.read_at:%H:%M %Z}"
+        if (
+            activity.usable
+            and result.read_at
+            and abs((activity.answer.read_at - result.read_at).total_seconds()) >= MINUTE
+        ):
+            pace += f" · {activity.answer.read_at:%H:%M %Z}"
         return result.model_copy(update={"pace": pace})
 
     def queue(self) -> Queue:
@@ -215,7 +219,7 @@ def runners(service: SmService) -> Runners:
 
 @module.operation(render=lambda value: render(_present.activity_page(value)), audience="everyday")
 def activity(service: SmService) -> Activity:
-    """Show pull requests merged and opened today and this week, open ones by state, and ticket flow and backlog."""
+    """Show PR activity today and over seven days, open PRs by state and ticket flow."""
     return service.activity()
 
 
@@ -229,6 +233,11 @@ def render_factory(value: FactoryReport) -> Table:
     for name in ("beads", "worktrees", "prs", "rcs", "releases", "agents", "subagents"):
         stage = getattr(value.flow, name)
         table.add_row(name, f"{stage.count if stage.count is not None else 'unknown'} · {stage.note}")
+    if value.flow.beads.features is not None:
+        table.add_row("Open features", f"{value.flow.beads.features} · {value.flow.beads.ready_command}")
+    for item in value.flow.prs.items:
+        if item.action:
+            table.add_row(item.action, item.inspect_command)
     for name, wait in value.runner_waits.items():
         if wait.p90_minutes is not None:
             table.add_row(name, f"Runner wait p90 {wait.p90_minutes:g} min")
@@ -446,10 +455,10 @@ def runners_card(value: Runners) -> GraphicWidget | CardWidget:
 
 
 @module.widget(
-    source="activity", name="activity", refresh="5m", order=653, menu_bar="medium", detail=ROUTES["activity"]
+    source="activity", name="activity", refresh="5m", order=649, menu_bar="medium", detail=ROUTES["activity"]
 )
 def activity_card(value: Activity) -> GraphicWidget | CardWidget:
-    """Pull requests merged and opened, open ones by state, ticket flow today and the oldest P0 or P1."""
+    """Open PRs by state, PRs merged today and open bugs with their daily trends."""
     return _present.aged(_present.activity_widget(value), value.read_at, now(), value.stale_minutes)
 
 

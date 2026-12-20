@@ -23,6 +23,7 @@ from heinzel_sm._facts import (
     int_of,
     list_of,
     live_rows,
+    needs_work,
     proof_gap,
     proof_words,
     release_rows,
@@ -221,7 +222,8 @@ def _pr_sub(activity: Reading, repo: str) -> str:
     needs = sum(row.get("state") == "needs work" for row in rows)
     merged = _merged_week(activity, repo)
     pending = sum(row.get("state") == "pending" for row in rows)
-    text = f"{len(rows)} PRs open" + (f", {needs} need work" if needs else "")
+    text = "1 PR open" if len(rows) == 1 else f"{len(rows)} PRs open"
+    text += f", {needs_work(needs)}" if needs else ""
     text += f", {pending} in CI" if pending else ""
     return text + (f", {merged} merged in 7 d" if merged is not None else "")
 
@@ -697,15 +699,20 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
         settings.stats_cache_seconds / MINUTE + settings.stale_minutes,
     )
     cut = _cut_median(releases, tickets, stages)
+    flow = _flow.build(
+        tickets, releases, why, queue, now, client=client, settings=settings, goals=goals, runners=runners
+    )
     next_rows = _next_rows(why, queue, main, cut, now)
     if (
         releases.usable
         and (candidate := _flow_wire.version(releases.data.get("candidate")))
         and next_rows[0].value == "not started"
     ):
-        next_rows[0] = next_rows[0].model_copy(
-            update={"value": f"{candidate} in flight", "detail": "The release stage has not been reported yet."}
-        )
+        detail = "The release stage has not been reported yet."
+        for item in [*flow.rcs.items, *flow.releases.items]:
+            if item.id == candidate and item.jobs:
+                detail = f"PR #{item.pr} · " + ", ".join(job.name for job in item.jobs[:3])
+        next_rows[0] = next_rows[0].model_copy(update={"value": f"{candidate} in flight", "detail": detail})
     waits: dict[str, Wait] = {}
     if runners.usable and not runner_gaps(runners.data)[1]:
         for location in ("hosted", "self_hosted"):
@@ -718,7 +725,7 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
     return Overview(
         runner_waits=waits,
         trends=_pace.trends(tickets),
-        flow=_flow.build(tickets, releases, why, queue, now, client=client, settings=settings, goals=goals),
+        flow=flow,
         verdict=_verdict(releases, why, queue, main, now),
         sources=[reading.source for reading in readings],
         tiles=[

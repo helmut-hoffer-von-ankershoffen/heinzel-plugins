@@ -213,13 +213,13 @@ def test_delivery_has_one_row_per_product_with_the_pull_requests_on_their_way():
     rows = build().delivery
     assert [row.product for row in rows] == ["Core", "sm", "Plugins"]
     assert rows[0].live.text == "1.4.4"
-    assert rows[0].sub == "1 PRs open"
+    assert rows[0].sub == "1 PR open"
     assert (rows[0].next.text, rows[0].next.detail) == ("not started", "1 PR in flight")
     assert [(p.label, p.state) for p in rows[0].pulls] == [("#57", "queued")]
     assert rows[1].next is None
     assert rows[1].live is None
     assert [p.state for p in rows[1].pulls] == ["ready"]
-    assert rows[2].sub == "1 PRs open, 1 need work"
+    assert rows[2].sub == "1 PR open, 1 needs work"
     assert rows[2].pulls == []
 
 
@@ -320,7 +320,7 @@ def test_pull_requests_whose_checks_still_run_are_in_flight_not_needing_work():
             return answer
 
     sm = _overview.build(Pending(), SmSettings(), NOW).delivery[1]
-    assert sm.sub.startswith("1 PRs open, 1 in CI")
+    assert sm.sub.startswith("1 PR open, 1 in CI")
     assert [pull.state for pull in sm.pulls] == ["in CI"]
 
 

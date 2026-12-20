@@ -526,19 +526,59 @@ export default function createView(sdk) {
         }, style: {...button, ...small, textDecoration: "underline"}}, "Latest") : null));
   }
 
+  const stagesAndAgents = [...stages, ...workers];
+  const keyOf = (item) => [item.repo, item.id, item.bead, item.pr, item.branch, item.agent].join("|");
+  const related = (a, b) => Boolean(
+    (a.bead && a.bead === b.bead) ||
+    (a.agent && (a.agent === b.agent || a.agent === b.parent)) || (a.parent && a.parent === b.agent) ||
+    (a.repo && a.repo === b.repo && ((a.branch && a.branch === b.branch) || (a.pr && a.pr === b.pr) ||
+      (a.target && a.target === b.target))));
+  const shortName = (repo) => repo && ({"heinzel": "Core", "heinzel-plugins": "Plugins", "steuermaschine": "SM"}[repo.split("/").pop()] || repo.split("/").pop());
+
+  function FlowBar({flow, selected, active, show, compact}) {
+    const pill = ([name, label]) => {
+      const current = name === selected;
+      const data = flow[name] || {};
+      const linked = active && !current && data.items?.filter((item) => related(active, item)).length;
+      const worker = workers.some(([key]) => key === name);
+      const vertical = !worker && !compact;
+      const edge = current || linked ? "1px solid " + accent : border;
+      return h("button", {type: "button", key: name, "aria-pressed": current, onClick: () => show(name), title: data.note,
+        "aria-label": label + " " + (data.count ?? "unknown") + (linked ? ", " + linked + " linked" : ""),
+        style: {...button, ...WRAP, textAlign: "left", display: "flex", flexFlow: vertical ? "column" : "row", gap: 5,
+          alignItems: vertical ? "start" : "center", justifyContent: "space-between", border: edge,
+          color: ink, background: current ? "var(--color-muted)" : "var(--color-card)", padding: "0.4rem 0.6rem",
+          boxShadow: current ? "inset 0 -3px " + accent : undefined, flex: 1}},
+        h("span", {style: {...small, color: current ? "inherit" : small.color}}, label),
+        h("span", {style: {display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap"}},
+          h("strong", {style: {...figures, fontSize: worker ? "1rem" : "1.2rem"}}, data.count ?? "—"),
+          linked ? h("span", {style: small}, linked, " linked") : null));
+    };
+    return h("div", {role: "group", "aria-label": "Delivery flow", style: {display: "grid", gap: 6, minWidth: 0}},
+      h("div", {style: {display: "grid", gridTemplateColumns: compact ? "1.125rem minmax(0, 1fr)" : "repeat(5, minmax(0, 1fr))", gap: 4}},
+        stages.map((entry, index) => h("div", {key: entry[0], style: {display: compact ? "contents" : "flex", minWidth: 0, gap: 4, alignItems: "center"}},
+          compact ? h("div", {"aria-hidden": true, style: {display: "grid", gridTemplateRows: "1fr auto 1fr", justifyItems: "center"}},
+            h("span", {style: {borderLeft: index ? border : "none", marginTop: -4}}),
+            h("span", {style: {color: selected === entry[0] ? accent : small.color}}, selected === entry[0] ? "●" : "○"),
+            h("span", {style: {borderLeft: index < stages.length - 1 ? border : "none", marginBottom: -4}})) : null,
+          pill(entry), !compact && index < stages.length - 1 ? h("span", {"aria-hidden": true, style: MUTED}, "→") : null))),
+      h("div", {style: {display: "flex", gap: 6}}, workers.map(pill)));
+  }
+
   function Factory({flow, trends}) {
     const board = React.useRef(null);
-    const [narrow, resize] = React.useState(false);
+    const [width, resize] = React.useState(800);
     const [chart, switchChart] = React.useState("rcs");
     React.useLayoutEffect(() => {
       const node = board.current;
       if (!node || typeof ResizeObserver === "undefined") return;
-      const measure = () => resize(node.clientWidth < 760);
+      const measure = () => resize(node.clientWidth);
       measure();
       const observer = new ResizeObserver(measure);
       observer.observe(node);
       return () => observer.disconnect();
     }, []);
+    const narrow = width < 720;
     const [selected, select] = React.useState("rcs");
     const [query, search] = React.useState("");
     const [expanded, expand] = React.useState(false);
@@ -550,36 +590,22 @@ export default function createView(sdk) {
       following.current = false;
     }, [selected, focus]);
     const stage = flow[selected] || {};
-    const keyOf = (item) => [item.repo, item.id, item.bead, item.pr, item.branch, item.agent].join("|");
     const active = (stage.items || []).find((item) => keyOf(item) === focus);
-    const related = (a, b) => Boolean(
-      (a.bead && a.bead === b.bead) ||
-      (a.agent && (a.agent === b.agent || a.agent === b.parent)) || (a.parent && a.parent === b.agent) ||
-      (a.repo && a.repo === b.repo && ((a.branch && a.branch === b.branch) || (a.pr && a.pr === b.pr) ||
-        (a.target && a.target === b.target))));
-    const all = [...stages, ...workers];
-    const matches = (stage.items || []).filter((item) => Object.values(item).join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+    const all = stagesAndAgents;
+    const blocked = (flow.prs?.items || []).filter((item) => item.action);
+    const items = stage.items || [];
+    const ordered = selected === "prs" ? [...blocked, ...items.filter((item) => !item.action)] : items;
+    const matches = ordered.filter((item) => [...Object.values(item), ...(item.jobs || []).map((j) => j.name)]
+      .join(" ").toLowerCase().includes(query.trim().toLowerCase()));
     const show = (name, id = null) => { select(name); search(""); expand(false); choose(id); };
-    const pill = ([name, label]) => {
-      const current = name === selected;
-      const data = flow[name] || {};
-      const linked = active && !current && data.items?.filter((item) => related(active, item));
-      const vertical = narrow && stages.some(([key]) => key === name);
-      return h("button", {type: "button", key: name, "aria-pressed": current, onClick: () => show(name), title: data.note,
-        "aria-label": label + " " + (data.count ?? "unknown") + (linked?.length ? ", " + linked.length + " linked" : ""),
-        style: {...button, ...WRAP, textAlign: "left", display: "flex", flexFlow: vertical ? "row" : "column", gap: 5,
-          alignItems: vertical ? "center" : "start", justifyContent: "space-between", border: current || linked?.length ? "1px solid " + accent : border,
-          color: ink, background: current ? "var(--color-muted)" : "var(--color-card)", padding: "0.55rem 0.65rem",
-          boxShadow: current ? "inset 0 -3px " + accent : undefined, flex: 1}},
-        h("span", {style: {...small, display: "block", color: current ? "inherit" : small.color}}, label),
-        h("span", {style: {display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap"}},
-          h("strong", {style: {...figures, fontSize: "1.25rem"}}, data.count ?? "—"),
-          linked?.length ? h("span", {style: small}, linked.length, " linked") : null));
-    };
+    const follow = (name, item) => { following.current = true; show(name, keyOf(item)); expand(true); };
     return h("section", {ref: board, "aria-label": "Agent factory", style: {...CARD, ...WRAP, display: "grid", gap: "0.875rem"}},
       h("div", {style: {display: "flex", alignItems: "baseline", flexWrap: "wrap", gap: "0.5rem", justifyContent: "space-between"}},
         h("h2", {style: {margin: 0, fontSize: "1.15rem", fontWeight: 650}}, "Agent factory"),
-        h("span", {style: small}, "Select a stage, then an item to see its links")),
+        blocked.length ? h("button", {type: "button", onClick: () => follow("prs", blocked[0]), style: {
+          ...button, ...small, padding: "0 0.625rem", border, fontWeight: 600, color: ink}},
+          h("span", {"aria-hidden": true, style: {color: "var(--color-warn)"}}, "● "), blocked.length,
+          blocked.length === 1 ? " PR needs work" : " PRs need work", " →") : null),
       narrow ? h("div", {role: "group", "aria-label": "History", style: {display: "flex", gap: 4}},
         (trends || []).map((trend) => h("button", {type: "button", key: trend.key, onClick: () => switchChart(trend.key),
           "aria-pressed": chart === trend.key, title: trend.label, style: {...button, ...WRAP, fontSize: "0.8rem",
@@ -587,38 +613,36 @@ export default function createView(sdk) {
           {rcs: "RCs/h", releases: "Stable/h", bugs: "Bugs"}[trend.key], " ", h("strong", null, trend.values.at(-1) ?? "—")))) : null,
       h("div", {style: {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(14rem, 100%), 1fr))", gap: "0.625rem"}},
         (trends || []).filter((trend) => !narrow || trend.key === chart).map((trend) => h(Trend, {key: trend.key, trend}))),
-      h("div", {role: "group", "aria-label": "Delivery flow", style: {display: "grid", gap: "0.625rem", minWidth: 0}},
-        h("div", {style: {display: "grid", gridTemplateColumns: narrow ? "1.25rem minmax(0, 1fr)" : "repeat(5, minmax(0, 1fr))", gap: 6}},
-          stages.map((entry, index) => h("div", {key: entry[0], style: {display: narrow ? "contents" : "flex", minWidth: 0, gap: 6, alignItems: "center"}},
-            narrow ? h("div", {"aria-hidden": true, style: {display: "grid", gridTemplateRows: "1fr auto 1fr", justifyItems: "center"}},
-              h("span", {style: {borderLeft: index ? border : "none", marginTop: -4}}),
-              h("span", {style: {color: selected === entry[0] ? accent : small.color}}, selected === entry[0] ? "●" : "○"),
-              h("span", {style: {borderLeft: index < stages.length - 1 ? border : "none", marginBottom: -4}})) : null,
-            pill(entry), !narrow && index < stages.length - 1 ? h("span", {"aria-hidden": true, style: MUTED}, "→") : null))),
-        h("div", {style: {display: "flex", gap: 8, alignItems: "stretch"}}, workers.map(pill))),
+      h(FlowBar, {flow, selected, active, show, compact: width < 590}),
       h("div", {style: {display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap"}},
         h("div", {style: {...WRAP, flex: "1 1 11rem"}}, h("strong", null, all.find(([key]) => key === selected)[1]),
-          h("div", {role: "status", style: small}, query ? matches.length + " matching items" : stage.note || "No details reported")),
-        stage.items?.length ? h("input", {type: "search", placeholder: "Filter work", "aria-label": "Filter work",
+          h("div", {role: "status", style: small}, query ? matches.length + " matching items" :
+            selected === "beads" && stage.features != null ? stage.features + " open features · Showing active work" : stage.note || "No details reported")),
+        stage.items?.length > 3 || query ? h("input", {type: "search", placeholder: "Filter work", "aria-label": "Filter work",
           value: query, onChange: (event) => { search(event.target.value); choose(null); expand(false); },
           style: {...button, ...WRAP, cursor: "text", border, padding: "0.5rem 0.75rem", width: "min(14rem, 100%)"}}) : null),
       h("div", {style: {minWidth: 0}}, (expanded ? matches : matches.slice(0, 3)).map((item) => {
         const picked = item === active;
         const links = picked ? all.flatMap(([key, label]) => key === selected ? [] :
           (flow[key]?.items || []).filter((peer) => related(item, peer)).map((peer) => [key, label, peer])) : [];
-        const path = [item.repo, item.bead && item.bead !== item.id && item.bead, item.branch && item.branch !== item.id && item.branch,
+        const path = [item.repo && shortName(item.repo), item.bead && item.bead !== item.id && item.bead, item.branch && item.branch !== item.id && (!item.target || picked) && item.branch,
           item.pr && item.id !== "#" + item.pr && "PR #" + item.pr, item.parent && "From " + item.parent, item.seen && "Reported " + item.seen.slice(11, 16) + " UTC", item.agent && item.agent !== item.id && item.agent].filter(Boolean).join(" · ");
         return h("div", {key: keyOf(item), style: {borderTop: border}},
           h("button", {type: "button", ref: picked ? destination : undefined, "aria-expanded": picked, onClick: () => choose(picked ? null : keyOf(item)),
             style: {...button, ...WRAP, display: "flex", alignItems: "center", gap: 10, textAlign: "left", width: "100%", padding: "0.5rem 0"}},
             h("span", {"aria-hidden": true, style: small}, picked ? "▾" : "▸"),
-            h("span", {style: {...WRAP, flex: 1}}, h("strong", null, item.id), item.title ? " · " + item.title : null,
+            h("span", {style: {...WRAP, flex: 1}}, h("strong", null, item.id), item.title && !item.target && !item.id.endsWith("/" + item.title) ? " · " + item.title : null,
               path ? h("span", {style: {...small, display: "block"}}, path) : null),
-            item.state ? h("span", {style: {...small, maxWidth: "38%", overflowWrap: "anywhere"}}, item.state) : null),
+            item.state || item.action || item.jobs?.length ? h("span", {style: {...small, maxWidth: "38%", overflowWrap: "anywhere",
+              fontWeight: item.action ? 600 : 400, color: item.action ? ink : small.color}},
+              item.action || (item.jobs?.length ? item.jobs.length + (item.jobs.length === 1 ? " job running" : " jobs running") : item.state)) : null),
           picked ? h("div", {style: {...small, padding: "0 0 0.625rem 1.25rem", display: "flex", gap: 6, flexWrap: "wrap"}},
+            item.jobs?.length ? h("ul", {style: {width: "100%", margin: 0, padding: 0}}, item.jobs.map((job, index) =>
+              h("li", {key: index, style: {display: "flex", justifyContent: "space-between", gap: 8}}, job.name,
+                job.minutes != null ? h("span", {style: figures}, job.minutes, " min") : null))) : null,
             links.length ? links.map(([key, label, peer]) => h("button", {type: "button", key: key + keyOf(peer),
-              onClick: () => { following.current = true; show(key, keyOf(peer)); expand(true); }, style: {...button, ...WRAP, border, padding: "0.25rem 0.5rem"}},
-              label, " · ", peer.id)) : "No recorded links to other stages") : null);
+              onClick: () => follow(key, peer), style: {...button, ...WRAP, border, padding: "0.25rem 0.5rem"}},
+              label, " · ", peer.id)) : item.jobs?.length || item.action ? null : "No recorded links to other stages") : null);
       }), !matches.length ? h("p", {style: {...small, margin: 0}}, query ? "No matching work" :
         stage.count === 0 ? "Nothing in this stage" : "No item details available") : null,
       matches.length > 3 ? h("button", {type: "button", "aria-expanded": expanded, onClick: () => { expand(!expanded); choose(null); },

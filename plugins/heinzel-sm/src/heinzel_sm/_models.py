@@ -537,6 +537,7 @@ class TrendDay(_Loose):
     date: str
     merged: int = 0
     beads_closed: int = 0
+    open_bugs: int | None = None
 
 
 class UrgentBead(_Loose):
@@ -562,6 +563,8 @@ class Activity(_Frozen):
     needs_work: int = 0
     pending: int = 0
     held: int = 0
+    drafts: int = 0
+    prs_complete: bool = True
     beads_opened_today: int = 0
     beads_closed_today: int = 0
     beads_opened_week: int = 0
@@ -791,6 +794,13 @@ class FactoryTrend(_Frozen):
     target: int | None = None
 
 
+class FactoryJob(_Frozen):
+    """A running check observed on this exact release branch and repository."""
+
+    name: str
+    minutes: float | None = None
+
+
 class FactoryItem(_Frozen):
     """One observed work item, with only the associations reported by the source."""
 
@@ -805,6 +815,9 @@ class FactoryItem(_Frozen):
     agent: str = ""
     target: str = ""
     seen: str = ""
+    action: str = ""
+    inspect_command: str = ""
+    jobs: list[FactoryJob] = Field(default_factory=list[FactoryJob])
 
 
 class FactoryStage(_Frozen):
@@ -815,10 +828,17 @@ class FactoryStage(_Frozen):
     note: str = ""
 
 
+class FactoryBacklog(FactoryStage):
+    """Open features are a backlog. Only the tracker can determine what is ready."""
+
+    features: int | None = None
+    ready_command: str = "sm work list ready --format json"
+
+
 class FactoryFlow(_Frozen):
     """The tracker, recorded checkouts, open pull requests, releases and agent assignments."""
 
-    beads: FactoryStage = Field(default_factory=FactoryStage)
+    beads: FactoryBacklog = Field(default_factory=FactoryBacklog)
     worktrees: FactoryStage = Field(default_factory=FactoryStage)
     prs: FactoryStage = Field(default_factory=FactoryStage)
     rcs: FactoryStage = Field(default_factory=FactoryStage)
