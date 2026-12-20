@@ -6,9 +6,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 import heinzel_sm as sm
-from heinzel_sm import _connections, _flow_wire
+from heinzel_sm import _connections, _flow_wire, _handoffs
 from heinzel_sm._facts import Reading
-from heinzel_sm._models import FactoryFlow
+from heinzel_sm._models import FactoryFlow, FactoryItem, FactoryStage
 from heinzel_sm._sm import Answer
 
 pytestmark = pytest.mark.unit
@@ -53,15 +53,19 @@ def test_closed_assignments_and_open_prs_have_independent_history_and_receipts()
     assert first.label == "Bead created → worktree assigned"
     assert first.read_at == ago(1)
     assert [(s.label, s.minutes, s.at) for s in first.samples] == [("abc02", 27, ago(55)), ("abc01", 12, ago(48))]
+    assert [(s.bead, s.repo, s.pr) for s in first.samples] == [("abc02", "", None), ("abc01", "", None)]
     assert first.median_minutes == 19.5
     assert second.label == "Worktree assigned → PR opened"
     assert second.read_at == ago(2)
     assert [(s.label, s.minutes, s.at) for s in second.samples] == [("Core #9", 29, ago(26)), ("Core #7", 28, ago(20))]
+    assert [(s.bead, s.repo, s.pr) for s in second.samples] == [("abc02", REPO, 9), ("abc01", REPO, 7)]
     assert second.median_minutes == 28.5
     assert second.secondary.label == "Queued → merged"
     assert second.secondary.read_at == ago(4)
     assert second.secondary.median_minutes == 9
     assert second.secondary.samples[0].at == ago(6)
+    queued = second.secondary.samples[0]
+    assert (queued.bead, queued.repo, queued.pr) == ("", REPO, 7)
 
 
 @pytest.mark.parametrize("key", ["", None, "A" * 64, "a" * 63, "a" * 65, "g" * 64, "fix/abc01", [], {}])
@@ -100,6 +104,8 @@ def test_invalid_assignment_withdraws_both_times(change):
         {"branch_key": OTHER},
         {"number": False},
         {"repo": ""},
+        {"bead": "abc02"},
+        {"bead": "/private/claimed-bead"},
         {"opened_at": "2026-01-15T09:46:00"},
     ],
 )
@@ -135,6 +141,39 @@ def test_queue_claims_use_full_repository_and_number():
     assert second.secondary is None
 
 
+def test_related_prs_adds_a_bead_to_the_exact_pr_without_a_public_branch():
+    work = reading({"assignments": [ASSIGNED]})
+    activity = reading({"prs": {"open_list": [OPEN]}})
+    _, matches = _handoffs.intervals(work, activity, reading({}))
+    pull = FactoryItem(id="#7", repo=REPO, pr=7, state="open")
+    other_repo = pull.model_copy(update={"repo": "other/heinzel"})
+    other_pr = pull.model_copy(update={"id": "#8", "pr": 8})
+    tree = FactoryItem(id="checkout", bead="abc01")
+    pulls = FactoryStage(items=[pull, other_repo, other_pr])
+    result = _handoffs.related_prs(pulls, FactoryStage(items=[tree]), matches)
+    assert result.items == [pull.model_copy(update={"bead": "abc01"}), other_repo, other_pr]
+
+
+@pytest.mark.parametrize(
+    ("pull_change", "tree_changes"),
+    [
+        ({"bead": "abc02"}, [{}]),
+        ({}, []),
+        ({}, [{}, {"id": "duplicate-checkout"}]),
+        ({}, [{"bead": "abc02"}]),
+        ({}, [{"repo": "other/heinzel"}]),
+        ({}, [{"pr": 8}]),
+        ({"branch": "fix/pull"}, [{"branch": "fix/tree"}]),
+    ],
+)
+def test_related_prs_preserves_items_when_visible_work_disagrees(pull_change, tree_changes):
+    pull = FactoryItem(**{"id": "#7", "repo": REPO, "pr": 7, **pull_change})
+    trees = [FactoryItem(**{"id": "checkout", "bead": "abc01", **change}) for change in tree_changes]
+    matches = [_handoffs.Opening((REPO, 7), "abc01", ("Core #7", ago(48), ago(20)))]
+    stage = FactoryStage(count=1, items=[pull])
+    assert _handoffs.related_prs(stage, FactoryStage(items=trees), matches) == stage
+
+
 def test_latest_24_assignments_do_not_depend_on_current_building_rows():
     rows = [{"bead": f"abc{i}", "created_at": stamp(2 * i), "assigned_at": stamp(i)} for i in range(1, 30)]
     first, _ = links(assignments=rows)
@@ -144,12 +183,19 @@ def test_latest_24_assignments_do_not_depend_on_current_building_rows():
 
 def test_work_projection_only_keeps_bounded_fields_and_factory_reads_once(monkeypatch):
     bad = {"bead": "/home/person", "assigned_at": "secret", "branch_key": "private/branch"}
-    work = {"open": 2, "building": [], "assignments": [{**ASSIGNED, "path": "/private/file", "title": "secret"}, bad]}
+    work = {
+        "open": 2,
+        "building": [{"bead": "abc01", "repo": REPO, "worktree": "/private/worktree/checkout"}],
+        "assignments": [{**ASSIGNED, "path": "/private/file", "title": "secret"}, bad],
+    }
     projected = _flow_wire.project(_flow_wire.WORK, work)
     assert projected["assignments"] == [ASSIGNED, dict.fromkeys(ASSIGNED, "")]
     assert _flow_wire.project(_flow_wire.WORK, projected) == projected
     calls = Counter()
-    reports = {_flow_wire.WORK: work, ("status", "--activity"): {"prs": {"open_list": [OPEN]}}}
+    reports = {
+        _flow_wire.WORK: work,
+        ("status", "--activity"): {"prs": {"open_list": [{**OPEN, "branch": "/private/branch"}]}},
+    }
 
     class Client:
         def read(self, *args):
@@ -162,6 +208,13 @@ def test_work_projection_only_keeps_bounded_fields_and_factory_reads_once(monkey
     report = sm.factory(service)
     assert calls[_flow_wire.WORK] == calls["status", "--activity"] == 1
     assert report.connections[1].median_minutes == 28
+    (pull,) = report.flow.prs.items
+    (tree,) = report.flow.worktrees.items
+    (bead,) = report.flow.beads.items
+    assert (pull.repo, pull.pr, pull.branch, pull.bead) == (REPO, 7, "", bead.id)
+    assert (tree.id, tree.repo, tree.bead) == ("checkout", REPO, bead.id)
+    (opening,) = report.connections[1].samples
+    assert (opening.repo, opening.pr, opening.bead) == (pull.repo, pull.pr, bead.id)
     assert all(value not in report.model_dump_json() for value in (KEY, "branch_key", "/private", "secret"))
 
 

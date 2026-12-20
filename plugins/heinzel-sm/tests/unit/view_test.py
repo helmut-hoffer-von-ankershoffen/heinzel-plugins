@@ -203,6 +203,51 @@ assert.ok(find((node) => node.type === "strong" && content(node) === "#42"));
     )
 
 
+def test_follow_the_selected_measurement_and_read_waits_in_human_units(tmp_path):
+    run_workflow(
+        tmp_path,
+        """
+const repo = "example/heinzel", at = "2026-12-19T10:00:00Z", bead = "abc01";
+page.flow = {
+  beads: {count: 1, items: [{id: bead, bead}]},
+  worktrees: {count: 1, items: [{id: "tree", bead}]},
+  prs: {count: 2, items: [{id: "#42 elsewhere", repo: "example/other", pr: 42}, {id: "#42", repo, pr: 42, bead}]},
+  rcs: {count: 1, items: [{id: "1.0rc1"}]},
+};
+page.connections = [
+  {source:"beads", destination:"worktrees", label:"Wait", median_minutes:16480.03,
+   samples:[{label:bead, bead, at, minutes:16480.03}]},
+  {source:"worktrees", destination:"prs", label:"Open", samples:[
+    {label:"Core #41", repo, pr:41, at, minutes:60}, {label:"Core #42", repo, pr:42, at, minutes:92.4}]},
+  {source:"prs", destination:"rcs", label:"Publish", samples:[{label:"1.0rc1", at, minutes:59.99}]},
+];
+draw();
+click(labelled("Inspect Beads → Worktrees"));
+assert.equal(labelled("Wait history"), undefined);
+assert.match(content(labelled("Beads → Worktrees")), /11 d 10 h1 sample/);
+assert.doesNotMatch(content(labelled("Beads → Worktrees")), /median/);
+click(labelled("Inspect abc01"));
+assert.ok(button("Worktrees · tree"));
+click(labelled("Inspect Worktrees → PRs"));
+const history = () => labelled("Open history");
+assert.match(history().props["aria-valuetext"], /1 h 32 min$/);
+history().props.onKeyDown({key:"Home", preventDefault(){}});
+draw();
+assert.equal(find(node=>node.type==="a" && content(node).includes("Core #41")).props.href, "https://github.com/example/heinzel/pull/41");
+assert.equal(labelled("Inspect Core #42"), undefined);
+click(button("Latest"));
+click(labelled("Inspect Core #42"));
+assert.equal(find(node=>node.props["aria-expanded"] && content(node).includes("#42 elsewhere"))?.type, undefined);
+click(button("Worktrees · tree"));
+assert.ok(button("Beads · abc01"));
+click(labelled("Inspect PRs → RCs"));
+assert.match(content(labelled("Publish")), /1 h1 sample/);
+click(labelled("Inspect 1.0rc1"));
+assert.ok(find(node=>node.props["aria-expanded"] && content(node).includes("1.0rc1")));
+""",
+    )
+
+
 def test_workflow_follows_a_recorded_pr_without_linking_a_reused_branch(tmp_path):
     run_workflow(
         tmp_path,
@@ -255,14 +300,16 @@ assert.match(history().props["aria-valuetext"], /^rc12 .*8 min$/);
 click(button("GitHub → PyPI"));
 assert.equal(history(), undefined);
 assert.equal(button("GitHub → PyPI").props["aria-pressed"], true);
-assert.match(content(labelled(route)), /0.04 min\s*sample median/);
+assert.match(content(labelled(route)), /0.04 min\s*1 sample/);
+assert.doesNotMatch(content(labelled(route)), /median/);
 assert.match(content(labelled(route)), /Distribution clock/);
 assert.doesNotMatch(content(labelled(route)), /Request clock|1 samples/);
 const saved = edge.samples;
 edge.samples = [];
 draw();
 assert.equal(labelled("Timing interval"), undefined);
-assert.match(labelled("GitHub → PyPI history").props["aria-valuetext"], /^rc12 .*0.04 min$/);
+assert.equal(labelled("GitHub → PyPI history"), undefined);
+assert.match(content(labelled("GitHub → PyPI")), /0.04 min1 samplerc12/);
 edge.samples = saved;
 edge.secondary = null;
 draw();
@@ -318,7 +365,7 @@ assert.ok(labelled("Subagents 2 running"));
 click(labelled("Inspect PRs → RCs"));
 labelled("Timing interval").props.onChange({target:{value:"Tag → GitHub"}});
 draw();
-assert.match(labelled("Tag → GitHub history").props["aria-valuetext"], /6 min$/);
+assert.match(content(labelled("Tag → GitHub")), /6 min1 sample/);
 click(button("RCs →"));
 click(find((node) => node.type === "button" && content(node).includes("1.0.0rc2")));
 assert.ok(find((node) => node.type === "a" && node.props.href === "https://github.com/" + repo + "/pull/42"));

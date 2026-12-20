@@ -62,7 +62,8 @@ def _merges(activity: Reading, queue: Reading) -> list[FactoryMeasurement]:
     for key, times in ends.items():
         end = next(iter(times))
         if len(times) == 1 and end and starts[key] <= end <= min(queue.cutoff, activity.cutoff):
-            measured.append(measure(f"{short_repo(key[0])} #{key[1]}", starts[key], end))
+            sample = measure(f"{short_repo(key[0])} #{key[1]}", starts[key], end)
+            measured.append(sample.model_copy(update={"repo": key[0], "pr": key[1]}))
     return measured
 
 
@@ -223,6 +224,7 @@ def build(  # noqa: PLR0913 - share the overview's independently aged reports
     *,
     work: Reading | None = None,
     retained: dict[str, Answer] | None = None,
+    spans: tuple[list[_handoffs.Interval], list[_handoffs.Opening]] | None = None,
 ) -> list[FactoryConnection]:
     """Observed transitions, the measured clocks around them and the reasons for gaps."""
     data = goals.data if goals.usable else {}
@@ -236,7 +238,7 @@ def build(  # noqa: PLR0913 - share the overview's independently aged reports
         if tracked
         else []
     )
-    assignments, openings = _handoffs.intervals(work, activity, queue)
+    assignments, openings = spans or _handoffs.intervals(work, activity, queue)
     queued = FactoryTiming(
         label="Queued → merged",
         read_at=min(activity.answer.read_at, queue.answer.read_at),
@@ -249,7 +251,14 @@ def build(  # noqa: PLR0913 - share the overview's independently aged reports
             label="Worktree assigned → PR opened",
             read_at=min(work.answer.read_at, activity.answer.read_at),
             note="Matched a single assignment and PR on the same repository and branch.",
-            **history([measure(*span) for span in openings]),
+            **history(
+                [
+                    measure(*row.span).model_copy(
+                        update={"bead": row.bead, "repo": row.identity[0], "pr": row.identity[1]}
+                    )
+                    for row in openings
+                ]
+            ),
         )
     return [
         FactoryConnection(
@@ -263,7 +272,7 @@ def build(  # noqa: PLR0913 - share the overview's independently aged reports
             else "No recorded assignment times."
             if work and work.usable
             else "Waiting for a fresh worktree report.",
-            **history([measure(*span) for span in assignments]),
+            **history([measure(*span).model_copy(update={"bead": span[0]}) for span in assignments]),
         ),
         FactoryConnection(
             source="worktrees",

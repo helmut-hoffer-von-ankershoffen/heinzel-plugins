@@ -814,6 +814,9 @@ class FactoryMeasurement(_Frozen):
     label: str
     at: AwareDatetime
     minutes: float = Field(ge=0, allow_inf_nan=False)
+    bead: str = ""
+    repo: str = ""
+    pr: int | None = None
 
 
 class FactoryTiming(_Frozen):

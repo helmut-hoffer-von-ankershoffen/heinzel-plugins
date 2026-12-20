@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.7
+
+Select a timing observation to inspect its bead, PR or release when the live
+item is known. Follow a matched PR back to its worktree and bead. Long waits
+use hours and days. The CLI and MCP retain exact minutes and verified item IDs.
+
 ## 0.6.6
 
 On the PRs → RCs connection, compare the time spent opening the release PR, reaching
