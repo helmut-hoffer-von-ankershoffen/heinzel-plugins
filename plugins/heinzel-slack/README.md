@@ -1,6 +1,6 @@
 > This plugin is in development. Its offline fixtures use fictional Slack transports and accounts.
-> Installed acceptance against the released SDK and a new gallery review are pending. The existing
-> captures illustrate earlier behavior.
+> The gallery shows the settings and draft decision flow using a fictional workspace on Core 0.9.98.
+> Installed acceptance against the released SDK is pending.
 
 # heinzel-slack
 
@@ -246,10 +246,6 @@ Heinzel offers to send notices and questions through Slack direct messages when 
 
 <details>
 <summary>Command line</summary>
-
-<img src="docs/assets/screenshots/slack-notice-delivered.png" alt="A fixture verifies one fictional Slack delivery through Core&#x27;s confirmation API and checks refusal of unauthenticated and repeated attempts." width="960">
-
-A fixture verifies one fictional Slack delivery through Core&#x27;s confirmation API and checks refusal of unauthenticated and repeated attempts.
 
 <img src="docs/assets/screenshots/slack-draft-cli.png" alt="Demo data: the fictional weekly-report draft and printed button labels, rendered in the terminal from Slack message blocks." width="960">
 

@@ -35,12 +35,6 @@
       "focus": {"role": "region", "name": "Also in chat"}
     },
     {
-      "name": "slack-notice-delivered",
-      "surface": "cli",
-      "command": ["gallery-smoke"],
-      "caption": "A fixture verifies one fictional Slack delivery through Core's confirmation API and checks refusal of unauthenticated and repeated attempts."
-    },
-    {
       "name": "slack-draft-cli",
       "surface": "cli",
       "command": [

@@ -1,19 +1,17 @@
 {
   "format": 2,
   "plugin": "heinzel-slack",
-  "core_version": "0.9.58",
-  "inputs_sha256": "436b7f0d8bd2882e08e35efeb15c46ffcb80f28baf30bc6ea4c75c60e6ae5676",
+  "core_version": "0.9.98",
+  "inputs_sha256": "627c45e9e18b4fa20f35b23db8824b91777e766f503f960986f76dd45594e5be",
   "images": {
-    "docs/assets/screenshots/slack-settings.png": "47f07a057d0493db37512c0cdb73c75611526587bfb2341ef8243ec1da4829bc",
-    "docs/assets/screenshots/slack-notification-settings.png": "023d28c8a89bacc6acf4a4d535ef1fecc12abe6356cf47c096258fba041fee76",
-    "docs/assets/screenshots/slack-notice-delivered.png": "477c594cdaa58dbd091cbf833f6a3c5e5a8830d2f9b9ac10e9040de9e82b04aa",
+    "docs/assets/screenshots/slack-settings.png": "a2287ccde3d20210ed5433fa02b1107a43d7f93d1126a4314d7003913be583e0",
+    "docs/assets/screenshots/slack-notification-settings.png": "9d185292dad25b4bd28b5935616bcdb6737a87ef6d9c0a8543f5f02dfd17ec05",
     "docs/assets/screenshots/slack-draft-cli.png": "1b869b8985af2ec3d7e404758cc17e5f35bf64ea70813c7358a5543de746bf96",
     "docs/assets/screenshots/slack-draft-decision-cli.png": "37091fd71c6a59b073bbfeda067712bb3f03f63ef6e7590cbd1e05b31af9b1fc"
   },
   "transcripts": {
-    "slack-settings.txt": "9eb09dd82c3d1c8d96a492ba1c7bddb9cc725e02ae6f333f49e214aef9c98f7d",
-    "slack-notification-settings.txt": "e3349434272870354fbe4048a34525fba7fd210cf20a165bfbbbea61b8bcf88b",
-    "slack-notice-delivered.txt": "a03e5ced1f889d4c50138780d1c523e85f58261846ad224f2e4ddd0e6bd4faab",
+    "slack-settings.txt": "1aaf8ff827d5e9551a3a840e4e302b405271cb6b5bb1f1643c3bdfcabe9adf8e",
+    "slack-notification-settings.txt": "99fa81588cd2a6b94ac57d1145a59212d3951d793e02b2ed6c1efa64f6e77e28",
     "slack-draft-cli.txt": "be3327018fe6adc629a085bf15b212eb24e321038d3cc9acdc18def44c2e96d1",
     "slack-draft-decision-cli.txt": "0bab28155fbc709895dee63143b93edbb1f07227635f1fb6e158f8568fd779fe"
   }
