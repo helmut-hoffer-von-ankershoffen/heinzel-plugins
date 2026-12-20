@@ -2,10 +2,10 @@
   "format": 2,
   "plugin": "heinzel-google",
   "core_version": "0.9.98",
-  "inputs_sha256": "68d657a89739c4d0f09f89305629e867f80808a5ffdf30ccb11f7568990d343c",
+  "inputs_sha256": "26ff6f74b6c8816590360181f17fe57c0d5695a5f05e7e9857e40178c528482c",
   "images": {
     "docs/assets/screenshots/google-connector.png": "f3ddfb93035f965a3ecec385ca029a52f9eaedfe86e4c5e8fde2bfb7f856db69",
-    "docs/assets/screenshots/google-calendar-week.png": "6d0b7a2c958aba39b76c6531ba8be9f954516bc76308c0cbe131488ea2291bf3",
+    "docs/assets/screenshots/google-calendar-week.png": "6a3ea3be315233272439ed7a9202642eff2bf547b9b97f2f205a5e9694c0fe15",
     "docs/assets/screenshots/google-source-review.png": "03a2eeb77d8276211f15edfb45bb671463ab375381dcc4822c8cfe68e13bfe7d",
     "docs/assets/screenshots/launch-files-json.png": "cf4dfd7993cec3d369cae09c39b475c7eaea4e03f55c4bf7f43757682853c11b",
     "docs/assets/screenshots/launch-files-week.png": "676c9a7ae8ce4fee16454b3873377d2d3f4eb17d423639bd7f8ef5624d33caf4",
