@@ -8,7 +8,7 @@ from heinzel_sm import _link
 from heinzel_sm._facts import Reading, dict_of, int_of, list_of, short_repo, time_of
 from heinzel_sm._models import FactoryBacklog, FactoryFlow, FactoryItem, FactoryJob, FactoryStage, SmSettings
 from heinzel_sm._pace import observations
-from heinzel_sm._read import runner_gaps, tracker_unread
+from heinzel_sm._read import batch_pr, runner_gaps, tracker_unread
 from heinzel_sm._sm import SmClient
 
 _LIMIT = 60
@@ -117,8 +117,13 @@ def _prs(tickets: Reading, queue: Reading) -> FactoryStage:
         if not pr or not repo:
             known = False
             continue
-        values = wire.fields({**links.get((repo, pr), {}), **row, "pr": pr})
-        action, inspect = _action(row.get("why"), repo, pr)
+        entry = links.get((repo, pr), {})
+        values = wire.fields({**entry, **row, "pr": pr})
+        if batch := batch_pr(entry):
+            values["state"] = f"In batch #{batch}"
+            action, inspect = "", ""
+        else:
+            action, inspect = _action(row.get("why"), repo, pr)
         items.append(FactoryItem(id=f"#{pr}", action=action, inspect_command=inspect, **values))
     count = _sum(prs.get("open"))
     if count is None:

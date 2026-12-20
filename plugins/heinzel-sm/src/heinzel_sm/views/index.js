@@ -549,7 +549,7 @@ export default function createView(sdk) {
   const related = (a, b) => Boolean(
     (a.bead && a.bead === b.bead) ||
     (a.agent && (a.agent === b.agent || a.agent === b.parent)) || (a.parent && a.parent === b.agent) ||
-    (a.repo && a.repo === b.repo && ((a.branch && a.branch === b.branch) || (a.pr && a.pr === b.pr) ||
+    (a.repo && a.repo === b.repo && ((a.pr && a.pr === b.pr) ||
       (a.target && a.target === b.target))));
   const shortName = (repo) => repo && ({"heinzel": "Core", "heinzel-plugins": "Plugins", "steuermaschine": "SM"}[repo.split("/").pop()] || repo.split("/").pop());
 
@@ -720,6 +720,7 @@ export default function createView(sdk) {
         const path = [item.repo && shortName(item.repo), item.bead && item.bead !== item.id && item.bead, item.branch && item.branch !== item.id && (!item.target || picked) && item.branch,
           item.pr && item.id !== "#" + item.pr && "PR #" + item.pr, item.parent && "From " + item.parent, item.seen && "Reported " + item.seen.slice(11, 16) + " UTC", item.agent && item.agent !== item.id && item.agent].filter(Boolean).join(" · ");
         const eta = item.eta && Date.parse(item.eta) > Date.now() ? item.timing + " ≈ " + utcStamp(item.eta) : "";
+        const timing = !eta && (item.eta ? "Estimate elapsed" : item.timing !== item.state && item.timing);
         return h("div", {key: keyOf(item), style: {borderTop: border}},
           h("button", {type: "button", ref: picked ? destination : undefined, "aria-expanded": picked, onClick: () => choose(picked ? null : keyOf(item)),
             style: {...button, ...WRAP, display: "flex", alignItems: "center", gap: 10, textAlign: "left", width: "100%", padding: "0.5rem 0"}},
@@ -731,8 +732,8 @@ export default function createView(sdk) {
               fontWeight: item.action ? 600 : 400, color: item.action ? ink : small.color}},
               item.action || (item.jobs?.length ? item.jobs.length + (item.jobs.length === 1 ? " job running" : " jobs running") : item.state)) : null),
           picked ? h("div", {style: {...small, padding: "0 0 0.625rem 1.25rem", display: "flex", gap: 6, flexWrap: "wrap"}},
-            item.queued_at || item.timing && !eta ? h("div", {style: {width: "100%"}},
-              [item.queued_at && "Queued " + utcStamp(item.queued_at), !eta && (item.eta ? "Estimate elapsed" : item.timing)].filter(Boolean).join(" · ")) : null,
+            item.queued_at || timing ? h("div", {style: {width: "100%"}},
+              [item.queued_at && "Queued " + utcStamp(item.queued_at), timing].filter(Boolean).join(" · ")) : null,
             item.merged_prs?.length ? h("div", {style: {width: "100%", ...WRAP}}, "Merged · ", item.merged_prs.map((pr) => {
               const [repo, number] = pr.split("#");
               const url = "https://github.com/" + repo + "/pull/" + number;

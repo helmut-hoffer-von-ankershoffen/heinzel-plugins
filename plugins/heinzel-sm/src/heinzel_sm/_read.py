@@ -159,6 +159,17 @@ def _last_accepted_rc(
     return {}
 
 
+def _release_metrics(
+    client: SmClient, metrics_since: datetime | None, recent_versions: Sequence[str]
+) -> tuple[Answer, dict[str, Any] | None]:
+    metrics = client.read("status", "--metrics")  # a candidate's ETA is optional: no answer means no estimate
+    fresh = metrics_since is None or metrics.read_at >= metrics_since
+    latest = _candidates.newest_version(metrics)
+    if fresh and "rc" in latest and latest in recent_versions:
+        metrics = _candidates.with_receipt(metrics, client.read("why", latest))
+    return metrics, metrics.data if fresh else None
+
+
 def releases(
     client: SmClient,
     *,
@@ -203,8 +214,7 @@ def releases(
         if published and live:
             break
     live, unproven = _proven_live(release.data, live)
-    metrics = client.read("status", "--metrics")  # a candidate's ETA is optional: no answer means no estimate
-    metrics_data = metrics.data if metrics_since is None or metrics.read_at >= metrics_since else None
+    metrics, metrics_data = _release_metrics(client, metrics_since, recent_versions)
     recorded = [
         at
         for row in map(_dict, _list(release.data.get("tail_rows")))
@@ -287,6 +297,15 @@ def _titles(client: SmClient) -> dict[tuple[str, int], tuple[str, str]]:
     return found
 
 
+def batch_pr(entry: dict[str, Any]) -> int | None:
+    """Only SM's current membership marker counts. Waiting for the next batch is a different state."""
+    detail = entry.get("detail")
+    if entry.get("status") != "queued" or not isinstance(detail, str):
+        return None
+    member = re.fullmatch(r"in batch #([1-9][0-9]{0,8})", detail)
+    return int(member[1]) if member and member[1] != str(entry.get("pr")) else None
+
+
 def _reason(entry: dict[str, Any]) -> str:
     """Why an entry waits; one that needs work names its failure, not the wait sm noted before it failed."""
     order = ("detail", "wait_reason") if entry.get("status") == "needs work" else ("wait_reason", "detail")
@@ -313,11 +332,18 @@ def _queue_stalls(state: dict[str, Any]) -> tuple[dict[str, str], list[str]]:
     return reasons, advice
 
 
-def _queue_forecast(listed: dict[str, Any], state: dict[str, Any]) -> QueueEta | None:
+def _queue_forecast(listed: dict[str, Any], state: dict[str, Any], items: Sequence[QueueItem] = ()) -> QueueEta | None:
     forecast = _dict(listed.get("eta"))
     if not forecast:
         return None
     eta = QueueEta.model_validate(forecast)
+    # SM's serial forecast counts batch members separately. Only the batch PR merges independently.
+    members = {item.key for item in items if item.batch_pr is not None}
+    if members:
+        separate = [row for row in eta.items if row.key not in members]
+        if not separate:
+            return None
+        eta = eta.model_copy(update={"items": separate, "total_minutes": None, "done_at": ""})
     held = state.get("blocked") or state.get("held") or listed.get("blocked")
     if forecast.get("estimate") is not True or held:
         return eta.model_copy(update={"estimate": False})
@@ -356,11 +382,13 @@ def queue_snapshot(why: Answer, listed: Answer, main: Answer, titles: dict[tuple
         added = _number(entry.get("added"))
         if not url and repo and number:
             url = f"https://github.com/{repo}/pull/{number}"
+        batch = batch_pr(entry)
         items.append(
             QueueItem(
                 key=key,
                 state=str(entry.get("status") or "queued"),
-                reason=reasons.get(key) or _reason(entry),
+                batch_pr=batch,
+                reason=f"in batch #{batch}" if batch else reasons.get(key) or _reason(entry),
                 unarmed=any("not armed" in str(entry.get(field)) for field in ("detail", "wait_reason")),
                 repo=repo,
                 number=number,
@@ -370,7 +398,7 @@ def queue_snapshot(why: Answer, listed: Answer, main: Answer, titles: dict[tuple
             )
         )
     try:
-        eta = _queue_forecast(listed.data, state)
+        eta = _queue_forecast(listed.data, state, items)
         stats = QueueStats.model_validate(listed.data["stats"]) if isinstance(listed.data.get("stats"), dict) else None
         this = (
             ThisHost.model_validate(listed.data["this_host"])

@@ -26,6 +26,7 @@ def supported(value: Queue) -> bool:
 def eligible(item: QueueItem) -> bool:
     return (
         item.state == "queued"
+        and item.batch_pr is None
         and not item.unarmed
         and "not armed" not in item.reason
         and "is diverged against main" not in item.reason
@@ -55,11 +56,16 @@ def project(value: Queue, sampled: datetime, now: datetime) -> Queue:
     return value.model_copy(update={"eta": eta.model_copy(update={"items": items, "total_minutes": total})})
 
 
-def deadline(value: Queue, item: QueueItem, now: datetime) -> datetime | None:
-    """Use a unique forecast for this queue key."""
+def minutes_for(value: Queue, item: QueueItem) -> float | None:
+    """Only one unambiguous time for this key is a usable forecast."""
     if not value.eta or not supported(value) or not eligible(item):
         return None
-    matched = [row for row in value.eta.items if row.key == item.key]
-    if len(matched) != 1 or matched[0].minutes is None:
+    matched = [row.minutes for row in value.eta.items if row.key == item.key]
+    if len(matched) != 1 or (minutes := matched[0]) is None or not isfinite(minutes) or minutes <= 0:
         return None
-    return time_of(matched[0].at) or now + timedelta(minutes=matched[0].minutes)
+    return minutes
+
+
+def deadline(value: Queue, item: QueueItem, now: datetime) -> datetime | None:
+    minutes = minutes_for(value, item)
+    return now + timedelta(minutes=minutes) if minutes is not None else None

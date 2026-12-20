@@ -87,7 +87,11 @@ def poll(
                 and cutoff is not None
                 and timedelta(0) <= observed - last_poll <= POLL_GAP
             ):
-                seen = {version for version in proofs if version in seen_before}
+                seen = {
+                    v
+                    for v in cast("list[object]", seen_before)
+                    if isinstance(v, str) and len(v) <= VERSION_LENGTH and VERSION.fullmatch(v)
+                }
                 acknowledged, complete = _deliver_new(proofs, seen, cutoff, notifications)
                 if complete:
                     cutoff = max(cutoff, answer.read_at)

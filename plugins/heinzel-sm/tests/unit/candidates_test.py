@@ -68,9 +68,12 @@ def widget(found, **fields):
 
 def test_only_a_final_says_no_release_in_flight_and_the_rate():
     value, card = widget(candidates())
-    assert (card.value, card.caption) == ("v1.4.2", "Stable · last verified · 4 RCs in 24 h")
+    assert (card.value, card.caption) == (
+        "v1.4.2",
+        "Stable · last verified · 4 Core versions published in the last 24 h",
+    )
     assert card.rows == []  # Identical published, accepted and live versions share the headline.
-    assert releases_page(value).summary == "4 RCs published in the last 24 h"
+    assert releases_page(value).summary == "4 Core versions published in the last 24 h"
 
 
 def test_a_published_candidate_with_its_tail_running_keeps_the_final_as_the_headline():
@@ -80,7 +83,7 @@ def test_a_published_candidate_with_its_tail_running_keeps_the_final_as_the_head
         ("1.5.0rc1", "tail running", "in the internal group")
     ]
     assert card.value == "v1.4.2"
-    assert card.caption == "Stable · last verified · 4 RCs in 24 h"
+    assert card.caption == "Stable · last verified · 4 Core versions published in the last 24 h"
     assert card.detail is None
     row = card.rows[-1]
     assert (row.label, row.value, row.detail) == ("v1.5.0rc1", "Acceptance", "Pending")
@@ -211,4 +214,17 @@ def test_stable_release_uses_one_proof_timestamp_and_keeps_the_daily_count_separ
     assert len(versions.rows) == 1
     assert versions.rows[0].detail.lower().count("verified") == 1
     assert "current version not reported" in versions.rows[0].detail
-    assert page.summary == "4 RCs published in the last 24 h"
+    assert page.summary == "4 Core versions published in the last 24 h"
+
+
+def test_published_age_distinguishes_a_real_request_from_release_creation():
+    metrics = rc_metrics()
+    latest = metrics["rc"]["newest"]
+    latest.update(start=(NOW - timedelta(minutes=80)).isoformat(), start_kind="request")
+    candidate = candidates(metrics=metrics)[0]
+    assert (candidate.elapsed_minutes, candidate.elapsed_from) == (80, "request")
+    latest["start_kind"] = "fallback"
+    fallback = candidates(metrics=metrics)[0]
+    assert (fallback.elapsed_minutes, fallback.elapsed_from) == (58, "release creation")
+    value, _ = widget([fallback])
+    assert "58 min since release creation" in releases_page(value).model_dump_json()

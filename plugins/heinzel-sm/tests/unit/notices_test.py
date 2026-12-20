@@ -131,3 +131,14 @@ def test_a_future_proof_or_publication_without_live_evidence_stays_quiet(job):
     client.read.return_value = Answer({"tail_rows": rows, "published": "1.2.4"}, None, at)
     assert poll(*job, now=at) == 0
     notifications.emit_once.assert_not_called()
+
+
+def test_a_temporarily_empty_tail_does_not_repeat_a_live_notice(job):
+    _, client, notifications = job
+    client.read.return_value = answer(START)
+    assert poll(*job, now=START) == 0
+    client.read.return_value = Answer({"tail_rows": []}, None, START + MINUTE)
+    assert poll(*job, now=START + MINUTE) == 0
+    client.read.return_value = answer(START + 2 * MINUTE)
+    assert poll(*job, now=START + 2 * MINUTE) == 0
+    notifications.emit_once.assert_not_called()

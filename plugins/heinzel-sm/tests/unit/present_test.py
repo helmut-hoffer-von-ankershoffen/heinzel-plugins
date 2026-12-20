@@ -38,7 +38,7 @@ def test_the_releases_card_shows_the_flight_the_next_step_and_three_versions(cli
     assert isinstance(card, GraphicWidget)
     assert (card.value, card.caption, card.detail) == (
         "v1.4.3",
-        "candidate CI · 5 RCs in 24 h",
+        "candidate CI · 5 Core versions published in the last 24 h",
         None,
     )
     assert [(row.label, row.value) for row in card.rows] == [

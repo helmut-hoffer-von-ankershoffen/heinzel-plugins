@@ -169,6 +169,7 @@ def test_release_metrics_age_separately_and_previous_acceptance_stays_version_bo
         ("release",): Answer({}, None, stamp),
         ("status", "--metrics"): Answer({"rc": {"newest": build}}, None, older),
         ("why", "1.5.0rc1"): Answer({"newest": previous}, None, stamp),
+        ("why", "1.5.0rc2"): Answer(None, None, stamp),
     }
 
     class Snapshots:
@@ -185,3 +186,55 @@ def test_release_metrics_age_separately_and_previous_acceptance_stays_version_bo
     assert not stale.candidates
     assert not stale.accepted_rc
     assert not stale.release_links
+
+
+@pytest.mark.parametrize(
+    ("changed", "delay", "state"),
+    [
+        ({}, 1, "accepted"),
+        ({"rejected": True, "accepted": False}, 1, "rejected"),
+        ({"version": "1.5.0rc1"}, 1, "tail running"),
+        ({"tag": "v1.5.0rc1"}, 1, "tail running"),
+        ({"published_at": "2026-12-20T09:00:01Z"}, 1, "tail running"),
+        ({"published_at": None}, 1, "tail running"),
+        ({"published": False}, 1, "tail running"),
+        ({"accepted": "true"}, 1, "tail running"),
+        ({}, 0, "tail running"),
+        ({}, -1, "tail running"),
+    ],
+)
+def test_only_a_newer_matching_receipt_can_settle_the_candidate_without_refreshing_metrics(changed, delay, state):
+    from datetime import UTC, datetime, timedelta
+
+    from heinzel_sm._sm import Answer
+
+    stamp = datetime(2026, 12, 20, 10, tzinfo=UTC)
+    build = {
+        "version": "1.5.0rc2",
+        "tag": "v1.5.0rc2",
+        "published": True,
+        "published_at": "2026-12-20T09:00:00Z",
+        "accepted": False,
+        "rejected": False,
+    }
+    proof = {**build, "accepted": True, **changed}
+    receipts = {
+        ("why",): Answer({"release": {}, "queue": {}}, None, stamp),
+        ("release",): Answer({}, None, stamp),
+        ("status", "--metrics"): Answer({"rc": {"newest": build}}, None, stamp),
+        ("why", "1.5.0rc2"): Answer({"newest": proof}, None, stamp + timedelta(minutes=delay)),
+    }
+
+    class Snapshots:
+        def read(self, *args):
+            return receipts[args]
+
+    value = releases(Snapshots(), metrics_since=stamp, recent_versions=["1.5.0rc2"])
+    assert value.metrics_at == stamp
+    assert build["accepted"] is False
+    if state == "accepted":
+        assert value.accepted_rc == "1.5.0rc2"
+        assert not value.candidates
+    else:
+        assert not value.accepted_rc
+        assert [c.stage for c in value.candidates] == [state]

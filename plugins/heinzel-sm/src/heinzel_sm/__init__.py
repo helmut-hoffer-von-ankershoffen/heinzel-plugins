@@ -108,7 +108,11 @@ class SmService:
 
     def queue(self) -> Queue:
         """The merge queue, its reasons and main's CI."""
-        return self._stale(_read.queue(self.client, as_of=now()))
+        stamp = now()
+        result = self._stale(_read.queue(self.client, as_of=stamp))
+        if _present.is_stale(result.read_at, stamp, result.stale_minutes):
+            return result.model_copy(update={"eta": None})
+        return result
 
     def runners(self) -> Runners:
         """Self-hosted runners, jobs and the hosted macOS wait."""

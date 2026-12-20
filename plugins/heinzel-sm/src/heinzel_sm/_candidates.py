@@ -11,6 +11,7 @@ from typing import Any
 from heinzel_sm._facts import dict_of, list_of, time_of
 from heinzel_sm._flow_wire import version as candidate_version
 from heinzel_sm._models import Candidate, RcRate
+from heinzel_sm._sm import Answer
 
 CUT = "cut"
 CI = "release PR CI"
@@ -106,6 +107,39 @@ def _done(stage: str, flight: str) -> bool:
     )
 
 
+def newest_version(metrics: Answer) -> str:
+    latest = dict_of(dict_of((metrics.data or {}).get("rc")).get("newest"))
+    return candidate_version(latest.get("version"))
+
+
+def with_receipt(metrics: Answer, receipt: Answer | None) -> Answer:
+    """A newer receipt may settle this publication. It cannot freshen the aggregate clocks."""
+    if not receipt or receipt.problem or metrics.problem or receipt.read_at <= metrics.read_at:
+        return metrics
+    data = metrics.data or {}
+    rc = dict_of(data.get("rc"))
+    latest = dict_of(rc.get("newest"))
+    version = newest_version(metrics)
+    proof = dict_of((receipt.data or {}).get("newest"))
+    at = time_of(latest.get("published_at"))
+    if (
+        "rc" not in version
+        or proof.get("version") != version
+        or proof.get("tag") != f"v{version}"
+        or latest.get("tag") != proof.get("tag")
+        or latest.get("published") is not True
+        or proof.get("published") is not True
+        or not at
+        or at > metrics.read_at
+        or at != time_of(proof.get("published_at"))
+        or not isinstance(proof.get("accepted"), bool)
+        or not isinstance(proof.get("rejected"), bool)
+    ):
+        return metrics
+    updates = {k: proof[k] for k in ("accepted", "rejected", "stages", "upload_accepted") if k in proof}
+    return Answer({**data, "rc": {**rc, "newest": {**latest, **updates}}}, None, metrics.read_at)
+
+
 def accepted_rc(metrics: dict[str, Any], final: str | None) -> str | None:
     """Keep the latest accepted build visible after it leaves the list of active candidates."""
     latest = dict_of(dict_of(metrics.get("rc")).get("newest"))
@@ -142,7 +176,11 @@ def build_testflight(build: dict[str, Any], why: dict[str, Any]) -> str:
 
 
 def _published_candidate(version: str, newest: dict[str, Any], why: dict[str, Any], now: datetime) -> Candidate | None:
-    start = time_of(newest.get("created_at"))
+    request = time_of(newest.get("start")) if newest.get("start_kind") == "request" else None
+    published = time_of(newest.get("published_at"))
+    if request and published and request > published:
+        request = None
+    start = request or time_of(newest.get("created_at"))
     elapsed = (now - start).total_seconds() / 60 if start is not None and start <= now else None
     flight = build_testflight(newest, why)
     if newest.get("rejected") is True:
@@ -156,7 +194,14 @@ def _published_candidate(version: str, newest: dict[str, Any], why: dict[str, An
         stage, step = "published", ""
     if _done(stage, flight):
         return None
-    return Candidate(version=version, stage=stage, elapsed_minutes=elapsed, testflight=flight, next_stage=step)
+    return Candidate(
+        version=version,
+        stage=stage,
+        elapsed_minutes=elapsed,
+        elapsed_from="request" if request else "release creation",
+        testflight=flight,
+        next_stage=step,
+    )
 
 
 def build(  # noqa: PLR0913 - the answers of three sm commands and the clock, by name

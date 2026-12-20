@@ -134,3 +134,18 @@ def test_today_keeps_short_distinct_reasons_and_reserves_long_detail_for_the_pag
     value = Queue(items=items, main=MainCi(state="green"))
     assert [row.detail for row in queue_widget(value).items[1:]] == ["Review required", "See queue for details"]
     assert queue_page(value).sections[0].rows[-1].detail == items[1].reason
+
+
+def test_today_shows_the_earliest_eligible_forecast_across_parallel_repositories():
+    eta = QueueEta(
+        estimate=True,
+        basis="last week",
+        items=[{"key": "4", "minutes": 45}, {"key": "plugins #7", "minutes": 7}, {"key": "5", "minutes": 2}],
+    )
+    items = [
+        QueueItem(key="4", repo="org/heinzel", number=4, state="queued"),
+        QueueItem(key="plugins #7", repo="org/heinzel-plugins", number=7, state="queued"),
+        QueueItem(key="5", repo="org/heinzel", number=5, state="queued", unarmed=True),
+    ]
+    value = Queue(items=items, main=MainCi(state="green"), eta=eta)
+    assert "Next merge in about 7 min" in queue_widget(value).model_dump_json()

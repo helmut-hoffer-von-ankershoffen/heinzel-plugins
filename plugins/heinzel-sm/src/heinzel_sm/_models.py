@@ -102,7 +102,8 @@ class Candidate(_Frozen):
 
     version: str
     stage: str = Field(description="cut, release PR CI, tail running or accepted.")
-    elapsed_minutes: float | None = Field(default=None, description="Since its cut; None when sm names no start.")
+    elapsed_minutes: float | None = Field(default=None, description="Since elapsed_from, when measured.")
+    elapsed_from: Literal["the cut", "request", "release creation"] = "the cut"
     testflight: str = Field(default="", description="Its TestFlight state in words; empty when sm says nothing.")
     next_stage: str = Field(default="", description="The next stage, in words.")
     eta_minutes: float | None = Field(default=None, description="Minutes to the next stage from a median; None: none.")
@@ -171,6 +172,7 @@ class QueueItem(_Frozen):
     unarmed: bool = Field(
         default=False, description="Auto-merge explicitly off, even if a different wait takes priority."
     )
+    batch_pr: int | None = Field(default=None, description="The batch PR merging this member in the same repository.")
     idle_days: int | None = Field(default=None, description="Whole days since it entered the queue, when sm says when.")
 
 

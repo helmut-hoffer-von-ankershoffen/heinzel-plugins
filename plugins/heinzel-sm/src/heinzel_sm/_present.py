@@ -1,6 +1,7 @@
 """The three subjects as Today widgets and as detail pages: pure functions of what sm answered."""
 
 import re
+from collections import Counter
 from datetime import datetime
 from math import isfinite
 
@@ -146,11 +147,11 @@ def _release_line(value: Releases) -> str:
 
 
 def rc_rate_line(value: Releases) -> str | None:
-    """Observed candidate publications over 24 hours; the hourly goal lives with its pace measure."""
+    """SM metric 5b combines stable and candidate Core versions. Only the hourly series separates them."""
     if value.rc_rate is None:
         return None
     count = value.rc_rate.count
-    return f"{count:g} RC{'s' if count != 1 else ''} published in the last 24 h"
+    return f"{count:g} Core version{'s' if count != 1 else ''} published in the last 24 h"
 
 
 def _past_publish_median(candidate: Candidate) -> float | None:
@@ -246,7 +247,7 @@ def releases_widget(value: Releases) -> GraphicWidget | CardWidget:
     current = next((c for c in value.candidates if c.version == primary and value.active), None)
     if same and not value.running and not value.active:
         status += " · last verified"
-    rate = value.pace.removeprefix("Core · ") or (f"{value.rc_rate.count:g} RCs in 24 h" if value.rc_rate else "")
+    rate = value.pace.removeprefix("Core · ") or (rc_rate_line(value) or "")
     caption = " · ".join(part for part in (status, rate) if part)
     verified = GraphicRow(
         label="Last verified" if value.live and not value.running else "Live",
@@ -396,7 +397,11 @@ def _live_row(value: Releases) -> PageRow:
 
 
 def _candidate_page_row(candidate: Candidate) -> PageRow:
-    elapsed = f"{words(candidate.elapsed_minutes)} since the cut" if candidate.elapsed_minutes is not None else ""
+    elapsed = (
+        f"{words(candidate.elapsed_minutes)} since {candidate.elapsed_from}"
+        if candidate.elapsed_minutes is not None
+        else ""
+    )
     milestone = "" if candidate.stage == "tail running" and candidate.eta_minutes is None else _eta_text(candidate)
     parts = (elapsed, f"TestFlight: {candidate.testflight}" if candidate.testflight else "", milestone)
     return PageRow(
@@ -547,12 +552,8 @@ def _stats_words(value: Queue) -> str | None:
 
 
 def _eta_of(value: Queue, item: QueueItem) -> str:
-    if not value.eta or not _forecast.supported(value) or not _forecast.eligible(item):
-        return ""
-    matches = [row.minutes for row in value.eta.items if row.key == item.key]
-    if len(matches) != 1 or (minutes := matches[0]) is None or not isfinite(minutes) or minutes <= 0:
-        return ""
-    return _minutes(minutes)
+    minutes = _forecast.minutes_for(value, item)
+    return _minutes(minutes) if minutes is not None else ""
 
 
 def _main_line(value: Queue) -> str:
@@ -625,6 +626,8 @@ def _badge(item: QueueItem) -> tuple[str, Tone]:
     """The status of a pull request in one or two words and its tone: armed, waiting for CI, not armed, needs work."""
     if item.state != "queued":
         return ("idle" if _idle(item) else item.state), "neutral" if _idle(item) else "warn"
+    if item.batch_pr:
+        return f"In batch #{item.batch_pr}", "neutral"
     if "not armed" in item.reason or item.unarmed:
         return "not armed", "warn"
     if WAITING.search(item.reason):
@@ -660,20 +663,29 @@ def freeze_words(value: Queue) -> str:
 
 
 def _next_merge(value: Queue) -> str | None:
-    first = next((item for item in value.items if item.state == "queued"), None)
-    eta = _eta_of(value, first) if first else ""
-    return f"Next merge in about {eta}" if eta else None
+    earliest = min((m for item in value.items if (m := _forecast.minutes_for(value, item)) is not None), default=None)
+    return f"Next merge in about {_minutes(earliest)}" if earliest is not None else None
 
 
 QUEUE_LINE = 29
 """Keep a phone row readable. The queue page carries full titles and check details."""
 
 
+def _batch_detail(item: QueueItem, reason: str) -> str:
+    if item.batch_pr:
+        return f"In batch #{item.batch_pr}"
+    if re.fullmatch(r"waits for batch #[1-9][0-9]{0,8}, then joins the next batch", reason):
+        return "Waiting for next batch"
+    return ""
+
+
 def _row(item: QueueItem) -> ListEntry:
     """A linked PR with its immediate blocker. Never colour a diverged branch green."""
     badge, tone = _badge(item)
     reason = plain_reason(GREEN_FOR.sub(r"\g<why>", item.reason)).removeprefix("auto-merge not set: ")
-    if reason.startswith("main moved on"):
+    if batch := _batch_detail(item, reason):
+        detail, tone = batch, "neutral"
+    elif reason.startswith("main moved on"):
         detail, tone = "Update branch from main", "warn"
     elif reason == "waits until main is fixed" or "main's CI run" in reason:
         detail, tone = "Waiting for main", "neutral"
@@ -718,6 +730,22 @@ def _work_entry(value: Queue) -> ListEntry | None:
     )
 
 
+def _queued_rows(items: list[QueueItem]) -> list[ListEntry]:
+    """Keep the first position of a shared batch and link its members through the queue page."""
+    queued = [item for item in items if item.state == "queued"]
+    counts = Counter((item.repo, item.batch_pr) for item in queued)
+    rows: list[ListEntry] = []
+    for item in queued:
+        key = (item.repo, item.batch_pr)
+        if not item.batch_pr or counts[key] == 1:
+            rows.append(_row(item))
+        elif counts[key]:
+            text = f"{counts[key]} PRs in batch #{item.batch_pr}"
+            rows.append(ListEntry(text=text, effect=Navigate(path="/plugins/sm/queue")))
+            counts[key] = 0
+    return rows
+
+
 def queue_widget(value: Queue) -> ListWidget | CardWidget:
     """A count, the blocker in words, the next merge, the queued pull requests and one line for those that need work."""
     if value.problem is not None:
@@ -739,8 +767,9 @@ def queue_widget(value: Queue) -> ListWidget | CardWidget:
         entries.append(ListEntry(text=clip(text, TEXT)))
     work = _work_entry(value)
     room = LIST_ITEMS - len(entries) - (1 if work else 0)
-    queued = [_row(item) for item in value.items if item.state == "queued"]
+    queued = _queued_rows(value.items)
     for detail, phrase in (
+        ("Waiting for next batch", "waiting for next batch"),
         ("Waiting for main", "waiting for main"),
         ("Checks not green yet", "awaiting green checks"),
         ("Update branch from main", "need branch updates"),
@@ -795,7 +824,9 @@ def _pr_row(value: Queue, item: QueueItem) -> PageRow:
     eta = _eta_of(value, item)
     reason = plain_reason(item.reason)
     status = {"armed": "Auto-merge on", "not armed": "Auto-merge off"}.get(badge, badge)
-    if badge == "needs work" and reason == "merge conflicts":
+    if item.batch_pr:
+        reason = ""
+    elif badge == "needs work" and reason == "merge conflicts":
         status, reason = "Resolve conflicts", ""
     elif _main_wait(item) or "is diverged against main" in item.reason:
         green = GREEN_FOR.match(item.reason)

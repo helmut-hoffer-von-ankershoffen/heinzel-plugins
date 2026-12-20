@@ -15,7 +15,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from heinzel_sm import _connections, _flow, _flow_wire, _forecast, _metrics, _pace, _read
+from heinzel_sm import _candidates, _connections, _flow, _flow_wire, _forecast, _metrics, _pace, _read
 from heinzel_sm._facts import (
     MINUTE,
     Reading,
@@ -435,7 +435,9 @@ def _next_rows(
             continue
         eta = _forecast.deadline(value, item, now) if main.usable and why.usable else None
         detail = None if eta else "No estimate yet."
-        if held:
+        if item.batch_pr:
+            detail = f"In batch #{item.batch_pr}"
+        elif held:
             detail = f"Held: {held}."
         elif item.unarmed or "not armed" in item.reason:
             detail = "Auto-merge off"
@@ -700,10 +702,11 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
     stages = _fetch_stages(client, recent) if recent else {}
     readings = (releases, why, queue, tickets, runners)
     main = client.read("why", "main")
+    metrics = client.read("status", "--metrics")
     goals = Reading(
         "Goals and metrics",
         "sm status --metrics",
-        client.read("status", "--metrics"),
+        _candidates.with_receipt(metrics, stages.get(_candidates.newest_version(metrics))),
         now,
         settings.stats_cache_seconds / MINUTE + settings.stale_minutes,
     )

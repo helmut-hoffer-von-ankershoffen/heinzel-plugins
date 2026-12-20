@@ -92,3 +92,33 @@ def test_a_successful_run_is_not_credited_at_start():
     )
     assert event.at == completed
     assert event.text == "main CI passed"
+
+
+@pytest.mark.parametrize("old", [("why",), ("queue", "list"), ("why", "main")])
+def test_one_stale_answer_withdraws_all_queue_forecasts(monkeypatch, old):
+    import heinzel_sm as sm
+
+    stamp = START + timedelta(minutes=16)
+    monkeypatch.setattr(sm, "now", lambda: stamp)
+    documents = {
+        ("queue", "list"): {
+            "entries": [ITEM],
+            "eta": {**FORECAST, "total_minutes": 45, "items": [{"key": "7", "minutes": 45}]},
+            "stats": {"queued": 1, "merged_24h": 18},
+        },
+        ("why", "main"): GREEN,
+        ("why",): {"queue": {}},
+    }
+
+    class Client:
+        def read(self, *args):
+            return Answer(documents.get(args, {}), None, START if args == old else stamp)
+
+    service = sm.SmService(sm.SmSettings(stale_minutes=15))
+    service.client = Client()
+    queue = service.queue()
+    assert queue.eta is None
+    assert queue.stats.merged_24h == 18
+    assert queue.items[0].number == 7
+    assert "Next merge" not in sm.queue_card(queue).model_dump_json()
+    assert "ETA" not in sm.queue_page(service).model_dump_json()
