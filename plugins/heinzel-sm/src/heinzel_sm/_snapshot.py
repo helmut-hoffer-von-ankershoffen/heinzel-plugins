@@ -114,9 +114,16 @@ class Snapshots:
         self._clock = clock
         self._remote: dict[str, tuple[float, str]] = {}
 
-    def load(self, args: Sequence[str], now: datetime) -> tuple[dict[str, Any] | None, Problem | None, datetime]:
+    def load(
+        self, args: Sequence[str], now: datetime, *, retained: bool = False
+    ) -> tuple[dict[str, Any] | None, Problem | None, datetime]:
         """The data or the problem of the last round, and when the producer read it."""
-        text, problem = self._text(file_name(args))
+        name = file_name(args)
+        if retained and self._settings.snapshot_host:
+            cached = self._remote.get(name)
+            text, problem = (cached[1] if cached else None), None
+        else:
+            text, problem = self._text(name)
         if problem is not None or text is None:
             return None, problem or none_yet(self._settings), now
         try:
@@ -124,6 +131,12 @@ class Snapshots:
             at = datetime.fromisoformat(document["generated_at"])
         except (ValueError, KeyError, TypeError):
             return None, Problem(kind="failed", message=f"The snapshot of sm {' '.join(args)} is unreadable."), now
+        if retained and (
+            document.get("format") != FORMAT
+            or document.get("command") != shlex.join(["sm", "--format", "json", *args])
+            or at.tzinfo is None
+        ):
+            return None, Problem(kind="failed", message="The retained receipt has no verified source."), now
         if document.get("exit_code") == 0 and isinstance(document.get("data"), dict):
             if document.get("last_error") and tuple(args) == ("status", "--runners"):
                 # Keep the last sample and its timestamp without leaking the failed command's diagnostic.

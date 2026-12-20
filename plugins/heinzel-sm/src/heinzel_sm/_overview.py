@@ -7,7 +7,7 @@ GitHub releases and the merged pull requests), the release in flight and the que
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from statistics import median
@@ -24,6 +24,7 @@ from heinzel_sm import (
     _metrics,
     _pace,
     _rc_eta,
+    _rc_phases,
     _rc_status,
     _read,
 )
@@ -672,12 +673,23 @@ def recent_versions(activity: dict[str, Any]) -> list[str]:
     return found[-STAGE_VERSIONS:]
 
 
-def published_stage(why: dict[str, Any]) -> bool:
-    """Whether `sm why VERSION` names the time the release was published."""
-    return any(
-        stage.get("name") == "tag and release" and time_of(stage.get("end")) is not None
-        for stage in map(dict_of, list_of(why.get("stages")))
-    )
+def published_stage(answer: Answer, version: str, published: datetime, now: datetime) -> bool:
+    """Whether a retained stable receipt has finished publication, distribution and verification."""
+    if answer.problem or answer.read_at.tzinfo is None or not published <= answer.read_at <= now:
+        return False
+    why = answer.data or {}
+    if why.get("version") != version:
+        return False
+    stages = list(map(dict_of, list_of(why.get("stages"))))
+    required = {"tag and release": "published", "PyPI": "success", "acceptance": "success", "Mini follow": "LIVE-OK"}
+    for name, result in required.items():
+        rows = [stage for stage in stages if stage.get("name") == name]
+        if len(rows) != 1 or not str(rows[0].get("result", "")).startswith(result):
+            return False
+        at = time_of(rows[0].get("end"))
+        if at is None or not published <= at <= answer.read_at or (name == "tag and release" and at != published):
+            return False
+    return True
 
 
 def _fetch(client: SmClient, commands: Sequence[tuple[str, ...]]) -> dict[tuple[str, ...], Answer]:
@@ -704,13 +716,21 @@ def read_sources(
     return releases, why, queue, tickets, runners
 
 
-def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
+def build(
+    client: SmClient, settings: SmSettings, now: datetime, *, observed_at: Callable[[], datetime] | None = None
+) -> Overview:
     """The Overview from the five read-only answers, aged against `now`."""
     releases, why, queue, tickets, runners = read_sources(client, settings, now)
     rows = release_rows(releases) if releases.usable else []
     recent = recent_versions(tickets.data) if tickets.usable else []
     recent = recent or [row.version for row, _ in live_rows(rows)[-STAGE_VERSIONS:]]
     stages = _fetch_stages(client, recent) if recent else {}
+    # A direct CLI read of a version finishes after the first activity read. Use the actual finish time
+    # to validate its timestamp. A future timestamp from a snapshot still cannot advance this clock.
+    if observed_at:
+        observed = observed_at()
+        budget = settings.stats_cache_seconds / MINUTE + settings.stale_minutes
+        tickets = Reading("Tickets and PRs", "sm status --activity", tickets.answer, observed, budget)
     readings = (releases, why, queue, tickets, runners)
     main = client.read("why", "main")
     metrics = client.read("status", "--metrics")
@@ -728,8 +748,10 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
     )
     ci = Reading("Main CI", "sm why main", main, now, settings.stale_minutes)
     next_rows, by_pr = _next_rows(why, queue, ci, cut, now)
-    connections = _connections.build(flow, tickets, queue, goals, stages, work=work)
-    history = next(edge for edge in connections if edge.destination == "rcs")
+    retained = _retained_rcs(client, tickets)
+    connections = _connections.build(flow, tickets, queue, goals, stages, work=work, retained=retained)
+    connections = _rc_phases.attach(connections, flow, releases, tickets)
+    history = _connections.request_history(tickets, stages, releases.fresh_after)
     if clock := _rc_eta.forecast(releases, why, tickets, history):
         next_rows[0] = clock.row(now)
     elif (
@@ -776,3 +798,17 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
 def _fetch_stages(client: SmClient, versions: Sequence[str]) -> dict[str, Answer]:
     commands = tuple(("why", version) for version in versions)
     return {command[1]: answer for command, answer in _fetch(client, commands).items()}
+
+
+def _retained_rcs(client: SmClient, activity: Reading) -> dict[str, Answer]:
+    """Match local receipts to known publications without widening the normal stage reads."""
+    retained = getattr(client, "retained", None)
+    if retained is None:
+        return {}
+    candidates = [(v, at) for v, at in _connections.core_versions(activity).items() if "rc" in v]
+    return {
+        version: answer
+        for version, published in candidates[-_connections.HISTORY_LIMIT :]
+        if (answer := retained(version))
+        and _connections.matching_rc(answer, version, published, activity.observed_at).get("published") is True
+    }

@@ -171,6 +171,20 @@ class SmClient:
             return Answer(*self._recall.load(args, datetime.now(UTC)))
         return None
 
+    def retained(self, version: str) -> Answer | None:
+        """A stage receipt already on this Mac, with no command, refresh, or new SSH read."""
+        if not VERSION.fullmatch(version):
+            return None
+        args = ("why", version)
+        if self._snapshots is None:
+            with self._lock:
+                cached = self._answers.get(args)
+            if cached is not None and cached[1].problem is None:
+                return cached[1]
+        if files := self._snapshots or self._recall or self._reuse:
+            return Answer(*files.load(args, datetime.now(UTC), retained=True))
+        return None
+
     def read(self, *args: str) -> Answer:
         """Sm's JSON answer to `args`, at most `cache_seconds` old, or a stale one while it refreshes.
 

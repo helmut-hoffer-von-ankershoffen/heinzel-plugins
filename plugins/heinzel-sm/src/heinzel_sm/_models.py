@@ -833,6 +833,7 @@ class FactoryConnection(FactoryTiming):
     destination: str
     facts: list[PageRow] = Field(default_factory=list[PageRow])
     secondary: FactoryTiming | None = None
+    intervals: list[FactoryTiming] = Field(default_factory=list[FactoryTiming])
 
 
 class FactoryJob(_Frozen):
@@ -864,6 +865,7 @@ class FactoryItem(_Frozen):
     timing_detail: str = Field(default="", description="Request time and evidence for the publication estimate.")
     jobs: list[FactoryJob] = Field(default_factory=list[FactoryJob])
     merged_prs: list[str] = Field(default_factory=list[str])
+    previous_rc: str = Field(default="", description="Last same-version RC observed before this stable publication.")
 
 
 class FactoryStage(_Frozen):
@@ -872,6 +874,12 @@ class FactoryStage(_Frozen):
     count: int | None = None
     items: list[FactoryItem] = Field(default_factory=list[FactoryItem])
     note: str = ""
+
+
+class FactoryWorkers(FactoryStage):
+    """Report totals include recent completions. Running requires a fresh, explicit heartbeat."""
+
+    running: int | None = None
 
 
 class FactoryBacklog(FactoryStage):
@@ -889,8 +897,8 @@ class FactoryFlow(_Frozen):
     prs: FactoryStage = Field(default_factory=FactoryStage)
     rcs: FactoryStage = Field(default_factory=FactoryStage)
     releases: FactoryStage = Field(default_factory=FactoryStage)
-    agents: FactoryStage = Field(default_factory=FactoryStage)
-    subagents: FactoryStage = Field(default_factory=FactoryStage)
+    agents: FactoryWorkers = Field(default_factory=FactoryWorkers)
+    subagents: FactoryWorkers = Field(default_factory=FactoryWorkers)
 
 
 class FactoryReport(_Frozen):

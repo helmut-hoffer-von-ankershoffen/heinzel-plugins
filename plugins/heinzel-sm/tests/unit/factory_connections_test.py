@@ -206,7 +206,9 @@ def test_pr_and_stage_medians_use_their_own_sample_populations():
         ("Opened → merged", "8.5 min median · 12 in 24 h", "7-day median 10.1 min"),
         ("Green → merged", "0.0 min median · 4 in 24 h", None),
     ]
-    ci, published = rows["rcs"].facts
+    assert not rows["rcs"].facts
+    ci, published = rows["releases"].facts
+    assert (ci.label, published.label) == ("Stable PR CI", "Stable merge → GitHub")
     assert "10.5 min" in ci.value
     assert "2 release PRs" not in ci.value
     assert "3.5 min" in published.value
@@ -214,4 +216,4 @@ def test_pr_and_stage_medians_use_their_own_sample_populations():
     assert rows["rcs"].median_minutes is None
     stale = connections(reading(), goals=reading(data, age=20))
     assert stale["prs"].facts == []
-    assert stale["rcs"].facts == []
+    assert stale["rcs"].facts == stale["releases"].facts == []

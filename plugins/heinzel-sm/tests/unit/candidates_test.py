@@ -8,6 +8,7 @@ from heinzel import GraphicWidget
 from heinzel_sm import _candidates
 from heinzel_sm._models import Releases
 from heinzel_sm._present import releases_page, releases_widget
+from heinzel_sm._rc_eta import Forecast
 
 pytestmark = pytest.mark.unit
 
@@ -41,9 +42,10 @@ def rc_metrics(*, accepted=False, minutes_ago=58, lead=True):
     }
 
 
-def candidates(*, release=None, why=None, queue=None, metrics=None, final="1.4.2"):
+def candidates(*, release=None, why=None, queue=None, metrics=None, final="1.4.2", forecast=None):  # noqa: PLR0913 - independent report fixtures
     return _candidates.build(
         final=final,
+        forecast=forecast,
         release=release or {},
         why=why or {},
         queue=queue or {},
@@ -90,9 +92,17 @@ def test_a_published_candidate_with_its_tail_running_keeps_the_final_as_the_head
     assert row.hint == "Published · awaiting acceptance"
 
 
+def test_stable_release_stage_medians_cannot_supply_a_candidate_eta():
+    found = candidates(release={"candidate": "1.5.0rc2"}, why={"age_minutes": 12})
+    assert found[0].median_minutes is None
+    assert found[0].eta_minutes is None
+    assert widget(found)[1].rows[-1].detail == "no estimate"
+
+
 def test_a_candidate_that_is_only_cut_gets_its_eta_from_the_median_publish_time():
     found = candidates(
         release={"candidate": "1.5.0rc2"},
+        forecast=Forecast("1.5.0rc2", NOW - timedelta(minutes=12), median=30, count=4),
         queue={"freeze_holder": "merge-freeze since 12-18 08:48; sm release resume 1.5.0rc2 unfinished"},
     )
     assert [(c.version, c.stage, c.elapsed_minutes) for c in found] == [("1.5.0rc2", "cut", 12.0)]
@@ -105,7 +115,7 @@ def test_a_candidate_that_is_only_cut_gets_its_eta_from_the_median_publish_time(
 
 def test_a_candidate_whose_release_pr_checks_run_is_in_release_pr_ci():
     found = candidates(release={"candidate": "1.5.0rc2"}, why={"age_minutes": 31, "checks": {"pending": 2}})
-    assert (found[0].stage, found[0].eta_minutes) == ("release PR CI", None)  # past the median: no estimate
+    assert (found[0].stage, found[0].eta_minutes) == ("release PR CI", None)  # no matched candidate history
 
 
 def test_an_accepted_candidate_stays_until_it_is_in_the_internal_group():
@@ -136,7 +146,11 @@ def test_a_candidate_older_than_the_newest_final_is_not_in_flight():
 
 
 def test_a_cut_past_the_usual_time_says_so_instead_of_inventing_an_estimate():
-    found = candidates(release={"candidate": "1.5.0rc2"}, why={"age_minutes": 33})
+    found = candidates(
+        release={"candidate": "1.5.0rc2"},
+        why={"age_minutes": 33},
+        forecast=Forecast("1.5.0rc2", NOW - timedelta(minutes=33), median=30, count=4),
+    )
     _value, card = widget(found)
     assert card.rows[-1].detail == "past median"
     assert card.rows[-1].hint == "cut 33 min; published: past the usual 30 min"

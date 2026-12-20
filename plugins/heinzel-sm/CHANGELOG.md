@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.6
+
+On the PRs → RCs connection, compare the time spent opening the release PR, reaching
+the tag and publishing on GitHub. Inspect earlier observations from local receipts.
+Open each linked PR after merge and follow a stable release back to its last recorded RC.
+Worker totals distinguish running agents from recent reports, including completed tasks.
+
 ## 0.6.5
 
 See the estimated GitHub publication time on the active RC and expand it for the recorded

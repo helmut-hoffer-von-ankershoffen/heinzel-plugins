@@ -154,7 +154,7 @@ class SmService:
 
     def overview(self) -> Overview:
         """The Overview: verdict, three numbers, delivery matrix, runner squares, next and events."""
-        return _overview.build(self.client, self.settings, now())
+        return _overview.build(self.client, self.settings, now(), observed_at=now)
 
     def control(self) -> ControlPlane:
         """The Control Plane: the VM offer per Mac and whether each part answers."""
@@ -218,18 +218,26 @@ def _write_snapshots(settings: SmSettings, folder: Path, *, run: Runner, workers
     with ThreadPoolExecutor(max_workers=len(reads)) as pool:
         for future in [pool.submit(read) for read in reads]:
             future.result()
-    _read_release_stages(client, snapshots)
+    _read_release_stages(client, snapshots, settings)
     return sorted(set(written_files))
 
 
-def _read_release_stages(client: SmClient, files: _snapshot.Snapshots) -> None:
-    """The stages of the newest published releases: the lead time and the release ETA come from them.
-
-    A published release's stages do not change, so one whose file already names its publish is not read again.
-    """
-    for version in _overview.recent_versions(client.read("status", "--activity").data or {}):
-        kept = files.load(("why", version), now())[0]
-        if kept is None or not _overview.published_stage(kept):
+def _read_release_stages(client: SmClient, files: _snapshot.Snapshots, settings: SmSettings) -> None:
+    """Refresh incomplete tails and keep the latest complete RC receipts fresh for forecasting."""
+    answer = client.read("status", "--activity")
+    stamp = now()
+    budget = settings.stats_cache_seconds / MINUTE + settings.stale_minutes
+    activity = Reading("Activity", "sm status --activity", answer, stamp, budget)
+    publications = _connections.core_versions(activity)
+    refresh_after = stamp - timedelta(seconds=settings.stale_minutes * MINUTE - _snapshot.ROUND_SECONDS)
+    for version in _overview.recent_versions(activity.data) if activity.usable else ():
+        kept = Answer(*files.load(("why", version), stamp, retained=True))
+        published = publications.get(version)
+        if published and "rc" in version:
+            complete = _connections.complete_rc(kept, version, published, stamp) and kept.read_at > refresh_after
+        else:
+            complete = published is not None and _overview.published_stage(kept, version, published, stamp)
+        if not complete:
             client.read("why", version)
 
 

@@ -62,9 +62,9 @@ RCs · 24 h
 Releases · 24 h
 2
 Agents
-2
+2 reported
 Subagents
-2
+2 reported
 RCs
 Core RCs in flight and published in 24 h.
 ▸

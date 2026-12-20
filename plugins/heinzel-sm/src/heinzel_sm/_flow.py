@@ -8,7 +8,15 @@ from typing import Any
 from heinzel_sm import _flow_wire as wire
 from heinzel_sm import _link
 from heinzel_sm._facts import Reading, dict_of, int_of, list_of, short_repo, time_of
-from heinzel_sm._models import FactoryBacklog, FactoryFlow, FactoryItem, FactoryJob, FactoryStage, SmSettings
+from heinzel_sm._models import (
+    FactoryBacklog,
+    FactoryFlow,
+    FactoryItem,
+    FactoryJob,
+    FactoryStage,
+    FactoryWorkers,
+    SmSettings,
+)
 from heinzel_sm._pace import observations
 from heinzel_sm._read import batch_pr, runner_gaps, tracker_unread
 from heinzel_sm._sm import SmClient
@@ -114,7 +122,9 @@ def _work(work: Reading, tickets: Reading) -> tuple[FactoryBacklog, FactoryStage
     )
 
 
-def _agents(report: Reading, active: set[str], now: datetime, *, tracked: bool) -> tuple[FactoryStage, FactoryStage]:
+def _agents(
+    report: Reading, active: set[str], now: datetime, *, tracked: bool
+) -> tuple[FactoryWorkers, FactoryWorkers]:
     data = report.data if report.usable else {}
     if "routes" not in data:
         data = wire.project(wire.AGENTS, data)
@@ -140,9 +150,17 @@ def _agents(report: Reading, active: set[str], now: datetime, *, tracked: bool) 
     if explicit and not roots and not children:
         known = False
     note = "Agent assignments reported by sm." if explicit else "Routes for building or review. Activity unverified."
-    agents = _stage(roots, note if known else "Agent assignments unavailable.", known=known)
+
+    def workers(items: list[FactoryItem], scope: str) -> FactoryWorkers:
+        running = None
+        if known and explicit and all(item.seen and item.state for item in items):
+            running = len({item.id for item in items if item.state == "running"})
+        ordered = sorted(items, key=lambda item: (item.state in {"done", "failed"}, item.state != "running"))
+        return FactoryWorkers(**_stage(ordered, scope, known=known).model_dump(), running=running)
+
+    agents = workers(roots, note if known else "Agent assignments unavailable.")
     child_note = "Reported parent links." if explicit else "No parent links reported."
-    return agents, _stage(children, child_note, known=explicit and known)
+    return agents, workers(children, child_note) if explicit else FactoryWorkers(note=child_note)
 
 
 def _action(reason: object, repo: str, pr: int) -> tuple[str, str]:
@@ -372,6 +390,8 @@ def _versions(
         rows[latest_version] = item.model_copy(update={"state": verdict if verdict != "published" else item.state})
     order = dict.fromkeys([*active, *(handoff.version for handoff in recent), *rows])
     measured = known and releases.usable
+    if measured and finals:
+        finals = _link.preceding_rc(tickets, finals, set(rows))
     rc_note = (
         "Core RCs in flight, handed off or published in 24 h."
         if recent
