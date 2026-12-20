@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.10
+
+The Today card, the footer and the Doctor show the same CPU figure: the average of the last 5 seconds, not one 100 ms snapshot.
+
 ## 0.1.9
 
 The Computer resources card opens the Doctor from an Open button in its corner (Heinzel 0.9.78 and later; older cores show no button).
