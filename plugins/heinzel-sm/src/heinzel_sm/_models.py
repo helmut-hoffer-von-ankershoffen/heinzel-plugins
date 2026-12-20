@@ -809,11 +809,16 @@ class FactoryTrend(_Frozen):
 
 
 class FactoryMeasurement(_Frozen):
-    """One completed observation. Its end time and label identify the sample."""
+    """Clock endpoints of the same completed observation. The end time and label identify it."""
+
+    started_at: AwareDatetime | None = None
 
     label: str
     at: AwareDatetime
     minutes: float = Field(ge=0, allow_inf_nan=False)
+    bead: str = ""
+    repo: str = ""
+    pr: int | None = None
 
 
 class FactoryTiming(_Frozen):

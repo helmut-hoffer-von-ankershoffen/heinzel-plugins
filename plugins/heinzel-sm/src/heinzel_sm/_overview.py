@@ -21,6 +21,7 @@ from heinzel_sm import (
     _flow,
     _flow_wire,
     _forecast,
+    _handoffs,
     _metrics,
     _pace,
     _rc_eta,
@@ -749,7 +750,9 @@ def build(
     ci = Reading("Main CI", "sm why main", main, now, settings.stale_minutes)
     next_rows, by_pr = _next_rows(why, queue, ci, cut, now)
     retained = _retained_rcs(client, tickets)
-    connections = _connections.build(flow, tickets, queue, goals, stages, work=work, retained=retained)
+    spans = _handoffs.intervals(work, tickets, queue)
+    flow = flow.model_copy(update={"prs": _handoffs.related_prs(flow.prs, flow.worktrees, spans[1])})
+    connections = _connections.build(flow, tickets, queue, goals, stages, work=work, retained=retained, spans=spans)
     connections = _rc_phases.attach(connections, flow, releases, tickets)
     history = _connections.request_history(tickets, stages, releases.fresh_after)
     if clock := _rc_eta.forecast(releases, why, tickets, history):
