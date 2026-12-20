@@ -160,6 +160,15 @@ def _elapsed_words(candidate: Candidate) -> str:
 
 
 def _candidate_row(candidate: Candidate) -> GraphicRow:
+    """Name the next milestone on the card. Only quote an ETA when one is available."""
+    if candidate.stage == "tail running":
+        return GraphicRow(
+            label=clip(_v(candidate.version), VALUE),
+            value="Acceptance",
+            detail="Pending",
+            hint=clip("Published · awaiting acceptance", TEXT),
+            tone="neutral",
+        )
     eta = f"ETA {words(candidate.eta_minutes)}" if candidate.eta_minutes is not None else "no estimate"
     if candidate.eta_minutes is None and candidate.median_minutes is not None and candidate.next_stage == "published":
         eta = "past median"
@@ -194,8 +203,8 @@ def releases_widget(value: Releases) -> GraphicWidget | CardWidget:
         return problem_card(RELEASES, value.problem)
     same = value.published and value.published == value.accepted == value.live and not value.unproven
     status = (value.phase or "In flight") if value.active else "No release in flight"
-    if not value.active and value.candidates:
-        status = "Stable"
+    if not value.active and (value.candidates or value.accepted_rc):
+        status = "Stable" if value.published and "rc" not in value.published else "Published"
     rate = value.pace.removeprefix("Core · ") or (f"{value.rc_rate.count:g} RCs in 24 h" if value.rc_rate else "")
     caption = " · ".join(part for part in (status, rate) if part)
     if same:
@@ -213,8 +222,12 @@ def releases_widget(value: Releases) -> GraphicWidget | CardWidget:
     if current:
         elapsed = words(current.elapsed_minutes) if current.elapsed_minutes is not None else ""
         stage = current.stage if current.stage != value.phase else ""
+        if stage == "tail running":
+            stage = "Awaiting acceptance"
         eta = f"ETA {words(current.eta_minutes)}" if current.eta_minutes is not None else ""
         detail = " · ".join(part for part in (stage, elapsed, eta) if part)
+    elif value.accepted_rc and not value.active and not value.candidates and value.accepted_rc != value.published:
+        detail = f"Accepted · {_v(value.accepted_rc)}"
     else:
         detail = value.next if not value.candidates and value.next and not value.next.startswith("sm ") else ""
     return GraphicWidget(
@@ -550,22 +563,43 @@ def _next_merge(value: Queue) -> str | None:
     found = next((row for row in value.eta.items if row.key == item.key), None)
     if found is None or found.minutes is None:
         return None
-    after = " after the blocker clears" if value.eta.after_blockers else ""
-    return f"Next merge in about {_minutes(found.minutes)}{after}"
+    if value.freeze or value.eta.after_blockers or (value.main and value.main.state != "green"):
+        return None  # The release or CI blocker is already the next event.
+    return f"Next merge in about {_minutes(found.minutes)}"
+
+
+QUEUE_LINE = 29
+"""Keep a phone row readable. The queue page carries full titles and check details."""
 
 
 def _row(item: QueueItem) -> ListEntry:
-    """One pull request: `Core #1179 Title`, linked, with its status and reason beneath."""
+    """A linked PR with its immediate blocker. Never colour a diverged branch green."""
     badge, tone = _badge(item)
-    reason = plain_reason(GREEN_FOR.sub(r"\g<why>", item.reason)) if item.reason else ""
-    if badge == "waiting for CI" and (waited := WAITED.search(item.reason)):
-        reason = waited["age"]  # the failing or pending checks are on the page; the card says how long it waits
-    if reason.startswith("auto-merge not set: "):
-        reason = reason.removeprefix("auto-merge not set: ")
-    title = f" {clip(item.title, 36)}" if item.title else ""
+    reason = plain_reason(GREEN_FOR.sub(r"\g<why>", item.reason)).removeprefix("auto-merge not set: ")
+    if reason.startswith("main moved on"):
+        detail, tone = "Update branch from main", "warn"
+    elif reason == "waits until main is fixed" or "main's CI run" in reason:
+        detail, tone = "Waiting for main", "neutral"
+    elif "mergeStateStatus UNKNOWN" in item.reason:
+        detail, tone = "Checking merge status", "neutral"
+    elif reason.startswith("required checks not green:"):
+        detail, tone = "Checks not green yet", "neutral"
+    elif reason == "checks not settled" or badge == "waiting for CI":
+        waited = WAITED.search(item.reason)
+        detail = f"Waiting for CI · {waited['age']}" if waited else "Waiting for CI"
+    elif reason.startswith("failing checks:"):
+        detail, tone = "Fix failing checks", "bad"
+    elif reason and len(reason) <= QUEUE_LINE:
+        detail = reason
+    elif reason:
+        detail, tone = "See queue for details", "neutral"
+    else:
+        detail = "Auto-merge on" if badge == "armed" else "Auto-merge off"
+    label = _pr_label(item)
+    titled = f"{label} {item.title}".rstrip()
     return ListEntry(
-        text=clip(f"{_pr_label(item)}{title}", TEXT),
-        detail=clip(" · ".join(part for part in (badge, reason) if part), TEXT),
+        text=clip(titled if len(titled) <= QUEUE_LINE else label, TEXT),
+        detail=detail,
         tone=tone,
         effect=OpenUrl(url=item.url) if item.url.startswith("https://") else None,
     )
@@ -1247,8 +1281,9 @@ def aged[W: GraphicWidget | ListWidget | CardWidget](
                 update={"caption": clip(caption, TEXT), "tone": "warn", "detail": None, "rows": rows}
             )
         return widget.model_copy(update={"caption": clip(caption, TEXT), "tone": "warn"})
-    caption = f"{widget.caption} · {words}" if widget.caption else words
-    return widget.model_copy(update={"caption": clip(caption, TEXT)})
+    # Keep the snapshot age separate from "Last hour" and "today". The title has its own line.
+    label = widget.label if words == "just now" else f"{widget.label} · {words}"
+    return widget.model_copy(update={"label": clip(label, TEXT)})
 
 
 def aged_page(page: Page, now: datetime, stale_minutes: int) -> Page:
