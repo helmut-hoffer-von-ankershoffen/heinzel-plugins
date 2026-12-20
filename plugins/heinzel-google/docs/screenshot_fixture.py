@@ -287,6 +287,9 @@ def main():
         HZ_CAPABILITIES__CALENDAR="google",
         HZ_CAPABILITIES__MAIL="google",
     )
+    if sys.argv[1:2] == ["ui"]:
+        # The gallery shows a fictional workspace. Keep runner health out of its Today cards and footer.
+        os.environ["HZ_DISABLED_MODULES"] = "system.doctor"
     config = Config.load()
     records, errors = discover()
     if sys.argv[1:2] == ["showcase"]:

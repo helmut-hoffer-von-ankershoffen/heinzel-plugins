@@ -10,6 +10,7 @@
       "appearance": "light",
       "caption": "Slack settings for a fictional member and workspace, including how long a draft can wait for a decision.",
       "steps": [
+        {"action": "wait", "text": "Nothing needs you right now. Ask anything below."},
         {"action": "wait", "text": "Your Slack member ID"},
         {"action": "wait", "text": "Workspace ID"},
         {"action": "wait", "text": "Time to answer"}
@@ -22,6 +23,7 @@
       "appearance": "dark",
       "caption": "Heinzel offers to send notices and questions through Slack direct messages when the Slack chat capability is selected.",
       "steps": [
+        {"action": "wait", "text": "Nothing needs you right now. Ask anything below."},
         {
           "action": "wait",
           "text": "Through Slack, in your own direct messages. The app keeps showing everything."

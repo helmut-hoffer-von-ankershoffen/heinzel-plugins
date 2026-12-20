@@ -2,11 +2,11 @@
   "format": 2,
   "plugin": "heinzel-google",
   "core_version": "0.9.98",
-  "inputs_sha256": "26ff6f74b6c8816590360181f17fe57c0d5695a5f05e7e9857e40178c528482c",
+  "inputs_sha256": "a9a5affba495b15b862d9e52b2c2eb660d8546f9c7047d341252b819ccbdbdd7",
   "images": {
     "docs/assets/screenshots/google-connector.png": "f3ddfb93035f965a3ecec385ca029a52f9eaedfe86e4c5e8fde2bfb7f856db69",
-    "docs/assets/screenshots/google-calendar-week.png": "6a3ea3be315233272439ed7a9202642eff2bf547b9b97f2f205a5e9694c0fe15",
-    "docs/assets/screenshots/google-source-review.png": "03a2eeb77d8276211f15edfb45bb671463ab375381dcc4822c8cfe68e13bfe7d",
+    "docs/assets/screenshots/google-calendar-week.png": "1587f189761ad57fbdaf47c58ec5b7cbb6ae0fe4179e36459f2f7d23264090f5",
+    "docs/assets/screenshots/google-source-review.png": "4cfbe8e0fde6720a8884b8a09506b8e8db9fd43e7ab2ca5ca190c410ea4d2aef",
     "docs/assets/screenshots/launch-files-json.png": "cf4dfd7993cec3d369cae09c39b475c7eaea4e03f55c4bf7f43757682853c11b",
     "docs/assets/screenshots/launch-files-week.png": "676c9a7ae8ce4fee16454b3873377d2d3f4eb17d423639bd7f8ef5624d33caf4",
     "docs/assets/screenshots/launch-plan.png": "2933ffc09b64230177b816c3d11a711c78921f100c2baee42fe84ccfb0d03745",
@@ -14,9 +14,9 @@
     "docs/assets/screenshots/mail-content.png": "213a4112d8ef0227320c76132092b2ebca04e0afc3f569c5e3887318b5cc411d"
   },
   "transcripts": {
-    "google-connector.txt": "ddc7384583152f754786d0d95bbb2ca98b7e67ae0c96fe79732673e1343fd7d9",
-    "google-calendar-week.txt": "378e6798cce2691358cea2847dd9054f3584f72b715805490f1adad1d147b6b7",
-    "google-source-review.txt": "7a80fc9bf3620d904ad6309a30b9f5667b0e989de53c619c69308fa126c202cb",
+    "google-connector.txt": "e6e1cb1d08dbed2fc4508fc47c1b5d4f09cd478fe75e87c35584eb59602666c6",
+    "google-calendar-week.txt": "ca47425508892237200ce6ff7bcd4bff5fddcd2368351920515fea253a2e52a9",
+    "google-source-review.txt": "3197055a2daef3044fd72be4ba864f2ccc2a1e090a9f53674cc4062515c7b9b6",
     "launch-files-json.txt": "6b6fbbd15ae8ecf731b7889a66cce9a7baa9f5286af5718d7c4a0581ccfd0f7a",
     "launch-files-week.txt": "90c3bfdaf563c935ae80be3b4fcb708419b7aaaf47a58a4a1dc426319cf80749",
     "launch-plan.txt": "a7ded47e8432d800d520488f35d85f613b09609b4041a074ae8a13aaa7c37d91",

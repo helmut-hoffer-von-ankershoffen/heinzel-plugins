@@ -130,6 +130,8 @@ def run_gallery_ui(home: Path) -> None:
         try:
             # Core re-reads the profile when checking transport consent.
             os.environ.update(
+                # Incidental runner health would otherwise appear behind the settings panel.
+                HZ_DISABLED_MODULES="system.doctor",
                 HZ_FEATURES="connected_channels",
                 HZ_CAPABILITIES__CHAT="slack",
                 HZ_SLACK__OWNER=OWNER,

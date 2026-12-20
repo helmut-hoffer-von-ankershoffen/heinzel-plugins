@@ -9,7 +9,6 @@ Mira
 · EM
 Today
 Today
-1
 
 NEXT · IN 3 H
 
@@ -25,15 +24,12 @@ Mira Example / Priya Example — one-on-one
 
 11:00 – 11:30
 
-Doctor: 5 checks need attention
+Nothing needs you right now. Ask anything below.
 
-ai access, installation, system: gh…
-
-Open
 v0.9.98
 Updates are off here, off
 0
-System health, warning
+System health, off
 3h
 Background service not installed, off
 Google source review

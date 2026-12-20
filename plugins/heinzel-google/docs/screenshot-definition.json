@@ -17,7 +17,7 @@
       "steps": [
         {
           "action": "wait",
-          "text": "Doctor: 5 checks need attention"
+          "text": "Nothing needs you right now. Ask anything below."
         },
         {
           "action": "wait",
@@ -49,7 +49,7 @@
       "steps": [
         {
           "action": "wait",
-          "text": "Doctor: 5 checks need attention"
+          "text": "Nothing needs you right now. Ask anything below."
         },
         {
           "action": "click",
@@ -107,7 +107,7 @@
       "steps": [
         {
           "action": "wait",
-          "text": "Doctor: 5 checks need attention"
+          "text": "Nothing needs you right now. Ask anything below."
         },
         {
           "action": "wait",
