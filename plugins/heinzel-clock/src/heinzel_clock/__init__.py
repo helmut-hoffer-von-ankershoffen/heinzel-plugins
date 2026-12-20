@@ -269,6 +269,13 @@ def working(times: list[ZoneTime]) -> int:
     return sum(zone.working for zone in times)
 
 
+def _badge_options() -> dict[str, Any]:
+    """Describe the badge on SDKs that support a label."""
+    if "badge_label" in inspect.signature(Module.action).parameters:
+        return {"badge_label": "Time zones in working hours"}
+    return {}
+
+
 module.action(
     "team-clock",
     label="World clock",
@@ -276,6 +283,7 @@ module.action(
     effect=Navigate(path="/?panel=clock:world-clock"),
     source="clock",
     badge=working,
+    **_badge_options(),
 )
 
 

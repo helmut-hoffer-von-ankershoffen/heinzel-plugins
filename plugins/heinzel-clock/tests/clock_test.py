@@ -2,11 +2,11 @@ import inspect
 import tomllib
 
 import pytest
-from heinzel import LiveClock, Navigate
+from heinzel import LiveClock, Module, Navigate
 from heinzel.kernel import user_config_dir
 from pydantic import ValidationError
 
-from heinzel_clock import ClockSettings, Zone, ZoneTime, at_work, primary_zone, search, working
+from heinzel_clock import ClockSettings, Zone, ZoneTime, _badge_options, at_work, primary_zone, search, working
 
 pytestmark = pytest.mark.integration
 
@@ -240,10 +240,24 @@ def test_the_web_app_gets_the_clock_in_the_footer_not_the_sidebar_until_asked(hz
     assert config()["system"]["ui"]["contributions"] == {"clock:zones-ticker": {"sidebar": True}}
 
 
+@pytest.mark.parametrize("supports_label", [False, True])
+def test_the_clock_only_passes_a_badge_label_when_the_sdk_accepts_it(monkeypatch, supports_label):
+    def old_action():
+        return None
+
+    def new_action(*, badge_label=None):
+        return badge_label
+
+    monkeypatch.setattr(Module, "action", new_action if supports_label else old_action)
+    assert _badge_options() == ({"badge_label": "Time zones in working hours"} if supports_label else {})
+
+
 def test_the_header_action_opens_the_existing_world_clock_panel(hz):
     (action,) = hz("system", "ui", "actions", "--item", "clock:team-clock").json
     assert action["effect"] == {"kind": "navigate", "path": "/?panel=clock:world-clock"}
     assert isinstance(action["badge"], int)
+    if "badge_label" in inspect.signature(Module.action).parameters:
+        assert action["badge_label"] == "Time zones in working hours"
     (widget,) = hz("system", "ui", "widgets", "--item", "clock:at-work").json
     assert (widget["widget"]["kind"], widget["widget"]["label"]) == ("graphic", "Timezones")
 
