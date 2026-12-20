@@ -9,35 +9,54 @@ Mira
 · EM
 Today
 Today
-Doctor: 5 checks need attention
 
-ai.access ai access, system.doctor installation, system.prerequisite system: gh…
+Nothing needs you right now. Ask anything below.
 
-Open
-v0.9.58
-Updates, off
+v0.9.98
+Updates are off here, off
 0
-System health, warning
+System health, off
 3h
-Daemon not installed, off
+Background service not installed, off
 Calendar
-
-Turn on Calendar reminders in Notification settings first.
-
-Calendars (2)
+All 2 calendars
 Calendars
 Work (primary)
 Family
 
+Turn on Calendar reminders in Notification settings first.
+
 Now: nothing. Next: Launch readiness review in 3 h.
 
+NEXT · IN 3 H
+
+Launch readiness review
+
+Today 15:00 – 15:30 · 30 min
+
+Guests (2)
+You, Jonas Example
+
+THEN · 11:00 · TOMORROW 11:00
+
+Mira Example / Priya Example — one-on-one
+
+11:00 – 11:30
+
+Show
+
+Today
+Week
+This week
 TODAY · THU 22 OCT
+Set location
 12:00
 15:00
 15:30
 Launch readiness review
 in 3 h
 TOMORROW · FRI 23 OCT
+Set location
 11:00
 11:30
 Mira Example / Priya Example — one-on-one
