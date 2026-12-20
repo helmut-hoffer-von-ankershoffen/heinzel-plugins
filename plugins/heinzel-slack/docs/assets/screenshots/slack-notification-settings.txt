@@ -9,17 +9,15 @@ Mira
 · EM
 Today
 Today
-Doctor: 8 checks need attention
 
-ai.access ai access, system.credential backend, system.credential credential slack/app-token…
+Nothing needs you right now. Ask anything below.
 
-Open
-v0.9.58
-Updates, off
+v0.9.98
+Updates are off here, off
 0
-System health, warning
+System health, off
 ?
-Daemon not installed, off
+Background service not installed, off
 Audio
 Settings
 Filter settings
@@ -45,9 +43,9 @@ You
 
 This computer
 
+Background service
 Configuration files
 Credentials
-Daemon
 From Claude
 MCP
 System
@@ -98,7 +96,7 @@ Notify when an installed plugin reports something that needs attention.
 
 Calendar reminders
 
-Allow background calendar reads and reminders before meetings start and end; set up the worker in Calendar.
+Remind you before meetings start and end. The background service reads your calendar about every 30 seconds, also while the app is closed.
 
 Notification sound
 

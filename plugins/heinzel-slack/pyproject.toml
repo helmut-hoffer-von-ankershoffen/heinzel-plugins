@@ -77,11 +77,6 @@ surface = "ui"
 caption = "Heinzel offers to send notices and questions through Slack direct messages when the Slack chat capability is selected."
 
 [[tool.heinzel.catalog.screenshots]]
-path = "docs/assets/screenshots/slack-notice-delivered.png"
-surface = "cli"
-caption = "A fixture verifies one fictional Slack delivery through Core's confirmation API and checks refusal of unauthenticated and repeated attempts."
-
-[[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/slack-draft-cli.png"
 surface = "cli"
 caption = "Demo data: the fictional weekly-report draft and printed button labels, rendered in the terminal from Slack message blocks."

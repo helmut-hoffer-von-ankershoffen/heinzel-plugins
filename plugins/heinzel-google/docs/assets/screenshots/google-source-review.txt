@@ -9,17 +9,29 @@ Mira
 · EM
 Today
 Today
-Doctor: 5 checks need attention
 
-ai.access ai access, system.doctor installation, system.prerequisite system: gh…
+NEXT · IN 3 H
 
-Open
-v0.9.58
-Updates, off
+Launch readiness review
+
+Today 15:00 – 15:30 · 30 min
+
+2 guests
+
+THEN · 11:00 · TOMORROW 11:00
+
+Mira Example / Priya Example — one-on-one
+
+11:00 – 11:30
+
+Nothing needs you right now. Ask anything below.
+
+v0.9.98
+Updates are off here, off
 0
-System health, warning
+System health, off
 3h
-Daemon not installed, off
+Background service not installed, off
 Google source review
 
 Selected command: /demo-profile/state_dir/fictional-gws/gws
