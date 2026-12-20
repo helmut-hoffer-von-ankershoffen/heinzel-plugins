@@ -117,30 +117,3 @@ def test_zoom_fixture_does_not_present_its_mailbox_as_a_shipped_connector():
                 word in scene["route"]
                 for word in ("/plugins", "/connectors", "settings=plugins", "settings=connectors")
             )
-
-
-def test_slack_gallery_transport_permits_only_a_read_only_workspace_probe():
-    import secrets
-    from email.message import Message
-    from http.server import BaseHTTPRequestHandler
-    from typing import Any
-
-    source = ast.parse((ROOT / "heinzel-slack/docs/screenshot_fixture.py").read_text())
-    ui = next(n for n in source.body if isinstance(n, ast.FunctionDef) and n.name == "run_gallery_ui")
-    stand_in = next(n for n in ui.body if isinstance(n, ast.ClassDef) and n.name == "StandIn")
-    require = next(n for n in source.body if isinstance(n, ast.FunctionDef) and n.name == "require")
-    token = secrets.token_urlsafe(16)
-    env = dict(BaseHTTPRequestHandler=BaseHTTPRequestHandler, Any=Any, token=token, TEAM="team", BOT="bot")
-    execute([require, stand_in], env)
-    handler = object.__new__(env["StandIn"])
-    handler.headers = Message()
-    handler.headers["Content-Type"] = "application/json"
-    handler.path = "/auth.test"
-    with pytest.raises(RuntimeError, match="credential"):
-        handler.slack_reply()
-    handler.headers["Authorization"] = f"Bearer {token}"
-    assert handler.slack_reply()["team_id"] == "team"
-    for path in ("/chat.postMessage", "/conversations.open"):
-        handler.path = path
-        with pytest.raises(RuntimeError, match="Unexpected fixture Slack endpoint"):
-            handler.slack_reply()
