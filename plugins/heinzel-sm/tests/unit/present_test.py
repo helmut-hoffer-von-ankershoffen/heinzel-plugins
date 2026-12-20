@@ -44,9 +44,18 @@ def test_the_releases_card_shows_the_flight_the_next_step_and_three_versions(cli
     assert [(row.label, row.value) for row in card.rows] == [
         ("Published", "v1.4.2"),
         ("Accepted", "v1.4.1"),
-        ("Live", "v1.4.2"),
+        ("Last verified", "v1.4.2"),
     ]
     assert card.tone == "warn"
+
+
+def test_stored_health_proof_does_not_imply_a_current_observation(client):
+    value = releases(client)
+    assert (value.running, value.live) == (None, "1.4.2")
+    assert releases_widget(value).rows[-1].tone == "neutral"
+    page = releases_page(value).model_dump_json()
+    assert "Current version not reported" in page
+    assert "Running on the Mini" not in page
 
 
 def test_an_idle_release_shows_the_published_version():

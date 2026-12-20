@@ -158,14 +158,14 @@ def test_by_stage_is_empty_when_no_release_stages_are_read():
 def test_lead_time_is_merge_to_the_next_release_of_the_product():
     page = build()
     assert [s.name for s in tile(page, "lead").views[0].slides] == [
-        "Lead times",
+        "Targets",
         "Per release",
         "By stage",
         "By lane",
         "G1",
         "G2",
     ]
-    now = slide(page, "lead", "Lead times")
+    now = slide(page, "lead", "Targets")
     assert now.value == "RC 41 min, not met"  # the headline is the RC lead time (G1)
     assert [(m.label, m.target, m.stretch) for m in now.meters] == [
         ("RC", 30.0, 20.0),
@@ -174,9 +174,14 @@ def test_lead_time_is_merge_to_the_next_release_of_the_product():
     ]
     assert [m.value for m in now.meters] == [41.0, 6.0, 30.0]  # 30 min each: #55 to 1.4.4, sm #2 to 0.3.0
     assert [m.tone for m in now.meters] == ["bad", "ok", "ok"]
-    assert "met; target 1 h" in now.meters[2].text
-    assert "stretch 5 min" in now.meters[1].text
-    assert now.lines[1] == "2 merged pull requests in a release"
+    assert [row.text for row in now.meters] == [
+        "41 min · target 30 min",
+        "6 min · target 10 min",
+        "30 min · target 1 h",
+    ]
+    assert now.lines == []
+    assert "Plugin stretch target 5 min" in now.details
+    assert now.details[-1] == "2 merged pull requests in a release"
     assert [m.label for m in slide(page, "lead", "By lane").meters] == ["Core", "sm", "Plugins"]
     assert slide(page, "lead", "By stage").meters
 
@@ -295,6 +300,17 @@ def test_a_running_version_without_a_health_proof_is_not_called_live(recorded, w
     assert part.value.startswith(f"Core 1.4.9 running, {words};")
     assert part.tone == "warn"
     assert "1.4.9 live" not in page.model_dump_json() + control.model_dump_json()
+
+
+def test_last_health_check_without_a_current_probe_is_history():
+    source = Running("", "1.4.4")
+    page = _overview.build(source, SmSettings(), NOW)
+    assert page.verdict.sentence.startswith("Core 1.4.4 last verified 2 h ago.")
+    cell = page.delivery[0].live
+    assert (cell.heading, cell.detail, cell.tone) == ("Last verified", "2 h ago", "neutral")
+    part = next(p for p in _control.build(source, SmSettings(), NOW).parts if p.label == "Release")
+    assert part.value.startswith("Core last verified 1.4.4;")
+    assert part.tone == "neutral"
 
 
 def test_a_running_version_with_a_health_proof_is_live():

@@ -12,7 +12,7 @@ Runners
 Events
 Control
 
-▲ Attention Core 1.4.2 live for 20 min. Core 1.4.3, candidate CI releasing.
+▲ Attention Core 1.4.2 last verified 20 min ago. Core 1.4.3, candidate CI releasing.
 
 Merging is blocked: merge freeze is on.
 
@@ -66,9 +66,9 @@ Core
 Next release
 1.4.3, candidate CI
 2 PRs in flight
-Live
+Last verified
 1.4.2
-live for 20 min
+20 min ago
 queued
 #2041
 ready
@@ -126,7 +126,7 @@ Mini 20 %, Pro 16 %, Air off
 Due 15 Dec 15:30
 
 How this is counted
-Lead time Lead times
+Lead time Targets
 ⓘ
 ↗
 7 d
@@ -136,15 +136,12 @@ Lead time Lead times
 RC 41 min, not met
 
 RC
-41 min, not met; target 30 min, stretch 20 min
+41 min · target 30 min
 Plugin
-6 min, met; target 10 min, stretch 5 min
+6 min · target 10 min
 Release
-3 h 25 min, not met; target 1 h
-
-RC: request to a release signed for Mac and iOS TestFlight. Plugin: merge to the wheel on PyPI. Release: merge to the stable release.
-
-6 merged pull requests in a release
+3 h 25 min · target 1 h
+How this is counted
 
 last 6 releases
 

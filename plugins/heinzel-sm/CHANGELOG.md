@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2
+
+Release views distinguish the last successful health check from a current service reading.
+The CLI and MCP expose the running version separately when SM reports it.
+Lead-time charts keep their full width on phones, with targets above each bar.
+
 ## 0.6.1
 
 Today keeps the latest accepted candidate beside stable and labels the last hour of releases.
