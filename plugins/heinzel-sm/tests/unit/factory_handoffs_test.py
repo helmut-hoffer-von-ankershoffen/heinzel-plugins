@@ -54,6 +54,8 @@ def test_closed_assignments_and_open_prs_have_independent_history_and_receipts()
     assert first.read_at == ago(1)
     assert [(s.label, s.minutes, s.at) for s in first.samples] == [("abc02", 27, ago(55)), ("abc01", 12, ago(48))]
     assert [(s.bead, s.repo, s.pr) for s in first.samples] == [("abc02", "", None), ("abc01", "", None)]
+    assert [s.started_at for s in first.samples] == [ago(82), ago(60)]
+    assert [s.started_at for s in second.samples] == [ago(55), ago(48)]
     assert first.median_minutes == 19.5
     assert second.label == "Worktree assigned → PR opened"
     assert second.read_at == ago(2)
@@ -65,6 +67,7 @@ def test_closed_assignments_and_open_prs_have_independent_history_and_receipts()
     assert second.secondary.median_minutes == 9
     assert second.secondary.samples[0].at == ago(6)
     queued = second.secondary.samples[0]
+    assert queued.started_at == ago(15)
     assert (queued.bead, queued.repo, queued.pr) == ("", REPO, 7)
 
 

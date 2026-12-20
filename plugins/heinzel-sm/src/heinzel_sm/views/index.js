@@ -586,6 +586,18 @@ export default function createView(sdk) {
   const stageName = (key) => stagesAndAgents.find(([id]) => id === key)?.[1];
   const routeName = (edge) => stageName(edge.source) + " → " + stageName(edge.destination);
 
+  function SampleTime({start, end}) {
+    const stamp = h("time", {dateTime: end}, utcStamp(end));
+    if (!start) return stamp;
+    const precise = (at) => new Date(at).toISOString().slice(0, 19).replace("T", " ") + " UTC";
+    return h("details", {style: {...WRAP, fontVariantNumeric: "tabular-nums"}},
+      h("summary", {"aria-label": "Show start and finish for " + utcStamp(end),
+        style: {cursor: "pointer", minHeight: 44, paddingBlock: 12}}, stamp),
+      [["Start", start], ["Finish", end]].map(([label, at]) => h("div", {key: label,
+        style: {display: "flex", gap: "0 0.6rem", flexWrap: "wrap", justifyContent: "space-between"}},
+        label, h("time", {dateTime: at, style: {color: ink}}, precise(at)))));
+  }
+
   function SampleCaption({sample, flow, follow, destination, go}) {
     const {pr, repo, bead, label, at} = sample;
     const stage = pr && repo ? "prs" : bead ? "beads" : destination;
@@ -595,11 +607,12 @@ export default function createView(sdk) {
       (stage === "rcs" || stage === "releases") && item.id === label);
     const style = {...button, ...WRAP, textDecoration: "underline", fontWeight: 600, color: ink};
     const url = pr && repo && "https://github.com/" + repo + "/pull/" + pr;
-    return h("div", {style: WRAP}, matches.length === 1 ?
+    return h("div", {style: {...WRAP, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0 0.75rem"}},
+      matches.length === 1 ?
       h("button", {type: "button", "aria-label": "Inspect " + label, style, onClick: () => follow(stage, matches[0])}, label, " →") :
       url ? h("a", {href: url, style: {...style, display: "inline-flex", alignItems: "center"},
         onClick: (e) => { e.preventDefault(); go(url); }}, label, " ↗") : label,
-      " · ", h("time", {dateTime: at}, utcStamp(at)));
+      h(SampleTime, {start: sample.started_at, end: at}));
   }
 
   function Connection({edge, show, flow, follow}) {

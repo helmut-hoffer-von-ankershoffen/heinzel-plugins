@@ -2,7 +2,7 @@
   "format": 2,
   "plugin": "heinzel-sm",
   "core_version": "0.9.98",
-  "inputs_sha256": "96ac508cd3af71b5c81471b8b0530bf052e2ed5e1c159ffdaa0bf9a02f4ae020",
+  "inputs_sha256": "f420ae003233c46c3ffd2bdcec917b4fa88b3bd6ba61f1acba01b23d1fa793ec",
   "images": {
     "docs/assets/screenshots/overview-tab.png": "93581bb76c8461c9fcd6f8c5cdfc1a09ff9b8e997111be4dd586a6f7d7c38012",
     "docs/assets/screenshots/phone-overview-tab.png": "dba52fa80943656bf94889d34f28a0075cccae468bd744208ccd28367bb69d6e",
@@ -10,7 +10,7 @@
     "docs/assets/screenshots/today-sm.png": "bc9f1b03d77ed6103b6a40b1869d54c2ac794e2fde590b5a17667ba9d6650048",
     "docs/assets/screenshots/phone-today-sm.png": "19e0c673f9931ec1c67a31d71c314c3d94f15bcd1898ee4fc4d380c105945ff5",
     "docs/assets/screenshots/runners-tab.png": "be39d5f942b30158c7e0b0ae1cc6d43a517cfcda0c8d375bea34ebdc80948052",
-    "docs/assets/screenshots/phone-runners-tab.png": "d72ea48e2a7e0f17af34b88043fe17afc3b5e215fa00b7a6eda068724659e136",
+    "docs/assets/screenshots/phone-runners-tab.png": "8189561d0cb1a956867bf66008f122116c1c7f5ea2c88dfa67991d0627cdb23e",
     "docs/assets/screenshots/cli-queue.png": "b04849d8765653f9f3582fe33d66e24b0e0796bf269d6e2f451cccab1243b2b4"
   },
   "transcripts": {

@@ -46,7 +46,9 @@ def _queue_times(queue: Reading, state: str) -> dict[Key, datetime]:
 
 
 def measure(label: str, start: datetime, end: datetime) -> FactoryMeasurement:
-    return FactoryMeasurement(label=label, at=end, minutes=round((end - start).total_seconds() / MINUTE, 2))
+    return FactoryMeasurement(
+        label=label, started_at=start, at=end, minutes=round((end - start).total_seconds() / MINUTE, 2)
+    )
 
 
 def _merges(activity: Reading, queue: Reading) -> list[FactoryMeasurement]:

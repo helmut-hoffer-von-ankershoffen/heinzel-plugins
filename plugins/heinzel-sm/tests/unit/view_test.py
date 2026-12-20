@@ -218,7 +218,8 @@ page.connections = [
   {source:"beads", destination:"worktrees", label:"Wait", median_minutes:16480.03,
    samples:[{label:bead, bead, at, minutes:16480.03}]},
   {source:"worktrees", destination:"prs", label:"Open", samples:[
-    {label:"Core #41", repo, pr:41, at, minutes:60}, {label:"Core #42", repo, pr:42, at, minutes:92.4}]},
+    {label:"Core #41", repo, pr:41, at, minutes:60},
+    {label:"Core #42", repo, pr:42, started_at:"2026-12-19T08:27:36Z", at, minutes:92.4}]},
   {source:"prs", destination:"rcs", label:"Publish", samples:[{label:"1.0rc1", at, minutes:59.99}]},
 ];
 draw();
@@ -231,8 +232,12 @@ assert.ok(button("Worktrees · tree"));
 click(labelled("Inspect Worktrees → PRs"));
 const history = () => labelled("Open history");
 assert.match(history().props["aria-valuetext"], /1 h 32 min$/);
+const clock = () => find(node=>node.type==="summary" && node.props["aria-label"]?.includes("start and finish"));
+assert.ok(clock());
+assert.match(content(labelled("Open")), /2026-12-19 08:27:36 UTCFinish2026-12-19 10:00:00 UTC/);
 history().props.onKeyDown({key:"Home", preventDefault(){}});
 draw();
+assert.equal(clock(), undefined);
 assert.equal(find(node=>node.type==="a" && content(node).includes("Core #41")).props.href, "https://github.com/example/heinzel/pull/41");
 assert.equal(labelled("Inspect Core #42"), undefined);
 click(button("Latest"));
