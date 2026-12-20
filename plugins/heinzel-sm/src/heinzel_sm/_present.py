@@ -19,7 +19,7 @@ from heinzel import (
 
 from heinzel_sm import _forecast
 from heinzel_sm._control import HOST_PROBE_UNKNOWN, host_offline
-from heinzel_sm._facts import needs_work, proof_words, short_repo, words
+from heinzel_sm._facts import needs_work, proof_words, short_repo, time_of, words
 from heinzel_sm._models import (
     Activity,
     Candidate,
@@ -311,6 +311,34 @@ def _version_row(value: Releases, label: str, version: str | None, detail: str, 
 
 STAGE_TONES: dict[str, Tone] = {"success": "ok", "published": "ok", "merged": "ok", "failure": "bad"}
 SHARD = "shard "
+TESTFLIGHT_STAGE = "iOS (TestFlight)"
+IOS_PHASE = "ios "
+IOS_PHASE_LABELS = {
+    "lock wait": "Wait for iOS build lock",
+    "checkout": "Check out source",
+    "archive": "Archive iOS app",
+    "verify": "Verify iOS archive",
+    "upload": "Upload to TestFlight",
+    "wait for publish": "Wait for release publication",
+    "ASC listing": "Wait for build in App Store Connect",
+    "ASC processing": "App Store Connect processing",
+    "internal group": "Add build to internal TestFlight group",
+    "What to Test": "Set TestFlight What to Test",
+}
+TESTFLIGHT_RESULTS: dict[str, tuple[str, Tone]] = {
+    "clean": ("Completed", "ok"),
+    "success": ("Succeeded", "ok"),
+    "completed": ("Completed", "neutral"),
+    "running": ("In progress", "neutral"),
+    "in_progress": ("In progress", "neutral"),
+    "pending": ("Pending", "neutral"),
+    "queued": ("Queued", "neutral"),
+    "not-clean": ("Failed", "bad"),
+    "failure": ("Failed", "bad"),
+    "cancelled": ("Cancelled", "warn"),
+    "timed_out": ("Timed out", "bad"),
+    "skipped": ("Skipped", "neutral"),
+}
 
 
 def _stage_row(stage: Stage) -> PageRow:
@@ -320,10 +348,36 @@ def _stage_row(stage: Stage) -> PageRow:
     return PageRow(label=stage.name, value=result, detail=detail or None, tone=tone)
 
 
+def _testflight_stage_row(stage: Stage) -> PageRow:
+    """The iOS receipt supplies a result for the overall run and timing spans for its phases."""
+    phase = stage.name.startswith(IOS_PHASE)
+    name = stage.name.removeprefix(IOS_PHASE)
+    label = IOS_PHASE_LABELS.get(name, _name(name)) if phase else name
+    result, separator, qualifier = stage.result.strip().partition(", ")
+    value, tone = TESTFLIGHT_RESULTS.get(result.lower(), (result, "neutral"))
+    start, end = time_of(stage.start), time_of(stage.end)
+    if end is not None and (start is None or end >= start):
+        detail = _summary(f"Ended {when(stage.end)}", _took(stage.start, stage.end))
+        observed = "Finished"
+    elif start is not None:
+        detail = f"Started {when(stage.start)}"
+        observed = "Started"
+    else:
+        detail = None
+        observed = "No status reported"
+    if not value:
+        value = observed if phase else "No status reported"
+    return PageRow(label=label, value=value + separator + qualifier, detail=detail, tone=tone)
+
+
 def _stage_rows(stages: list[Stage]) -> list[PageRow]:
     """Each stage; the acceptance shards that passed are one line, so only a failing one takes room."""
     shards = [stage for stage in stages if stage.name.startswith(SHARD)]
-    rows = [_stage_row(stage) for stage in stages if not stage.name.startswith(SHARD)]
+    rows = [
+        _testflight_stage_row(stage) if stage.name == TESTFLIGHT_STAGE else _stage_row(stage)
+        for stage in stages
+        if not stage.name.startswith((SHARD, IOS_PHASE))
+    ]
     if shards:
         other = [stage for stage in shards if stage.result != "success"]
         passed = len(shards) - len(other)
@@ -483,6 +537,11 @@ def releases_page(value: Releases) -> Page:
                 empty=f"Not read: {value.unread}" if value.unread else None,
             )
         )
+        ios_phases = [_testflight_stage_row(stage) for stage in value.stages if stage.name.startswith(IOS_PHASE)]
+        if ios_phases:
+            sections.append(
+                PageSection(title=f"iOS and TestFlight timings for {_v(value.newest)}", preview=0, rows=ios_phases)
+            )
     history = [_tail_row(version, state) for version, state in value.recent]
     if history:
         sections.append(PageSection(title="Recent releases", preview=0, rows=history))

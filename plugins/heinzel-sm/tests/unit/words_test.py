@@ -72,6 +72,86 @@ def test_passed_shards_are_one_line_and_a_failed_one_is_named():
     assert rows[0].detail.endswith("took 36 min")
 
 
+def test_testflight_receipt_shows_one_milestone_and_collapsed_phase_timings():
+    start = "2026-01-15T09:00:00Z"
+    end = "2026-01-15T09:04:00Z"
+    stages = read_stages(
+        {
+            "stages": [
+                {"name": "iOS (TestFlight)", "result": "clean", "start": start, "end": end},
+                *[
+                    {"name": f"  ios {phase}", "result": "", "start": start, "end": end}
+                    for phase in (
+                        "lock wait",
+                        "checkout",
+                        "archive",
+                        "verify",
+                        "upload",
+                        "ASC listing",
+                        "ASC processing",
+                        "internal group",
+                        "What to Test",
+                    )
+                ],
+            ]
+        }
+    )
+    page = releases_page(Releases(stages=stages, newest="1.0.0"))
+    (milestone,) = next(section for section in page.sections if section.title == "Stages of v1.0.0").rows
+    assert (milestone.label, milestone.value, milestone.tone) == ("iOS (TestFlight)", "Completed", "ok")
+    timings = next(section for section in page.sections if section.title == "iOS and TestFlight timings for v1.0.0")
+    assert timings.preview == 0
+    assert [row.label for row in timings.rows] == [
+        "Wait for iOS build lock",
+        "Check out source",
+        "Archive iOS app",
+        "Verify iOS archive",
+        "Upload to TestFlight",
+        "Wait for build in App Store Connect",
+        "App Store Connect processing",
+        "Add build to internal TestFlight group",
+        "Set TestFlight What to Test",
+    ]
+    assert all(row.value == "Finished" and row.tone == "neutral" for row in timings.rows)
+    assert all(row.detail and row.detail.endswith("took 4 min") for row in timings.rows)
+
+
+@pytest.mark.parametrize(
+    ("result", "bounds", "value", "tone", "detail"),
+    [
+        ("", ("", ""), "No status reported", "neutral", ""),
+        ("pending", ("", ""), "Pending", "neutral", ""),
+        ("", ("2026-01-15T09:00:00Z", ""), "Started", "neutral", "Started"),
+        ("running", ("2026-01-15T09:00:00Z", ""), "In progress", "neutral", "Started"),
+        ("failure", ("2026-01-15T09:00:00Z", "2026-01-15T09:04:00Z"), "Failed", "bad", "Ended"),
+        ("", ("2026-01-15T09:00:00Z", "2026-01-15T08:59:00Z"), "Started", "neutral", "Started"),
+    ],
+)
+def test_testflight_phase_needs_evidence_for_an_outcome(result, bounds, value, tone, detail):
+    start, end = bounds
+    stages = [
+        Stage(name="iOS (TestFlight)", result="NOT-CLEAN"),
+        Stage(name="ios archive", result=result, start=start, end=end),
+    ]
+    page = releases_page(Releases(stages=stages, newest="1.0.0"))
+    (parent,) = next(section for section in page.sections if section.title.startswith("Stages")).rows
+    assert (parent.value, parent.tone) == ("Failed", "bad")
+    (phase,) = next(section for section in page.sections if section.title.startswith("iOS and TestFlight")).rows
+    assert (phase.value, phase.tone) == (value, tone)
+    if detail:
+        assert phase.detail
+        assert phase.detail.startswith(detail)
+    else:
+        assert phase.detail is None
+
+
+def test_testflight_without_a_receipt_has_no_timing_section():
+    page = releases_page(Releases(stages=[Stage(name="iOS (TestFlight)")], newest="1.0.0"))
+    (stage,) = next(section for section in page.sections if section.title.startswith("Stages")).rows
+    assert stage.value == "No status reported"
+    assert not any(section.title.startswith("iOS and TestFlight") for section in page.sections)
+
+
 @pytest.mark.parametrize(("age", "asked_at_once"), [(120, False), (RECALL_SECONDS + 60, True)])
 def test_a_new_process_shows_the_kept_answer_before_sm_answers(tmp_path, fake_sm, age, asked_at_once):
     settings = SmSettings(executable=str(fake_sm), snapshot_dir=str(tmp_path / "kept"))

@@ -20,7 +20,7 @@ Runners
 Events
 Control
 
-▲ Attention Core 1.4.2 last verified 20 min ago. Core 1.4.3, candidate CI releasing.
+▲ Attention Core stable 1.4.2 last verified 20 min ago. Releasing Core 1.4.3, candidate CI.
 
 ● Oldest sample under 1 min old
 
@@ -31,40 +31,45 @@ Agent factory
 Release candidates
 Goal 4/h
 3
-per hour
-24 hours
+last hour
+24 h trend
 Hour ending 15 Jan 10:05 UTC
 Stable releases
 1
-per hour
-24 hours
+last hour
+24 h trend
 Hour ending 15 Jan 10:05 UTC
 Open bugs
 Goal 0
 9
-unresolved
-14 days
+open
+14 d trend
 As of 2026-01-15
 Workflow
 Select an arrow for timings
-Beads
+Tickets
+open
 26
 →
 Worktrees
+assigned
 4
 →
 PRs
+open
 7
 →
-RCs · 24 h
+RCs
+24 h
 28
 →
-Releases · 24 h
+Releases
+24 h
 2
 Agents
-2 reported
+unverified
 Subagents
-2 reported
+unverified
 RCs
 Core RCs in flight and published in 24 h.
 ▸

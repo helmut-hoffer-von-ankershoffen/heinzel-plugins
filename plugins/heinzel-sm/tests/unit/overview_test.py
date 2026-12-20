@@ -305,11 +305,11 @@ def test_a_running_version_without_a_health_proof_is_not_called_live(recorded, w
 def test_last_health_check_without_a_current_probe_is_history():
     source = Running("", "1.4.4")
     page = _overview.build(source, SmSettings(), NOW)
-    assert page.verdict.sentence.startswith("Core 1.4.4 last verified 2 h ago.")
+    assert page.verdict.sentence.startswith("Core stable 1.4.4 last verified 2 h ago.")
     cell = page.delivery[0].live
     assert (cell.heading, cell.detail, cell.tone) == ("Last verified", "2 h ago", "neutral")
     part = next(p for p in _control.build(source, SmSettings(), NOW).parts if p.label == "Release")
-    assert part.value == "Core last verified 1.4.4"
+    assert part.value == "Core stable 1.4.4 last verified"
     assert part.tone == "neutral"
 
 

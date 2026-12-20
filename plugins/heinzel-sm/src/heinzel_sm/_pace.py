@@ -102,4 +102,4 @@ def headline(series: list[FactoryTrend]) -> str:
     count, releases = rc.values[-1], stable.values[-1]
     if count is None or releases is None:
         return "Core · last hour unverified"
-    return f"Core · Last hour · {count}/{rc.target} RCs · {releases} stable"
+    return f"Core · Last hour · {count} RC{'s' if count != 1 else ''} · {releases} stable"

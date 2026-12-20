@@ -223,10 +223,10 @@ page.connections = [
   {source:"prs", destination:"rcs", label:"Publish", samples:[{label:"1.0rc1", at, minutes:59.99}]},
 ];
 draw();
-click(labelled("Inspect Beads → Worktrees"));
+click(labelled("Inspect Tickets → Worktrees"));
 assert.equal(labelled("Wait history"), undefined);
-assert.match(content(labelled("Beads → Worktrees")), /11 d 10 h1 sample/);
-assert.doesNotMatch(content(labelled("Beads → Worktrees")), /median/);
+assert.match(content(labelled("Tickets → Worktrees")), /11 d 10 h1 sample/);
+assert.doesNotMatch(content(labelled("Tickets → Worktrees")), /median/);
 click(labelled("Inspect abc01"));
 assert.ok(button("Worktrees · tree"));
 click(labelled("Inspect Worktrees → PRs"));
@@ -244,7 +244,7 @@ click(button("Latest"));
 click(labelled("Inspect Core #42"));
 assert.equal(find(node=>node.props["aria-expanded"] && content(node).includes("#42 elsewhere"))?.type, undefined);
 click(button("Worktrees · tree"));
-assert.ok(button("Beads · abc01"));
+assert.ok(button("Tickets · abc01"));
 click(labelled("Inspect PRs → RCs"));
 assert.match(content(labelled("Publish")), /1 h1 sample/);
 click(labelled("Inspect 1.0rc1"));
@@ -361,12 +361,14 @@ const series = (label, minutes) => ({label, samples: [{label: "1.0.0rc2", at, mi
 page.connections = [{source:"prs", destination:"rcs", ...series("RC request", 30),
   intervals: [series("PR opened → tag", 20), series("Tag → GitHub", 6)]}];
 const repo = "example-org/heinzel";
-page.flow = {subagents: {count: 4, running: 2, items: []},
+page.flow = {agents: {count: 7, running: null, items: []}, subagents: {count: 4, running: 2, items: []},
   rcs: {count:1, items:[{id:"1.0.0rc2", target:"1.0.0rc2", repo, pr:42}]},
   releases: {count:1, items:[{id:"1.0.0", target:"1.0.0", previous_rc:"1.0.0rc2"}]},
   prs: {count:1, items:[{id:"#43", pr:43, repo, action:"Fix failing checks"}]}};
 draw();
 assert.ok(labelled("Subagents 2 running"));
+assert.ok(labelled("Agents unknown unverified"));
+assert.doesNotMatch(content(labelled("Agents unknown unverified")), /7|reported/);
 click(labelled("Inspect PRs → RCs"));
 labelled("Timing interval").props.onChange({target:{value:"Tag → GitHub"}});
 draw();

@@ -236,7 +236,7 @@ def build(  # noqa: PLR0913 - share the overview's independently aged reports
     assigned = sum(item.id in checked for item in flow.beads.items)
     tracked = flow.worktrees.count is not None and flow.beads.count is not None
     facts = (
-        [PageRow(label="Linked active work", value=f"{assigned} of {len(flow.beads.items)} listed beads")]
+        [PageRow(label="Linked active work", value=f"{assigned} of {len(flow.beads.items)} listed tickets")]
         if tracked
         else []
     )
@@ -269,7 +269,7 @@ def build(  # noqa: PLR0913 - share the overview's independently aged reports
             label="Bead created → worktree assigned",
             facts=facts,
             read_at=work.answer.read_at if work and work.usable else None,
-            note="Recorded worktree assignments, including closed beads."
+            note="Recorded worktree assignments, including closed tickets."
             if assignments
             else "No recorded assignment times."
             if work and work.usable
