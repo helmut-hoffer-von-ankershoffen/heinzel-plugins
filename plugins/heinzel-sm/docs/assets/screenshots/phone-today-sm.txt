@@ -17,7 +17,7 @@ Heinzel releases
 
 v1.4.3
 
-candidate CI · Last hour · 3/4 RCs · 1 stable
+candidate CI · Last hour · 3 RCs · 1 stable
 
 Published
 —

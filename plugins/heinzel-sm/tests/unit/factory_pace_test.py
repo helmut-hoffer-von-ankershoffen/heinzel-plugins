@@ -116,5 +116,5 @@ def test_conflicting_future_duplicate_is_order_independent(ages):
 def test_glance_labels_the_hour_and_target_and_never_guesses_zero():
     from heinzel_sm._pace import headline
 
-    assert headline(observed({"releases": []})) == "Core · Last hour · 0/4 RCs · 0 stable"
+    assert headline(observed({"releases": []})) == "Core · Last hour · 0 RCs · 0 stable"
     assert headline(observed({})) == "Core · last hour unverified"

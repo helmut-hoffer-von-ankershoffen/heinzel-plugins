@@ -170,7 +170,11 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane
     observed = running_version(releases.data)
     if version and not observed:
         prefix = f"published {published}, " if published and published != version else ""
-        live = f"Core {prefix}last verified {version}"
+        live = (
+            f"Core {prefix}last verified {version}"
+            if prefix
+            else f"{_overview.core_label(version)} {version} last verified"
+        )
     elif version and published and published != version:
         live = (
             f"Core published {published}, live {version}"

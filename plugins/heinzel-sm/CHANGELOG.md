@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.8
+
+The workflow separates open tickets and PRs, assigned worktrees and the last
+24 hours of delivery. Hourly charts distinguish each reading from its trend.
+Agents without live reports no longer look active. Release details group
+TestFlight steps and distinguish recorded finishes from verified success.
+
 ## 0.6.7
 
 Select a timing observation to inspect its bead, PR or release when the live

@@ -291,9 +291,7 @@ def render_factory(value: FactoryReport) -> Table:
         latest = trend.values[-1] if trend.values else None
         target = f" · goal {trend.target}" if trend.target is not None else ""
         table.add_row(trend.label, f"{latest if latest is not None else 'unknown'} {trend.unit}{target}")
-    for name in ("beads", "worktrees", "prs", "rcs", "releases", "agents", "subagents"):
-        stage = getattr(value.flow, name)
-        table.add_row(name, f"{stage.count if stage.count is not None else 'unknown'} · {stage.note}")
+    _factory_stages(value, table)
     if value.flow.beads.features is not None:
         table.add_row("Open features", f"{value.flow.beads.features} · {value.flow.beads.ready_command}")
     for item in value.flow.prs.items:
@@ -307,6 +305,24 @@ def render_factory(value: FactoryReport) -> Table:
         table.add_row(item.id + parent, " · ".join(filter(None, (item.state, item.title, item.bead, item.branch))))
     _factory_timings(value, table)
     return table
+
+
+def _factory_stages(value: FactoryReport, table: Table) -> None:
+    flow = value.flow
+    for label, stage in (
+        ("Open tickets", flow.beads),
+        ("Assigned worktrees", flow.worktrees),
+        ("Open PRs", flow.prs),
+        ("RCs · 24 h", flow.rcs),
+        ("Releases · 24 h", flow.releases),
+    ):
+        count = str(stage.count) if stage.count is not None else "unknown"
+        table.add_row(label, f"{count} · {stage.note}")
+    for label, worker in (("Agents", flow.agents), ("Subagents", flow.subagents)):
+        state = "unverified" if worker.count is not None else "no report"
+        if worker.running is not None:
+            state = f"{worker.running} running"
+        table.add_row(label, f"{state} · {worker.note}")
 
 
 def _factory_timings(value: FactoryReport, table: Table) -> None:

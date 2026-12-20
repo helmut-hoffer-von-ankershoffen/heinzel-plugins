@@ -67,7 +67,7 @@ def test_assignment_counts_distinct_listed_beads_without_claiming_assignment_tim
         }
     )
     assigned = connections(reading(), flow=flow)["worktrees"]
-    assert assigned.facts[0].value == "1 of 2 listed beads"
+    assert assigned.facts[0].value == "1 of 2 listed tickets"
     assert assigned.samples == []
     assert assigned.median_minutes is None
     assert connections(reading())["worktrees"].facts == []

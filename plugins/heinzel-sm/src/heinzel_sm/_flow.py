@@ -113,8 +113,12 @@ def _work(work: Reading, tickets: Reading) -> tuple[FactoryBacklog, FactoryStage
         tree = wire.safe(row.get("worktree")) or values["branch"]
         if tree:
             trees.append(FactoryItem(id=tree, **values))
-    note = "Open beads. Details cover building and review." if count is not None else "Tracker count unavailable."
-    scope = "Recorded assignments in building or review." if known else "Worktree assignments unavailable."
+    note = (
+        "Open tickets from the beads tracker. Details cover building and review."
+        if count is not None
+        else "Tracker count unavailable."
+    )
+    scope = "Worktree or branch assignments in building or review." if known else "Worktree assignments unavailable."
     return (
         FactoryBacklog(count=count, items=list(current.values())[:_LIMIT], note=note, features=features),
         _stage(trees, scope, known=known),

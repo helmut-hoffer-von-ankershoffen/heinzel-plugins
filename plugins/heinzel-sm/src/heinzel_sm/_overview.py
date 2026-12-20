@@ -107,6 +107,12 @@ def _recorded(releases: Reading) -> str:
     return str(dict_of(releases.data.get("state")).get("live") or releases.data.get("live") or "")
 
 
+def core_label(version: str) -> str:
+    """Identify the channel of historical evidence without implying a current installation."""
+    parsed = _flow_wire.version(version)
+    return "Core" if not parsed else "Core RC" if "rc" in parsed else "Core stable"
+
+
 def _live_note(releases: Reading, at: datetime | None, now: datetime) -> str:
     """Since when it is live, or that the version running now has no recorded health proof."""
     gap = proof_gap(releases.data)
@@ -166,7 +172,8 @@ def _verdict(releases: Reading, why: Reading, queue: Reading, main: Answer, now:
     details: list[str] = []
     tone: Tone = "ok"
     if version:
-        use = f"Core {version} {_live_note(releases, at, now)}."
+        name = core_label(version) if not running_version(releases.data) else "Core"
+        use = f"{name} {version} {_live_note(releases, at, now)}."
         if proof_gap(releases.data) is not None:
             tone = "warn"
         elif not running_version(releases.data):
@@ -192,7 +199,7 @@ def _verdict(releases: Reading, why: Reading, queue: Reading, main: Answer, now:
         clause = queue_words(queue)
         following = f"{clause}." if clause else ""
     else:
-        following = f"Core {headline} releasing."
+        following = f"Releasing Core {headline}."
     stats = dict_of(queue.data.get("stats")) if queue.usable else {}
     blockers = [str(item) for item in list_of(stats.get("blockers"))]
     if blockers:

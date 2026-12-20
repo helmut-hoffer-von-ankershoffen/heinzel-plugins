@@ -211,6 +211,18 @@ def test_work_projection_only_keeps_bounded_fields_and_factory_reads_once(monkey
     report = sm.factory(service)
     assert calls[_flow_wire.WORK] == calls["status", "--activity"] == 1
     assert report.connections[1].median_minutes == 28
+    flow = report.flow.model_copy(
+        update={
+            "agents": report.flow.agents.model_copy(update={"count": 7, "running": None}),
+            "subagents": report.flow.subagents.model_copy(update={"count": 4, "running": 0}),
+        }
+    )
+    table = sm.render_factory(report.model_copy(update={"flow": flow}))
+    rows = dict(zip(table.columns[0].cells, table.columns[1].cells, strict=True))
+    assert "Open tickets" in rows
+    assert rows["Assigned worktrees"].startswith("1 ·")
+    assert rows["Agents"].startswith("unverified ·")
+    assert rows["Subagents"].startswith("0 running ·")
     (pull,) = report.flow.prs.items
     (tree,) = report.flow.worktrees.items
     (bead,) = report.flow.beads.items

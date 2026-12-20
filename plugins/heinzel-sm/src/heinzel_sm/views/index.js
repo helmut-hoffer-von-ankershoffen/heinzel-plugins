@@ -496,7 +496,7 @@ export default function createView(sdk) {
   const small = {...MUTED, fontSize: "0.8rem", lineHeight: 1.4};
   const figures = {fontVariantNumeric: "tabular-nums", letterSpacing: "-0.03em", lineHeight: 1.1};
   const button = {cursor: "pointer", color: "inherit", background: "transparent", borderRadius: "0.625rem", minHeight: 44};
-  const stages = [["beads", "Beads"], ["worktrees", "Worktrees"], ["prs", "PRs"], ["rcs", "RCs"], ["releases", "Releases"]];
+  const stages = [["beads", "Tickets"], ["worktrees", "Worktrees"], ["prs", "PRs"], ["rcs", "RCs"], ["releases", "Releases"]];
   const workers = [["agents", "Agents"], ["subagents", "Subagents"]];
 
   function Trend({trend, controls, caption}) {
@@ -533,8 +533,8 @@ export default function createView(sdk) {
       h("div", {style: {display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap", marginBlock: "0.35rem"}},
         h("strong", {style: {...figures, fontSize: "1.65rem"}}, current == null ? "—" : duration ? minutes(current) : current),
         h("span", {style: small}, current == null ? "Unknown" : duration ? (i === values.length - 1 ? "latest" : "selected") :
-          trend.key === "bugs" ? "unresolved" : unit),
-        h("span", {style: {...small, marginLeft: "auto"}}, values.length, duration ? " samples" : trend.key === "bugs" ? " days" : " hours")),
+          trend.key === "bugs" ? "open" : i === values.length - 1 ? "last hour" : "that hour"),
+        h("span", {style: {...small, marginLeft: "auto"}}, duration ? values.length + " samples" : values.length + (trend.key === "bugs" ? " d trend" : " h trend"))),
       known ? h("div", {ref: slider, role: "slider", tabIndex: 0, "aria-label": label + " history", "aria-valuemin": 0,
         "aria-valuemax": values.length - 1, "aria-valuenow": i, "aria-valuetext": describe(i),
         onKeyDown: (event) => {
@@ -554,11 +554,11 @@ export default function createView(sdk) {
             borderRadius: "3px 3px 0 0", width: "76%", background: value == null ? "none" : color,
             borderLeft: value == null ? border : undefined, opacity: i === j ? 1 : value === 0 ? 0.35 : 0.7}})))) :
         h("p", {style: {...small, minHeight: 56, margin: 0}}, "No verified observations"),
-      h("div", {style: {...small, marginTop: 4, display: "grid", gridTemplateColumns: "minmax(0, 1fr) 3.25rem", alignItems: "center", gap: 4}},
+      h("div", {style: {...small, marginTop: 4, display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", gap: 4}},
         caption ? caption(i) : h("span", {style: WRAP}, trend.key === "bugs" ? "As of " : "Hour ending ", labels[i]),
         h("button", {type: "button", onClick: () => {
           setPoint(null); slider.current?.focus();
-        }, style: {...button, ...small, textDecoration: "underline", visibility: i < values.length - 1 ? "visible" : "hidden"}}, "Latest")));
+        }, style: {...button, ...small, textDecoration: "underline", display: i < values.length - 1 ? "inline" : "none"}}, "Latest")));
   }
 
   const stagesAndAgents = [...stages, ...workers];
@@ -694,8 +694,9 @@ export default function createView(sdk) {
       const endpoint = edge && (edge.source === name || edge.destination === name);
       const worker = workers.some(([key]) => key === name);
       const running = worker && data.running != null;
-      const total = running ? data.running : data.count;
-      const qualifier = worker && total != null ? running ? " running" : " reported" : "";
+      const total = worker ? data.running : data.count;
+      const qualifier = running ? " running" : worker ? data.count == null ? " no report" : " unverified" : "";
+      const scope = recent ? "24 h" : name === "worktrees" ? "assigned" : "open";
       const vertical = !worker && !stacked;
       const outline = current || peers || endpoint ? "1px solid " + accent : border;
       return h("button", {type: "button", key: name, "data-flow-stage": name, "aria-pressed": current, onClick: () => show(name), title: data.note,
@@ -706,9 +707,10 @@ export default function createView(sdk) {
           padding: condensed && vertical ? "0.4rem 0.35rem" : "0.4rem 0.6rem",
           boxShadow: current ? "inset 0 -3px " + accent : undefined, flex: 1}},
         h("span", {style: {...small, color: current ? "inherit" : small.color}}, label,
-          recent ? condensed ? h("span", {style: {display: "block"}}, "24 h") : " · 24 h" : null),
+          worker ? null : h("span", {style: {display: vertical ? "block" : "inline", whiteSpace: "nowrap"}},
+            vertical ? scope : " · " + scope)),
         h("span", {style: {...WRAP, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap"}},
-          h("span", {style: small}, h("strong", {style: {...figures, color: ink, fontSize: worker ? "1rem" : "1.2rem"}}, total ?? "—"), qualifier),
+          h("span", {style: small}, worker && !running ? qualifier.trim() : h("strong", {style: {...figures, color: ink, fontSize: worker ? "1rem" : "1.2rem"}}, total ?? "—"), worker && !running ? null : qualifier),
           peers ? h("span", {style: small}, peers, " linked") : null));
     };
     const connector = (key, index) => {

@@ -12,7 +12,7 @@ Runners
 Events
 Control
 
-▲ Attention Core 1.4.2 last verified 20 min ago. Core 1.4.3, candidate CI releasing.
+▲ Attention Core stable 1.4.2 last verified 20 min ago. Releasing Core 1.4.3, candidate CI.
 
 ● Oldest sample under 1 min old
 
@@ -26,18 +26,18 @@ Bugs 9
 Release candidates
 Goal 4/h
 3
-per hour
-24 hours
+last hour
+24 h trend
 Hour ending 15 Jan 10:05 UTC
 Workflow
 Select an arrow for timings
-Beads
+Tickets · open
 26
 ↓
-Worktrees
+Worktrees · assigned
 4
 ↓
-PRs
+PRs · open
 7
 ↓
 RCs · 24 h
@@ -46,9 +46,9 @@ RCs · 24 h
 Releases · 24 h
 2
 Agents
-2 reported
+unverified
 Subagents
-2 reported
+unverified
 RCs
 Core RCs in flight and published in 24 h.
 ▸
