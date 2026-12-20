@@ -4,10 +4,11 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from heinzel_sm import _flow_wire as wire
+from heinzel_sm import _link
 from heinzel_sm._facts import Reading, dict_of, int_of, list_of, short_repo, time_of
 from heinzel_sm._models import FactoryBacklog, FactoryFlow, FactoryItem, FactoryJob, FactoryStage, SmSettings
 from heinzel_sm._pace import observations
-from heinzel_sm._read import runner_gaps, tracker_unread
+from heinzel_sm._read import batch_pr, runner_gaps, tracker_unread
 from heinzel_sm._sm import SmClient
 
 _LIMIT = 60
@@ -116,8 +117,13 @@ def _prs(tickets: Reading, queue: Reading) -> FactoryStage:
         if not pr or not repo:
             known = False
             continue
-        values = wire.fields({**links.get((repo, pr), {}), **row, "pr": pr})
-        action, inspect = _action(row.get("why"), repo, pr)
+        entry = links.get((repo, pr), {})
+        values = wire.fields({**entry, **row, "pr": pr})
+        if batch := batch_pr(entry):
+            values["state"] = f"In batch #{batch}"
+            action, inspect = "", ""
+        else:
+            action, inspect = _action(row.get("why"), repo, pr)
         items.append(FactoryItem(id=f"#{pr}", action=action, inspect_command=inspect, **values))
     count = _sum(prs.get("open"))
     if count is None:
@@ -181,7 +187,13 @@ def _flight(
     if flight.get("version") != candidate:
         flight = {}
     pr = wire.number(flight.get("pull_request"))
-    match = [row for row in prs.items if pr and row.pr == pr and short_repo(row.repo) == "Core"]
+    publishers = {wire.fields(dict_of(row))["repo"] for row in list_of(tickets.data.get("releases"))}
+    core = {repo for repo in publishers if repo.endswith("/heinzel")}
+    match = [
+        row
+        for row in prs.items
+        if pr and row.pr == pr and short_repo(row.repo) == "Core" and (not core or core == {row.repo})
+    ]
     item = match[0] if len(match) == 1 else FactoryItem(id=candidate, pr=pr)
     running, jobs = _running(tickets, runners, candidate, prs)
     if running and (not pr or pr == running.pr):
@@ -208,9 +220,11 @@ def _versions(
     finals: dict[str, FactoryItem] = {}
     if flight:
         (rows if "rc" in flight.id else finals)[flight.id] = flight
+    published = _link.publications(tickets, goals)
     for version in history:
         group = rows if "rc" in version else finals
-        group.setdefault(version, FactoryItem(id=version, target=version, state="published"))
+        repo, pr = published.get(version, ("", None))
+        group.setdefault(version, FactoryItem(id=version, target=version, state="published", repo=repo, pr=pr))
     if goals and goals.usable:
         latest = dict_of(dict_of(goals.data.get("rc")).get("newest"))
         version = wire.version(latest.get("version"))
@@ -245,14 +259,14 @@ def build(  # noqa: PLR0913 - the overview reports and its read-only client
     routes = Reading("Agents", "sm work agents list", client.read(*wire.AGENTS), now, settings.stale_minutes)
     beads, worktrees, active = _work(work, tickets)
     agents, subagents = _agents(routes, active, now, tracked=worktrees.count is not None)
-    prs = _prs(tickets, queue)
+    prs = _link.branches(_prs(tickets, queue), runners, worktrees)
     rcs, finals = _versions(tickets, releases, goals, now, _flight(releases, why, prs, tickets, runners))
     return FactoryFlow(
-        beads=beads,
+        beads=_link.merged(beads, queue, prs),
         worktrees=worktrees,
         agents=agents,
         subagents=subagents,
-        prs=prs,
+        prs=_link.targets(prs, [*rcs.items, *finals.items]),
         rcs=rcs,
         releases=finals,
     )

@@ -14,11 +14,12 @@ Control
 
 ▲ Attention Core 1.4.2 last verified 20 min ago. Core 1.4.3, candidate CI releasing.
 
+● Oldest sample under 1 min old
+
 Merging is blocked: merge freeze is on.
 
-● All sources fresh, oldest under 1 min old
 Agent factory
-● 1 PR needs work →
+● 1 PR action →
 RCs/h 3
 Stable/h 1
 Bugs 9
@@ -28,20 +29,21 @@ Goal 4/h
 per hour
 24 hours
 Hour ending 15 Jan 10:05 UTC
-○
+Workflow
+Select an arrow for timings
 Beads
 26
-○
+↓
 Worktrees
 4
-○
+↓
 PRs
 7
-●
-RCs
+↓
+RCs · 24 h
 28
-○
-Releases
+↓
+Releases · 24 h
 2
 Agents
 2
@@ -59,380 +61,25 @@ published
 1.4.3rc26
 published
 Show all 28
-Delivery
-↗
-Core
-4 PRs open, 1 needs work, 15 merged in 7 d
-Next release
-1.4.3, candidate CI
-2 PRs in flight
-Last verified
-1.4.2
-20 min ago
-queued
-#2041
-ready
-#412 Show the forecast as a chart
-sm
-0 PRs open, 2 merged in 7 d
-Plugins
-1 PR open, 1 needs work, 4 merged in 7 d
-queued
-#87
-Throughput G3
-ⓘ
-↗
-7 d
-30 d
-90 d
-
-5.6 releases/day, 31 in 24 h
-
-Thu 15 Jan: 23 published (Core 23)
-
-39 published in 7 days
-
-5.6 releases/day, 31 in 24 h
-
-8 Jan
-15 Jan
-
-Thu 15 Jan: 23 published (Core 23)
-
-39 published in 7 days
-
-39 releases
-
-Core
-32
-sm
-4
-Plugins
-3
-
-39 published in 7 days
-
-VMs busy: 17 % of offered time, target 70 %, not met
-
-Wed 09:00
-Wed 20:00
-
-Wed 20:00: 2 % (4.8 of 240.0 VM-minutes in a job)
-
-Last hour 2 %, median of the last 5 hours 31 %
-
-Mini 20 %, Pro 16 %, Air off
-
-Due 15 Dec 15:30
-
-How this is counted
-Lead time Targets
-ⓘ
-↗
-7 d
-30 d
-90 d
-
-RC 41 min, not met
-
-RC
-41 min · target 30 min
-Plugin
-6 min · target 10 min
-Release
-3 h 25 min · target 1 h
-How this is counted
-
-last 6 releases
-
-Core v1.4.0
-Core v1.4.3rc24
-
-Core v1.4.3rc24: 42 min from merge to publish
-
-Median minutes from merge to publish, one bar per release.
-
-4 releases read
-
-candidate CI
-28 min
-merge
-1 min
-tag and release
-3 min
-PyPI
-2 min
-acceptance
-11 min
-
-Median per stage of 1.4.2, 1.4.3rc26, 1.4.3rc27, 1.4.3rc28.
-
-median per product
-
-Core
-2 h 20 min
-sm
-4 h
-Plugins
-not measured
-
-met: 41 min, median of 5 28 min
-
-Latest
-41 min
-Median of 5
-28 min
-Median of 10
-28 min
-Target
-at most 30 min
-Stretch
-at most 20 min
-
-v1.4.1: 25 min, 06-08T09:00 to 06-08T09:25 (waiting for TestFlight)
-
-Due 15 Dec 15:30
-
-How this is counted
-
-met: 6 min, median of 5 6 min
-
-Latest
-6 min
-Median of 5
-6 min
-Median of 10
-6 min
-Target
-at most 10 min
-Stretch
-at most 5 min
-
-heinzel-demo 0.2.0 (#9): 6 min, 06-10T08:00 to 06-10T08:06
-
-Due 15 Dec 15:30
-
-How this is counted
-Quality Bugs
-ⓘ
-↗
-7 d
-30 d
-90 d
-
-9 bugs not closed
-
-P0
-1
-P1
-2
-P2
-4
-P3
-2
-Releases accepted
-2 of 3
-
-Open 6, in progress 3, from the beads tracker.
-
-Bars: the bugs not closed now, by priority; the same in every range. In the last 7 d: 8 bugs opened, 3 closed.
-
-9 bugs not closed, +0 in 7 days
-
-01-09
-01-15
-
-Thu 15 Jan: P0 1, P1 2, P2 4, P3 2 (9 not closed)
-
-■ P0
-■ P1
-■ P2
-■ P3
-
-Bugs not closed at the end of each day, by priority, P0 at the bottom. rebuilt from the tracker's created and closed times
-
-2 of 3 releases accepted
-
-1.4.1: accepted
-
-The last 4 Core releases, oldest first.
-
-45 closed in 14 days
-
-01-02
-01-15
-
-Thu 15 Jan: 5 tickets closed
-
-Acceleration request to RC published (median of last 10)
-ⓘ
-↗
-
-55 min
-
-Now
-55 min
-7 days
-55 min
-Target
-20 min
-
-Trend: flat
-
-Median per stage: CI 38 min, wait for merge 1 min, merge to published 8 min
-
-How this is counted
-
-33 min
-
-Now
-33 min
-7 days
-56 min
-Target
-15 min
-
-Trend: better
-
-How this is counted
-
-4 min
-
-Now
-4 min
-7 days
-6 min
-Target
-2 min
-
-Trend: better
-
-How this is counted
-
-1.0 runs
-
-Now
-1.0 runs
-7 days
-1.0 runs
-Target
-1.3 runs
-
-Trend: flat
-
-How this is counted
-
-31.0 per day
-
-Now
-31.0 per day
-7 days
-21.7 per day
-Target
-30.0 per day
-
-Trend: better
-
-How this is counted
-
-5.0 per day
-
-Now
-5.0 per day
-7 days
-2.4 per day
-Target
-8.0 per day
-
-Trend: better
-
-How this is counted
-Next
+Upcoming
 ETA	What
 
 ≈ 11:19
 in 15 min
 	Core release · 1.4.3, candidate CI
 A release takes about 32 min from its start.
-
-
-—
-no ETA
-	Core #2041 · merge
-Held: merge freeze is on.
-
-
-—
-no ETA
-	Plugins #87 · merge
-Held: merge freeze is on.
-Events
+Delivery by product
+Recent events
 ↗
-Thu 11:00 AM
+Jan 15 10:00 UTC
 ●
 Core v1.4.3rc28 released
-Thu 10:47 AM
+Jan 15 09:47 UTC
 ●
 Core v1.4.3rc27 released
-Thu 10:45 AM
+Jan 15 09:45 UTC
 ●
 Core 1.4.2 live
-Thu 10:34 AM
-●
-Core v1.4.3rc26 released
-Thu 10:14 AM
-■
-End-to-end web-1 failed on build-mac
-Thu 10:00 AM
-●
-Core v1.4.3rc25 released
-Thu 09:47 AM
-●
-Core v1.4.3rc24 released
-Thu 09:05 AM
-●
-Merged Core #411: Show tides in the calendar
-Runners
-ⓘ
-↗
-
-28 cores: 12 in a job, 0 in idle VMs, 6 held, 0 free to start a VM, 10 kept by the Macs.
-
-mini
-▲ gated
-CI · release
-▲ image hz-golden-v6, behind hz-golden-v7
-memory: 6 GB free, needs 12
-cores
-VM 1
-VM 2
-host
-memory
-7 GB
-7 GB
-10 GB
-0 GB of 24 GB reserved by VMs
-pro
-● busy
-CI · release
-image hz-golden-v7
-cores
-VM 1
-VM 2
-host
-memory
-7 GB
-7 GB
-34 GB
-14 GB of 48 GB reserved by VMs
-air
-■ offline
-CI
-Supervisor down
-cores
-size not reported
-memory
-size not reported
 v0.9.98
 Updates are off here, off
 0

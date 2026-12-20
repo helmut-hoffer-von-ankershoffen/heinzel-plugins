@@ -18,6 +18,30 @@ ROUTE = "/plugins/sm/releases"
 COMMAND = "hz sm releases"
 
 
+def _deliver_new(
+    proofs: dict[str, datetime], seen: set[str], cutoff: datetime, notifications: Notifications
+) -> tuple[int, bool]:
+    """Keep acknowledged versions quiet while a failed delivery can retry at the previous cutoff."""
+    acknowledged = 0
+    complete = True
+    for version, at in proofs.items():
+        if version in seen or at <= cutoff:
+            seen.add(version)
+        elif notifications.emit_once(
+            NoticeKind.PLUGIN,
+            f"Core {version} passed its live check",
+            f"Verified {at:%d %b %Y at %H:%M UTC}.",
+            route=ROUTE,
+            command=COMMAND,
+            key=f"sm:core-live:{version}",
+        ):
+            seen.add(version)
+            acknowledged += 1
+        else:
+            complete = False
+    return acknowledged, complete
+
+
 def poll(
     settings: SmSettings, client: SmClient, notifications: Notifications | None, *, now: datetime | None = None
 ) -> int:
@@ -50,33 +74,42 @@ def poll(
             source = [settings.snapshot_host, settings.read_from, settings.executable]
             last_poll = time_of(previous.get("polled"))
             cutoff = time_of(previous.get("cutoff"))
+            proofs: dict[str, datetime] = {}
+            for row, at in live_rows(release_rows(reading)):
+                if at <= answer.read_at and len(row.version) <= VERSION_LENGTH and VERSION.fullmatch(row.version):
+                    proofs.setdefault(row.version, at)
+            seen_before = previous.get("versions")
             acknowledged = 0
             if (
                 previous.get("source") == source
+                and isinstance(seen_before, list)
                 and last_poll is not None
                 and cutoff is not None
                 and timedelta(0) <= observed - last_poll <= POLL_GAP
             ):
-                for row, at in live_rows(release_rows(reading)):
-                    if (
-                        cutoff < at <= answer.read_at
-                        and len(row.version) <= VERSION_LENGTH
-                        and VERSION.fullmatch(row.version)
-                    ):
-                        acknowledged += notifications.emit_once(
-                            NoticeKind.PLUGIN,
-                            f"Core {row.version} is live",
-                            "Steuermaschine recorded a successful live check.",
-                            route=ROUTE,
-                            command=COMMAND,
-                            key=f"sm:core-live:{row.version}:{at.isoformat()}",
-                        )
-                cutoff = max(cutoff, answer.read_at)
+                seen = {
+                    v
+                    for v in cast("list[object]", seen_before)
+                    if isinstance(v, str) and len(v) <= VERSION_LENGTH and VERSION.fullmatch(v)
+                }
+                acknowledged, complete = _deliver_new(proofs, seen, cutoff, notifications)
+                if complete:
+                    cutoff = max(cutoff, answer.read_at)
             else:
+                # A first read, an upgrade from timestamp-based notice keys or a gap starts quietly.
+                seen = set(proofs)
                 cutoff = observed
             state.seek(0)
             state.truncate()
-            json.dump({"source": source, "polled": observed.isoformat(), "cutoff": cutoff.isoformat()}, state)
+            json.dump(
+                {
+                    "source": source,
+                    "polled": observed.isoformat(),
+                    "cutoff": cutoff.isoformat(),
+                    "versions": sorted(seen),
+                },
+                state,
+            )
             return acknowledged
     except OSError:
         return 0

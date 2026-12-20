@@ -34,7 +34,7 @@ Waiting for main
 Plugins #87
 Waiting for CI
 5 merged in 24 h · median 48 min
-CI runners
+Registered runners
 
 2 of 3 online
 
