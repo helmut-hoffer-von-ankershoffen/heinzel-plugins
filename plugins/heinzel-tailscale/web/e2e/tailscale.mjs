@@ -3,34 +3,15 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+import { openSharing } from "./sharing-panel.mjs";
 import { coreAtLeast } from "./core-version.mjs";
 
 const ORIGIN = "https://workstation.tail-example.ts.net";
 
-async function openSharing(page) {
-  const trigger = page.locator('[data-footer-content="tailscale:sharing"] button').first();
-  const more = page.getByRole("button", { name: "More status items", exact: true });
-  const popup = page.getByRole("region", { name: "More status items", exact: true });
-  // Footer widths are measured after fonts and viewport changes settle. Wait for that pass before deciding
-  // whether the control is inline or in More, then wait for the portal to move the same live control there.
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  });
-  if (!(await trigger.isVisible()) && !(await popup.isVisible())) {
-    await more.click();
-    await trigger.waitFor({ state: "visible" });
-  }
-  await trigger.click();
-  const panel = page.getByRole("region", { name: "Tailscale", exact: true });
-  await panel.waitFor();
-  return panel;
-}
-
 async function loaded(page) {
   await page.locator("#splash").waitFor({ state: "hidden" });
   await page.waitForFunction(() => !document.querySelector("#root")?.hasAttribute("inert"));
-  await page.locator('[data-footer-part="tailscale:sharing"]').waitFor();
+  await page.locator('[data-footer-part="tailscale:sharing"]').waitFor({ state: "attached" });
 }
 
 async function sharingStatus(page) {

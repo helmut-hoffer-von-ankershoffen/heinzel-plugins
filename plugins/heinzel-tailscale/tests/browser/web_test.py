@@ -65,7 +65,7 @@ def fixture_url(server: subprocess.Popen[str], lifecycle: Path) -> str:
 
 
 def test_failure_observability_contract():
-    """The launch adapter preserves native arguments, errors and diagnostic privacy."""
+    """The driver preserves native errors and can reach a control relocated during pointer actionability."""
     subprocess.run(
         [
             "uv",
@@ -79,6 +79,7 @@ def test_failure_observability_contract():
             str(REPO / "tests/browser/diagnostics.test.mjs"),
             str(REPO / "tests/browser/diagnostic-adapter.test.mjs"),
             str(REPO / "tests/browser/core-version.test.mjs"),
+            str(REPO / "web/e2e/sharing-panel.test.mjs"),
         ],
         cwd=REPO,
         check=True,
