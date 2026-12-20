@@ -602,9 +602,15 @@ export default function createView(sdk) {
 
   // A short trace follows a selected connection, a verified association or a changed reading.
   // Never run a constant animation that could imply progress while a queue is stalled.
-  function FlowBar({flow, selected, active, show, compact, connections, edge, inspect}) {
+  function FlowBar({flow, selected, active, show, width, connections, edge, inspect}) {
     const root = React.useRef(null);
     const previous = React.useRef({});
+    const stacked = width < 500;
+    const condensed = !stacked && width < 695;
+    // At center-pane widths, give the longer stage names more room while keeping the arrow targets at 44px.
+    const columns = stacked ? "44px minmax(0, 1fr)" : condensed
+      ? "minmax(0, 1fr) 44px minmax(0, 1.25fr) 44px minmax(0, 0.8fr) 44px minmax(0, 0.85fr) 44px minmax(0, 1.1fr)"
+      : "repeat(4, minmax(0, 1fr) 44px) minmax(0, 1fr)";
     const linked = (key) => active && key !== selected ? (flow[key]?.items || []).filter((item) => related(active, item)).length : 0;
     const focus = edge ? edge.source + ":" + edge.destination : active ? keyOf(active) : selected;
     React.useEffect(() => {
@@ -619,30 +625,32 @@ export default function createView(sdk) {
         const chosen = key && (edge ? edge.source === key || edge.destination === key : linked(key) || selected === key);
         if (!change && (prior.focus === focus || (!chosen && !(link && link === edge?.source)))) continue;
         const delay = change ? 0 : link ? 140 : key === edge?.destination || linked(key) ? 290 : 0;
-        const frames = link ? [{transform: "translate" + (compact ? "Y" : "X") + "(-6px)", opacity: 0.4},
-          {transform: "translate" + (compact ? "Y" : "X") + "(5px)"}, {transform: "none", opacity: 1}] :
+        const frames = link ? [{transform: "translate" + (stacked ? "Y" : "X") + "(-6px)", opacity: 0.4},
+          {transform: "translate" + (stacked ? "Y" : "X") + "(5px)"}, {transform: "none", opacity: 1}] :
           [{transform: "scale(1)"}, {transform: "scale(1.035)", backgroundColor: "var(--color-muted)"}, {transform: "scale(1)"}];
         if (node.animate) animations.push(node.animate(frames, {duration: 420, delay, easing: "ease-out"}));
       }
       return () => animations.forEach((animation) => animation.cancel());
-    }, [focus, flow, compact]);
+    }, [focus, flow, stacked]);
     const pill = ([name, label]) => {
       const current = !edge && name === selected;
-      const window = name === "rcs" || name === "releases" ? " · 24 h" : "";
+      const recent = name === "rcs" || name === "releases";
       const data = flow[name] || {};
       const peers = linked(name);
       const endpoint = edge && (edge.source === name || edge.destination === name);
       const worker = workers.some(([key]) => key === name);
-      const vertical = !worker && !compact;
+      const vertical = !worker && !stacked;
       const outline = current || peers || endpoint ? "1px solid " + accent : border;
       return h("button", {type: "button", key: name, "data-flow-stage": name, "aria-pressed": current, onClick: () => show(name), title: data.note,
-        "aria-label": label + " " + (data.count ?? "unknown") + (peers ? ", " + peers + " linked" : ""),
+        "aria-label": label + " " + (data.count ?? "unknown") + (recent ? ", 24-hour view" : "") + (peers ? ", " + peers + " linked" : ""),
         style: {...button, ...WRAP, textAlign: "left", display: "flex", flexFlow: vertical ? "column" : "row", gap: 5,
           alignItems: vertical ? "start" : "center", justifyContent: "space-between", border: outline,
-          color: ink, background: current ? "var(--color-muted)" : "var(--color-card)", padding: "0.4rem 0.6rem",
+          color: ink, background: current ? "var(--color-muted)" : "var(--color-card)",
+          padding: condensed && vertical ? "0.4rem 0.35rem" : "0.4rem 0.6rem",
           boxShadow: current ? "inset 0 -3px " + accent : undefined, flex: 1}},
-        h("span", {style: {...small, color: current ? "inherit" : small.color}}, label, window),
-        h("span", {style: {display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap"}},
+        h("span", {style: {...small, color: current ? "inherit" : small.color}}, label,
+          recent ? condensed ? h("span", {style: {display: "block"}}, "24 h") : " · 24 h" : null),
+        h("span", {style: {...WRAP, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap"}},
           h("strong", {style: {...figures, fontSize: worker ? "1rem" : "1.2rem"}}, data.count ?? "—"),
           peers ? h("span", {style: small}, peers, " linked") : null));
     };
@@ -656,16 +664,17 @@ export default function createView(sdk) {
         "aria-pressed": pressed, "aria-label": "Inspect " + routeName(hop), title: tooltip,
         style: {...button, padding: 0, display: "grid", placeItems: "center", fontSize: "1.125rem", fontWeight: 600,
           color: pressed ? ink : small.color, background: pressed ? "var(--color-muted)" : "transparent",
-          ...(compact ? {gridRow: index + 1 + " / span 2", gridColumn: 1, alignSelf: "center"} : {alignSelf: "center"})}},
+          alignSelf: "center", gridColumn: stacked ? 1 : 2 * index + 2,
+          gridRow: stacked ? index + 1 + " / span 2" : 1}},
         h("span", {"data-flow-link": key, "aria-hidden": true, style: {display: "grid", placeItems: "center",
           width: 30, height: 30, borderRadius: "50%", border: pressed ? "1px solid currentColor" : border,
-          color: pressed ? accent : "inherit", background: "var(--color-card)"}}, compact ? "↓" : "→"));
+          color: pressed ? accent : "inherit", background: "var(--color-card)"}}, stacked ? "↓" : "→"));
     };
     return h("div", {ref: root, role: "group", "aria-label": "Delivery flow", style: {display: "grid", gap: 6, minWidth: 0}},
-      h("div", {style: {display: "grid", gridTemplateColumns: compact ? "44px minmax(0, 1fr)" :
-        "repeat(4, minmax(0, 1fr) 44px) minmax(0, 1fr)", gap: compact ? 4 : 0}},
+      h("div", {style: {display: "grid", gridTemplateColumns: columns, gap: stacked ? 4 : 0}},
         stages.flatMap((entry, index) => [
-          h("div", {key: entry[0], style: {display: "flex", minWidth: 0, ...(compact ? {gridColumn: 2, gridRow: index + 1} : {})}}, pill(entry)),
+          h("div", {key: entry[0], style: {display: "flex", minWidth: 0,
+            gridColumn: stacked ? 2 : 2 * index + 1, gridRow: stacked ? index + 1 : 1}}, pill(entry)),
           index < stages.length - 1 ? connector(entry[0], index) : null])),
       h("div", {style: {display: "flex", gap: 6}}, workers.map(pill)));
   }
@@ -724,7 +733,7 @@ export default function createView(sdk) {
       h("div", {style: {...small, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6}},
         h("strong", {style: {color: ink}}, "Workflow"),
         h("span", null, "Select an arrow for timings")),
-      h(FlowBar, {flow, selected, active: edge ? null : active, show, connections, edge, inspect, compact: width < 695}),
+      h(FlowBar, {flow, selected, active: edge ? null : active, show, connections, edge, inspect, width}),
       edge ? h(Connection, {edge, key: edge.source, show}) : h(React.Fragment, null,
       h("div", {style: {display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap"}},
         h("div", {style: {...WRAP, flex: "1 1 11rem"}}, h("strong", null, all.find(([key]) => key === selected)[1]),
@@ -754,6 +763,7 @@ export default function createView(sdk) {
           picked ? h("div", {style: {...small, padding: "0 0 0.625rem 1.25rem", display: "flex", gap: 6, flexWrap: "wrap"}},
             item.queued_at || timing ? h("div", {style: {width: "100%"}},
               [item.queued_at && "Queued " + utcStamp(item.queued_at), timing].filter(Boolean).join(" · ")) : null,
+            item.timing_detail ? h("div", {style: {...small, width: "100%"}}, item.timing_detail) : null,
             item.merged_prs?.length ? h("div", {style: {width: "100%", ...WRAP}}, "Merged · ", item.merged_prs.map((pr) => {
               const [repo, number] = pr.split("#");
               const url = "https://github.com/" + repo + "/pull/" + number;
