@@ -169,7 +169,7 @@ def test_age_in_words(minutes, words):
 def test_cards_show_their_age_and_turn_stale_after_the_limit():
     card = GraphicWidget(label="Heinzel releases", value="1.4.3", caption="candidate CI", tone="ok")
     fresh = aged(card, NOW - timedelta(minutes=2), NOW, 5)
-    assert (fresh.label, fresh.caption, fresh.tone) == ("Heinzel releases · 2 min ago", "candidate CI", "ok")
+    assert (fresh.label, fresh.caption, fresh.tone) == ("Heinzel releases · 2m ago", "candidate CI", "ok")
     assert aged(card, NOW, NOW, 5).label == card.label
     stale = aged(card, NOW - timedelta(minutes=12), NOW, 5)
     assert (stale.caption, stale.tone) == ("Stale, from 12 min ago · candidate CI", "warn")

@@ -181,6 +181,7 @@ def releases(client: SmClient) -> Releases:
         published=published,
         accepted=accepted,
         live=live,
+        running=running_version(release.data) or None,
         unproven=unproven,
         unread=unread,
     )

@@ -99,6 +99,9 @@ def _live_note(releases: Reading, at: datetime | None, now: datetime) -> str:
     gap = proof_gap(releases.data)
     if gap is not None:
         return f"running, {proof_words(gap)}"
+    if not running_version(releases.data):
+        when = f" {words((now - at).total_seconds() / MINUTE)} ago" if at and at <= now else ""
+        return f"last verified{when}"
     return f"live {_since(at, now)}".strip()
 
 
@@ -154,9 +157,11 @@ def _verdict(releases: Reading, why: Reading, queue: Reading, main: Answer, now:
     details: list[str] = []
     tone: Tone = "ok"
     if version:
-        use = f"Core {version} live {_since(at, now)}.".replace("live .", "live.")
+        use = f"Core {version} {_live_note(releases, at, now)}."
         if proof_gap(releases.data) is not None:
-            use, tone = f"Core {version} {_live_note(releases, at, now)}.", "warn"
+            tone = "warn"
+        elif not running_version(releases.data):
+            tone = "neutral"
     elif releases.usable:
         published = _published(releases)
         use = f"{f'Core {published} is released; ' if published else ''}{NOT_RECORDED}."
@@ -265,11 +270,13 @@ def _delivery(releases: Reading, why: Reading, queue: Reading, activity: Reading
     version, at = core_live(releases)
     if version:
         unproven = proof_gap(releases.data) is not None
+        observed = running_version(releases.data)
+        note = _live_note(releases, at, now)
         live = Cell(
             text=version,
-            detail=_live_note(releases, at, now),
-            tone="warn" if unproven else "ok",
-            heading="Running" if unproven else "",
+            detail=note if observed else note.removeprefix("last verified").strip(),
+            tone="warn" if unproven else "ok" if observed else "neutral",
+            heading="Running" if unproven else "" if observed else "Last verified",
         )
     elif releases.usable:
         live = Cell(text="not recorded", state="unknown", detail=NOT_RECORDED)

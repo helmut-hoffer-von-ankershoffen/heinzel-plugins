@@ -135,7 +135,8 @@ class Releases(_Frozen):
     stages: list[Stage] = Field(default_factory=list[Stage], description="The stages of the newest version.")
     published: str | None = None
     accepted: str | None = None
-    live: str | None = None
+    live: str | None = Field(default=None, description="Last version with a health check on record.")
+    running: str | None = Field(default=None, description="Current service version, only when reported by sm.")
     candidates: list[Candidate] = Field(
         default_factory=list[Candidate], description="Release candidates newer than the newest final, not yet done."
     )

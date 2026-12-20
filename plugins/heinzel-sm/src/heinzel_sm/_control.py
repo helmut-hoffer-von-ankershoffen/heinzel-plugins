@@ -10,7 +10,7 @@ from typing import cast
 from pydantic import ValidationError
 
 from heinzel_sm import _overview, _pace
-from heinzel_sm._facts import Reading, proof_gap, proof_words
+from heinzel_sm._facts import Reading, proof_gap, proof_words, running_version
 from heinzel_sm._models import (
     ControlPlane,
     Host,
@@ -157,7 +157,11 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane
     version = _overview.core_live(releases)[0]
     gap = proof_gap(releases.data) if version else None
     published = _overview.published_version(releases) if releases.usable else ""
-    if version and published and published != version:
+    observed = running_version(releases.data)
+    if version and not observed:
+        prefix = f"published {published}, " if published and published != version else ""
+        live = f"Core {prefix}last verified {version}"
+    elif version and published and published != version:
         live = (
             f"Core published {published}, live {version}"
             if gap is None
@@ -171,7 +175,7 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane
         live = "Core unknown"
     release = f"{live}; {headline}"
     unsure = headline == "unknown" or not releases.usable or gap is not None
-    release_tone: Tone = "warn" if unsure else "ok" if version else "neutral"
+    release_tone: Tone = "warn" if unsure else "ok" if version and observed else "neutral"
 
     hosts = _hosts(runners.data) if runners.usable else []
     latest = newest_image(hosts, str(runners.data.get("golden_latest") or ""))

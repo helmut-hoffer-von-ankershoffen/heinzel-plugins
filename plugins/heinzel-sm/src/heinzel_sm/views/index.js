@@ -202,14 +202,19 @@ export default function createView(sdk) {
     const at = (v) => `${(v / top) * 100}%`;
     const tick = (v, label, strong) => h("span", {key: label, title: `${label} ${v}`, style: {position: "absolute", top: -2, bottom: -2, left: at(v),
       width: strong ? 2 : 1, background: "var(--color-foreground)", opacity: strong ? 0.9 : 0.5}});
-    return h("div", {role: "list", style: {display: "grid", gridTemplateColumns: "minmax(0, 6.5rem) 1fr auto", gap: "0.25rem 0.5rem",
-      alignItems: "center", marginTop: "0.5rem", ...MUTED}},
-      meters.map((m) => [
-        h("span", {key: m.label + "l", role: "listitem", style: WRAP}, m.label),
-        h("span", {key: m.label + "b", "aria-hidden": "true", style: {position: "relative", height: "0.5rem", background: "var(--color-muted)", borderRadius: 2}},
-          h("span", {style: {display: "block", height: "100%", width: `${m.value === null ? 0 : (m.value / top) * 100}%`, background: FILL[m.tone], borderRadius: 2}}),
-          m.target ? tick(m.target, "target", true) : null, m.stretch ? tick(m.stretch, "stretch", false) : null),
-        h("span", {key: m.label + "v", style: {whiteSpace: m.target ? "normal" : "nowrap"}}, m.text)]));
+    // A long duration or target used to squeeze the plot to zero width on phones.
+    // Keep comparisons on the same scale, with the full track below each target.
+    const targets = meters.some((m) => m.target != null);
+    return h("div", {role: "list", style: {display: "grid", gap: targets ? "0.625rem" : "0.25rem", marginTop: "0.5rem", ...MUTED}},
+      meters.map((m) =>
+        h("div", {key: m.label, role: "listitem", style: {display: "grid", minWidth: 0, alignItems: "center",
+          gridTemplateColumns: targets ? "auto minmax(0, 1fr)" : "minmax(0, 30%) minmax(0, 1fr) auto", gap: "0.25rem 0.5rem"}},
+          h("span", {style: WRAP}, m.label),
+          h("span", {style: {...WRAP, textAlign: "right", fontVariantNumeric: "tabular-nums", gridColumn: targets ? 2 : 3, gridRow: 1}}, m.text),
+          h("span", {"aria-hidden": "true", style: {gridColumn: targets ? "1 / -1" : 2, position: "relative",
+            height: "0.5rem", background: "var(--color-muted)", borderRadius: 2}},
+            h("span", {style: {display: "block", height: "100%", width: at(m.value ?? 0), background: FILL[m.tone], borderRadius: 2}}),
+            m.target ? tick(m.target, "target", true) : null, m.stretch ? tick(m.stretch, "stretch", false) : null))));
   }
 
   function Marks({marks}) {
