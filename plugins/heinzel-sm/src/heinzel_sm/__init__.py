@@ -264,8 +264,9 @@ def render_factory(value: FactoryReport) -> Table:
 
 def _factory_timings(value: FactoryReport, table: Table) -> None:
     for link in value.connections:
-        if link.median_minutes is not None:
-            table.add_row(link.label, f"Median {link.median_minutes:g} min · {len(link.samples)} samples")
+        for timing in (link, link.secondary):
+            if timing and timing.median_minutes is not None:
+                table.add_row(timing.label, f"Median {timing.median_minutes:g} min · {len(timing.samples)} samples")
         for fact in link.facts:
             table.add_row(fact.label, fact.value)
     for row in value.next[:3]:

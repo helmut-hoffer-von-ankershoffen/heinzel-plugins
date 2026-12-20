@@ -816,17 +816,23 @@ class FactoryMeasurement(_Frozen):
     minutes: float = Field(ge=0, allow_inf_nan=False)
 
 
-class FactoryConnection(_Frozen):
-    """A stage transition with its precise clock and at most 24 matched observations."""
+class FactoryTiming(_Frozen):
+    """One clock with its own median and at most 24 matched observations."""
 
-    source: str
-    destination: str
     label: str
     note: str
     samples: list[FactoryMeasurement] = Field(default_factory=list[FactoryMeasurement])
     median_minutes: float | None = None
-    facts: list[PageRow] = Field(default_factory=list[PageRow])
     read_at: AwareDatetime | None = None
+
+
+class FactoryConnection(FactoryTiming):
+    """A stage transition, optionally with a second independently observed interval."""
+
+    source: str
+    destination: str
+    facts: list[PageRow] = Field(default_factory=list[PageRow])
+    secondary: FactoryTiming | None = None
 
 
 class FactoryJob(_Frozen):

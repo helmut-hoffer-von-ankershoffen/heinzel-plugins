@@ -1,14 +1,23 @@
 """Factory timings. Keep each clock's actual endpoints and sample population explicit."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from math import isfinite
 from statistics import median
 from typing import Any
 
 from heinzel_sm import _flow_wire as wire
+from heinzel_sm import _handoffs
 from heinzel_sm._facts import MINUTE, Reading, dict_of, int_of, list_of, short_repo, time_of
-from heinzel_sm._models import FactoryConnection, FactoryFlow, FactoryItem, FactoryMeasurement, FactoryStage, PageRow
+from heinzel_sm._models import (
+    FactoryConnection,
+    FactoryFlow,
+    FactoryItem,
+    FactoryMeasurement,
+    FactoryStage,
+    FactoryTiming,
+    PageRow,
+)
 from heinzel_sm._pace import observations
 from heinzel_sm._sm import Answer
 
@@ -33,9 +42,7 @@ def _queue_times(queue: Reading, state: str) -> dict[Key, datetime]:
             fields = wire.fields(entry)
             if fields["repo"] and fields["pr"]:
                 times[fields["repo"], fields["pr"]].add(_epoch(entry.get("added")))
-    return {
-        k: t for k, seen in times.items() if len(seen) == 1 and (t := next(iter(seen))) and t <= queue.answer.read_at
-    }
+    return {k: t for k, seen in times.items() if len(seen) == 1 and (t := next(iter(seen))) and t <= queue.cutoff}
 
 
 def _measure(label: str, start: datetime, end: datetime) -> FactoryMeasurement:
@@ -54,24 +61,34 @@ def _merges(activity: Reading, queue: Reading) -> list[FactoryMeasurement]:
     measured: list[FactoryMeasurement] = []
     for key, times in ends.items():
         end = next(iter(times))
-        if len(times) == 1 and end and starts[key] <= end <= min(queue.answer.read_at, activity.answer.read_at):
+        if len(times) == 1 and end and starts[key] <= end <= min(queue.cutoff, activity.cutoff):
             measured.append(_measure(f"{short_repo(key[0])} #{key[1]}", starts[key], end))
     return measured
 
 
+def _upload(rc: dict[str, Any], published: datetime, cutoff: datetime) -> datetime | None:
+    rows = [s for s in map(dict_of, list_of(rc.get("stages"))) if s.get("name") == "PyPI"]
+    if len(rows) != 1 or rows[0].get("done") is not True:
+        return None
+    at = time_of(wire.stamp(rows[0].get("at")))
+    return at if at and published < at <= cutoff else None
+
+
 def _publications(
-    activity: Reading, stages: dict[str, Answer]
-) -> tuple[list[FactoryMeasurement], list[FactoryMeasurement]]:
-    """Only request timestamps, never a release creation fallback. Promotion requires a matching final."""
-    seen, since = observations(activity, activity.answer.read_at)
-    owners = {
-        wire.fields(r)["repo"]
-        for r in map(dict_of, list_of(activity.data.get("releases")))
-        if short_repo(str(r.get("repo"))) == "Core"
-    }
+    activity: Reading,
+    stages: dict[str, Answer],
+    fresh_after: datetime,
+) -> tuple[list[FactoryMeasurement], list[FactoryMeasurement], FactoryTiming | None]:
+    """Request, wheel delivery and promotion are independently observed for the same Core RC."""
+    seen, since = observations(activity, activity.cutoff)
+    core = [r for r in map(dict_of, list_of(activity.data.get("releases"))) if short_repo(str(r.get("repo"))) == "Core"]
+    owners = {wire.fields(r)["repo"] for r in core}
     if len(owners) != 1 or not all(owners):
-        return [], []
+        return [], [], None
+    counts = Counter(str(r.get("tag")) for r in core)
     requests: list[FactoryMeasurement] = []
+    uploads: list[FactoryMeasurement] = []
+    receipts: list[datetime] = []
     latest: dict[str, datetime] = {}
     for version, stamp in seen.items():
         base, _, suffix = version.partition("rc")
@@ -80,20 +97,29 @@ def _publications(
         if base in seen and stamp < seen[base]:
             latest[base] = max(latest.get(base, stamp), stamp)
         answer = stages.get(version)
-        if not answer or answer.problem:
+        if not answer or answer.problem or answer.read_at < fresh_after or counts[f"v{version}"] != 1:
             continue
         rc = dict_of((answer.data or {}).get("newest"))
+        if rc.get("version") != version or time_of(rc.get("published_at")) != stamp or stamp > answer.read_at:
+            continue
         start = time_of(rc.get("start"))
-        if (
-            rc.get("version") == version
-            and rc.get("start_kind") == "request"
-            and time_of(rc.get("published_at")) == stamp
-            and start
-            and start <= stamp
-        ):
+        if rc.get("start_kind") == "request" and start and start <= stamp:
             requests.append(_measure(version, start, stamp))
+        if at := _upload(rc, stamp, min(answer.read_at, activity.observed_at)):
+            uploads.append(_measure(version, stamp, at))
+            receipts.append(answer.read_at)
     finals = [_measure(v, at, seen[v]) for v, at in latest.items() if since is not None]
-    return requests, finals
+    delivery = (
+        FactoryTiming(
+            label="GitHub → PyPI",
+            note="From GitHub publication to the recorded PyPI upload of the same RC.",
+            read_at=min(receipts),
+            **_history(uploads),
+        )
+        if uploads
+        else None
+    )
+    return requests, finals, delivery
 
 
 def _stats(data: dict[str, Any], key: str) -> dict[str, Any]:
@@ -138,42 +164,69 @@ def _history(samples: list[FactoryMeasurement]) -> dict[str, Any]:
     return {"samples": recent, "median_minutes": round(middle, 2) if middle is not None else None}
 
 
-def build(
-    flow: FactoryFlow, activity: Reading, queue: Reading, goals: Reading, stages: dict[str, Answer]
+def build(  # noqa: PLR0913 - share the overview's independently aged reports
+    flow: FactoryFlow,
+    activity: Reading,
+    queue: Reading,
+    goals: Reading,
+    stages: dict[str, Answer],
+    *,
+    work: Reading | None = None,
 ) -> list[FactoryConnection]:
     """Observed transitions, the measured clocks around them and the reasons for gaps."""
     data = goals.data if goals.usable else {}
-    requests, finals = _publications(activity, stages)
+    # Work and per-version receipts use the same short freshness budget.
+    requests, finals, delivery = _publications(activity, stages, (work or activity).fresh_after)
     checked = {item.bead for item in flow.worktrees.items if item.bead}
     assigned = sum(item.id in checked for item in flow.beads.items)
     tracked = flow.worktrees.count is not None and flow.beads.count is not None
-    work = (
+    facts = (
         [PageRow(label="Linked active work", value=f"{assigned} of {len(flow.beads.items)} listed beads")]
         if tracked
         else []
     )
+    assignments, openings = _handoffs.intervals(work, activity, queue)
+    queued = FactoryTiming(
+        label="Queued → merged",
+        read_at=min(activity.answer.read_at, queue.answer.read_at),
+        note="Matched queue entries and merged PRs by repository and number. Checkout time is excluded.",
+        **_history(_merges(activity, queue)),
+    )
+    primary = queued
+    if work and openings:
+        primary = FactoryTiming(
+            label="Worktree assigned → PR opened",
+            read_at=min(work.answer.read_at, activity.answer.read_at),
+            note="Matched a single assignment and PR on the same repository and branch.",
+            **_history([_measure(*span) for span in openings]),
+        )
     return [
         FactoryConnection(
             source="beads",
             destination="worktrees",
-            label="Checkout assignments",
-            facts=work,
-            note="Assignment times are not recorded." if tracked else "Waiting for a fresh worktree report.",
+            label="Bead created → worktree assigned",
+            facts=facts,
+            read_at=work.answer.read_at if work and work.usable else None,
+            note="Recorded worktree assignments, including closed beads."
+            if assignments
+            else "No recorded assignment times."
+            if work and work.usable
+            else "Waiting for a fresh worktree report.",
+            **_history([_measure(*span) for span in assignments]),
         ),
         FactoryConnection(
             source="worktrees",
             destination="prs",
-            label="Queued → merged",
             facts=_pr_stats(data),
-            read_at=min(activity.answer.read_at, queue.answer.read_at),
-            note="Matched queue entries and merged PRs by repository and number. Checkout time is excluded.",
-            **_history(_merges(activity, queue)),
+            secondary=queued if openings and queued.samples else None,
+            **primary.model_dump(),
         ),
         FactoryConnection(
             source="prs",
             destination="rcs",
             label="RC request → GitHub",
             facts=_ci_stats(data),
+            secondary=delivery,
             read_at=activity.answer.read_at,
             note="Timed from the recorded request. Stage medians start when the release PR opens.",
             **_history(requests),

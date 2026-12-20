@@ -19,6 +19,8 @@ _REPO = re.compile(r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+")
 _AGENT = re.compile(r"(?:/root(?:/[a-zA-Z0-9_-]+)*|[a-zA-Z0-9][a-zA-Z0-9_-]{0,47})")
 _BRANCH = re.compile(r"[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_.-]+)*")
 _BEAD = re.compile(r"(?:[a-z][a-z0-9]{0,20}-)?[a-z0-9]{3,8}(?:\.[a-z0-9]{1,6})*")
+_BRANCH_KEY = re.compile(r"[0-9a-f]{64}")
+_STAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|\+00:00)")
 VERSION = re.compile(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(?:rc[1-9][0-9]{0,5})?")
 _STATE = re.compile(r"[A-Za-z][A-Za-z _-]{0,28}")
 _MAX_LABEL = 110
@@ -94,12 +96,36 @@ def _agent(row: dict[str, Any]) -> dict[str, Any]:
     return item
 
 
+def branch_key(value: object) -> str:
+    """SM's opaque repository and branch join key. Never a user-facing field."""
+    return value if isinstance(value, str) and _BRANCH_KEY.fullmatch(value) else ""
+
+
+def stamp(value: object) -> str:
+    """An ISO UTC timestamp, without free text or local time guesses."""
+    return value if isinstance(value, str) and _STAMP.fullmatch(value) else ""
+
+
+def assignment(value: object) -> dict[str, str]:
+    """Keep the one bead, its own clocks and an optional private join key."""
+    # Keep duplicate keys even if a clock is missing so ambiguous joins stay ambiguous.
+    row = cast("dict[str, Any]", value) if isinstance(value, dict) else {}
+    return {
+        "bead": safe(row.get("bead"), _BEAD),
+        "created_at": stamp(row.get("created_at")),
+        "assigned_at": stamp(row.get("assigned_at")),
+        "branch_key": branch_key(row.get("branch_key")),
+    }
+
+
 def project(args: tuple[str, ...], data: dict[str, Any]) -> dict[str, Any]:
     """Discard private fields before caching. Missing collections stay missing."""
     if args == WORK:
         result: dict[str, Any] = {}
         if type(data.get("open")) is int and data["open"] >= 0:
             result["open"] = data["open"]
+        if isinstance(data.get("assignments"), list):
+            result["assignments"] = [assignment(row) for row in data["assignments"]]
         if isinstance(data.get("building"), list):
             building: list[dict[str, Any]] = []
             for row in data["building"]:

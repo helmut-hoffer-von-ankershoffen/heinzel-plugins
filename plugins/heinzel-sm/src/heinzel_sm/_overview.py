@@ -711,8 +711,9 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
         settings.stats_cache_seconds / MINUTE + settings.stale_minutes,
     )
     cut = _cut_median(releases, tickets, stages)
+    work = _flow.work_report(client, settings, now)
     flow = _flow.build(
-        tickets, releases, why, queue, now, client=client, settings=settings, goals=goals, runners=runners
+        tickets, releases, why, queue, now, client=client, settings=settings, goals=goals, runners=runners, work=work
     )
     ci = Reading("Main CI", "sm why main", main, now, settings.stale_minutes)
     next_rows, by_pr = _next_rows(why, queue, ci, cut, now)
@@ -739,7 +740,7 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> Overview:
         runner_waits=waits,
         trends=_pace.trends(tickets),
         flow=_connections.timed(flow, queue, next_rows[0], by_pr),
-        connections=_connections.build(flow, tickets, queue, goals, stages),
+        connections=_connections.build(flow, tickets, queue, goals, stages, work=work),
         verdict=_verdict(releases, why, queue, main, now),
         sources=[reading.source for reading in readings],
         tiles=[

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.4
+
+Inspect worktree assignment and PR opening times when recorded by SM. Switch between measured intervals
+at a connection, including GitHub publication to PyPI. Select an observation to keep it in view as new
+samples arrive. The same timing series are available from the factory CLI and MCP tool.
+
 ## 0.6.3
 
 Explore linked work, agents and recent timings from the workflow on Overview. Select an arrow to see

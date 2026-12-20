@@ -228,3 +228,48 @@ assert.equal(item("#42").props["aria-expanded"], true);
 assert.equal(item("#41").props["aria-expanded"], false);
 """,
     )
+
+
+def test_handoff_charts_keep_the_selected_observation_and_do_not_mix_clocks(tmp_path):
+    run_workflow(
+        tmp_path,
+        r"""
+const at = "2026-12-19T10:00:00Z";
+const route = "PRs → RCs";
+const sample = (label, minutes) => ({label, at, minutes});
+const history = () => labelled("Request → GitHub history");
+const edge = {source: "prs", destination: "rcs", label: "Request → GitHub", note: "Request clock",
+  samples: [sample("rc11", 5), sample("rc12", 8), sample("rc13", 6)], median_minutes: 6, read_at: at,
+  secondary: {label: "GitHub → PyPI", note: "Distribution clock", samples: [sample("rc12", 0.04)],
+    median_minutes: 0.04, read_at: at}};
+page.flow = {prs: {count: 0, items: []}, rcs: {count: 3, items: []}};
+page.connections = [edge];
+draw();
+click(labelled("Inspect " + route));
+history().props.onKeyDown({key: "ArrowLeft", preventDefault() {}});
+draw();
+edge.samples = [sample("rc12", 8), sample("rc13", 6), sample("rc14", 10)];
+draw();
+assert.equal(history().props["aria-valuenow"], 0);
+assert.match(history().props["aria-valuetext"], /^rc12 .*8 min$/);
+click(button("GitHub → PyPI"));
+assert.equal(history(), undefined);
+assert.equal(button("GitHub → PyPI").props["aria-pressed"], true);
+assert.match(content(labelled(route)), /0.04 min\s*sample median/);
+assert.match(content(labelled(route)), /Distribution clock/);
+assert.doesNotMatch(content(labelled(route)), /Request clock|1 samples/);
+const saved = edge.samples;
+edge.samples = [];
+draw();
+assert.equal(labelled("Timing interval"), undefined);
+assert.match(labelled("GitHub → PyPI history").props["aria-valuetext"], /^rc12 .*0.04 min$/);
+edge.samples = saved;
+edge.secondary = null;
+draw();
+assert.equal(labelled("Timing interval"), undefined);
+assert.match(history().props["aria-valuetext"], /^rc12 .*8 min$/);
+edge.samples.shift();
+draw();
+assert.match(history().props["aria-valuetext"], /^rc14 .*10 min$/);
+""",
+    )
