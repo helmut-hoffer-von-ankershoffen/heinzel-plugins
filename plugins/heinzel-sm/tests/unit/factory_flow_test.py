@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sm_fakes import FakeRun
 
-from heinzel_sm import _flow, _flow_wire, snapshot_round
+from heinzel_sm import _connections, _flow, _flow_wire, _pace, snapshot_round
 from heinzel_sm._facts import Reading
 from heinzel_sm._models import SmSettings
 from heinzel_sm._sm import Answer, SmClient, allowed
@@ -29,7 +29,7 @@ def build(  # noqa: PLR0913 - independent report fixtures
             return Answer(data, None, NOW - timedelta(minutes=age))
 
     def read(data):
-        return Reading("Report", "sm", Answer(data, None, NOW), NOW, 15)
+        return data if isinstance(data, Reading) else report(data)
 
     return _flow.build(
         read(tickets),
@@ -42,6 +42,21 @@ def build(  # noqa: PLR0913 - independent report fixtures
         goals=read(goals),
         runners=read(runners),
     )
+
+
+def report(data, *, minutes_ago=0):
+    return Reading("Report", "sm", Answer(data, None, NOW - timedelta(minutes=minutes_ago)), NOW, 15)
+
+
+def handoff(**changes):
+    return {
+        "version": "1.0.0rc2",
+        "state": "tagged",
+        "pr": 42,
+        "handed_off_at": (NOW - timedelta(minutes=2)).isoformat(),
+        "pr_opened_at": (NOW - timedelta(minutes=15)).isoformat(),
+        "requested_at": (NOW - timedelta(minutes=20)).isoformat(),
+    } | changes
 
 
 def test_a_report_joins_only_explicit_repository_and_pr_matches():
@@ -186,6 +201,151 @@ def test_the_newest_verdict_only_applies_to_published_versions_in_the_window(ver
     old = build(tickets={"releases": []}, releases={"candidate": ""}, goals={"rc": {"newest": latest}})
     assert old.rcs.count == 0
     assert old.rcs.items == []
+
+
+def test_a_handed_off_rc_stays_visible_during_the_next_cut_without_adding_a_publication():
+    pending = handoff()
+    tickets = {"releases": [], "prs": {"open_list": [{"repo": REPO, "number": 42, "branch": "release/v1.0.0rc2"}]}}
+    flow = build(
+        tickets=tickets,
+        releases={"candidate": "1.0.0rc3", "rc_handoffs": [pending, pending]},
+    )
+    assert flow.rcs.count == 2
+    active, tagged = flow.rcs.items
+    assert active.id == "1.0.0rc3"
+    assert (tagged.id, tagged.repo, tagged.pr) == ("1.0.0rc2", REPO, 42)
+    assert tagged.state == "tagged, awaiting publication"
+    assert tagged.timing_detail == "Handed off 09:58 UTC"
+    assert tagged.eta is None
+    assert flow.prs.items[0].target == tagged.id
+    assert flow.releases.count == 0
+    activity = report(tickets)
+    assert _pace.trends(activity)[0].values[-1] == 0
+    edge = next(
+        link for link in _connections.build(flow, activity, report({}), report({}), {}) if link.destination == "rcs"
+    )
+    assert edge.samples == []
+
+
+@pytest.mark.parametrize(
+    ("state", "expected"),
+    [
+        ("tagged", "published, awaiting acceptance"),
+        ("published", "published, awaiting acceptance"),
+        ("accepted", "accepted"),
+        ("rejected", "rejected"),
+    ],
+)
+def test_one_version_survives_cut_and_publication_overlap_including_a_late_handoff(state, expected):
+    earlier = (NOW - timedelta(minutes=3)).isoformat()
+    tickets = {"releases": [{"repo": REPO, "tag": "v1.0.0rc2", "published_at": earlier}]}
+    flow = build(tickets=tickets, releases={"candidate": "1.0.0rc2", "rc_handoffs": [handoff(state=state)]})
+    assert flow.rcs.count == 1
+    (item,) = flow.rcs.items
+    assert (item.state, item.repo, item.pr) == (expected, REPO, 42)
+
+
+@pytest.mark.parametrize(
+    ("local", "metrics_age", "proof", "expected"),
+    [
+        ("tagged", 0, {"accepted": True}, "accepted"),
+        ("tagged", 0, {"rejected": True}, "rejected"),
+        ("accepted", 0, {"rejected": True}, "rejected"),
+        ("accepted", 2, {"rejected": True}, "accepted"),
+        ("accepted", 1, {"rejected": True}, "published"),
+        ("tagged", 0, {"accepted": True, "published": False}, "tagged, awaiting publication"),
+        ("tagged", 0, {"accepted": True, "rejected": True}, "tagged, awaiting publication"),
+        ("tagged", 0, {"accepted": True, "tag": "v1.0.0rc9"}, "tagged, awaiting publication"),
+        ("tagged", 0, {"accepted": True, "published_at": "bad"}, "tagged, awaiting publication"),
+        ("tagged", 0, {"accepted": True, "published_at": "2026-01-15T10:01:00Z"}, "tagged, awaiting publication"),
+        ("tagged", 20, {"accepted": True}, "tagged, awaiting publication"),
+    ],
+)
+def test_terminal_evidence_resolves_same_version_without_waiting_for_activity(local, metrics_age, proof, expected):
+    goals = {"rc": {"newest": {"version": "1.0.0rc2", "published": True} | proof}}
+    flow = build(
+        tickets={"releases": []},
+        releases=report({"rc_handoffs": [handoff(state=local)]}, minutes_ago=1),
+        goals=report(goals, minutes_ago=metrics_age),
+    )
+    assert flow.rcs.count == 1
+    assert flow.rcs.items[0].state == expected
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"version": "1.0.0"},
+        {"state": ["tagged"]},
+        {"state": "awaiting other job"},
+        {"pr": False},
+        {"pr_opened_at": "invalid"},
+        {"pr_opened_at": NOW.isoformat()},
+        {"handed_off_at": "2026-01-15T09:58:00"},
+        {"handed_off_at": (NOW + timedelta(seconds=1)).isoformat()},
+        {
+            "handed_off_at": (NOW - timedelta(days=1, seconds=1)).isoformat(),
+            "pr_opened_at": (NOW - timedelta(days=2)).isoformat(),
+        },
+    ],
+)
+def test_malformed_impossible_or_old_handoffs_do_not_appear(changes):
+    data = {"rc_handoffs": [handoff(**changes)]}
+    assert build(tickets={"releases": []}, releases=data).rcs.items == []
+
+
+def test_handoff_parse_requires_fresh_source_and_accepts_the_exact_time_boundary():
+    old = handoff(
+        handed_off_at=(NOW - timedelta(days=1)).isoformat(),
+        pr_opened_at=(NOW - timedelta(days=1, minutes=1)).isoformat(),
+    )
+    data = {"rc_handoffs": [old]}
+    (item,) = _flow.handoffs(report(data))
+    assert item.handed_off_at == NOW - timedelta(days=1)
+    assert item.requested_at is None
+    assert _flow.handoffs(report(data, minutes_ago=16)) == []
+    assert _flow.handoffs(report({"rc_handoffs": [handoff()]}, minutes_ago=3)) == []
+    assert _flow.handoffs(report({"rc_handoffs": [handoff(), handoff(state="published")]})) == []
+
+
+def test_fresh_handoff_remains_available_when_activity_cannot_prove_the_totals():
+    flow = build(releases={"rc_handoffs": [handoff(state="published", requested_at="")]})
+    assert flow.rcs.count is None
+    (item,) = flow.rcs.items
+    assert (item.state, item.repo, item.pr) == ("published, awaiting acceptance", "", None)
+
+
+def test_conflicting_publication_receipts_cannot_advance_a_tagged_handoff():
+    published = {"repo": REPO, "tag": "v1.0.0rc2", "published_at": NOW.isoformat()}
+    for conflicting in (published | {"repo": "other-project/heinzel"}, published | {"published_at": "bad"}):
+        flow = build(
+            tickets={"releases": [published, conflicting]},
+            releases={"rc_handoffs": [handoff()]},
+        )
+        (item,) = flow.rcs.items
+        assert item.state == "tagged, awaiting publication"
+
+
+def test_ambiguous_or_conflicting_pr_reports_leave_the_handoff_visible_without_a_link():
+    other_repo = "other-project/heinzel"
+    matches = [
+        [{"repo": other_repo, "number": 42}, {"repo": REPO, "number": 42}],
+        [{"repo": "example-org/heinzel-plugins", "number": 42}],
+        [{"repo": REPO, "number": 42, "branch": "release/v1.0.0rc3"}],
+    ]
+    for rows in matches:
+        flow = build(
+            tickets={"releases": [], "prs": {"open_list": rows}},
+            releases={"rc_handoffs": [handoff()]},
+        )
+        (item,) = flow.rcs.items
+        assert (item.repo, item.pr) == ("", None)
+    flow = build(
+        tickets={"releases": [], "prs": {"open_list": [{"repo": REPO, "number": 42}]}},
+        releases={"candidate": "1.0.0rc2", "candidate_pr": 99, "rc_handoffs": [handoff()]},
+    )
+    (item,) = flow.rcs.items
+    assert (item.repo, item.pr) == ("", None)
 
 
 def test_bad_work_reports_and_expired_agents_are_unknown():
