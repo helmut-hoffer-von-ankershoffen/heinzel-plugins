@@ -11,13 +11,21 @@ Mira
 Today
 Today
 1
+Activity
+
+7 open PRs
+
+3 ready · 2 need work · 1 held · 1 draft · just now
+
+PRs merged today
+4
+Open bugs
+9
 Heinzel releases
 
 v1.4.3
 
-v1.4.3: candidate CI · Core · 3/4 RCs · 1 Stable in 60 min · as of 10:05 UTC ·…
-
-Next: sm why 1.4.3
+candidate CI · 3/4 RCs · 1 Stable in 60 min · just now
 
 Published
 —
@@ -29,20 +37,16 @@ Merge queue · just now
 2 queued · 2 idle
 Main CI red
 End-to-end web-3 (ubuntu-24.04), CI OK
-Main-red advice
-no override: main's failing job End-to-end web-3 (ubuntu-24.04) is not infrastr…
 Core #2041
 not armed · waits until main is fixed
 Plugins #87
-not armed · auto-merge not set: checks not settled
-Needs work (2)
-idle 5 d+: 2
-5 merged in 24 h · 31 in 7 d · median 48 min
+not armed · checks not settled
+5 merged in 24 h · median 48 min
 CI runners
 
 2 of 3 online
 
-1 busy · 2 GitHub jobs · heinzel-mac family · just now
+1 busy · 2 GitHub jobs · just now
 
 Last 24 h
 41 jobs
@@ -50,25 +54,6 @@ Last 24 h
 macOS wait
 6 min
 max 19 min
-Activity
-
-4 merged
-
-6 opened today · 21 merged, 25 opened this week · just now
-
-Oldest P1: Widgets flicker after waking from sleep · 6 d
-
-Merged/day
-21 week
-Open PRs
-3 ready
-2 work, 1 held
-Tickets today
-+5 -4
-opened, closed
-Open tickets
-P0 0 · P1 3
-11 feature, 8 b…
 
 Nothing needs you right now. Ask anything below.
 

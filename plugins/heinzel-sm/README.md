@@ -32,7 +32,7 @@ One page with seven tabs, each its own route under `/plugins/sm/`; each card's O
 | --- | --- | --- |
 | Heinzel releases | Release phase and version, the next command or blocker, published, accepted and live | `releases`: the stages of the newest version and sm's notes |
 | Merge queue | main's CI, the main-red advice, each pull request with its state and one-line reason | `queue`: every reason in full and the verdict |
-| Activity | Merged and opened today and this week, open pull requests ready, needing work or held, tickets opened and closed today, open tickets by priority and type, the oldest P0 or P1 | `activity`: per repository, a 14-day chart of merges and closed tickets, open pull requests to tap through |
+| Activity | Open pull requests by state, PRs merged today and open bugs, with daily trends | `activity`: per repository, a 14-day chart of merges and closed tickets, open pull requests to tap through |
 | CI runners | Runners online and busy, jobs on the runner label now, the last 24 hours, the macOS queue wait | `runners`: VMs per host, job history with durations, hosted against self-hosted waits, the 7-day speed gain |
 | — | — | `overview`: Agent factory, delivery and runners; `events`: releases that went live and failed runner jobs |
 | Footer item | Health, driver, queue and release in one line; opens the Steuermaschine page | `control`: the VMs each Mac offers (read only until sm can change it) and each part's state |
@@ -69,6 +69,13 @@ Cores are squares and memory is a bar in GB, in the sizes each Mac reports; the 
 and a chart of slots open, VMs up and VMs in a job over the last 24 hours.
 
 ## Overview and tabs
+
+Select **PRs** to see failed checks, conflicts and outdated branches first. Select a release
+to inspect running jobs. A job link requires the same Core repository, release branch and
+open pull request. The **Beads** tab distinguishes open features from work currently assigned.
+In `hz sm factory --json` or MCP, `flow.prs.items[].inspect_command` gives a read-only GitHub
+check when the cause is known. Use `flow.beads.ready_command` to check tracker readiness before
+starting a feature. An open feature may still have dependencies.
 
 The **Agent factory** shows open beads, recorded worktrees and branches, open pull requests including drafts, and
 Core release candidates and stable releases in flight or published in the latest 24-hour window. Bead details cover

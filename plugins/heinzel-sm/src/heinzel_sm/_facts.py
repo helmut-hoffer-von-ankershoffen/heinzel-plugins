@@ -27,6 +27,17 @@ def int_of(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+def bug_totals(beads: dict[str, Any]) -> dict[str, int | None]:
+    """One backlog per tracker date. A missing priority makes the day unknown."""
+    by_day: dict[str, int | None] = {}
+    for row in map(dict_of, list_of(beads.get("bug_history"))):
+        counts = [row.get(f"P{i}") for i in range(4)]
+        day = str(row.get("date"))
+        verified = [n for n in counts if type(n) is int and n >= 0]
+        by_day[day] = sum(verified) if len(verified) == len(counts) else None
+    return by_day
+
+
 def time_of(text: object) -> datetime | None:
     try:
         found = datetime.fromisoformat(str(text)) if text else None
@@ -50,6 +61,10 @@ def words(minutes: float) -> str:
 
 
 PRODUCTS = {"heinzel": "Core", "steuermaschine": "sm", "heinzel-plugins": "Plugins"}
+
+
+def needs_work(count: int) -> str:
+    return f"{count} needs work" if count == 1 else f"{count} need work"
 
 
 def short_repo(repo: str) -> str:

@@ -38,8 +38,8 @@ def test_the_releases_card_shows_the_flight_the_next_step_and_three_versions(cli
     assert isinstance(card, GraphicWidget)
     assert (card.value, card.caption, card.detail) == (
         "v1.4.3",
-        "v1.4.3: candidate CI · RCs: 5 in the last 24 h, target 8 per day",
-        "Next: sm why 1.4.3",
+        "candidate CI · 5 RCs in 24 h",
+        None,
     )
     assert [(row.label, row.value) for row in card.rows] == [
         ("Published", "v1.4.2"),
@@ -84,15 +84,13 @@ def test_the_queue_card_has_one_heading_a_count_the_blocker_and_each_pull_reques
     assert [entry.text for entry in card.items] == [
         "2 queued · 1 idle",
         "Main CI red",
-        "Main-red advice",
         "Core #2041",
         "Plugins #87",
-        "Needs work (1)",
-        "5 merged in 24 h · 31 in 7 d · median 48 min",
+        "5 merged in 24 h · median 48 min",
     ]
-    assert card.items[3].detail == "not armed · waits until main is fixed"
-    assert card.items[5].detail == "idle 5 d+: 1"
-    assert card.items[0].tone == "ok"
+    assert card.items[2].detail == "not armed · waits until main is fixed"
+    assert card.items[3].detail == "not armed · checks not settled"
+    assert card.items[0].tone == "bad"
     assert card.items[1].tone == "bad"
     assert all(len(entry.detail or "") <= 80 for entry in card.items)
 
@@ -126,13 +124,13 @@ def test_the_freeze_names_its_release_and_the_next_merge_follows_the_first_armed
     card = queue_widget(Queue(items=items, freeze=True, freeze_note=NOTE, eta=eta, main=MainCi(state="green")))
     texts = [entry.text for entry in card.items]
     assert texts[:4] == [
-        "1 queued · 1 need work · 1 idle",
-        "Merge freeze: release 0.9.99rc5 cutting since 08:47",
+        "1 queued · 1 needs work · 1 idle",
+        "Merge freeze · 0.9.99rc5",
         "Next merge in about 12 min after the blocker clears",
         "Core #5",
     ]
-    assert texts[-1] == "Needs work (2)"
-    assert card.items[-1].detail == "Core #7 · idle 5 d+: 1"
+    assert texts[-1] == "Review PRs"
+    assert card.items[-1].detail == "Core #7"
     assert card.items[-1].effect.path == "/plugins/sm/queue"
 
 
@@ -177,7 +175,7 @@ def test_the_runners_card_and_page(client):
     value = runners(client, "heinzel-mac")
     card = runners_widget(value)
     assert isinstance(card, GraphicWidget)
-    assert (card.value, card.caption) == ("2 of 3 online", "1 busy · 2 GitHub jobs · heinzel-mac family")
+    assert (card.value, card.caption) == ("2 of 3 online", "1 busy · 2 GitHub jobs")
     assert [(row.label, row.value, row.detail) for row in card.rows] == [
         ("Last 24 h", "41 jobs", "3 failed"),
         ("macOS wait", "6 min", "max 19 min"),
@@ -348,7 +346,7 @@ def test_registration_failure_keeps_the_observed_release_jobs(fake_sm):
     card = runners_widget(value)
     assert card.value == "Runners unknown"
     assert card.tone == "warn"
-    assert "Busy count unknown · 1 GitHub job ·" in card.caption
+    assert "Busy count unknown · 1 GitHub job" in card.caption
     page = runners_page(value)
     assert page.sections[2].empty == "Registration data unavailable."
     assert "0 online" not in page.headline

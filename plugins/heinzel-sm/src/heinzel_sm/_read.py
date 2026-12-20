@@ -8,7 +8,7 @@ from typing import Any, Literal, cast
 from pydantic import ValidationError
 
 from heinzel_sm import _candidates
-from heinzel_sm._facts import proof_gap, running_version
+from heinzel_sm._facts import bug_totals, proof_gap, running_version
 from heinzel_sm._flow_wire import version as candidate_version
 from heinzel_sm._models import (
     Activity,
@@ -423,8 +423,12 @@ def activity(client: SmClient) -> Activity:
                 }
             )
         urgent = _dict(beads.get("oldest_urgent"))
+        bugs = {} if unread else bug_totals(beads)
+        gaps = _list(answer.data.get("unknown"))
         return Activity(
             read_at=answer.read_at,
+            drafts=state.get("draft", 0),
+            prs_complete=bool(state) and all(str(gap).startswith(("beads:", "releases of ")) for gap in gaps),
             merged_today=int(_number(prs.get("merged_today")) or 0),
             merged_week=int(_number(prs.get("merged_week")) or 0),
             opened_today=int(_number(prs.get("opened_today")) or 0),
@@ -442,7 +446,10 @@ def activity(client: SmClient) -> Activity:
             oldest_urgent=UrgentBead.model_validate(urgent) if urgent.get("id") else None,
             repos=sorted(repos.values(), key=lambda row: row.repo),
             open_prs=[PrRow.model_validate(row) for row in _list(prs.get("open_list"))],
-            trend=[TrendDay.model_validate(day) for day in _list(answer.data.get("trend"))][-14:],
+            trend=[
+                day.model_copy(update={"open_bugs": bugs.get(day.date)})
+                for day in map(TrendDay.model_validate, _list(answer.data.get("trend"))[-14:])
+            ],
             tickets_unknown=unread,
         )
     except ValidationError as error:

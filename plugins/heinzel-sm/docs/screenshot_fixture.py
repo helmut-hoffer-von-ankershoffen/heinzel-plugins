@@ -108,6 +108,7 @@ RELEASED = [
 RELEASED += [("steuermaschine", f"v0.{n}.0", day, 14) for n, day in enumerate((5, 8, 11, 13, 14), 20)]
 RELEASED += [("heinzel-plugins", f"tides/v0.{n}.0", day, 17) for n, day in enumerate((4, 9, 10, 14), 11)]
 _BEADS = ANSWERS["status --activity"]["beads"]
+_BEADS["open_by_kind"]["bug"] = 9
 _BEADS["open_bugs_by_priority"] = {"P0": 1, "P1": 2, "P2": 4, "P3": 2}  # the history's last day
 _BEADS["bug_history"] = [
     {

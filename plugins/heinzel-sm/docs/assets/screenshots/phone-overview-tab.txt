@@ -18,7 +18,7 @@ Merging is blocked: merge freeze is on.
 
 ● All sources fresh, oldest under 1 min old
 Agent factory
-Select a stage, then an item to see its links
+● 1 PR needs work →
 RCs/h 3
 Stable/h 1
 Bugs 9
@@ -62,7 +62,7 @@ Show all 28
 Delivery
 ↗
 Core
-4 PRs open, 1 need work, 15 merged in 7 d
+4 PRs open, 1 needs work, 15 merged in 7 d
 Next release
 1.4.3, candidate CI
 2 PRs in flight
@@ -76,7 +76,7 @@ ready
 sm
 0 PRs open, 2 merged in 7 d
 Plugins
-1 PRs open, 1 need work, 4 merged in 7 d
+1 PR open, 1 needs work, 4 merged in 7 d
 queued
 #87
 Throughput G3

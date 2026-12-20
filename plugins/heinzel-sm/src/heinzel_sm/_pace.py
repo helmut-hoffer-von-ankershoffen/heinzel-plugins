@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from heinzel_sm._facts import Reading, dict_of, list_of, short_repo, time_of
+from heinzel_sm._facts import Reading, bug_totals, dict_of, list_of, short_repo, time_of
 from heinzel_sm._flow_wire import version
 from heinzel_sm._models import FactoryTrend
 from heinzel_sm._read import tracker_unread
@@ -75,14 +75,8 @@ def _published(activity: Reading, end: datetime) -> list[FactoryTrend]:
 
 def _bugs(activity: Reading) -> FactoryTrend:
     beads = dict_of(activity.data.get("beads"))
-    history = list_of(beads.get("bug_history"))
     known = activity.usable and not tracker_unread(beads, list_of(activity.data.get("unknown")))
-    by_day: dict[str, int | None] = {}
-    for row in map(dict_of, history):
-        counts = [row.get(f"P{i}") for i in range(4)]
-        day = str(row.get("date"))
-        verified = [n for n in counts if type(n) is int and n >= 0]
-        by_day[day] = sum(verified) if len(verified) == len(counts) else None
+    by_day = bug_totals(beads)
     today = activity.answer.read_at.date()
     days = [(today - timedelta(days=i)).isoformat() for i in reversed(range(14))]
     return FactoryTrend(

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0
+
+Activity on Today and in the menu bar now shows the open PRs by state, PRs merged today
+and open bugs. The daily charts use the same units as their labels. Seven-day totals stay on
+the Activity page. The release card groups identical versions and flags missing evidence.
+
+Agent factory connects a release to its running jobs and the exact pull request. Select a PR
+to see what needs fixing, or a bead to follow the work. The CLI and MCP expose the same facts,
+read-only checks and a separate count of open features.
+
 ## 0.5.1
 
 Today and Runners now include release jobs alongside shared and CI jobs. Incomplete GitHub reads and

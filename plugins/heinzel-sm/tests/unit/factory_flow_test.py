@@ -20,7 +20,9 @@ WORK = {"open": 9, "building": [{"worktree": "machine:/private/demo/chart", "bea
 AGENT = {"agent": "Aster", "state": "running", "bead": BEAD, "activity": "Test charts", "seen": NOW.isoformat()}
 
 
-def build(*, work=None, agents=None, tickets=None, releases=None, why=None, queue=None, goals=None, age=0):  # noqa: PLR0913 - independent report fixtures
+def build(  # noqa: PLR0913 - independent report fixtures
+    *, work=None, agents=None, tickets=None, releases=None, why=None, queue=None, goals=None, runners=None, age=0
+):
     class Stub:
         def read(self, *args):
             data = {_flow_wire.WORK: work, _flow_wire.AGENTS: agents}[args]
@@ -38,6 +40,7 @@ def build(*, work=None, agents=None, tickets=None, releases=None, why=None, queu
         client=Stub(),
         settings=SmSettings(),
         goals=read(goals),
+        runners=read(runners),
     )
 
 
@@ -231,3 +234,39 @@ def test_sensitive_labels_are_rejected_even_when_they_fit_the_name_format(label)
 
     assert safe(label) == ""
     assert safe("A" * 39) == "A" * 39
+
+
+def test_release_job_links_a_candidate_before_why_knows_the_version():
+    candidate = "1.2.3rc4"
+    branch = f"release/v{candidate}"
+    tickets = {"releases": [{"repo": REPO}], "prs": {"open_list": [{"repo": REPO, "number": 44}]}}
+    job = {"repo": REPO, "pr": 44, "branch": branch, "job": "macOS tests", "elapsed_minutes": 9.5}
+
+    def flight(*jobs, **fields):
+        flow = build(tickets=tickets, releases={"candidate": candidate}, runners={"jobs_now": list(jobs)}, **fields)
+        return flow.rcs.items[0]
+
+    item = flight(job, {**job, "job": "Build"})
+    assert (item.repo, item.pr, item.branch, item.state) == (REPO, 44, branch, "release PR CI")
+    assert [(j.name, j.minutes) for j in item.jobs] == [("macOS tests", 9.5), ("Build", 9.5)]
+    for diff in [{"repo": "other/heinzel"}, {"branch": branch + "0"}, {"pr": True}, {"pr": 45}]:
+        assert flight({**job, **diff}).pr is None
+    assert flight(job, {**job, "pr": 45}).jobs == []
+    assert flight(job, why={"release": {"version": candidate, "pull_request": 45}}).jobs == []
+    assert flight({**job, "job": "secret/token=unsafe", "elapsed_minutes": True}).jobs[0].name == "CI job"
+    tickets["releases"].append({"repo": "someone/heinzel"})
+    assert flight(job).pr is None
+
+
+def test_factory_commands_are_specific_and_never_derived_from_untrusted_text():
+    why = ["CI red: token=private", "merge state DIRTY", "merge state BEHIND", "checks still run"]
+    rows = [{"repo": REPO, "number": i + 1, "why": reason} for i, reason in enumerate(why)]
+    rows.append({"repo": "-R/other", "number": 5, "why": why[0]})
+    flow = build(tickets={"prs": {"open_list": rows}, "beads": {"open_by_kind": {"feature": 50, "bug": 3}}})
+    assert [r.action for r in flow.prs.items] == ["Fix failing checks", "Resolve conflicts", "Update branch", "", ""]
+    assert flow.prs.items[0].inspect_command == f"gh pr checks 1 -R {REPO}"
+    assert flow.prs.items[1].inspect_command == f"gh pr view 2 -R {REPO}"
+    assert "private" not in flow.model_dump_json()
+    assert flow.beads.features == 50
+    assert flow.beads.ready_command == "sm work list ready --format json"
+    assert build(tickets={"beads": {"read": False, "open_by_kind": {"feature": 0}}}).beads.features is None
