@@ -4,10 +4,10 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
 
 import pytest
-from heinzel import NoticeKind, Notifications
+from heinzel import JobInactive, NoticeKind, Notifications
 
 from heinzel_sm._models import Problem, SmSettings
-from heinzel_sm._notices import poll
+from heinzel_sm._notices import LIFETIME, POLL_SECONDS, poll, watch
 from heinzel_sm._sm import Answer, SmClient
 
 pytestmark = pytest.mark.unit
@@ -142,3 +142,31 @@ def test_a_temporarily_empty_tail_does_not_repeat_a_live_notice(job):
     client.read.return_value = answer(START + 2 * MINUTE)
     assert poll(*job, now=START + 2 * MINUTE) == 0
     notifications.emit_once.assert_not_called()
+
+
+def test_the_watch_polls_every_minute_in_one_process_and_still_notifies(job):
+    _, client, notifications = job
+    clock = [START]
+    versions = iter(["1.2.3", "1.2.3", "1.2.4"])
+
+    def sleep(seconds):
+        assert seconds == POLL_SECONDS
+        clock[0] += MINUTE
+
+    def read(*_):
+        return answer(clock[0], next(versions, "1.2.4"))
+
+    client.read.side_effect = read
+    assert watch(*job, sleep=sleep, clock=lambda: clock[0]) is None
+    assert client.read.call_count == LIFETIME // MINUTE + 1
+    notifications.emit_once.assert_called_once()
+    assert notifications.emit_once.call_args.kwargs["key"] == "sm:core-live:1.2.4"
+
+
+def test_the_watch_rests_when_notices_are_off_and_reads_nothing(job):
+    settings, client, notifications = job
+    off = settings.model_copy(update={"release_notices": False})
+    sleeps = []
+    assert isinstance(watch(off, client, notifications, sleep=sleeps.append), JobInactive)
+    assert sleeps == []
+    client.read.assert_not_called()

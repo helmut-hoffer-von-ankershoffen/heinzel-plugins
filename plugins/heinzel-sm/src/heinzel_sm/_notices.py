@@ -2,10 +2,12 @@
 
 import fcntl
 import json
+import time
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import cast
 
-from heinzel import NoticeKind, Notifications
+from heinzel import JobInactive, NoticeKind, Notifications
 
 from heinzel_sm._facts import Reading, live_rows, release_rows, time_of
 from heinzel_sm._models import SmSettings
@@ -13,6 +15,9 @@ from heinzel_sm._sm import VERSION, SmClient
 from heinzel_sm._snapshot import directory
 
 POLL_GAP = timedelta(minutes=3)
+POLL_SECONDS = 60
+LIFETIME = timedelta(minutes=30)
+"""How long one run keeps polling; a new run reads the settings again."""
 VERSION_LENGTH = 32
 ROUTE = "/plugins/sm/releases"
 COMMAND = "hz sm releases"
@@ -113,3 +118,26 @@ def poll(
             return acknowledged
     except OSError:
         return 0
+
+
+def watch(
+    settings: SmSettings,
+    client: SmClient,
+    notifications: Notifications | None,
+    *,
+    sleep: Callable[[float], object] = time.sleep,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> JobInactive | None:
+    """Poll once a minute inside one process; opted out, report nothing to do.
+
+    The daemon starts a resident job once and again after it exits, so an idle Mac pays for one process start
+    per `LIFETIME` (or per five minutes while notices are off) instead of one per minute.
+    """
+    started = clock()
+    while True:
+        poll(settings, client, notifications, now=clock())
+        if not (settings.release_notices and notifications is not None and notifications.enabled(NoticeKind.PLUGIN)):
+            return JobInactive(reason="Release notices are off.")
+        if clock() - started >= LIFETIME:
+            return None
+        sleep(POLL_SECONDS)

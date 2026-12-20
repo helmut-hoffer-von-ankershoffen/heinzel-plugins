@@ -20,6 +20,7 @@ from heinzel import (
     Check,
     DetailLine,
     GraphicWidget,
+    JobInactive,
     Kernel,
     ListWidget,
     Module,
@@ -29,7 +30,6 @@ from heinzel import (
     Status,
     StatusItem,
 )
-from pydantic import JsonValue
 from rich.table import Table
 
 from heinzel_sm import (
@@ -161,11 +161,11 @@ class SmService:
         return _control.build(self.client, self.settings, now())
 
 
-@module.job(schedule="* * * * *", name="release-notices", timeout="30s")
-def release_notices(service: SmService, kernel: Kernel) -> JsonValue:
+@module.job(resident=True, name="release-notices")
+def release_notices(service: SmService, kernel: Kernel) -> JobInactive | None:
     """Optionally notify once when a new Core version is verified live on the Mini."""
     notifications = kernel.resolve(Notifications) if kernel.provides(Notifications) else None
-    return _notices.poll(service.settings, service.client, notifications)
+    return _notices.watch(service.settings, service.client, notifications)
 
 
 def now() -> datetime:
