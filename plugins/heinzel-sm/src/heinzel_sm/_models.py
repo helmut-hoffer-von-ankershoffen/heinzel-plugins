@@ -584,6 +584,9 @@ class Activity(_Frozen):
     beads_opened_week: int = 0
     beads_closed_week: int = 0
     open_by_priority: dict[str, int] = Field(default_factory=dict[str, int])
+    open_bugs_by_priority: dict[str, int] = Field(
+        default_factory=dict[str, int], description="Bugs not closed (open, in progress, blocked) by priority."
+    )
     open_by_kind: dict[str, int] = Field(default_factory=dict[str, int])
     oldest_urgent: UrgentBead | None = None
     repos: list[RepoActivity] = Field(default_factory=list[RepoActivity])

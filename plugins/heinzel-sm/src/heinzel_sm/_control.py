@@ -10,7 +10,7 @@ from typing import cast
 from pydantic import ValidationError
 
 from heinzel_sm import _overview, _pace
-from heinzel_sm._facts import Reading, proof_gap, proof_words, running_version
+from heinzel_sm._facts import MINUTE, Reading, proof_gap, proof_words, running_version, words
 from heinzel_sm._models import (
     ControlPlane,
     Host,
@@ -164,16 +164,19 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane
     queued, queue_tone = _queue_state(queue, _overview.main_green(client.read("why", "main")))
 
     headline = _overview.core_next(why, releases)[0]
-    version = _overview.core_live(releases)[0]
+    version, verified_at = _overview.core_live(releases)
     gap = proof_gap(releases.data) if version else None
     published = _overview.published_version(releases) if releases.usable else ""
     observed = running_version(releases.data)
     if version and not observed:
         prefix = f"published {published}, " if published and published != version else ""
+        ago = (
+            f" {words((now - verified_at).total_seconds() / MINUTE)} ago" if verified_at and verified_at <= now else ""
+        )  # the age the page header says too
         live = (
-            f"Core {prefix}last verified {version}"
+            f"Core {prefix}last verified {version}{ago}"
             if prefix
-            else f"{_overview.core_label(version)} {version} last verified"
+            else f"{_overview.core_label(version)} {version} last verified{ago}"
         )
     elif version and published and published != version:
         live = (

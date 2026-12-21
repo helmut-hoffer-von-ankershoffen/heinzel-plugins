@@ -174,7 +174,7 @@ def test_a_refused_agent_is_an_error(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("minutes", "words"), [(0, "just now"), (4, "4 min ago"), (89, "89 min ago"), (200, "3 h ago")]
+    ("minutes", "words"), [(0, "under 1 min ago"), (4, "4 min ago"), (89, "89 min ago"), (200, "3 h ago")]
 )
 def test_age_in_words(minutes, words):
     assert age_words(NOW - timedelta(minutes=minutes), NOW) == words

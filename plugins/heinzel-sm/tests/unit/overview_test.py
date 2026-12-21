@@ -122,7 +122,9 @@ def test_a_cut_release_list_starts_the_range_where_it_reaches_and_says_so():
     for name in ("Calendar", "Timeline", "By product"):
         month = slide(page, "throughput", name, "30 d")
         assert month.lines == [f"99 published in 8 days, history read from {since}"]
-    assert slide(page, "throughput", "Calendar", "30 d").value == "Core 0.0, sm 0.0, Plugins 12.1 per day, 12 in 24 h"  # products are not summed
+    assert (
+        slide(page, "throughput", "Calendar", "30 d").value == "Core 0.0, sm 0.0, Plugins 12.1 per day, 12 in 24 h"
+    )  # products are not summed
     assert slide(page, "throughput", "Timeline", "90 d").bar_labels[0] == since
 
 
@@ -172,7 +174,11 @@ def test_lead_time_is_merge_to_the_next_release_of_the_product():
         ("Plugin", 10.0, 5.0),
         ("Release", 60.0, None),
     ]
-    assert [m.value for m in now.meters] == [41.0, None, 30.0]  # 30 min each; G2 has 1 sample, no median: #55 to 1.4.4, sm #2 to 0.3.0
+    assert [m.value for m in now.meters] == [
+        41.0,
+        None,
+        30.0,
+    ]  # 30 min each; G2 has 1 sample, no median: #55 to 1.4.4, sm #2 to 0.3.0
     assert [m.tone for m in now.meters] == ["bad", "neutral", "ok"]
     assert [row.text for row in now.meters] == [
         "41 min · target 30 min",
@@ -309,7 +315,7 @@ def test_last_health_check_without_a_current_probe_is_history():
     cell = page.delivery[0].live
     assert (cell.heading, cell.detail, cell.tone) == ("Last verified", "2 h ago", "neutral")
     part = next(p for p in _control.build(source, SmSettings(), NOW).parts if p.label == "Release")
-    assert part.value == "Core stable 1.4.4 last verified"
+    assert part.value == "Core stable 1.4.4 last verified 2 h ago"  # with its age, as the header says
     assert part.tone == "neutral"
 
 
