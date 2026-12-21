@@ -3,7 +3,7 @@ M
 Today
 Today
 1
-Activity
+Issues
 
 7 open PRs
 

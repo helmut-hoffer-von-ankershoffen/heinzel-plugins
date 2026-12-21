@@ -3,7 +3,7 @@
 Slugs and words follow the sm glossary: one word per concept, the tab label is the page title.
 """
 
-TABS = ("overview", "issues", "pull-requests", "releases", "deployments", "runners", "fleet")
+TABS = ("overview", "issues", "pull-requests", "releases", "deployments", "runners", "fleet", "performance")
 """The tab slugs in the order of the sm glossary; each is the tab's web route under `/plugins/sm/`."""
 TITLES = {
     "overview": "Overview",
@@ -13,6 +13,7 @@ TITLES = {
     "deployments": "Deployments",
     "runners": "Runners",
     "fleet": "Fleet",
+    "performance": "Performance",
 }
 """The tab label, also the page title."""
 RENAMED = {"queue": "pull-requests", "activity": "issues", "events": "deployments", "control": "fleet"}

@@ -1,4 +1,4 @@
-// The Steuermaschine pages: one route per tab (Overview, Issues, Pull requests, Releases, Deployments, Runners, Fleet), each with its
+// The Steuermaschine pages: one route per tab (Overview, Issues, Pull requests, Releases, Deployments, Runners, Fleet, Performance), each with its
 // own source, and a tab bar drawn here with the SDK's router, so the tabs need nothing from Core beyond ABI 1.
 // Slugs and words follow the sm glossary; the tab label is the page title (TABS mirrors _routes.py).
 // An old slug (queue, activity, events, control) redirects to its new tab for one minor release.
@@ -14,6 +14,7 @@ const TONES = {
 const TABS = [
   ["overview", "Overview"], ["issues", "Issues"], ["pull-requests", "Pull requests"], ["releases", "Releases"],
   ["deployments", "Deployments"], ["runners", "Runners"], ["fleet", "Fleet"],
+  ["performance", "Performance"],
 ];
 const RENAMED = {queue: "pull-requests", activity: "issues", events: "deployments", control: "fleet"};
 const BASE = "/plugins/sm/";
@@ -908,6 +909,167 @@ export default function createView(sdk) {
       h(Chips, {sources: page.sources}));
   }
 
+  // One line per host: a colour and a dash pattern, so no line depends on colour alone.
+  const LINES = [["var(--color-series-2, #2a78a8)", ""], ["var(--color-series-3, #b07c10)", "7 3"],
+    ["var(--color-series-4, #6a4fa3)", "2 3"], ["var(--color-series-1, #a64028)", "9 3 2 3"], ["var(--color-series-5, #1f9a5c)", "1 4"]];
+  const lineOf = (index) => LINES[index % LINES.length];
+  const PLOT = {height: 148, left: 46, right: 8, top: 18, bottom: 20};
+  const quantity = (value, unit) => unit === "ms" && value >= 1000 ? `${(value / 1000).toFixed(2)} s`
+    : `${value.toFixed(value >= 100 ? 0 : value >= 10 || unit === "ms" ? 1 : 2)} ${unit}`;
+  // The next round number above the largest value: 1, 2, 2.5 or 5 times a power of ten.
+  const roundUp = (value) => {
+    const unit = 10 ** Math.floor(Math.log10(value));
+    return [1, 2, 2.5, 5, 10].map((n) => n * unit).find((n) => n >= value);
+  };
+  const tickText = (value, unit) => unit === "ms" && value >= 1000 ? `${value / 1000} s` : `${+value.toPrecision(3)} ${unit}`;
+
+  function LineSample({index}) {
+    const [color, dash] = lineOf(index);
+    return h("svg", {width: 26, height: 10, viewBox: "0 0 26 10", "aria-hidden": "true", style: {flex: "0 0 auto"}},
+      h("line", {x1: 1, x2: 25, y1: 5, y2: 5, stroke: color, strokeWidth: 2.5, strokeDasharray: dash || undefined}));
+  }
+
+  // The drawing alone; PerformanceCard around it holds the selection. A null point breaks the line: nothing is bridged.
+  function Plot({view, unit, releases, start, end, width, picked}) {
+    const {height, left, right, top, bottom} = PLOT;
+    const points = view.lines.flatMap((line) => line.points.filter((p) => known(p.value)));
+    const calm = points.filter((p) => !p.high_load);
+    // Samples at high load may leave the scale (drawn at its top edge): one spike must not flatten every other line.
+    const peak = roundUp(Math.max(...(calm.length ? calm : points).map((p) => p.value), 0.01) * 1.05);
+    const x = (at) => left + ((at - start) / (end - start)) * (width - left - right);
+    const y = (value) => top + (1 - Math.min(1, value / peak)) * (height - top - bottom);
+    const floor = height - bottom;
+    const label = {fontSize: 11, fill: "var(--color-muted-foreground)"};
+    const day = (at) => new Date(at).toISOString();
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const tick = (at) => view.hours <= 24 ? day(at).slice(11, 16) : `${months[+day(at).slice(5, 7) - 1]} ${+day(at).slice(8, 10)}`;
+    let free = width + 6;  // version labels from the newest back, each only where it does not touch the next one
+    const marks = releases.filter((r) => Date.parse(r.at) > start && Date.parse(r.at) <= end).reverse().map((release) => {
+      const at = x(Date.parse(release.at)), wide = release.version.length * 6.2;
+      const from = Math.min(at - wide / 2, width - wide - 2);
+      const fits = from > left && from + wide + 6 < free;
+      if (fits) free = from;
+      return h("g", {key: release.version + release.at, "data-release": release.version},
+        h("line", {x1: at, x2: at, y1: top - 3, y2: floor, stroke: "var(--color-muted-foreground)", strokeWidth: 1, strokeDasharray: "1 3"}),
+        fits ? h("text", {x: from, y: 11, ...label}, release.version) : null);
+    });
+    return h("svg", {width, height, viewBox: `0 0 ${width} ${height}`, "aria-hidden": "true", style: {display: "block"}},
+      [0, 0.5, 1].map((part) => h("g", {key: part},
+        h("line", {x1: left, x2: width - right, y1: y(peak * part), y2: y(peak * part), stroke: "var(--color-border)", strokeWidth: 1}),
+        h("text", {x: left - 5, y: y(peak * part) + 4, textAnchor: "end", ...label}, part ? tickText(peak * part, unit) : "0"))),
+      [0, 0.5, 1].map((part) => h("text", {key: "t" + part, x: left + part * (width - left - right), y: height - 5,
+        textAnchor: part === 0 ? "start" : part === 1 ? "end" : "middle", ...label}, tick(start + part * (end - start)))),
+      marks,
+      picked == null ? null : h("line", {x1: x(picked), x2: x(picked), y1: top, y2: floor, stroke: "var(--color-foreground)", strokeWidth: 1}),
+      view.lines.map((line, index) => {
+        const [color, dash] = lineOf(index);
+        let path = "", open = false;
+        const dots = [];
+        line.points.forEach((p, i) => {
+          if (!known(p.value)) { open = false; return; }
+          const at = [x(Date.parse(p.at)), y(p.value)];
+          path += `${open ? "L" : "M"}${at[0].toFixed(1)} ${at[1].toFixed(1)}`;
+          const alone = !open && !known(line.points[i + 1]?.value);
+          open = true;
+          // A dot closes the line on both sides of a gap, so a gap never looks like one more dash.
+          const edge = (i > 0 && !known(line.points[i - 1].value)) || (i + 1 < line.points.length && !known(line.points[i + 1].value));
+          if (p.high_load || alone || edge) dots.push(h("circle", {key: i, cx: at[0], cy: at[1], r: p.high_load ? 3 : 2.25, strokeWidth: 1.5, stroke: color,
+            fill: p.high_load ? "var(--color-card)" : color, "data-high-load": p.high_load || undefined}));
+        });
+        return h("g", {key: line.host, "data-line": line.host},
+          h("path", {d: path, fill: "none", stroke: color, strokeWidth: 2, strokeDasharray: dash || undefined, strokeLinejoin: "round"}), dots);
+      }));
+  }
+
+  function PerformanceCard({metric, range, releases, until}) {
+    const frame = React.useRef(null);
+    const [width, resize] = React.useState(320);
+    const [picked, pick] = React.useState(null);
+    React.useLayoutEffect(() => {
+      const node = frame.current;
+      if (!node || typeof ResizeObserver === "undefined") return undefined;
+      const measure = () => resize(node.clientWidth || 320);
+      measure();
+      const watch = new ResizeObserver(measure);
+      watch.observe(node);
+      return () => watch.disconnect();
+    }, []);
+    const view = metric.ranges.find((r) => r.label === range) || metric.ranges[0];
+    const end = Date.parse(until), start = end - view.hours * 3600e3;
+    const times = [...new Set(view.lines.flatMap((l) => l.points.filter((p) => known(p.value)).map((p) => Date.parse(p.at))))].sort((a, b) => a - b);
+    const enough = times.length > 0;
+    const at = picked !== null && times.includes(picked) ? picked : null;
+    const reach = (end - start) / 200;
+    const pointAt = (line) => line.points.filter((p) => known(p.value) && Math.abs(Date.parse(p.at) - at) <= reach)[0];
+    const nearest = (event) => {
+      const box = event.currentTarget.getBoundingClientRect();
+      const wanted = start + ((event.clientX - box.left - PLOT.left) / (box.width - PLOT.left - PLOT.right)) * (end - start);
+      pick(times.reduce((best, t) => Math.abs(t - wanted) < Math.abs(best - wanted) ? t : best, times[0]));
+    };
+    const move = (event) => {
+      const i = at === null ? times.length - 1 : times.indexOf(at);
+      const to = {ArrowLeft: i - 1, ArrowDown: i - 1, ArrowRight: i + 1, ArrowUp: i + 1, Home: 0, End: times.length - 1}[event.key];
+      if (typeof to === "number") { event.preventDefault(); pick(times[Math.max(0, Math.min(times.length - 1, to))]); }
+      else if (event.key === "Escape") pick(null);
+    };
+    const rows = metric.now.map((now, index) => {
+      const line = view.lines[index], point = at === null ? null : pointAt(line);
+      if (at !== null) return {now, value: point ? quantity(point.value, metric.unit) : "no sample", note: point?.high_load ? "at high load" : now.change || now.note ? "\u00a0" : "", quiet: !point};
+      const few = line.points.length ? "" : `not enough data for a line (${line.samples} of 3 samples)`;
+      return {now, value: now.text, note: [now.note, few].filter(Boolean).join(" \u00b7 "), quiet: !known(now.value), change: now.change};
+    });
+    const words = rows.map((r) => `${r.now.host} ${r.value}${r.note ? " " + r.note : ""}`).join(", ");
+    return h("section", {"aria-label": metric.label, style: {...CARD, minWidth: 0}},
+      h("div", {style: {display: "flex", alignItems: "center", gap: 6}},
+        h("h3", {style: {...WRAP, fontWeight: 600, margin: 0, flex: 1}}, metric.label), h(Info, {title: metric.label}, metric.definition)),
+      h("div", {ref: frame, style: {minWidth: 0, minHeight: PLOT.height}}, enough
+        ? h("div", {role: "slider", tabIndex: 0, "aria-label": `${metric.label}, last ${view.label}`, "aria-valuemin": 0,
+          "aria-valuemax": times.length - 1, "aria-valuenow": at === null ? times.length - 1 : times.indexOf(at),
+          "aria-valuetext": `${at === null ? "Now" : utcStamp(at)}: ${words}`, onKeyDown: move, onPointerDown: nearest,
+          onPointerMove: (e) => { if (e.pointerType === "mouse") nearest(e); }, onPointerLeave: (e) => { if (e.pointerType === "mouse") pick(null); },
+          onBlur: () => pick(null), style: {cursor: "crosshair", touchAction: "pan-y"}},
+          h(Plot, {view, unit: metric.unit, releases, start, end, width, picked: at}))
+        : h("p", {style: {...MUTED, display: "grid", placeItems: "center", textAlign: "center", height: PLOT.height, margin: 0}},
+          `Not enough data in ${view.label}: a line needs 3 samples of a host.`)),
+      h("div", {style: {...small, marginTop: 2}}, at === null ? "Now" : `${utcStamp(at)}${view.hours > 24 ? ", median around it" : ""}`),
+      h("div", {role: "list"}, rows.map((row, index) => h("div", {key: row.now.host, role: "listitem", style: {display: "flex", flexWrap: "wrap",
+        alignItems: "center", gap: "0 0.5rem", padding: "0.25rem 0", borderTop: border}},
+        h(LineSample, {index}), h("span", {style: {...WRAP, flex: "1 1 4rem"}}, row.now.host),
+        h("strong", {style: {fontVariantNumeric: "tabular-nums", fontWeight: row.quiet ? 400 : 600, color: row.quiet ? MUTED.color : ink}}, row.value),
+        row.note ? h("span", {style: {...WRAP, ...small, flexBasis: "100%"}}, row.note) : null,
+        row.change ? h("span", {style: {...WRAP, ...small, flexBasis: "100%", color: row.now.tone === "neutral" ? small.color : TONES[row.now.tone].color}},
+          row.now.tone === "neutral" ? null : h("span", {"aria-hidden": "true"}, row.now.tone === "warn" ? "\u25b2 " : "\u25bc "), row.change) : null))));
+  }
+
+  function PerformanceBody({page}) {
+    const [range, setRange] = React.useState("7 d");
+    const v = page.verdict;
+    const labels = page.metrics[0]?.ranges.map((r) => r.label) || [];
+    const hours = page.metrics[0]?.ranges.find((r) => r.label === range)?.hours || 0;
+    const shown = page.releases.filter((r) => Date.parse(r.at) > Date.parse(page.until) - hours * 3600e3);
+    return h(React.Fragment, null,
+      h("div", {style: {...CARD, display: "flex", flexDirection: "column", gap: "0.375rem"}},
+        h("p", {role: "status", style: {...WRAP, fontSize: "1.125rem", fontWeight: 600, margin: 0}}, h(Tone, {tone: v.tone}), " ", v.sentence),
+        page.problem?.fix ? h("p", {style: {...WRAP, margin: 0}}, page.problem.fix) : null,
+        v.details.map((line, i) => h("p", {key: i, style: {...WRAP, ...MUTED, margin: 0}}, line)),
+        h(Chips, {sources: page.sources})),
+      page.metrics.length ? h("section", {"aria-label": "Hosts and range", style: {...CARD, display: "grid", gap: "0.625rem"}},
+        h("div", {role: "list", "aria-label": "Hosts", style: {display: "flex", flexWrap: "wrap", gap: "0.375rem 1.25rem"}},
+          page.hosts.map((host, index) => h("span", {key: host.host, role: "listitem", style: {...WRAP, display: "inline-flex", alignItems: "center", gap: 6}},
+            h(LineSample, {index}), h("strong", null, host.host),
+            h("span", {style: small}, [host.version ? `hz ${host.version}` : "version unknown", {edge: "Edge", stable: "Stable"}[host.channel]].filter(Boolean).join(" \u00b7 "))))),
+        h("div", {role: "group", "aria-label": "Range", style: {display: "flex", gap: 6}}, labels.map((label) => h("button", {key: label, type: "button",
+          "aria-pressed": label === range, onClick: () => setRange(label), style: {...button, ...figures, letterSpacing: 0, padding: "0 1rem", border,
+            fontWeight: label === range ? 600 : 400, background: label === range ? "var(--color-muted)" : "transparent"}}, label))),
+        h("p", {style: {...WRAP, ...small, margin: 0}}, "Dotted verticals: a new version on a host. Hollow points: measured at high load, not compared. "
+          + "Dots at a break: no sample between them. Lower is better. Times in UTC.")) : null,
+      page.metrics.length ? h("div", {style: {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(19rem, 100%), 1fr))", gap: "0.75rem"}},
+        page.metrics.map((metric) => h(PerformanceCard, {key: metric.key, metric, range, releases: page.releases, until: page.until}))) : null,
+      shown.length ? h("section", {"aria-label": "Versions", style: CARD},
+        h(More, {label: `New versions in ${range} (${shown.length})`}, h("div", {role: "list"}, [...shown].reverse().map((release) =>
+          h(Row, {key: release.version + release.at, row: {label: release.version, value: release.hosts.join(", "), tone: "neutral", detail: `first sampled ${utcStamp(release.at)}`}}))))) : null);
+  }
+
   function PageBody({page}) {
     return h(React.Fragment, null,
       h("div", {style: {...CARD, display: "flex", flexDirection: "column", gap: "0.25rem"}},
@@ -940,6 +1102,7 @@ export default function createView(sdk) {
     else if (tab === "overview" && data.verdict) body = h(OverviewBody, {page: data});
     else if (tab === "deployments" && data.verdict) body = h(EventsBody, {page: data});
     else if (tab === "fleet" && data.verdict) body = h(ControlBody, {page: data});
+    else if (tab === "performance" && data.verdict) body = h(PerformanceBody, {page: data});
     else body = h(PageBody, {page: data});
     return h("section", {ref: top, "aria-label": `Steuermaschine: ${title}`,
       style: flowing ? {} : {display: "flex", flexDirection: "column", height: "100%", minHeight: 0}},

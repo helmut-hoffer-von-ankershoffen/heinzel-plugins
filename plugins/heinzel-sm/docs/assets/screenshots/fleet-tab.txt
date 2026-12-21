@@ -8,17 +8,18 @@ Steuermaschine
 M
 Mira
 · EM
-Control Plane
+Fleet
 
 Steuermaschine
 
 Overview
+Issues
+Pull requests
 Releases
-Queue
-Activity
+Deployments
 Runners
-Events
-Control
+Fleet
+Performance
 VMs offered
 ⓘ
 ↗
@@ -35,7 +36,7 @@ air
 0 free · 0 busy · 2 offered
 supervisor down
 Coordination
-Driver
+Controller
 ● mini
 Merge queue
 ▲ blocked: merge freeze is on ›

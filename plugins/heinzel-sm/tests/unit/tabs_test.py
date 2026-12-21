@@ -46,6 +46,7 @@ def client(fake_sm, run):
     [
         ("status", "--runners"),
         ("status", "--activity"),
+        ("status", "--performance"),
     ],
 )
 def test_the_new_reads_are_allowed(args):
@@ -244,9 +245,9 @@ def test_every_tab_has_a_page_and_the_plugin_declares_no_write():
     views = {let.route: let for let in module.lets if isinstance(let, ViewLet)}
     assert set(views) == {ROUTES[tab] for tab in (*TABS, *RENAMED)}
     assert "beads" not in TABS
-    assert TABS == ("overview", "issues", "pull-requests", "releases", "deployments", "runners", "fleet")
+    assert TABS == ("overview", "issues", "pull-requests", "releases", "deployments", "runners", "fleet", "performance")
     assert [TITLES[tab] for tab in TABS] == [
-        "Overview", "Issues", "Pull requests", "Releases", "Deployments", "Runners", "Fleet",
+        "Overview", "Issues", "Pull requests", "Releases", "Deployments", "Runners", "Fleet", "Performance",
     ]  # fmt: skip
     assert not [view.name for view in views.values() if view.actions]
     writing = {let.name for let in module.lets if isinstance(let, OperationLet) and not let.read_only}

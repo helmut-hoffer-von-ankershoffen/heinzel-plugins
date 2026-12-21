@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0
+
+A new Performance tab shows how fast hz is on each host and how much memory
+and CPU its services use, over 24 hours, 7 days and 30 days. Markers show
+where a host got a new version, and each figure names its change against the
+previous one. Gaps stay gaps, fewer than three samples say "not enough data",
+and samples taken at high load are marked and not compared. It needs an sm
+with `sm status --performance`; with an older one the tab says so. Also as
+`hz sm performance` and the MCP tool `sm_performance`.
+
+Tabs follow one glossary: Issues, Pull requests, Deployments and Fleet replace
+Activity, Queue, Events and Control. The old addresses still open the new tabs.
+
 ## 0.6.9
 
 The release notice job no longer starts a new process every minute. It runs

@@ -4,20 +4,10 @@ import json
 from pathlib import Path
 
 import pytest
-from nodejs_wheel import node
+from view_harness import TREE_HELPERS, VIEW, run_view_script
 
 pytestmark = pytest.mark.unit
-VIEW = Path(__file__).resolve().parents[2] / "src" / "heinzel_sm" / "views" / "index.js"
 
-TREE_HELPERS = """
-const element = (type, props, ...children) => ({type, props: props || {}, children: children.flat()});
-const all = (node, test, found = []) => {
-  if (!node || typeof node !== "object") return found;
-  if (test(node)) found.push(node);
-  for (const child of node.children || []) all(child, test, found);
-  return found;
-};
-"""
 
 # A React stand-in: elements are plain objects; `useState` answers a preset value per call, `useRef` the fake strip
 # to the card, and the layout effects are collected so the test runs them like the browser would after the render.
@@ -62,15 +52,6 @@ const track = row.children.find((part) => part.props["aria-hidden"] === "true");
 console.log(JSON.stringify({style: strip.props.style, dots: dots.props.style, set, track: track.props.style,
   ticks: track.children.slice(1).map((mark) => mark.props.style.left)}));
 """
-
-
-def run_view_script(tmp_path: Path, source: str) -> str:
-    script = tmp_path / "harness.mjs"
-    script.write_text(source)
-    # The Node.js that pyright[nodejs] brings into every test environment, so this never depends on the machine.
-    done = node([str(script)], return_completed_process=True, capture_output=True, text=True, timeout=30)
-    assert done.returncode == 0, done.stderr
-    return done.stdout
 
 
 def render(tmp_path: Path, heights: list[int], state: dict[int, object] | None = None) -> dict:

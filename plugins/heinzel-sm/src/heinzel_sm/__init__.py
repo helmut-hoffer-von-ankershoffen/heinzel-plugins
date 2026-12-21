@@ -40,6 +40,7 @@ from heinzel_sm import (
     _notices,
     _overview,
     _pace,
+    _performance,
     _present,
     _rc_eta,
     _rc_status,
@@ -59,6 +60,7 @@ from heinzel_sm._models import (
     SmSettings,
     Tone,
 )
+from heinzel_sm._performance import Performance
 from heinzel_sm._routes import RENAMED, ROUTES, TABS, TITLES
 from heinzel_sm._sm import (
     Answer,
@@ -162,6 +164,11 @@ class SmService:
         """The Fleet: the VM slots per host and whether each part answers."""
         return _control.build(self.client, self.settings, now())
 
+    def performance(self) -> Performance:
+        """The Performance page: response times, memory and CPU of hz per host, over time."""
+        answer = self.client.read(*_performance.ARGS)
+        return _performance.build(_performance.reading(answer, now(), self.settings.stale_minutes))
+
 
 @module.job(resident=True, name="release-notices")
 def release_notices(service: SmService, kernel: Kernel) -> JobInactive | None:
@@ -214,6 +221,7 @@ def _write_snapshots(settings: SmSettings, folder: Path, *, run: Runner, workers
         lambda: _read.runners(client, settings.runner_label),
         lambda: _read.activity(client),
         lambda: client.read("status", "--metrics"),
+        lambda: client.read(*_performance.ARGS),
         lambda: client.read(*_flow_wire.WORK),
         lambda: client.read(*_flow_wire.AGENTS),
     )
@@ -411,6 +419,28 @@ def control_page(service: SmService) -> ControlPlane:
     return service.control()
 
 
+def render_performance(value: Performance) -> Table:
+    """The Performance page in the terminal: each figure per host, with its change against the previous version."""
+    table = Table("Performance", value.verdict.sentence)
+    if value.problem is not None and value.problem.fix:
+        table.add_row("Fix", value.problem.fix)
+    for detail in value.verdict.details:
+        table.add_row("Note", detail)
+    for host in value.hosts:
+        table.add_row(host.host, " \u00b7 ".join(filter(None, (f"hz {host.version or 'unknown'}", host.channel))))
+    for metric in value.metrics:
+        table.add_row(f"[bold]{metric.label}[/bold]", metric.definition)
+        for row in metric.now:
+            table.add_row(row.host, " \u00b7 ".join(filter(None, (row.text, row.note, row.change))))
+    return table
+
+
+@module.operation(render=render_performance, audience="everyday")
+def performance(service: SmService) -> Performance:
+    """Show hz response times and its services' memory and CPU per host, over time and against the last version."""
+    return service.performance()
+
+
 def _line(text: str, tone: Tone = "neutral") -> DetailLine:
     """One clipped detail line of the footer item."""
     return DetailLine(text=_present.clip(text, _present.TEXT), tone=tone)
@@ -571,6 +601,7 @@ SOURCES = {  # tab -> (the operation it reads, its hz sm command, refresh second
     "deployments": ("events-page", "overview", 60),
     "runners": ("runners-page", "runners", 60),
     "fleet": ("control-page", "control", 60),
+    "performance": ("performance", "performance", 300),
 }
 for _name, _tab in [*((tab, tab) for tab in TABS), *RENAMED.items()]:
     _source, _command, _refresh = SOURCES[_tab]
@@ -612,6 +643,7 @@ __all__ = [
     "ControlPlane",
     "Overview",
     "Page",
+    "Performance",
     "Queue",
     "Releases",
     "Runners",
