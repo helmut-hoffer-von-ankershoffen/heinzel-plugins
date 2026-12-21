@@ -14,7 +14,7 @@
 │ Run                         │ open on GitHub (commit fedcba98)                                             │
 │ Failing                     │ End-to-end web-3 (ubuntu-24.04)                                              │
 │ Failing                     │ CI OK                                                                        │
-│ Merge freeze                │ off                                                                          │
+│ Merge freeze                │ on                                                                           │
 │ Main-red advice             │                                                                              │
 │ Advice                      │ no override: main's failing job End-to-end web-3 (ubuntu-24.04) is not       │
 │                             │ infrastructure                                                               │

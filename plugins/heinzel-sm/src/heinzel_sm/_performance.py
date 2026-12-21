@@ -28,13 +28,17 @@ TOGETHER = timedelta(hours=3)
 STEP = 30
 """Minutes between two samples when sm does not say."""
 
+NO_SIGN_IN = (
+    "20 requests that hz refuses because they carry no sign-in. "
+    "It times the web service up to its sign-in check, not a real operation."
+)
 type Unit = Literal["ms", "MB", "%"]
 METRICS: tuple[tuple[str, str, Unit, str], ...] = (
     ("cli_start_ms", "Command start", "ms", "Time of `hz --version`, the faster of two runs."),
     ("cli_start_cpu_ms", "Command start, CPU time", "ms", "CPU time of the same command: it changes less with load."),
     ("cli_op_ms", "One operation", "ms", "Time of `hz system daemon status`, the faster of two runs."),
-    ("api_p50_ms", "API response, median", "ms", "20 requests without a sign-in: the web process, not an operation."),
-    ("api_p95_ms", "API response, p95", "ms", "The slowest of the same 20 requests but one."),
+    ("api_p50_ms", "API reply, no sign-in (median)", "ms", NO_SIGN_IN),
+    ("api_p95_ms", "API reply, no sign-in (p95)", "ms", f"{NO_SIGN_IN} This is the slowest but one."),
     ("web_rss_mb", "Memory, web service", "MB", "Resident memory of the web process."),
     ("daemon_rss_mb", "Memory, daemon", "MB", "Resident memory of the daemon process, without the jobs it starts."),
     ("web_cpu_pct", "CPU, web service", "%", "Mean since the previous sample; 100 % is one core."),
