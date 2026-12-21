@@ -219,7 +219,7 @@ def test_work_projection_only_keeps_bounded_fields_and_factory_reads_once(monkey
     )
     table = sm.render_factory(report.model_copy(update={"flow": flow}))
     rows = dict(zip(table.columns[0].cells, table.columns[1].cells, strict=True))
-    assert "Open tickets" in rows
+    assert "Open issues" in rows
     assert rows["Assigned worktrees"].startswith("1 ·")
     assert rows["Agents"].startswith("unverified ·")
     assert rows["Subagents"].startswith("0 running ·")

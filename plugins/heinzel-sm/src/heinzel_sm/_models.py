@@ -615,7 +615,9 @@ class TailRow(_Loose):
 class Source(_Frozen):
     """One snapshot file the Overview reads, and how old it is."""
 
-    name: str = Field(description="What it holds, in words: `Releases`, `Queue`, `Runners`, `Tickets and PRs`.")
+    name: str = Field(
+        description="What it holds, in words: `Releases`, `Merge queue`, `Runners`, `Issues and pull requests`."
+    )
     command: str = Field(description="The read-only sm command it comes from.")
     state: Freshness
     read_at: AwareDatetime | None = Field(default=None, description=READ_AT)

@@ -180,9 +180,9 @@ def test_an_empty_live_field_is_not_recorded_never_not_live(fake_sm, live):
     plane = _control.build(client, settings, now)
     core = overview.delivery[0].live
     assert core is not None
-    assert (core.text, core.detail) == ("not recorded", "live version not recorded on this Mac")
-    assert overview.verdict.sentence.startswith("Core 1.4.2 is released; live version not recorded on this Mac.")
-    assert plane.release == "Core live version not recorded on this Mac · 1.4.3, candidate CI"
+    assert (core.text, core.detail) == ("not recorded", "live version not recorded on this host")
+    assert overview.verdict.sentence.startswith("Core 1.4.2 is released; live version not recorded on this host.")
+    assert plane.release == "Core live version not recorded on this host · 1.4.3, candidate CI"
     said = overview.model_dump_json() + plane.model_dump_json()
     assert "not live" not in said
     assert "not yet" not in core.model_dump_json()

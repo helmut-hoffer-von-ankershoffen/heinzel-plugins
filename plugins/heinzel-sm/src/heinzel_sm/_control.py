@@ -1,4 +1,4 @@
-"""The Control Plane page from the same five read-only answers as the Overview.
+"""The Fleet page from the same five read-only answers as the Overview.
 
 The VM offer is `slots` of `sm status --runners`, what each Mac's supervisor is set to; sm has no command that changes
 it, so the page only shows it. How many can take a job now follows from the host's availability and its gates.
@@ -25,6 +25,7 @@ from heinzel_sm._models import (
     newest_image,
     runner_host,
 )
+from heinzel_sm._routes import ROUTES
 from heinzel_sm._sm import SmClient
 
 
@@ -134,7 +135,7 @@ def _shared_reasons(offers: list[VmOffer]) -> tuple[list[VmOffer], str]:
 
 def _host_part(host: Host, latest: str) -> PageRow:
     if host.error:
-        return PageRow(label=f"Runner {host.name}", value=HOST_PROBE_UNKNOWN, tone="warn", href="/plugins/sm/runners")
+        return PageRow(label=f"Runner {host.name}", value=HOST_PROBE_UNKNOWN, tone="warn", href=ROUTES["runners"])
     image, behind = host_image(host, latest)
     tone: Tone = "bad" if host_offline(host) else "warn" if host.availability == "gated" or behind else "ok"
     state = "offline" if host_offline(host) else host.availability or "unknown"
@@ -143,7 +144,7 @@ def _host_part(host: Host, latest: str) -> PageRow:
         value=state,
         detail=image or None,
         tone=tone,
-        href="/plugins/sm/runners",
+        href=ROUTES["runners"],
     )
 
 
@@ -155,7 +156,7 @@ def _data_part(sources: list[Source]) -> PageRow:
 
 
 def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane:
-    """The Control Plane, aged against `now`; a part that cannot be read says unknown."""
+    """The Fleet, aged against `now`; a part that cannot be read says unknown."""
     readings = _overview.read_sources(client, settings, now)
     releases, why, queue, _, runners = readings
     sources = [reading.source for reading in readings]
@@ -199,9 +200,9 @@ def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane
     cards.sort(key=lambda row: CARD_KEYS.index(row.href or ""))
     parts = [
         _data_part(sources),
-        PageRow(label="Driver", value=driver or "unknown", tone="ok" if driver else "warn"),
-        PageRow(label="Merge queue", value=queued, tone=queue_tone, href="/plugins/sm/queue"),
-        PageRow(label="Release", value=release, tone=release_tone, href="/plugins/sm/releases"),
+        PageRow(label="Controller", value=driver or "unknown", tone="ok" if driver else "warn"),
+        PageRow(label="Merge queue", value=queued, tone=queue_tone, href=ROUTES["pull-requests"]),
+        PageRow(label="Release", value=release, tone=release_tone, href=ROUTES["releases"]),
         *(_host_part(host, latest) for host in hosts),
     ]
     wrong = [part for part in parts if part.tone in {"warn", "bad"}]

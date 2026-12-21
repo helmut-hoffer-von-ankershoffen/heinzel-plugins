@@ -68,7 +68,7 @@ def test_batch_members_have_one_card_row_but_individual_links_and_no_solo_eta_or
     card = sm.queue_card(queue)
     assert card.items[1].text == "Next merge in about 40 min"
     assert card.items[2].text == "2 PRs in batch #19"
-    assert card.items[2].effect.path == "/plugins/sm/queue"
+    assert card.items[2].effect.path == "/plugins/sm/pull-requests"
     assert card.items[3].detail == "Waiting for next batch"
     assert card.items[3].effect.url == f"https://github.com/{REPO}/pull/9"
     report = sm.factory(service)

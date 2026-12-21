@@ -11,6 +11,7 @@ from heinzel import JobInactive, NoticeKind, Notifications
 
 from heinzel_sm._facts import Reading, live_rows, release_rows, time_of
 from heinzel_sm._models import SmSettings
+from heinzel_sm._routes import ROUTES
 from heinzel_sm._sm import VERSION, SmClient
 from heinzel_sm._snapshot import directory
 
@@ -19,7 +20,7 @@ POLL_SECONDS = 60
 LIFETIME = timedelta(minutes=30)
 """How long one run keeps polling; a new run reads the settings again."""
 VERSION_LENGTH = 32
-ROUTE = "/plugins/sm/releases"
+ROUTE = ROUTES["releases"]
 COMMAND = "hz sm releases"
 
 

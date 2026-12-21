@@ -70,9 +70,10 @@ from heinzel_sm._models import (
     runner_host,
 )
 from heinzel_sm._read import runner_gaps
+from heinzel_sm._routes import ROUTES
 from heinzel_sm._sm import Answer, SmClient
 
-NOT_RECORDED = "live version not recorded on this Mac"
+NOT_RECORDED = "live version not recorded on this host"
 """sm names a live version only from this Mac's own records: an empty one says nothing about the Mini."""
 EVENTS = 40
 NEXT_ITEMS = 12
@@ -337,7 +338,7 @@ def _failed_jobs(runners: Reading) -> list[Event]:
         end = start + timedelta(minutes=float(minutes)) if isinstance(minutes, int | float) else start
         where = f" on {job['host']}" if job.get("host") else ""
         text = f"{job.get('job', 'A job')} failed{where}"
-        found.append(Event(at=end, text=text, kind="failure", tone="bad", href="/plugins/sm/runners"))
+        found.append(Event(at=end, text=text, kind="failure", tone="bad", href=ROUTES["runners"]))
     return found
 
 
@@ -345,11 +346,11 @@ def _releases_out(releases: Reading, activity: Reading) -> list[Event]:
     """Published releases; a Core version this Mac saw going live says so at that time instead."""
     live = live_rows(release_rows(releases)) if releases.usable else []
     went = {f"v{row.version}": at for row, at in live}
-    events = [Event(at=at, text=f"Core {row.version} live", tone="ok", href="/plugins/sm/releases") for row, at in live]
+    events = [Event(at=at, text=f"Core {row.version} live", tone="ok", href=ROUTES["releases"]) for row, at in live]
     found = _metrics.published(activity) if activity.usable else []
     for product, tag, at in found:
         if not (product == "Core" and tag in went):
-            events.append(Event(at=at, text=f"{product} {tag} released", tone="ok", href="/plugins/sm/releases"))
+            events.append(Event(at=at, text=f"{product} {tag} released", tone="ok", href=ROUTES["releases"]))
     return events
 
 
@@ -418,7 +419,7 @@ def _release_next(why: Reading, cut: float | None, held: str, now: datetime) -> 
         age = dict_of(why.data.get("release")).get("age_minutes")
         if not isinstance(age, int | float) or isinstance(age, bool) or age < 0:
             return PageRow(
-                label="Core release", value=value, tone=tone, detail="Start time unknown.", href="/plugins/sm/releases"
+                label="Core release", value=value, tone=tone, detail="Start time unknown.", href=ROUTES["releases"]
             )
         left = cut - float(age)
         expected = why.answer.read_at + timedelta(minutes=left)
@@ -435,7 +436,7 @@ def _release_next(why: Reading, cut: float | None, held: str, now: datetime) -> 
         detail=" ".join(parts) or None,
         eta=eta,
         tone=tone,
-        href="/plugins/sm/releases",
+        href=ROUTES["releases"],
     )
 
 
@@ -469,7 +470,7 @@ def _next_rows(
             detail=detail,
             eta=eta,
             tone="warn" if held else "neutral",
-            href="/plugins/sm/queue",
+            href=ROUTES["pull-requests"],
         )
         rows.append(row)
         if item.repo and item.number:
@@ -554,7 +555,7 @@ def _slots(host: Host, slots: int, latest: str) -> list[SlotRow]:
 
 SIZING_HINT = (
     "How to read: dark bars while the CPU line runs near the top or the pressure strip is amber or red mean the VMs "
-    "are too big or this Mac is overloaded; few dark bars and a low CPU line mean capacity is unused."
+    "are too big or this host is overloaded; few dark bars and a low CPU line mean capacity is unused."
 )
 
 
@@ -569,7 +570,7 @@ def load_line(usage: HostUsage | None) -> str:
     parts: list[str] = []
     if usage.cpu_busy_avg is not None and usage.cpu_busy_p95 is not None:
         source = {"load": " (from load)", "mixed": " (partly from load)"}.get(usage.cpu_from, "")
-        parts.append(f"Mac CPU busy{source}: {usage.cpu_busy_avg:.0f} % on average, p95 {usage.cpu_busy_p95:.0f} %")
+        parts.append(f"Host CPU busy{source}: {usage.cpu_busy_avg:.0f} % on average, p95 {usage.cpu_busy_p95:.0f} %")
     if usage.pressure_normal is not None:
         parts.append(
             f"memory pressure normal {_percent(usage.pressure_normal)}, warn {_percent(usage.pressure_warn)}, "
@@ -648,7 +649,7 @@ def glance(hosts: list[Host], named: str) -> RunnersGlance:
     unknown = f", {count('unknown')} not known" if count("unknown") else ""
     line = (
         f"{total} cores: {count('busy')} in a job, {count('idle')} in idle VMs, {count('held')} held, "
-        f"{count('free')} free to start a VM, {count('host')} kept by the Macs{unknown}."
+        f"{count('free')} free to start a VM, {count('host')} kept by the hosts{unknown}."
         if total
         else ""
     )
@@ -716,8 +717,8 @@ def read_sources(
     slow = settings.stats_cache_seconds / MINUTE + fresh
     releases = Reading("Releases", "sm release", got[("release",)], now, fresh)
     why = Reading("Release state", "sm why", got[("why",)], now, fresh)
-    queue = Reading("Queue", "sm queue list", got[("queue", "list")], now, fresh)
-    tickets = Reading("Tickets and PRs", "sm status --activity", got[("status", "--activity")], now, slow)
+    queue = Reading("Merge queue", "sm queue list", got[("queue", "list")], now, fresh)
+    tickets = Reading("Issues and pull requests", "sm status --activity", got[("status", "--activity")], now, slow)
     runners = Reading("Runners", "sm status --runners", got[("status", "--runners")], now, fresh)
     if runners.usable and runners.data.get("_refresh_failed") is True:
         runners.source = runners.source.model_copy(update={"state": "stale", "problem": "The last refresh failed."})
@@ -738,7 +739,7 @@ def build(
     if observed_at:
         observed = observed_at()
         budget = settings.stats_cache_seconds / MINUTE + settings.stale_minutes
-        tickets = Reading("Tickets and PRs", "sm status --activity", tickets.answer, observed, budget)
+        tickets = Reading("Issues and pull requests", "sm status --activity", tickets.answer, observed, budget)
     readings = (releases, why, queue, tickets, runners)
     main = client.read("why", "main")
     metrics = client.read("status", "--metrics")

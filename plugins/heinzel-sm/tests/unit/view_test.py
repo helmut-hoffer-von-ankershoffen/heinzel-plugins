@@ -50,7 +50,7 @@ const tile = {key: "quality", title: "Quality", definition: "Bugs", views: [{lab
   slides: [slide("Bugs", ["one line"]), slide("History", Array.from({length: 40}, (_, i) => `day ${i}`))]}]};
 tile.views[0].slides[0].meters.push({label: "RC", value: 41, tone: "bad", target: 30, stretch: 20,
   text: "41 min · target 30 min"});
-const where = () => ({pathname: "/plugins/sm/activity", search: ""});
+const where = () => ({pathname: "/plugins/sm/issues", search: ""});
 const sdk = {abi: 1, React, PaneTitle: "h2", router: {useLocation: where, useNavigate: () => () => {}}};
 const Page = createView(sdk);
 const tree = expand(Page({data: {tone: "ok", headline: "fine", sections: [], tiles: [tile]}}));
@@ -192,8 +192,8 @@ assert.equal(history().props["aria-valuenow"], 0);
 assert.match(history().props["aria-valuetext"], /^#41 .*5 min$/);
 click(button("Latest"));
 assert.equal(history().props["aria-valuenow"], 1);
-click(button("Open queue ↗"));
-assert.deepEqual(navigations, ["/plugins/sm/queue"]);
+click(button("Open merge queue ↗"));
+assert.deepEqual(navigations, ["/plugins/sm/pull-requests"]);
 click(button("PRs →"));
 assert.equal(arrow().props["aria-pressed"], false);
 assert.equal(history(), undefined);
@@ -223,10 +223,10 @@ page.connections = [
   {source:"prs", destination:"rcs", label:"Publish", samples:[{label:"1.0rc1", at, minutes:59.99}]},
 ];
 draw();
-click(labelled("Inspect Tickets → Worktrees"));
+click(labelled("Inspect Issues → Worktrees"));
 assert.equal(labelled("Wait history"), undefined);
-assert.match(content(labelled("Tickets → Worktrees")), /11 d 10 h1 sample/);
-assert.doesNotMatch(content(labelled("Tickets → Worktrees")), /median/);
+assert.match(content(labelled("Issues → Worktrees")), /11 d 10 h1 sample/);
+assert.doesNotMatch(content(labelled("Issues → Worktrees")), /median/);
 click(labelled("Inspect abc01"));
 assert.ok(button("Worktrees · tree"));
 click(labelled("Inspect Worktrees → PRs"));
@@ -244,7 +244,7 @@ click(button("Latest"));
 click(labelled("Inspect Core #42"));
 assert.equal(find(node=>node.props["aria-expanded"] && content(node).includes("#42 elsewhere"))?.type, undefined);
 click(button("Worktrees · tree"));
-assert.ok(button("Tickets · abc01"));
+assert.ok(button("Issues · abc01"));
 click(labelled("Inspect PRs → RCs"));
 assert.match(content(labelled("Publish")), /1 h1 sample/);
 click(labelled("Inspect 1.0rc1"));
@@ -384,3 +384,40 @@ click(find((node) => node.type === "button" && node.props["aria-expanded"] !== u
 assert.ok(find((node) => node.type === "a" && node.props.href === "https://github.com/" + repo + "/pull/43/checks"));
 """,
     )
+
+
+REDIRECT_HARNESS = """
+import createView from %(view)s;
+%(helpers)s
+const Navigate = (props) => props;
+const React = {createElement: element, Fragment: "fragment", useState: (v) => [v, () => {}],
+  useRef: (v) => ({current: v}), useEffect: () => {}, useLayoutEffect: () => {}};
+const expand = (node) => {
+  if (!node || typeof node !== "object") return node;
+  if (typeof node.type === "function" && node.type !== Navigate) return expand(node.type(node.props));
+  return {...node, children: (node.children || []).map(expand)};
+};
+const shown = {};
+for (const path of %(paths)s) {
+  const Page = createView({abi: 1, React, PaneTitle: "h2", router: {Navigate,
+    useLocation: () => ({pathname: path, search: "?since=7d"}), useNavigate: () => () => {}}});
+  const tree = expand(Page({data: {tone: "ok", headline: "fine", sections: []}}));
+  shown[path] = tree.type === Navigate ? tree.props
+    : all(tree, (node) => node.type === "a" && node.props["aria-current"] === "page").map((a) => a.children.join(""));
+}
+console.log(JSON.stringify(shown));
+"""
+
+
+def test_an_old_path_lands_on_its_new_tab(tmp_path):
+    old = ["/plugins/sm/queue", "/plugins/sm/activity", "/plugins/sm/events", "/plugins/sm/control"]
+    new = ["/plugins/sm/pull-requests", "/plugins/sm/issues", "/plugins/sm/deployments", "/plugins/sm/fleet"]
+    source = REDIRECT_HARNESS % {
+        "view": json.dumps(VIEW.as_uri()),
+        "helpers": TREE_HELPERS,
+        "paths": json.dumps(old + new),
+    }
+    shown = json.loads(run_view_script(tmp_path, source))
+    for before, after in zip(old, new, strict=True):  # replaced in the history, the query kept
+        assert shown[before] == {"to": after + "?since=7d", "replace": True}
+    assert [shown[path] for path in new] == [["Pull requests"], ["Issues"], ["Deployments"], ["Fleet"]]

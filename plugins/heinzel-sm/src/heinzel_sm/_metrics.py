@@ -137,7 +137,7 @@ def _unknown(label: str, names: Sequence[str], why: str) -> TileView:
 def throughput(activity: Reading, now: datetime, goals: Reading) -> Tile:
     definition = (
         "Published GitHub releases of Core, sm and the plugins, per day of the range. "
-        "A release counts when it is published, whether or not a Mac recorded it going live. The headline is "
+        "A release counts when it is published, whether or not a host recorded its deployment. The headline is "
         "the average per day of the range, "
         "then the last 24 hours. G3, the share of VM time spent in a job in working hours (goal: at least 70 "
         "%), is the last view."
@@ -317,10 +317,10 @@ def lead(activity: Reading, stages: dict[str, Answer], now: datetime, goals: Rea
         "release signed for Mac and iOS TestFlight, at most 30 min, stretch 20; the request time is not measured "
         "yet, so it starts when the release pull request opens. Plugin (G2): a plugin pull request's merge to its "
         "wheel on PyPI, at most 10 min, stretch 5. Release: a pull request's merge to the next published release "
-        "of its product (Core and sm), at most 1 h. Going live on a Mac comes after the publish and is not "
+        "of its product (Core and sm), at most 1 h. Deployment to a host comes after the publish and is not "
         "included. sm lists the merges of the last 14 days; G1 and G2 reach back as far as sm kept their samples."
     )
-    names = ("Targets", "Per release", "By stage", "By lane", "G1", "G2")
+    names = ("Targets", "Per release", "By stage", "By product", "G1", "G2")
     found = published(activity) if activity.usable else []
     done, waiting = _leads(activity, found)
     stage_meters, versions = _stage_meters(stages)
@@ -347,7 +347,7 @@ def lead(activity: Reading, stages: dict[str, Answer], now: datetime, goals: Rea
                 _lead_slide(goals, days, None, 0),
                 _empty("Per release", text),
                 by_stage,
-                _empty("By lane", text),
+                _empty("By product", text),
                 *extra,
             ]
             views.append(TileView(label=label, slides=slides))
@@ -376,7 +376,7 @@ def lead(activity: Reading, stages: dict[str, Answer], now: datetime, goals: Rea
                     ),
                     by_stage,
                     Slide(
-                        name="By lane",
+                        name="By product",
                         value="median per product",
                         meters=[
                             Meter(
@@ -404,15 +404,15 @@ def _tracker_gone(activity: Reading, beads: dict[str, Any]) -> str | None:
 
 
 def _split(beads: dict[str, Any], tracker: str) -> str:
-    """`Open 137, in progress 40, from the beads tracker.`; without the split (an older sm) only the tracker."""
+    """`Open 137, in progress 40, from the issue tracker (beads).`; without the split (an older sm) only the tracker."""
     by_status = dict_of(beads.get("bugs_by_status"))
     if not by_status:
-        return f"Open or in progress, from the {tracker} tracker."
+        return f"Open or in progress, from the issue tracker ({tracker})."
     sums = {status: sum(int_of(n) or 0 for n in dict_of(by_status.get(status)).values()) for status in by_status}
     parts = [f"open {sums.get('open', 0)}", f"in progress {sums.get('in_progress', 0)}"]
     if sums.get("blocked"):
         parts.append(f"blocked {sums['blocked']}")
-    return f"{', '.join(parts).capitalize()}, from the {tracker} tracker."
+    return f"{', '.join(parts).capitalize()}, from the issue tracker ({tracker})."
 
 
 def _window(history: list[dict[str, Any]], days: int) -> str:
@@ -505,38 +505,38 @@ def _date_words(text: str) -> str:
 
 def quality(releases: Reading, activity: Reading, rows: Sequence[TailRow]) -> Tile:
     definition = (
-        "Bugs not closed (open, in progress or blocked) by priority now, from the beads tracker; the range sets the "
-        "days of the bug history and of the bugs opened and closed. Releases accepted (from sm release) and tickets "
-        "closed per day. The bug history is rebuilt from the tracker's created and closed times."
+        "Bugs not closed (open, in progress or blocked) by priority now, from the issue tracker (beads); the range "
+        "sets the days of the bug history and of the bugs opened and closed. Releases accepted (from sm release) and "
+        "issues closed per day. The bug history is rebuilt from the tracker's created and closed times."
     )
     closed: Slide
     gone = _tracker_gone(activity, dict_of(activity.data.get("beads"))) if activity.usable else None
     if gone is not None:
         closed = Slide(
-            name="Tickets closed",
+            name="Issues closed",
             value="unknown",
             state="unknown",
-            lines=[f"Tickets: the tracker was not read ({gone}); no count is shown rather than a wrong 0."],
+            lines=[f"Issues: the issue tracker was not read ({gone}); no count is shown rather than a wrong 0."],
         )
     elif activity.usable:
         trend = [dict_of(day) for day in list_of(activity.data.get("trend"))]
         values = [float(int_of(day.get("beads_closed")) or 0) for day in trend]
         closed = (
             Slide(
-                name="Tickets closed",
+                name="Issues closed",
                 value=f"{sum(values):.0f} closed in {len(values)} days",
                 bars=values,
                 bar_labels=[str(trend[0].get("date", ""))[5:], str(trend[-1].get("date", ""))[5:]],
                 bar_titles=[
-                    f"{_date_words(str(day.get('date')))}: {int_of(day.get('beads_closed')) or 0} tickets closed"
+                    f"{_date_words(str(day.get('date')))}: {int_of(day.get('beads_closed')) or 0} issues closed"
                     for day in trend
                 ],
             )
             if trend
-            else _empty("Tickets closed", "sm reports no trend.")
+            else _empty("Issues closed", "sm reports no trend.")
         )
     else:
-        closed = Slide(name="Tickets closed", value="unknown", state="unknown", lines=[activity.why_not])
+        closed = Slide(name="Issues closed", value="unknown", state="unknown", lines=[activity.why_not])
     accepted_meter: Meter | None = None
     if releases.usable:
         window = rows[-ACCEPTED_WINDOW:]
@@ -672,11 +672,11 @@ def _busy_slide(goal: dict[str, object]) -> Slide:
         )
     lines.append(_due(goal))
     note = " ".join(str(n) for n in list_of(goal.get("notes")))
-    details = ["The share of the time the Macs offered a VM that a VM spent running a job."]
+    details = ["The share of the time the hosts offered a VM slot that a VM spent running a job."]
     if found := re.search(r"working hours (\d\d:\d\d)-(\d\d:\d\d) (\S+)", note):
         details.append(f"Only working hours count: {found[1]} to {found[2]} ({found[3]}).")
     details += [
-        "A Mac offers a VM while its runner is up and nothing holds it back, such as power, memory or maintenance.",
+        "A host offers a VM slot while its runner is up and nothing holds it back (power, memory, maintenance).",
         f"Median of the last 10 hours: {_shown(_number(goal.get('median10')), '%')}.",
     ]
     details += [

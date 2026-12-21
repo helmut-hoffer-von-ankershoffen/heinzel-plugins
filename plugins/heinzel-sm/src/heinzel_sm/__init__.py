@@ -1,10 +1,11 @@
-"""Watch Heinzel's releases, merge queue, activity and CI runners through steuermaschine (sm).
+"""Watch Heinzel's issues, pull requests, releases, deployments, runners and fleet through steuermaschine (sm).
 
 Every fact comes from the local sm's own JSON (`--format json`), on every Mac. Reads are the commands in `READ_ONLY`
 (`_sm.py`); the plugin writes nothing. Issues are Heinzel's Tracker (the heinzel-issues plugin), not a tab here. A
 missing or signed-out tool is a readable widget state, never an error page.
 
 One page per tab under `/plugins/sm/`; the view draws the tab bar, so the tabs need nothing from Core but ABI 1.
+Tab slugs and words follow the sm glossary; a renamed tab keeps its old route as a redirect for one minor.
 """
 
 import subprocess
@@ -58,6 +59,7 @@ from heinzel_sm._models import (
     SmSettings,
     Tone,
 )
+from heinzel_sm._routes import RENAMED, ROUTES, TABS, TITLES
 from heinzel_sm._sm import (
     Answer,
     Runner,
@@ -99,7 +101,7 @@ class SmService:
         """The release in flight and the last published, accepted and live versions."""
         budget = self._stats_minutes()
         stamp = now()
-        activity = Reading("Activity", "sm status --activity", self.client.read("status", "--activity"), stamp, budget)
+        activity = Reading("Issues", "sm status --activity", self.client.read("status", "--activity"), stamp, budget)
         versions = _overview.recent_versions(activity.data) if activity.usable else ()
 
         why, release = self.client.read("why"), self.client.read("release")
@@ -149,7 +151,7 @@ class SmService:
         return self.settings.stale_minutes + self.settings.stats_cache_seconds // MINUTE
 
     def activity(self) -> Activity:
-        """Pull request and ticket statistics and the 14-day trend."""
+        """Pull request and issue statistics and the 14-day trend."""
         return _read.activity(self.client).model_copy(update={"stale_minutes": self._stats_minutes()})
 
     def overview(self) -> Overview:
@@ -157,7 +159,7 @@ class SmService:
         return _overview.build(self.client, self.settings, now(), observed_at=now)
 
     def control(self) -> ControlPlane:
-        """The Control Plane: the VM offer per Mac and whether each part answers."""
+        """The Fleet: the VM slots per host and whether each part answers."""
         return _control.build(self.client, self.settings, now())
 
 
@@ -227,7 +229,7 @@ def _read_release_stages(client: SmClient, files: _snapshot.Snapshots, settings:
     answer = client.read("status", "--activity")
     stamp = now()
     budget = settings.stats_cache_seconds / MINUTE + settings.stale_minutes
-    activity = Reading("Activity", "sm status --activity", answer, stamp, budget)
+    activity = Reading("Issues", "sm status --activity", answer, stamp, budget)
     publications = _connections.core_versions(activity)
     refresh_after = stamp - timedelta(seconds=settings.stale_minutes * MINUTE - _snapshot.ROUND_SECONDS)
     for version in _overview.recent_versions(activity.data) if activity.usable else ():
@@ -242,10 +244,6 @@ def _read_release_stages(client: SmClient, files: _snapshot.Snapshots, settings:
 
 
 module.service(SmService)
-
-TABS = ("overview", "releases", "queue", "activity", "runners", "events", "control")
-ROUTES = {name: f"/plugins/sm/{name}" for name in TABS}
-"""Each tab's page; a Today card's Open button goes to its own tab."""
 
 
 def render(page: Page) -> Table:
@@ -280,13 +278,13 @@ def runners(service: SmService) -> Runners:
 
 @module.operation(render=lambda value: render(_present.activity_page(value)), audience="everyday")
 def activity(service: SmService) -> Activity:
-    """Show PR activity today and over seven days, open PRs by state and ticket flow."""
+    """Show PR activity today and over seven days, open PRs by state and issue flow."""
     return service.activity()
 
 
 def render_factory(value: FactoryReport) -> Table:
     """Compact terminal view. JSON and MCP retain every timed sample and recorded link."""
-    table = Table("Agent factory", value.verdict.sentence)
+    table = Table("Pipeline", value.verdict.sentence)
     for trend in value.trends:
         latest = trend.values[-1] if trend.values else None
         target = f" · goal {trend.target}" if trend.target is not None else ""
@@ -310,7 +308,7 @@ def render_factory(value: FactoryReport) -> Table:
 def _factory_stages(value: FactoryReport, table: Table) -> None:
     flow = value.flow
     for label, stage in (
-        ("Open tickets", flow.beads),
+        ("Open issues", flow.beads),
         ("Assigned worktrees", flow.worktrees),
         ("Open PRs", flow.prs),
         ("RCs · 24 h", flow.rcs),
@@ -384,13 +382,13 @@ def overview_page(service: SmService) -> Overview:
 
 @module.operation(name="events-page", audience="expert")
 def events_page(service: SmService) -> Overview:
-    """The Events tab as data: releases that went live, newest first."""
+    """The Deployments tab as data: releases that went live on a host, newest first."""
     return service.overview()
 
 
 def render_control(value: ControlPlane) -> Table:
-    """The Control Plane in the terminal: the verdict, each Mac's VM offer and each part."""
-    table = Table("Control Plane", value.verdict.sentence)
+    """The Fleet in the terminal: the verdict, each host's VM slots and each part."""
+    table = Table("Fleet", value.verdict.sentence)
     for offer in value.offers:
         offered = "unknown" if offer.offered is None else f"{offer.offered} of {offer.most} VMs offered"
         available = f"{offer.free} free" if offer.free is not None else "free capacity unknown"
@@ -403,13 +401,13 @@ def render_control(value: ControlPlane) -> Table:
 
 @module.operation(render=render_control, audience="everyday")
 def control(service: SmService) -> ControlPlane:
-    """Show the VMs each Mac offers to CI and release jobs, and the driver, queue, release and runner state."""
+    """Show the VM slots each host offers to CI and release jobs, and the controller, queue, release and runners."""
     return service.control()
 
 
 @module.operation(name="control-page", audience="expert")
 def control_page(service: SmService) -> ControlPlane:
-    """The Control Plane tab as data."""
+    """The Fleet tab as data."""
     return service.control()
 
 
@@ -440,7 +438,7 @@ def health_item(value: ControlPlane) -> StatusItem:
         text = f"{reason} · {', '.join(hosts)}"
         alerts.append(_line(text, "bad" if status == "offline" else "warn"))
     if not value.driver:
-        alerts.append(_line("SM driver unknown", "warn"))
+        alerts.append(_line("Controller unknown", "warn"))
 
     facts: list[DetailLine] = []
     known = [source for source in value.sources if source.state != "missing" and source.read_at]
@@ -469,7 +467,7 @@ def health_item(value: ControlPlane) -> StatusItem:
 
 @module.operation(audience="expert")
 def activity_page(service: SmService) -> Page:
-    """The Activity tab as data."""
+    """The Issues tab as data."""
     page = _present.activity_page(value := service.activity())
     quality = [tile for tile in service.overview().tiles if tile.key == "quality"]
     return _aged_page(page.model_copy(update={"tiles": quality}), value.stale_minutes)
@@ -514,7 +512,7 @@ def releases_page(service: SmService) -> Page:
 
 @module.operation(audience="expert")
 def queue_page(service: SmService) -> Page:
-    """The Merge queue detail page as data."""
+    """The Pull requests tab as data."""
     page = _present.queue_page(value := service.queue())
     return _aged_page(page, value.stale_minutes)
 
@@ -536,7 +534,9 @@ def releases_card(value: Releases) -> GraphicWidget | CardWidget:
     return _present.aged(card, value.read_at, now(), value.stale_minutes)
 
 
-@module.widget(source="queue", name="merge-queue", refresh="1m", order=651, menu_bar="medium", detail=ROUTES["queue"])
+@module.widget(
+    source="queue", name="merge-queue", refresh="1m", order=651, menu_bar="medium", detail=ROUTES["pull-requests"]
+)
 def queue_card(value: Queue) -> ListWidget | CardWidget:
     """Main's CI, the main-red advice and the queued pull requests with their reasons."""
     return _present.aged(_present.queue_widget(value), value.read_at, now(), value.stale_minutes)
@@ -549,7 +549,13 @@ def runners_card(value: Runners) -> GraphicWidget | CardWidget:
 
 
 @module.widget(
-    source="activity", name="activity", refresh="5m", order=649, menu_bar="medium", detail=ROUTES["activity"]
+    source="activity",
+    name="issues",
+    replaces=("activity",),
+    refresh="5m",
+    order=649,
+    menu_bar="medium",
+    detail=ROUTES["issues"],
 )
 def activity_card(value: Activity) -> GraphicWidget | CardWidget:
     """Open PRs by state, PRs merged today and open bugs with their daily trends."""
@@ -557,24 +563,26 @@ def activity_card(value: Activity) -> GraphicWidget | CardWidget:
 
 
 VIEWS = Path(__file__).parent / "views"
-for _name, _title, _source, _refresh in (
-    ("overview", "Overview", "overview_page", 60),
-    ("releases", "Releases", "releases_page", 60),
-    ("queue", "Merge queue", "queue_page", 60),
-    ("activity", "Activity", "activity_page", 300),
-    ("runners", "Runners", "runners_page", 60),
-    ("events", "Events", "events_page", 60),
-    ("control", "Control Plane", "control_page", 60),
-):
-    module.view(
+SOURCES = {  # tab -> (the operation it reads, its hz sm command, refresh seconds); operations keep their names
+    "overview": ("overview-page", "overview", 60),
+    "issues": ("activity-page", "activity", 300),
+    "pull-requests": ("queue-page", "queue", 60),
+    "releases": ("releases-page", "releases", 60),
+    "deployments": ("events-page", "overview", 60),
+    "runners": ("runners-page", "runners", 60),
+    "fleet": ("control-page", "control", 60),
+}
+for _name, _tab in [*((tab, tab) for tab in TABS), *RENAMED.items()]:
+    _source, _command, _refresh = SOURCES[_tab]
+    module.view(  # an old slug draws nothing but a redirect to its new tab (views/index.js)
         VIEWS,
         abi=1,
         name=_name,
-        source=_source.replace("_", "-"),
+        source=_source,
         slot="page",
         route=ROUTES[_name],
-        title=_title,
-        fallback=f"Run hz sm {_name} for the text view.",
+        title=TITLES[_tab],
+        fallback=f"Run hz sm {_command} for the text view.",
         refresh=_refresh,
     )
 

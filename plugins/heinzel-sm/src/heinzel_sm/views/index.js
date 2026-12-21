@@ -1,5 +1,7 @@
-// The Steuermaschine pages: one route per tab (Overview, Releases, Queue, Activity, Runners, Events, Control Plane), each with its own
-// source, and a tab bar drawn here with the SDK's router, so the tabs need nothing from Core beyond ABI 1.
+// The Steuermaschine pages: one route per tab (Overview, Issues, Pull requests, Releases, Deployments, Runners, Fleet), each with its
+// own source, and a tab bar drawn here with the SDK's router, so the tabs need nothing from Core beyond ABI 1.
+// Slugs and words follow the sm glossary; the tab label is the page title (TABS mirrors _routes.py).
+// An old slug (queue, activity, events, control) redirects to its new tab for one minor release.
 // Every tab reads the same `Page` data (see _models.py); the plugin writes nothing.
 // Phone first: one column, values wrap instead of being cut, the page owns its scroll.
 // No bundler: plain ES module over the host's versioned SDK; styles use the host theme's CSS variables only.
@@ -10,9 +12,10 @@ const TONES = {
   neutral: {word: "Info", mark: "○", color: "var(--color-muted-foreground)"},
 };
 const TABS = [
-  ["overview", "Overview"], ["releases", "Releases"], ["queue", "Queue"], ["activity", "Activity"],
-  ["runners", "Runners"], ["events", "Events"], ["control", "Control"],
+  ["overview", "Overview"], ["issues", "Issues"], ["pull-requests", "Pull requests"], ["releases", "Releases"],
+  ["deployments", "Deployments"], ["runners", "Runners"], ["fleet", "Fleet"],
 ];
+const RENAMED = {queue: "pull-requests", activity: "issues", events: "deployments", control: "fleet"};
 const BASE = "/plugins/sm/";
 const REPO = "https://github.com/helmut-hoffer-von-ankershoffen/steuermaschine";
 const WRAP = {overflowWrap: "anywhere", minWidth: 0};
@@ -373,7 +376,7 @@ export default function createView(sdk) {
   // Over them the Mac's CPU busy line, under them a strip of its memory pressure (height: share of the quarter hour).
   function History({host, end}) {
     const points = host.history;
-    if (!points.length) return h("p", {style: {...MUTED, margin: "0.25rem 0 0"}}, "No history yet: this Mac or this sm does not report it.");
+    if (!points.length) return h("p", {style: {...MUTED, margin: "0.25rem 0 0"}}, "No history yet: this host or this sm does not report it.");
     const span = 96, top = Math.max(1, ...points.map((p) => p.slots));
     const first = end - span * 900e3;
     const bars = points.map((p) => ({x: Math.floor((Date.parse(p.at) - first) / 900e3), p})).filter((b) => b.x >= 0 && b.x <= span);
@@ -414,7 +417,7 @@ export default function createView(sdk) {
         h("span", null, clock(first)), h("span", null, clock(first + 43200e3)), h("span", null, clock(end))),
       h("div", {style: {display: "flex", flexWrap: "wrap", gap: "0.25rem 0.75rem", ...MUTED}},
         SERIES.map(([key, fill, opacity, label]) => swatch(key, label, {width: 10, height: 10, borderRadius: 2, background: fill, opacity})),
-        cpu ? swatch("cpu", `Mac CPU busy, 0 to 100 %${cpuSource(bars)}`,
+        cpu ? swatch("cpu", `Host CPU busy, 0 to 100 %${cpuSource(bars)}`,
           {width: 14, height: 0, borderTop: "2px solid var(--color-foreground)"}) : null,
         pressure ? PRESSURE.map(([key, fill, opacity, label]) => swatch(key, label, {width: 10, height: 10, borderRadius: 2, background: fill, opacity})) : null),
       h("figcaption", {style: {...WRAP, ...MUTED}}, summary, load ? " " + load : null,
@@ -452,7 +455,7 @@ export default function createView(sdk) {
 
   function EventList({events}) {
     const go = useGo();
-    if (!events.length) return h("p", {style: MUTED}, "No events to show.");
+    if (!events.length) return h("p", {style: MUTED}, "No deployments to show.");
     return h("div", {role: "list"}, events.map((event, i) => {
       const when = utcStamp(event.at);
       const body = [h("time", {key: "w", dateTime: event.at, title: new Date(event.at).toLocaleString(),
@@ -496,7 +499,7 @@ export default function createView(sdk) {
   const small = {...MUTED, fontSize: "0.8rem", lineHeight: 1.4};
   const figures = {fontVariantNumeric: "tabular-nums", letterSpacing: "-0.03em", lineHeight: 1.1};
   const button = {cursor: "pointer", color: "inherit", background: "transparent", borderRadius: "0.625rem", minHeight: 44};
-  const stages = [["beads", "Tickets"], ["worktrees", "Worktrees"], ["prs", "PRs"], ["rcs", "RCs"], ["releases", "Releases"]];
+  const stages = [["beads", "Issues"], ["worktrees", "Worktrees"], ["prs", "PRs"], ["rcs", "RCs"], ["releases", "Releases"]];
   const workers = [["agents", "Agents"], ["subagents", "Subagents"]];
 
   function Trend({trend, controls, caption}) {
@@ -632,7 +635,7 @@ export default function createView(sdk) {
           border: current === item ? border : "1px solid transparent", background: current === item ? "var(--color-muted)" : "transparent"}},
         item.label))) : null;
     const go = useGo();
-    const tab = edge.destination === "prs" ? "queue" : edge.destination === "worktrees" ? null : "releases";
+    const tab = edge.destination === "prs" ? "pull-requests" : edge.destination === "worktrees" ? null : "releases";
     return h("section", {"aria-label": routeName(edge), style: {...WRAP, display: "grid", gap: 8}},
       h("div", {style: {display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "space-between", gap: 6}},
         h("strong", null, routeName(edge)),
@@ -651,7 +654,7 @@ export default function createView(sdk) {
       h("div", {style: {...small, display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8}},
         current.read_at ? h("time", {dateTime: current.read_at}, "Sampled ", utcStamp(current.read_at)) : null,
         tab ? h("button", {type: "button", onClick: () => go(BASE + tab), style: {...button, ...small, fontWeight: 600}},
-          tab === "queue" ? "Open queue ↗" : "Release stages ↗") : null));
+          tab === "pull-requests" ? "Open merge queue ↗" : "Release stages ↗") : null));
   }
 
   // A short trace follows a selected connection, a verified association or a changed reading.
@@ -784,9 +787,9 @@ export default function createView(sdk) {
     const show = (name, id = null) => { inspect(null); select(name); search(""); expand(false); choose(id); };
     const follow = (name, item) => { following.current = true; show(name, keyOf(item)); expand(true); };
     const visible = expanded ? matches : matches.slice(0, 3);
-    return h(React.Fragment, null, h("section", {ref: board, "aria-label": "Agent factory", style: {...CARD, ...WRAP, display: "grid", gap: "0.875rem"}},
+    return h(React.Fragment, null, h("section", {ref: board, "aria-label": "Pipeline", style: {...CARD, ...WRAP, display: "grid", gap: "0.875rem"}},
       h("div", {style: {display: "flex", alignItems: "baseline", flexWrap: "wrap", gap: "0.5rem", justifyContent: "space-between"}},
-        h("h2", {style: {margin: 0, fontSize: "1.15rem", fontWeight: 650}}, "Agent factory"),
+        h("h2", {style: {margin: 0, fontSize: "1.15rem", fontWeight: 650}}, "Pipeline"),
         blocked.length ? h("button", {type: "button", onClick: () => follow("prs", blocked[0]), style: {
           ...button, ...small, padding: "0 0.625rem", border, fontWeight: 600, color: ink}},
           h("span", {"aria-hidden": true, style: {color: "var(--color-warn)"}}, "● "), blocked.length,
@@ -795,7 +798,7 @@ export default function createView(sdk) {
         (trends || []).map((trend) => h("button", {type: "button", key: trend.key, onClick: () => switchChart(trend.key),
           "aria-pressed": chart === trend.key, title: trend.label, style: {...button, ...WRAP, fontSize: "0.8rem",
             flex: 1, border, background: chart === trend.key ? "var(--color-muted)" : "transparent"}},
-          {rcs: "RCs/h", releases: "Stable/h", bugs: "Bugs"}[trend.key], " ", h("strong", null, trend.values.at(-1) ?? "—")))) : null,
+          {rcs: "RCs per hour", releases: "Stable releases per hour", bugs: "Bugs"}[trend.key], " ", h("strong", null, trend.values.at(-1) ?? "—")))) : null,
       h("div", {style: {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(14rem, 100%), 1fr))", gap: "0.625rem"}},
         (trends || []).filter((trend) => !narrow || trend.key === chart).map((trend) => h(Trend, {key: trend.key, trend}))),
       h("div", {style: {...small, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6}},
@@ -868,17 +871,17 @@ export default function createView(sdk) {
         : h(Upcoming, {rows: page.next}),
       h("section", {"aria-label": "Delivery", style: CARD},
         h(More, {label: "Delivery by product"}, h(Delivery, {rows: page.delivery}))),
-      h("section", {"aria-label": "Recent events", style: CARD}, h(Head, {title: "Recent events", to: BASE + "events"}),
+      h("section", {"aria-label": "Recent deployments", style: CARD}, h(Head, {title: "Recent deployments", to: BASE + "deployments"}),
         h(EventList, {events: page.events.slice(0, 3)})));
   }
 
   function EventsBody({page}) {
     const events = page.events;
-    return h("section", {"aria-label": "Events", style: CARD},
-      h(Head, {title: "Events"}, h("span", {style: MUTED}, events.length + " most recent")),
+    return h("section", {"aria-label": "Deployments", style: CARD},
+      h(Head, {title: "Deployments"}, h("span", {style: MUTED}, events.length + " most recent")),
       h(Chips, {sources: page.sources}),
       h(EventList, {events: events.slice(0, 8)}),
-      events.length > 8 ? h(More, {label: (events.length - 8) + " earlier events"}, h(EventList, {events: events.slice(8)})) : null);
+      events.length > 8 ? h(More, {label: (events.length - 8) + " earlier deployments"}, h(EventList, {events: events.slice(8)})) : null);
   }
 
   function ControlBody({page}) {
@@ -912,10 +915,10 @@ export default function createView(sdk) {
           h(Tone, {tone: page.tone}), " ", page.headline),
         page.summary ? h("p", {style: {...WRAP, ...MUTED, margin: 0}}, page.summary) : null,
         page.problem?.fix ? h("p", {style: {...WRAP, margin: 0}}, page.problem.fix) : null),
-      page.runners ? h("section", {"aria-label": "Macs", style: CARD},
-        h(Head, {title: "Macs, VMs and the last 24 h"}, h(Info, {title: "Macs"}, h(Legend, {caption: page.runners.caption}),
+      page.runners ? h("section", {"aria-label": "Hosts", style: CARD},
+        h(Head, {title: "Hosts, VMs and the last 24 h"}, h(Info, {title: "Hosts"}, h(Legend, {caption: page.runners.caption}),
           "Chart, per quarter hour: grey is the slots open for a job, light green VMs up, dark green VMs in a job; "
-          + "the line is the Mac's CPU busy (0 to 100 %), the strip under it its memory pressure (amber warn, red critical; height: share of the quarter hour).")),
+          + "the line is the host's CPU busy (0 to 100 %), the strip under it its memory pressure (amber warn, red critical; height: share of the quarter hour).")),
         h(Runners, {glance: page.runners, detail: true, end: Date.parse(page.read_at) || Date.now()})) : null,
       page.chart ? h(Chart, {chart: page.chart}) : null,
       page.sections.filter((section) => !(page.runners?.hosts.length && section.title === "VMs"))
@@ -930,11 +933,13 @@ export default function createView(sdk) {
     const top = React.useRef(null);
     // The app keeps its scroll position across routes; a tab opens at its top.
     React.useEffect(() => { top.current?.scrollIntoView?.({block: "start"}); }, [tab, location.search]);
+    // A bookmark or a widget of the last minor still names an old slug: replace it in the history with its new tab.
+    if (RENAMED[tab]) return h(sdk.router.Navigate, {to: BASE + RENAMED[tab] + location.search, replace: true});
     let body;
     if (!data) body = h("p", {role: "status", style: MUTED}, loading ? "Asking sm…" : "No answer from sm yet.");
     else if (tab === "overview" && data.verdict) body = h(OverviewBody, {page: data});
-    else if (tab === "events" && data.verdict) body = h(EventsBody, {page: data});
-    else if (tab === "control" && data.verdict) body = h(ControlBody, {page: data});
+    else if (tab === "deployments" && data.verdict) body = h(EventsBody, {page: data});
+    else if (tab === "fleet" && data.verdict) body = h(ControlBody, {page: data});
     else body = h(PageBody, {page: data});
     return h("section", {ref: top, "aria-label": `Steuermaschine: ${title}`,
       style: flowing ? {} : {display: "flex", flexDirection: "column", height: "100%", minHeight: 0}},

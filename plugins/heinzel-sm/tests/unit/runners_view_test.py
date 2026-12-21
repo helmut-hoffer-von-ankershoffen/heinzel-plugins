@@ -109,11 +109,11 @@ def test_the_pressure_strip_stacks_critical_under_warn_and_the_legend_names_the_
         point(10, cpu_busy=40.0, cpu_from="load", pressure_warn=0.5, pressure_critical=0.25),
         point(11, cpu_busy=60.0, cpu_from="idle", pressure_warn=0.0, pressure_critical=0.0),
     ]
-    seen = render(tmp_path, history, load="Mac CPU busy: 50 % on average.")
+    seen = render(tmp_path, history, load="Host CPU busy: 50 % on average.")
     assert seen["strip"] == [[66, 0.25, 0.5, "var(--color-warn)"], [66, 0.75, 0.25, "var(--color-bad)"]]
-    assert "Mac CPU busy, 0 to 100 % (partly from load)" in seen["legend"]
+    assert "Host CPU busy, 0 to 100 % (partly from load)" in seen["legend"]
     assert "memory pressure warn" in seen["legend"]
-    assert "Mac CPU busy: 50 % on average." in seen["legend"]
+    assert "Host CPU busy: 50 % on average." in seen["legend"]
     assert any(title.endswith("CPU 40 % (load); pressure warn 50 %, critical 25 %") for title in seen["titles"])
     only_load = render(
         tmp_path, [point(10, cpu_busy=40.0, cpu_from="load"), point(11, cpu_busy=30.0, cpu_from="mixed")]
@@ -125,6 +125,8 @@ def test_the_pressure_strip_stacks_critical_under_warn_and_the_legend_names_the_
 def test_an_old_sm_draws_no_overlay_and_sm_figures_need_bars_in_the_window(tmp_path):
     bare = render(tmp_path, [point(10)])
     assert (bare["cpu"], bare["strip"]) == ([], [])
-    assert "Mac CPU busy" not in bare["legend"]
-    stale = render(tmp_path, [{**point(10), "at": "2026-01-10T10:00:00Z", "cpu_busy": 50.0}], load="Mac CPU busy: 50 %")
-    assert "Mac CPU busy: 50 %" not in stale["legend"]
+    assert "Host CPU busy" not in bare["legend"]
+    stale = render(
+        tmp_path, [{**point(10), "at": "2026-01-10T10:00:00Z", "cpu_busy": 50.0}], load="Host CPU busy: 50 %"
+    )
+    assert "Host CPU busy: 50 %" not in stale["legend"]

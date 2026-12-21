@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from heinzel_sm import _flow_wire as wire
 from heinzel_sm._facts import Reading, dict_of, list_of, short_repo, time_of, words
 from heinzel_sm._models import FactoryTiming, PageRow
+from heinzel_sm._routes import ROUTES
 
 _MIN_SAMPLES = 3
 
@@ -35,7 +36,7 @@ class Forecast:
             value=f"{self.version}, in flight",
             eta=deadline,
             detail=" · ".join(filter(None, (start, basis))),
-            href="/plugins/sm/releases",
+            href=ROUTES["releases"],
         )
 
 
