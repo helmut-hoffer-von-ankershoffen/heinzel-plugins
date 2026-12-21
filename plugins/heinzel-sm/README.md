@@ -12,8 +12,9 @@ It is a developer plugin, not part of any profile: install it on purpose on each
 hz sm factory     # hourly Core publications, work links, agent reports, open bugs and runner waits
 hz sm releases    # the release in flight, its next step, the last published, accepted and live versions
 hz sm queue       # each queued pull request with its reason, main's CI and the main-red advice
-hz sm activity    # pull requests merged and opened, open ones by state, ticket flow and the oldest P0 or P1
+hz sm activity    # pull requests merged and opened, open ones by state, issue flow and the oldest P0 or P1
 hz sm runners     # self-hosted runners, VM hosts, jobs, waits and the 7-day speed gain
+hz sm performance # hz response times, memory and CPU per host, against the previous version
 ```
 
 Use `hz sm factory --json` or the read-only MCP tool `sm_factory` for the same observations as Overview.
@@ -26,16 +27,17 @@ Opening a notice takes you to Releases. The plugin never changes the release or 
 
 ## Today cards and tabs
 
-One page with seven tabs, each its own route under `/plugins/sm/`; each card's Open button goes to its tab.
+One page with eight tabs, each its own route under `/plugins/sm/`; each card's Open button goes to its tab.
 
 | Card | Shows | Its tab |
 | --- | --- | --- |
 | Heinzel releases | Release phase, last-hour publication counts, stable and the latest accepted RC | `releases`: the stages of the newest version and sm's notes |
-| Merge queue | Main CI, linked PR numbers and the next action | `queue`: full titles, reasons and the verdict |
-| Activity | Open pull requests by state, PRs merged today and open bugs, with daily trends | `activity`: per repository, a 14-day chart of merges and closed tickets, open pull requests to tap through |
+| Merge queue | Main CI, linked PR numbers and the next action | `pull-requests`: full titles, reasons and the verdict |
+| Activity | Open pull requests by state, PRs merged today and open bugs, with daily trends | `issues`: per repository, a 14-day chart of merges and closed issues, open pull requests to tap through |
 | CI runners | Runners online and busy, jobs on the runner label now, the last 24 hours, the macOS queue wait | `runners`: VMs per host, job history with durations, hosted against self-hosted waits, the 7-day speed gain |
-| — | — | `overview`: Agent factory, delivery by product and recent events. `events` includes releases, merges, successful CI and failed jobs |
-| Footer item | Active problems, queue, release, Core pace and the age of the evidence; opens Overview | `control`: the VMs each Mac offers (read only until sm can change it) and each part's state |
+| — | — | `overview`: Agent factory, delivery by product and recent events. `deployments` includes releases, merges, successful CI and failed jobs |
+| Footer item | Active problems, queue, release, Core pace and the age of the evidence; opens Overview | `fleet`: the VMs each Mac offers (read only until sm can change it) and each part's state |
+| — | — | `performance`: response times, memory and CPU of hz per host over 24 h, 7 d and 30 d, with version markers and the change against the previous version |
 
 The cards are offered in the Mac's menu bar window too. The tabs need nothing from Heinzel beyond plugin SDK 1.
 
@@ -49,6 +51,7 @@ The cards are offered in the Mac's menu bar window too. The tabs need nothing fr
 | Factory assignments | `sm work stats --by worktree`, `sm work agents list` |
 | Factory PR and release links | `sm queue list`, `sm release`, `sm why`, `sm status --metrics` |
 | Runners | `sm status --runners` |
+| Performance | `sm status --performance` |
 
 Each answer is reused for five minutes (`cache_seconds`; the activity statistics for `stats_cache_seconds`), so a phone
 and a Mac looking at the same card run `sm` once. An older answer is shown at once while a fresh one is read.
@@ -61,7 +64,7 @@ too old for a command ("Needs sm ≥ the version with --activity") or no snapsho
 
 The plugin calls the local `sm --format json ...` on every Mac; nothing goes over ssh. Which Mac writes is not the
 plugin's business: `driver` in `config/hosts.toml` says, and the header of the Queue and Runners tabs shows this Mac's
-role ("This Mac: Air · CI runner · driver: Mini"). The Queue card and tab show the ETA (the whole queue and each pull
+role ("This host: Air · CI runner · controller: Mini"). The Merge queue card and the Pull requests tab show the ETA (the whole queue and each pull
 request) and the stats; the Runners tab lists every Mac of `hosts.toml` with its availability (online, idle, busy 2/2,
 gated with the reason, offline) and the jobs on both labels `heinzel-mac` and `heinzel-mac-ci`.
 Once sm reports them, it also shows each Mac's golden VM image and flags the ones behind the newest.
@@ -200,29 +203,29 @@ Under launchd hz's PATH is short: the plugin also looks in `~/.local/bin`, `/opt
 <!-- screenshots:start -->
 ## Screenshots
 
-<img src="docs/assets/screenshots/overview-tab.png" alt="The Agent factory shows hourly releases, open bugs and the work behind each stage — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/overview-tab.png" alt="The Pipeline shows hourly releases, open bugs and the work behind each stage — fictional sm answers" width="960">
 
-The Agent factory shows hourly releases, open bugs and the work behind each stage — fictional sm answers
+The Pipeline shows hourly releases, open bugs and the work behind each stage — fictional sm answers
 
 <img src="docs/assets/screenshots/phone-overview-tab.png" alt="The Overview tab on a phone — fictional sm answers" width="960">
 
 The Overview tab on a phone — fictional sm answers
 
-<img src="docs/assets/screenshots/control-tab.png" alt="The Control Plane: the VMs each Mac offers and the state of each part — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/fleet-tab.png" alt="The Fleet tab: the VM slots each host offers and the state of each part — fictional sm answers" width="960">
 
-The Control Plane: the VMs each Mac offers and the state of each part — fictional sm answers
+The Fleet tab: the VM slots each host offers and the state of each part — fictional sm answers
 
-<img src="docs/assets/screenshots/today-sm.png" alt="Releases, merge queue, CI runners and activity on Today — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/today-sm.png" alt="Releases, merge queue, CI runners and issues on Today — fictional sm answers" width="960">
 
-Releases, merge queue, CI runners and activity on Today — fictional sm answers
+Releases, merge queue, CI runners and issues on Today — fictional sm answers
 
 <img src="docs/assets/screenshots/phone-today-sm.png" alt="The cards on a phone, each opening its own tab — fictional sm answers" width="960">
 
 The cards on a phone, each opening its own tab — fictional sm answers
 
-<img src="docs/assets/screenshots/runners-tab.png" alt="The Runners tab: each Mac&#x27;s cores, memory, VMs and last 24 hours of slots — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/runners-tab.png" alt="The Runners tab: each host&#x27;s cores, memory, VMs and last 24 hours of slots — fictional sm answers" width="960">
 
-The Runners tab: each Mac&#x27;s cores, memory, VMs and last 24 hours of slots — fictional sm answers
+The Runners tab: each host&#x27;s cores, memory, VMs and last 24 hours of slots — fictional sm answers
 
 <img src="docs/assets/screenshots/phone-runners-tab.png" alt="The Runners tab on a phone — fictional sm answers" width="960">
 

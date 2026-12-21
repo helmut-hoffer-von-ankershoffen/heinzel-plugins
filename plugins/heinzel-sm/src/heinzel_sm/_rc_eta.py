@@ -4,10 +4,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from heinzel_sm import _flow_wire as wire
-from heinzel_sm._facts import Reading, dict_of, list_of, short_repo, time_of, words
+from heinzel_sm._facts import MIN_SAMPLES, Reading, dict_of, list_of, short_repo, time_of, words
 from heinzel_sm._models import FactoryTiming, PageRow
-
-_MIN_SAMPLES = 3
+from heinzel_sm._routes import ROUTES
 
 
 @dataclass(frozen=True)
@@ -35,7 +34,7 @@ class Forecast:
             value=f"{self.version}, in flight",
             eta=deadline,
             detail=" · ".join(filter(None, (start, basis))),
-            href="/plugins/sm/releases",
+            href=ROUTES["releases"],
         )
 
 
@@ -84,6 +83,6 @@ def forecast(release: Reading, why: Reading, activity: Reading, history: Factory
         return Forecast(version, reason="Request time unconfirmed")
     if reason := _held(activity, why, version, pr):
         return Forecast(version, start, reason=reason)
-    if len(history.samples) < _MIN_SAMPLES or not history.median_minutes:
+    if len(history.samples) < MIN_SAMPLES or not history.median_minutes:
         return Forecast(version, start, reason="Waiting for three measured RCs")
     return Forecast(version, start, history.median_minutes, len(history.samples))

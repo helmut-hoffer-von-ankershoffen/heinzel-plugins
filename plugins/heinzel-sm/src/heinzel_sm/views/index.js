@@ -1,5 +1,7 @@
-// The Steuermaschine pages: one route per tab (Overview, Releases, Queue, Activity, Runners, Events, Control Plane), each with its own
-// source, and a tab bar drawn here with the SDK's router, so the tabs need nothing from Core beyond ABI 1.
+// The Steuermaschine pages: one route per tab (Overview, Issues, Pull requests, Releases, Deployments, Runners, Fleet, Performance), each with its
+// own source, and a tab bar drawn here with the SDK's router, so the tabs need nothing from Core beyond ABI 1.
+// Slugs and words follow the sm glossary; the tab label is the page title (TABS mirrors _routes.py).
+// An old slug (queue, activity, events, control) redirects to its new tab for one minor release.
 // Every tab reads the same `Page` data (see _models.py); the plugin writes nothing.
 // Phone first: one column, values wrap instead of being cut, the page owns its scroll.
 // No bundler: plain ES module over the host's versioned SDK; styles use the host theme's CSS variables only.
@@ -10,9 +12,11 @@ const TONES = {
   neutral: {word: "Info", mark: "○", color: "var(--color-muted-foreground)"},
 };
 const TABS = [
-  ["overview", "Overview"], ["releases", "Releases"], ["queue", "Queue"], ["activity", "Activity"],
-  ["runners", "Runners"], ["events", "Events"], ["control", "Control"],
+  ["overview", "Overview"], ["issues", "Issues"], ["pull-requests", "Pull requests"], ["releases", "Releases"],
+  ["deployments", "Deployments"], ["runners", "Runners"], ["fleet", "Fleet"],
+  ["performance", "Performance"],
 ];
+const RENAMED = {queue: "pull-requests", activity: "issues", events: "deployments", control: "fleet"};
 const BASE = "/plugins/sm/";
 const REPO = "https://github.com/helmut-hoffer-von-ankershoffen/steuermaschine";
 const WRAP = {overflowWrap: "anywhere", minWidth: 0};
@@ -373,7 +377,7 @@ export default function createView(sdk) {
   // Over them the Mac's CPU busy line, under them a strip of its memory pressure (height: share of the quarter hour).
   function History({host, end}) {
     const points = host.history;
-    if (!points.length) return h("p", {style: {...MUTED, margin: "0.25rem 0 0"}}, "No history yet: this Mac or this sm does not report it.");
+    if (!points.length) return h("p", {style: {...MUTED, margin: "0.25rem 0 0"}}, "No history yet: this host or this sm does not report it.");
     const span = 96, top = Math.max(1, ...points.map((p) => p.slots));
     const first = end - span * 900e3;
     const bars = points.map((p) => ({x: Math.floor((Date.parse(p.at) - first) / 900e3), p})).filter((b) => b.x >= 0 && b.x <= span);
@@ -414,7 +418,7 @@ export default function createView(sdk) {
         h("span", null, clock(first)), h("span", null, clock(first + 43200e3)), h("span", null, clock(end))),
       h("div", {style: {display: "flex", flexWrap: "wrap", gap: "0.25rem 0.75rem", ...MUTED}},
         SERIES.map(([key, fill, opacity, label]) => swatch(key, label, {width: 10, height: 10, borderRadius: 2, background: fill, opacity})),
-        cpu ? swatch("cpu", `Mac CPU busy, 0 to 100 %${cpuSource(bars)}`,
+        cpu ? swatch("cpu", `Host CPU busy, 0 to 100 %${cpuSource(bars)}`,
           {width: 14, height: 0, borderTop: "2px solid var(--color-foreground)"}) : null,
         pressure ? PRESSURE.map(([key, fill, opacity, label]) => swatch(key, label, {width: 10, height: 10, borderRadius: 2, background: fill, opacity})) : null),
       h("figcaption", {style: {...WRAP, ...MUTED}}, summary, load ? " " + load : null,
@@ -452,7 +456,7 @@ export default function createView(sdk) {
 
   function EventList({events}) {
     const go = useGo();
-    if (!events.length) return h("p", {style: MUTED}, "No events to show.");
+    if (!events.length) return h("p", {style: MUTED}, "No deployments to show.");
     return h("div", {role: "list"}, events.map((event, i) => {
       const when = utcStamp(event.at);
       const body = [h("time", {key: "w", dateTime: event.at, title: new Date(event.at).toLocaleString(),
@@ -496,7 +500,7 @@ export default function createView(sdk) {
   const small = {...MUTED, fontSize: "0.8rem", lineHeight: 1.4};
   const figures = {fontVariantNumeric: "tabular-nums", letterSpacing: "-0.03em", lineHeight: 1.1};
   const button = {cursor: "pointer", color: "inherit", background: "transparent", borderRadius: "0.625rem", minHeight: 44};
-  const stages = [["beads", "Tickets"], ["worktrees", "Worktrees"], ["prs", "PRs"], ["rcs", "RCs"], ["releases", "Releases"]];
+  const stages = [["beads", "Issues"], ["worktrees", "Worktrees"], ["prs", "PRs"], ["rcs", "RCs"], ["releases", "Releases"]];
   const workers = [["agents", "Agents"], ["subagents", "Subagents"]];
 
   function Trend({trend, controls, caption}) {
@@ -632,7 +636,7 @@ export default function createView(sdk) {
           border: current === item ? border : "1px solid transparent", background: current === item ? "var(--color-muted)" : "transparent"}},
         item.label))) : null;
     const go = useGo();
-    const tab = edge.destination === "prs" ? "queue" : edge.destination === "worktrees" ? null : "releases";
+    const tab = edge.destination === "prs" ? "pull-requests" : edge.destination === "worktrees" ? null : "releases";
     return h("section", {"aria-label": routeName(edge), style: {...WRAP, display: "grid", gap: 8}},
       h("div", {style: {display: "flex", alignItems: "center", flexWrap: "wrap", justifyContent: "space-between", gap: 6}},
         h("strong", null, routeName(edge)),
@@ -651,7 +655,7 @@ export default function createView(sdk) {
       h("div", {style: {...small, display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8}},
         current.read_at ? h("time", {dateTime: current.read_at}, "Sampled ", utcStamp(current.read_at)) : null,
         tab ? h("button", {type: "button", onClick: () => go(BASE + tab), style: {...button, ...small, fontWeight: 600}},
-          tab === "queue" ? "Open queue ↗" : "Release stages ↗") : null));
+          tab === "pull-requests" ? "Open merge queue ↗" : "Release stages ↗") : null));
   }
 
   // A short trace follows a selected connection, a verified association or a changed reading.
@@ -784,9 +788,9 @@ export default function createView(sdk) {
     const show = (name, id = null) => { inspect(null); select(name); search(""); expand(false); choose(id); };
     const follow = (name, item) => { following.current = true; show(name, keyOf(item)); expand(true); };
     const visible = expanded ? matches : matches.slice(0, 3);
-    return h(React.Fragment, null, h("section", {ref: board, "aria-label": "Agent factory", style: {...CARD, ...WRAP, display: "grid", gap: "0.875rem"}},
+    return h(React.Fragment, null, h("section", {ref: board, "aria-label": "Pipeline", style: {...CARD, ...WRAP, display: "grid", gap: "0.875rem"}},
       h("div", {style: {display: "flex", alignItems: "baseline", flexWrap: "wrap", gap: "0.5rem", justifyContent: "space-between"}},
-        h("h2", {style: {margin: 0, fontSize: "1.15rem", fontWeight: 650}}, "Agent factory"),
+        h("h2", {style: {margin: 0, fontSize: "1.15rem", fontWeight: 650}}, "Pipeline"),
         blocked.length ? h("button", {type: "button", onClick: () => follow("prs", blocked[0]), style: {
           ...button, ...small, padding: "0 0.625rem", border, fontWeight: 600, color: ink}},
           h("span", {"aria-hidden": true, style: {color: "var(--color-warn)"}}, "● "), blocked.length,
@@ -795,7 +799,7 @@ export default function createView(sdk) {
         (trends || []).map((trend) => h("button", {type: "button", key: trend.key, onClick: () => switchChart(trend.key),
           "aria-pressed": chart === trend.key, title: trend.label, style: {...button, ...WRAP, fontSize: "0.8rem",
             flex: 1, border, background: chart === trend.key ? "var(--color-muted)" : "transparent"}},
-          {rcs: "RCs/h", releases: "Stable/h", bugs: "Bugs"}[trend.key], " ", h("strong", null, trend.values.at(-1) ?? "—")))) : null,
+          {rcs: "RCs per hour", releases: "Stable releases per hour", bugs: "Bugs"}[trend.key], " ", h("strong", null, trend.values.at(-1) ?? "—")))) : null,
       h("div", {style: {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(14rem, 100%), 1fr))", gap: "0.625rem"}},
         (trends || []).filter((trend) => !narrow || trend.key === chart).map((trend) => h(Trend, {key: trend.key, trend}))),
       h("div", {style: {...small, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6}},
@@ -868,17 +872,17 @@ export default function createView(sdk) {
         : h(Upcoming, {rows: page.next}),
       h("section", {"aria-label": "Delivery", style: CARD},
         h(More, {label: "Delivery by product"}, h(Delivery, {rows: page.delivery}))),
-      h("section", {"aria-label": "Recent events", style: CARD}, h(Head, {title: "Recent events", to: BASE + "events"}),
+      h("section", {"aria-label": "Recent deployments", style: CARD}, h(Head, {title: "Recent deployments", to: BASE + "deployments"}),
         h(EventList, {events: page.events.slice(0, 3)})));
   }
 
   function EventsBody({page}) {
     const events = page.events;
-    return h("section", {"aria-label": "Events", style: CARD},
-      h(Head, {title: "Events"}, h("span", {style: MUTED}, events.length + " most recent")),
+    return h("section", {"aria-label": "Deployments", style: CARD},
+      h(Head, {title: "Deployments"}, h("span", {style: MUTED}, events.length + " most recent")),
       h(Chips, {sources: page.sources}),
       h(EventList, {events: events.slice(0, 8)}),
-      events.length > 8 ? h(More, {label: (events.length - 8) + " earlier events"}, h(EventList, {events: events.slice(8)})) : null);
+      events.length > 8 ? h(More, {label: (events.length - 8) + " earlier deployments"}, h(EventList, {events: events.slice(8)})) : null);
   }
 
   function ControlBody({page}) {
@@ -905,6 +909,167 @@ export default function createView(sdk) {
       h(Chips, {sources: page.sources}));
   }
 
+  // One line per host: a colour and a dash pattern, so no line depends on colour alone.
+  const LINES = [["var(--color-series-2, #2a78a8)", ""], ["var(--color-series-3, #b07c10)", "7 3"],
+    ["var(--color-series-4, #6a4fa3)", "2 3"], ["var(--color-series-1, #a64028)", "9 3 2 3"], ["var(--color-series-5, #1f9a5c)", "1 4"]];
+  const lineOf = (index) => LINES[index % LINES.length];
+  const PLOT = {height: 148, left: 46, right: 8, top: 18, bottom: 20};
+  const quantity = (value, unit) => unit === "ms" && value >= 1000 ? `${(value / 1000).toFixed(2)} s`
+    : `${value.toFixed(value >= 100 ? 0 : value >= 10 || unit === "ms" ? 1 : 2)} ${unit}`;
+  // The next round number above the largest value: 1, 2, 2.5 or 5 times a power of ten.
+  const roundUp = (value) => {
+    const unit = 10 ** Math.floor(Math.log10(value));
+    return [1, 2, 2.5, 5, 10].map((n) => n * unit).find((n) => n >= value);
+  };
+  const tickText = (value, unit) => unit === "ms" && value >= 1000 ? `${value / 1000} s` : `${+value.toPrecision(3)} ${unit}`;
+
+  function LineSample({index}) {
+    const [color, dash] = lineOf(index);
+    return h("svg", {width: 26, height: 10, viewBox: "0 0 26 10", "aria-hidden": "true", style: {flex: "0 0 auto"}},
+      h("line", {x1: 1, x2: 25, y1: 5, y2: 5, stroke: color, strokeWidth: 2.5, strokeDasharray: dash || undefined}));
+  }
+
+  // The drawing alone; PerformanceCard around it holds the selection. A null point breaks the line: nothing is bridged.
+  function Plot({view, unit, releases, start, end, width, picked}) {
+    const {height, left, right, top, bottom} = PLOT;
+    const points = view.lines.flatMap((line) => line.points.filter((p) => known(p.value)));
+    const calm = points.filter((p) => !p.high_load);
+    // Samples at high load may leave the scale (drawn at its top edge): one spike must not flatten every other line.
+    const peak = roundUp(Math.max(...(calm.length ? calm : points).map((p) => p.value), 0.01) * 1.05);
+    const x = (at) => left + ((at - start) / (end - start)) * (width - left - right);
+    const y = (value) => top + (1 - Math.min(1, value / peak)) * (height - top - bottom);
+    const floor = height - bottom;
+    const label = {fontSize: 11, fill: "var(--color-muted-foreground)"};
+    const day = (at) => new Date(at).toISOString();
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const tick = (at) => view.hours <= 24 ? day(at).slice(11, 16) : `${months[+day(at).slice(5, 7) - 1]} ${+day(at).slice(8, 10)}`;
+    let free = width + 6;  // version labels from the newest back, each only where it does not touch the next one
+    const marks = releases.filter((r) => Date.parse(r.at) > start && Date.parse(r.at) <= end).reverse().map((release) => {
+      const at = x(Date.parse(release.at)), wide = release.version.length * 6.2;
+      const from = Math.min(at - wide / 2, width - wide - 2);
+      const fits = from > left && from + wide + 6 < free;
+      if (fits) free = from;
+      return h("g", {key: release.version + release.at, "data-release": release.version},
+        h("line", {x1: at, x2: at, y1: top - 3, y2: floor, stroke: "var(--color-muted-foreground)", strokeWidth: 1, strokeDasharray: "1 3"}),
+        fits ? h("text", {x: from, y: 11, ...label}, release.version) : null);
+    });
+    return h("svg", {width, height, viewBox: `0 0 ${width} ${height}`, "aria-hidden": "true", style: {display: "block"}},
+      [0, 0.5, 1].map((part) => h("g", {key: part},
+        h("line", {x1: left, x2: width - right, y1: y(peak * part), y2: y(peak * part), stroke: "var(--color-border)", strokeWidth: 1}),
+        h("text", {x: left - 5, y: y(peak * part) + 4, textAnchor: "end", ...label}, part ? tickText(peak * part, unit) : "0"))),
+      [0, 0.5, 1].map((part) => h("text", {key: "t" + part, x: left + part * (width - left - right), y: height - 5,
+        textAnchor: part === 0 ? "start" : part === 1 ? "end" : "middle", ...label}, tick(start + part * (end - start)))),
+      marks,
+      picked == null ? null : h("line", {x1: x(picked), x2: x(picked), y1: top, y2: floor, stroke: "var(--color-foreground)", strokeWidth: 1}),
+      view.lines.map((line, index) => {
+        const [color, dash] = lineOf(index);
+        let path = "", open = false;
+        const dots = [];
+        line.points.forEach((p, i) => {
+          if (!known(p.value)) { open = false; return; }
+          const at = [x(Date.parse(p.at)), y(p.value)];
+          path += `${open ? "L" : "M"}${at[0].toFixed(1)} ${at[1].toFixed(1)}`;
+          const alone = !open && !known(line.points[i + 1]?.value);
+          open = true;
+          // A dot closes the line on both sides of a gap, so a gap never looks like one more dash.
+          const edge = (i > 0 && !known(line.points[i - 1].value)) || (i + 1 < line.points.length && !known(line.points[i + 1].value));
+          if (p.high_load || alone || edge) dots.push(h("circle", {key: i, cx: at[0], cy: at[1], r: p.high_load ? 3 : 2.25, strokeWidth: 1.5, stroke: color,
+            fill: p.high_load ? "var(--color-card)" : color, "data-high-load": p.high_load || undefined}));
+        });
+        return h("g", {key: line.host, "data-line": line.host},
+          h("path", {d: path, fill: "none", stroke: color, strokeWidth: 2, strokeDasharray: dash || undefined, strokeLinejoin: "round"}), dots);
+      }));
+  }
+
+  function PerformanceCard({metric, range, releases, until}) {
+    const frame = React.useRef(null);
+    const [width, resize] = React.useState(320);
+    const [picked, pick] = React.useState(null);
+    React.useLayoutEffect(() => {
+      const node = frame.current;
+      if (!node || typeof ResizeObserver === "undefined") return undefined;
+      const measure = () => resize(node.clientWidth || 320);
+      measure();
+      const watch = new ResizeObserver(measure);
+      watch.observe(node);
+      return () => watch.disconnect();
+    }, []);
+    const view = metric.ranges.find((r) => r.label === range) || metric.ranges[0];
+    const end = Date.parse(until), start = end - view.hours * 3600e3;
+    const times = [...new Set(view.lines.flatMap((l) => l.points.filter((p) => known(p.value)).map((p) => Date.parse(p.at))))].sort((a, b) => a - b);
+    const enough = times.length > 0;
+    const at = picked !== null && times.includes(picked) ? picked : null;
+    const reach = (end - start) / 200;
+    const pointAt = (line) => line.points.filter((p) => known(p.value) && Math.abs(Date.parse(p.at) - at) <= reach)[0];
+    const nearest = (event) => {
+      const box = event.currentTarget.getBoundingClientRect();
+      const wanted = start + ((event.clientX - box.left - PLOT.left) / (box.width - PLOT.left - PLOT.right)) * (end - start);
+      pick(times.reduce((best, t) => Math.abs(t - wanted) < Math.abs(best - wanted) ? t : best, times[0]));
+    };
+    const move = (event) => {
+      const i = at === null ? times.length - 1 : times.indexOf(at);
+      const to = {ArrowLeft: i - 1, ArrowDown: i - 1, ArrowRight: i + 1, ArrowUp: i + 1, Home: 0, End: times.length - 1}[event.key];
+      if (typeof to === "number") { event.preventDefault(); pick(times[Math.max(0, Math.min(times.length - 1, to))]); }
+      else if (event.key === "Escape") pick(null);
+    };
+    const rows = metric.now.map((now, index) => {
+      const line = view.lines[index], point = at === null ? null : pointAt(line);
+      if (at !== null) return {now, value: point ? quantity(point.value, metric.unit) : "no sample", note: point?.high_load ? "at high load" : now.change || now.note ? "\u00a0" : "", quiet: !point};
+      const few = line.points.length ? "" : `not enough data for a line (${line.samples} of 3 samples)`;
+      return {now, value: now.text, note: [now.note, few].filter(Boolean).join(" \u00b7 "), quiet: !known(now.value), change: now.change};
+    });
+    const words = rows.map((r) => `${r.now.host} ${r.value}${r.note ? " " + r.note : ""}`).join(", ");
+    return h("section", {"aria-label": metric.label, style: {...CARD, minWidth: 0}},
+      h("div", {style: {display: "flex", alignItems: "center", gap: 6}},
+        h("h3", {style: {...WRAP, fontWeight: 600, margin: 0, flex: 1}}, metric.label), h(Info, {title: metric.label}, metric.definition)),
+      h("div", {ref: frame, style: {minWidth: 0, minHeight: PLOT.height}}, enough
+        ? h("div", {role: "slider", tabIndex: 0, "aria-label": `${metric.label}, last ${view.label}`, "aria-valuemin": 0,
+          "aria-valuemax": times.length - 1, "aria-valuenow": at === null ? times.length - 1 : times.indexOf(at),
+          "aria-valuetext": `${at === null ? "Now" : utcStamp(at)}: ${words}`, onKeyDown: move, onPointerDown: nearest,
+          onPointerMove: (e) => { if (e.pointerType === "mouse") nearest(e); }, onPointerLeave: (e) => { if (e.pointerType === "mouse") pick(null); },
+          onBlur: () => pick(null), style: {cursor: "crosshair", touchAction: "pan-y"}},
+          h(Plot, {view, unit: metric.unit, releases, start, end, width, picked: at}))
+        : h("p", {style: {...MUTED, display: "grid", placeItems: "center", textAlign: "center", height: PLOT.height, margin: 0}},
+          `Not enough data in ${view.label}: a line needs 3 samples of a host.`)),
+      h("div", {style: {...small, marginTop: 2}}, at === null ? "Now" : `${utcStamp(at)}${view.hours > 24 ? ", median around it" : ""}`),
+      h("div", {role: "list"}, rows.map((row, index) => h("div", {key: row.now.host, role: "listitem", style: {display: "flex", flexWrap: "wrap",
+        alignItems: "center", gap: "0 0.5rem", padding: "0.25rem 0", borderTop: border}},
+        h(LineSample, {index}), h("span", {style: {...WRAP, flex: "1 1 4rem"}}, row.now.host),
+        h("strong", {style: {fontVariantNumeric: "tabular-nums", fontWeight: row.quiet ? 400 : 600, color: row.quiet ? MUTED.color : ink}}, row.value),
+        row.note ? h("span", {style: {...WRAP, ...small, flexBasis: "100%"}}, row.note) : null,
+        row.change ? h("span", {style: {...WRAP, ...small, flexBasis: "100%", color: row.now.tone === "neutral" ? small.color : TONES[row.now.tone].color}},
+          row.now.tone === "neutral" ? null : h("span", {"aria-hidden": "true"}, row.now.tone === "warn" ? "\u25b2 " : "\u25bc "), row.change) : null))));
+  }
+
+  function PerformanceBody({page}) {
+    const [range, setRange] = React.useState("7 d");
+    const v = page.verdict;
+    const labels = page.metrics[0]?.ranges.map((r) => r.label) || [];
+    const hours = page.metrics[0]?.ranges.find((r) => r.label === range)?.hours || 0;
+    const shown = page.releases.filter((r) => Date.parse(r.at) > Date.parse(page.until) - hours * 3600e3);
+    return h(React.Fragment, null,
+      h("div", {style: {...CARD, display: "flex", flexDirection: "column", gap: "0.375rem"}},
+        h("p", {role: "status", style: {...WRAP, fontSize: "1.125rem", fontWeight: 600, margin: 0}}, h(Tone, {tone: v.tone}), " ", v.sentence),
+        page.problem?.fix ? h("p", {style: {...WRAP, margin: 0}}, page.problem.fix) : null,
+        v.details.map((line, i) => h("p", {key: i, style: {...WRAP, ...MUTED, margin: 0}}, line)),
+        h(Chips, {sources: page.sources})),
+      page.metrics.length ? h("section", {"aria-label": "Hosts and range", style: {...CARD, display: "grid", gap: "0.625rem"}},
+        h("div", {role: "list", "aria-label": "Hosts", style: {display: "flex", flexWrap: "wrap", gap: "0.375rem 1.25rem"}},
+          page.hosts.map((host, index) => h("span", {key: host.host, role: "listitem", style: {...WRAP, display: "inline-flex", alignItems: "center", gap: 6}},
+            h(LineSample, {index}), h("strong", null, host.host),
+            h("span", {style: small}, [host.version ? `hz ${host.version}` : "version unknown", {edge: "Edge", stable: "Stable"}[host.channel]].filter(Boolean).join(" \u00b7 "))))),
+        h("div", {role: "group", "aria-label": "Range", style: {display: "flex", gap: 6}}, labels.map((label) => h("button", {key: label, type: "button",
+          "aria-pressed": label === range, onClick: () => setRange(label), style: {...button, ...figures, letterSpacing: 0, padding: "0 1rem", border,
+            fontWeight: label === range ? 600 : 400, background: label === range ? "var(--color-muted)" : "transparent"}}, label))),
+        h("p", {style: {...WRAP, ...small, margin: 0}}, "Dotted verticals: a new version on a host. Hollow points: measured at high load, not compared. "
+          + "Dots at a break: no sample between them. Lower is better. Times in UTC.")) : null,
+      page.metrics.length ? h("div", {style: {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(19rem, 100%), 1fr))", gap: "0.75rem"}},
+        page.metrics.map((metric) => h(PerformanceCard, {key: metric.key, metric, range, releases: page.releases, until: page.until}))) : null,
+      shown.length ? h("section", {"aria-label": "Versions", style: CARD},
+        h(More, {label: `New versions in ${range} (${shown.length})`}, h("div", {role: "list"}, [...shown].reverse().map((release) =>
+          h(Row, {key: release.version + release.at, row: {label: release.version, value: release.hosts.join(", "), tone: "neutral", detail: `first sampled ${utcStamp(release.at)}`}}))))) : null);
+  }
+
   function PageBody({page}) {
     return h(React.Fragment, null,
       h("div", {style: {...CARD, display: "flex", flexDirection: "column", gap: "0.25rem"}},
@@ -912,10 +1077,10 @@ export default function createView(sdk) {
           h(Tone, {tone: page.tone}), " ", page.headline),
         page.summary ? h("p", {style: {...WRAP, ...MUTED, margin: 0}}, page.summary) : null,
         page.problem?.fix ? h("p", {style: {...WRAP, margin: 0}}, page.problem.fix) : null),
-      page.runners ? h("section", {"aria-label": "Macs", style: CARD},
-        h(Head, {title: "Macs, VMs and the last 24 h"}, h(Info, {title: "Macs"}, h(Legend, {caption: page.runners.caption}),
+      page.runners ? h("section", {"aria-label": "Hosts", style: CARD},
+        h(Head, {title: "Hosts, VMs and the last 24 h"}, h(Info, {title: "Hosts"}, h(Legend, {caption: page.runners.caption}),
           "Chart, per quarter hour: grey is the slots open for a job, light green VMs up, dark green VMs in a job; "
-          + "the line is the Mac's CPU busy (0 to 100 %), the strip under it its memory pressure (amber warn, red critical; height: share of the quarter hour).")),
+          + "the line is the host's CPU busy (0 to 100 %), the strip under it its memory pressure (amber warn, red critical; height: share of the quarter hour).")),
         h(Runners, {glance: page.runners, detail: true, end: Date.parse(page.read_at) || Date.now()})) : null,
       page.chart ? h(Chart, {chart: page.chart}) : null,
       page.sections.filter((section) => !(page.runners?.hosts.length && section.title === "VMs"))
@@ -930,11 +1095,14 @@ export default function createView(sdk) {
     const top = React.useRef(null);
     // The app keeps its scroll position across routes; a tab opens at its top.
     React.useEffect(() => { top.current?.scrollIntoView?.({block: "start"}); }, [tab, location.search]);
+    // A bookmark or a widget of the last minor still names an old slug: replace it in the history with its new tab.
+    if (RENAMED[tab]) return h(sdk.router.Navigate, {to: BASE + RENAMED[tab] + location.search, replace: true});
     let body;
     if (!data) body = h("p", {role: "status", style: MUTED}, loading ? "Asking sm…" : "No answer from sm yet.");
     else if (tab === "overview" && data.verdict) body = h(OverviewBody, {page: data});
-    else if (tab === "events" && data.verdict) body = h(EventsBody, {page: data});
-    else if (tab === "control" && data.verdict) body = h(ControlBody, {page: data});
+    else if (tab === "deployments" && data.verdict) body = h(EventsBody, {page: data});
+    else if (tab === "fleet" && data.verdict) body = h(ControlBody, {page: data});
+    else if (tab === "performance" && data.verdict) body = h(PerformanceBody, {page: data});
     else body = h(PageBody, {page: data});
     return h("section", {ref: top, "aria-label": `Steuermaschine: ${title}`,
       style: flowing ? {} : {display: "flex", flexDirection: "column", height: "100%", minHeight: 0}},

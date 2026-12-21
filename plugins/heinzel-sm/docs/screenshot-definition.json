@@ -7,7 +7,7 @@
       "name": "overview-tab",
       "surface": "ui",
       "route": "/plugins/sm/overview",
-      "caption": "The Agent factory shows hourly releases, open bugs and the work behind each stage \u2014 fictional sm answers",
+      "caption": "The Pipeline shows hourly releases, open bugs and the work behind each stage \u2014 fictional sm answers",
       "viewport": {
         "width": 1280,
         "height": 1250
@@ -78,10 +78,10 @@
       ]
     },
     {
-      "name": "control-tab",
+      "name": "fleet-tab",
       "surface": "ui",
-      "route": "/plugins/sm/control",
-      "caption": "The Control Plane: the VMs each Mac offers and the state of each part \u2014 fictional sm answers",
+      "route": "/plugins/sm/fleet",
+      "caption": "The Fleet tab: the VM slots each host offers and the state of each part \u2014 fictional sm answers",
       "viewport": {
         "width": 1280,
         "height": 1000
@@ -114,7 +114,7 @@
       "surface": "ui",
       "route": "/",
       "appearance": "dark",
-      "caption": "Releases, merge queue, CI runners and activity on Today \u2014 fictional sm answers",
+      "caption": "Releases, merge queue, CI runners and issues on Today \u2014 fictional sm answers",
       "steps": [
         {
           "action": "wait",
@@ -174,7 +174,7 @@
       "name": "runners-tab",
       "surface": "ui",
       "route": "/plugins/sm/runners",
-      "caption": "The Runners tab: each Mac's cores, memory, VMs and last 24 hours of slots \u2014 fictional sm answers",
+      "caption": "The Runners tab: each host's cores, memory, VMs and last 24 hours of slots \u2014 fictional sm answers",
       "steps": [
         {
           "action": "wait",

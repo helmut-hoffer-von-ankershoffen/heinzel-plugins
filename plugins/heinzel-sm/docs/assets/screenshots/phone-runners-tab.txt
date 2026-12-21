@@ -5,21 +5,22 @@ Runners
 Steuermaschine
 
 Overview
+Issues
+Pull requests
 Releases
-Queue
-Activity
+Deployments
 Runners
-Events
-Control
+Fleet
+Performance
 
 ▲ Attention Registered runners · 2 of 3 online · 1 busy · 2 GitHub jobs
 
-This Mac: Air · CI runner · driver: Mini · 3 of 41 jobs failed in 24 h
+This host: Air · CI runner · controller: Mini · 3 of 41 jobs failed in 24 h
 
-Macs, VMs and the last 24 h
+Hosts, VMs and the last 24 h
 ⓘ
 
-28 cores: 12 in a job, 0 in idle VMs, 6 held, 0 free to start a VM, 10 kept by the Macs.
+28 cores: 12 in a job, 0 in idle VMs, 6 held, 0 free to start a VM, 10 kept by the hosts.
 
 mini
 ▲ gated
@@ -49,10 +50,10 @@ memory: 6 GB free, needs 12
 VM slots open
 VMs up
 VMs in a job
-Mac CPU busy, 0 to 100 %
+Host CPU busy, 0 to 100 %
 memory pressure warn
 critical
-Average of 1.7 slots open: 0.9 VMs up, 0.6 in a job. Mac CPU busy: 42 % on average, p95 99 %; memory pressure normal 83 %, warn 14 %, critical 2 % of the samples.
+Average of 1.7 slots open: 0.9 VMs up, 0.6 in a job. Host CPU busy: 42 % on average, p95 99 %; memory pressure normal 83 %, warn 14 %, critical 2 % of the samples.
 How to read this chart
 pro
 ● busy
@@ -81,10 +82,10 @@ up 3 min · image hz-golden-v7
 VM slots open
 VMs up
 VMs in a job
-Mac CPU busy, 0 to 100 %
+Host CPU busy, 0 to 100 %
 memory pressure warn
 critical
-Average of 2.0 slots open: 1.0 VMs up, 0.7 in a job. Mac CPU busy: 45 % on average, p95 100 %; memory pressure normal 90 %, warn 10 %, critical 0 % of the samples.
+Average of 2.0 slots open: 1.0 VMs up, 0.7 in a job. Host CPU busy: 45 % on average, p95 100 %; memory pressure normal 90 %, warn 10 %, critical 0 % of the samples.
 air
 ■ offline
 CI

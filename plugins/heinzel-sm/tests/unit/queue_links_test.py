@@ -62,7 +62,7 @@ def test_today_groups_check_waits_and_keeps_distinct_pr_actions_and_history():
     value = Queue(items=items, main=MainCi(state="green"))
     card = queue_widget(value)
     assert card.items[1].text == "3 PRs awaiting green checks"
-    assert card.items[1].effect.path == "/plugins/sm/queue"
+    assert card.items[1].effect.path == "/plugins/sm/pull-requests"
     assert card.items[2].detail == "Waiting for CI"
     assert card.items[2].effect.url == items[1].url
     rows = queue_page(value).sections[0].rows

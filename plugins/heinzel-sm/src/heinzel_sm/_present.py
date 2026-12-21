@@ -46,6 +46,7 @@ from heinzel_sm._models import (
     newest_image,
 )
 from heinzel_sm._overview import plain_blocker
+from heinzel_sm._routes import ROUTES
 
 TEXT = 80
 VALUE = 16
@@ -559,7 +560,7 @@ def releases_page(value: Releases) -> Page:
     )
 
 
-# This Mac
+# This host
 
 
 def _name(name: str) -> str:
@@ -567,14 +568,20 @@ def _name(name: str) -> str:
 
 
 def this_host_line(host: ThisHost | None) -> str | None:
-    """`This Mac: Air · CI runner · driver: Mini`, from sm's `this_host`; None when sm names none."""
+    """`This host: Air · CI runner · controller: Mini`, from sm's `this_host`; None when sm names none."""
     if host is None or not host.name:
         return None
     if not host.listed:
-        return f"This Mac: {host.name} · not in config/hosts.toml (read-only)"
+        return f"This host: {host.name} · not in config/hosts.toml (read-only)"
     roles = ", ".join(ROLE_WORDS.get(role, role) for role in host.roles) or "no role"
-    who = "driver" if host.is_driver else f"driver: {_name(host.driver)}" if host.driver else "no driver named"
-    return f"This Mac: {_name(host.name)} · {roles} · {who}"
+    who = (
+        "controller"
+        if host.is_driver
+        else f"controller: {_name(host.driver)}"
+        if host.driver
+        else "no controller named"
+    )
+    return f"This host: {_name(host.name)} · {roles} · {who}"
 
 
 def _summary(*parts: str | None) -> str | None:
@@ -787,7 +794,7 @@ def _work_entry(value: Queue) -> ListEntry | None:
         text="Review PRs",
         detail=clip(names + extra, TEXT),
         tone="warn",
-        effect=Navigate(path="/plugins/sm/queue"),
+        effect=Navigate(path=ROUTES["pull-requests"]),
     )
 
 
@@ -802,7 +809,7 @@ def _queued_rows(items: list[QueueItem]) -> list[ListEntry]:
             rows.append(_row(item))
         elif counts[key]:
             text = f"{counts[key]} PRs in batch #{item.batch_pr}"
-            rows.append(ListEntry(text=text, effect=Navigate(path="/plugins/sm/queue")))
+            rows.append(ListEntry(text=text, effect=Navigate(path=ROUTES["pull-requests"])))
             counts[key] = 0
     return rows
 
@@ -844,7 +851,7 @@ def queue_widget(value: Queue) -> ListWidget | CardWidget:
                 ListEntry(
                     text=f"{len(matching)} PRs {phrase}",
                     tone=matching[0].tone,
-                    effect=Navigate(path="/plugins/sm/queue"),
+                    effect=Navigate(path=ROUTES["pull-requests"]),
                 ),
             )
     entries += queued[: max(room, 0)]
@@ -926,10 +933,15 @@ def _main_rows(value: Queue) -> list[PageRow]:
                 )
             )
         rows += [PageRow(label="Failing", value=job, tone="bad") for job in value.main.failing]
-    rows.append(
-        PageRow(label="Merge freeze", value="on" if value.freeze else "off", tone="warn" if value.freeze else "ok")
-    )
+    frozen = freeze_on(value)
+    rows.append(PageRow(label="Merge freeze", value="on" if frozen else "off", tone="warn" if frozen else "ok"))
     return rows
+
+
+def freeze_on(value: Queue) -> bool:
+    """The freeze flag or a blocker naming the freeze: the Blocker row and the Merge freeze row never disagree."""
+    blockers = value.stats.blockers if value.stats else []
+    return value.freeze or any("merge freeze" in blocker.lower() for blocker in blockers)
 
 
 def queue_page(value: Queue) -> Page:
@@ -1280,16 +1292,28 @@ def runners_page(value: Runners) -> Page:
 
 # Activity
 
-ACTIVITY = "Activity"
+ACTIVITY = "Issues"
 
 
 def _p(value: Activity, priority: str) -> int:
-    """Open tickets of PRIORITY; 0 when the tracker was not read (every ticket line then says unknown)."""
+    """Open issues of PRIORITY; 0 when the tracker was not read (every issue line then says unknown)."""
     return 0 if value.tickets_unknown else value.open_by_priority.get(priority, 0)
 
 
+def _bugs_beyond(value: Activity) -> str | None:
+    """Bugs are issues; more bugs than open issues of a priority means the two count different states. Say so."""
+    over = [
+        f"{name} {count}"
+        for name, count in sorted(value.open_bugs_by_priority.items())
+        if count > value.open_by_priority.get(name, 0)
+    ]
+    if value.tickets_unknown or not over:
+        return None
+    return f"Status open only; bugs in progress or blocked count too in Bugs ({', '.join(over)})"
+
+
 def _tickets_gone(value: Activity) -> str:
-    return f"Tickets unknown: sm could not read the tracker ({value.tickets_unknown})."
+    return f"Issues unknown: sm could not read the issue tracker ({value.tickets_unknown})."
 
 
 def _urgent_line(value: Activity) -> str | None:
@@ -1299,7 +1323,7 @@ def _urgent_line(value: Activity) -> str | None:
     if urgent is None:
         return None
     age = f" · {urgent.age_days:.0f} d" if urgent.age_days is not None else ""
-    return f"Oldest P{urgent.priority} ticket: {urgent.title or urgent.id}{age}"
+    return f"Oldest P{urgent.priority} issue: {urgent.title or urgent.id}{age}"
 
 
 def _daily(name: str, values: list[float | None]) -> Sparkline | None:
@@ -1378,7 +1402,7 @@ def _repo_line(row: RepoActivity, *, tickets_read: bool, prs_read: bool) -> str 
     ]
     return _summary(
         "PRs: " + ", ".join(prs) if prs_read and prs else None,
-        "tickets: unknown" if not tickets_read else "tickets: " + ", ".join(tickets) if tickets else None,
+        "issues: unknown" if not tickets_read else "issues: " + ", ".join(tickets) if tickets else None,
     )
 
 
@@ -1412,11 +1436,11 @@ def _activity_chart(value: Activity) -> Chart | None:
     else:
         summaries.append("PR counts incomplete")
     if value.tickets_unknown:
-        summaries.append("closed tickets unknown")
+        summaries.append("closed issues unknown")
     else:
         closed = [float(day.beads_closed) for day in value.trend]
-        series.append(Series(name="Closed tickets", values=closed))
-        summaries.append(f"{sum(day.beads_closed for day in value.trend)} closed tickets")
+        series.append(Series(name="Closed issues", values=closed))
+        summaries.append(f"{sum(day.beads_closed for day in value.trend)} closed issues")
     return (
         Chart(
             title=f"Last {len(value.trend)} days",
@@ -1445,6 +1469,7 @@ def activity_page(value: Activity) -> Page:
         PageRow(
             label="Open by priority",
             value=" · ".join(f"{name} {count}" for name, count in sorted(value.open_by_priority.items())) or NONE,
+            detail=_bugs_beyond(value),
             tone="bad" if _p(value, "P0") else "neutral",
         ),
         PageRow(
@@ -1456,11 +1481,11 @@ def activity_page(value: Activity) -> Page:
         ),
     ]
     if value.tickets_unknown:
-        beads = [PageRow(label="Tickets", value=UNKNOWN, detail=_tickets_gone(value), tone="warn")]
+        beads = [PageRow(label="Issues", value=UNKNOWN, detail=_tickets_gone(value), tone="warn")]
     elif urgent is not None:
         beads.append(
             PageRow(
-                label=f"Oldest P{urgent.priority} ticket",
+                label=f"Oldest P{urgent.priority} issue",
                 value=urgent.title or urgent.id,
                 detail=f"{urgent.id}" + (f" · {urgent.age_days:.0f} days open" if urgent.age_days is not None else ""),
                 tone="bad" if urgent.priority == 0 else "warn",
@@ -1473,7 +1498,8 @@ def activity_page(value: Activity) -> Page:
         else "PR counts incomplete"
     )
     if p0:
-        headline += f" · {p0} open P0 ticket{'s' if p0 != 1 else ''}"
+        # Issues of every kind, not bugs: the Bugs chart counts only bugs, so its P0 can read 0 beside this
+        headline += f" · {p0} open P0 issue{'s' if p0 != 1 else ''} of any kind, not only bugs"
     return Page(
         title=ACTIVITY,
         headline=headline,
@@ -1500,7 +1526,7 @@ def activity_page(value: Activity) -> Page:
                 if value.prs_complete
                 else [PageRow(label="PR totals", value="Incomplete", tone="warn")],
             ),
-            PageSection(title="Tickets", rows=beads),
+            PageSection(title="Issues", rows=beads),
             PageSection(
                 title="Per repository",
                 preview=0,
@@ -1538,12 +1564,14 @@ def activity_page(value: Activity) -> Page:
 
 # How old the facts are
 
+JUST_NOW = "under 1 min ago"
+
 
 def age_words(read_at: datetime, now: datetime) -> str:
-    """`just now`, `4 min ago` or `3 h ago`."""
+    """`under 1 min ago`, `4 min ago` or `3 h ago`: the words of every other age on the page."""
     minutes = max(0, int((now - read_at).total_seconds() // 60))
     if minutes < 1:
-        return "just now"
+        return JUST_NOW
     return f"{minutes} min ago" if minutes < 90 else f"{minutes // 60} h ago"  # noqa: PLR2004
 
 
@@ -1576,7 +1604,7 @@ def aged[W: GraphicWidget | ListWidget | CardWidget](
         return widget.model_copy(update={"caption": clip(caption, TEXT), "tone": "warn"})
     # Keep the snapshot age separate from "Last hour" and "today". The title has its own line.
     age = words.replace(" min ago", "m ago").replace(" h ago", "h ago")
-    label = widget.label if words == "just now" else f"{widget.label} · {age}"
+    label = widget.label if words == JUST_NOW else f"{widget.label} · {age}"
     return widget.model_copy(update={"label": clip(label, TEXT)})
 
 

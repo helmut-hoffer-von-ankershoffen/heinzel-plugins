@@ -11,7 +11,7 @@ Mira
 Today
 Today
 1
-Activity
+Issues
 
 7 open PRs
 
@@ -33,7 +33,7 @@ Accepted
 v1.4.1
 Live
 —
-Merge queue · just now
+Merge queue · under 1 min ago
 2 queued · 2 idle
 Main CI red
 End-to-end web-3 (ubuntu-24.04), CI OK

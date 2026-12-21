@@ -13,12 +13,13 @@ Overview
 Steuermaschine
 
 Overview
+Issues
+Pull requests
 Releases
-Queue
-Activity
+Deployments
 Runners
-Events
-Control
+Fleet
+Performance
 
 ▲ Attention Core stable 1.4.2 last verified 20 min ago. Releasing Core 1.4.3, candidate CI.
 
@@ -26,7 +27,7 @@ Control
 
 Merging is blocked: merge freeze is on.
 
-Agent factory
+Pipeline
 ● 1 PR action →
 Release candidates
 Goal 4/h
@@ -47,7 +48,7 @@ open
 As of 2026-01-15
 Workflow
 Select an arrow for timings
-Tickets
+Issues
 open
 26
 →
@@ -90,7 +91,7 @@ in 15 min
 	Core release · 1.4.3, candidate CI
 A release takes about 32 min from its start.
 Delivery by product
-Recent events
+Recent deployments
 ↗
 Jan 15 10:00 UTC
 ●

@@ -63,7 +63,7 @@ def test_archived_local_receipts_extend_only_the_historical_charts(tmp_path):
             attempts.append(version)
             return client.retained(version)
 
-    retained = _overview._retained_rcs(Counted(), activity)
+    retained = _overview.retained_rcs(Counted(), activity)
     edge = _connections.build(FactoryFlow(), activity, reading({}), reading({}), {}, retained=retained)[2]
     assert attempts == [f"1.2.3rc{i}" for i in range(4, 28)]
     assert [sample.label for sample in edge.samples] == [f"1.2.3rc{i}" for i in range(4, 26)]

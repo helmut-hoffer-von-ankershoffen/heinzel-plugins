@@ -13,6 +13,8 @@ from heinzel_sm._sm import Answer
 MINUTE = 60
 HOUR = 60
 DAY = 24
+MIN_SAMPLES = 3
+"""A median needs this many samples; fewer are shown as the samples themselves, on every surface."""
 
 
 def dict_of(value: object) -> dict[str, Any]:

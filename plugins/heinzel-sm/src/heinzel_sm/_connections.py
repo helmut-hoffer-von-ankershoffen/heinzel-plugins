@@ -8,7 +8,7 @@ from typing import Any
 
 from heinzel_sm import _flow_wire as wire
 from heinzel_sm import _handoffs
-from heinzel_sm._facts import MINUTE, Reading, dict_of, int_of, list_of, short_repo, time_of
+from heinzel_sm._facts import MIN_SAMPLES, MINUTE, Reading, dict_of, int_of, list_of, short_repo, time_of, words
 from heinzel_sm._models import (
     FactoryConnection,
     FactoryFlow,
@@ -22,6 +22,8 @@ from heinzel_sm._pace import observations
 from heinzel_sm._sm import Answer
 
 HISTORY_LIMIT = 24
+BACKLOG = "Issue created → worktree assigned (backlog wait)"
+"""Backlog age, not a factory timing: labelled a wait, its median also said in days as the Backlog wait fact."""
 _MAX_EPOCH = 253402300799
 type Key = tuple[str, int]
 
@@ -169,10 +171,19 @@ def _publications(
     return requests, finals, delivery
 
 
-def request_history(activity: Reading, stages: dict[str, Answer], fresh_after: datetime) -> FactoryTiming:
-    """The same matched sample for the Releases view, using only already retained observations."""
-    requests, _, _ = _publications(activity, stages, fresh_after)
-    return FactoryTiming(label="RC request → GitHub", note="", **history(requests))
+RC_LEAD = "RC request → GitHub"
+
+
+def request_history(
+    activity: Reading,
+    stages: dict[str, Answer],
+    fresh_after: datetime,
+    *,
+    retained: dict[str, Answer] | None = None,
+) -> FactoryTiming:
+    """The one RC lead-time population: the ETA, the Releases candidate and the flow table read the same samples."""
+    requests, _, _ = _publications(activity, stages, fresh_after, retained=retained)
+    return FactoryTiming(label=RC_LEAD, note="", **history(requests))
 
 
 def _stats(data: dict[str, Any], key: str) -> dict[str, Any]:
@@ -182,8 +193,12 @@ def _stats(data: dict[str, Any], key: str) -> dict[str, Any]:
 
 def _duration(value: object) -> str:
     if isinstance(value, int | float) and not isinstance(value, bool) and isfinite(value) and value >= 0:
-        return f"{value:.1f} min"
+        return words(value)
     return ""
+
+
+def _samples(count: int) -> str:
+    return f"{count} sample{'s' if count != 1 else ''}, no median"
 
 
 def _pr_stats(data: dict[str, Any]) -> list[PageRow]:
@@ -193,7 +208,7 @@ def _pr_stats(data: dict[str, Any]) -> list[PageRow]:
         count = int_of(metric.get("n"))
         duration, week = _duration(metric.get("value")), _duration(metric.get("week"))
         if count and count > 0 and duration and metric.get("unit") == "min":
-            text = f"{duration} median · {count} in 24 h"
+            text = f"{duration} median · {count} in 24 h" if count >= MIN_SAMPLES else f"{count} in 24 h, no median"
             rows.append(PageRow(label=label, value=text, detail=f"7-day median {week}" if week else None))
     return rows
 
@@ -205,15 +220,18 @@ def _ci_stats(data: dict[str, Any]) -> list[PageRow]:
     if not count or count < 0:
         return []
     return [
-        PageRow(label=names[name], value=f"{duration} median")
+        PageRow(
+            label=names[name], value=f"{duration} median" if count >= MIN_SAMPLES else f"{duration}, {_samples(count)}"
+        )
         for stage in map(dict_of, list_of(metric.get("stages")))
         if (name := str(stage.get("name"))) in names and (duration := _duration(stage.get("minutes")))
     ]
 
 
 def history(samples: list[FactoryMeasurement]) -> dict[str, Any]:
+    """The newest samples and their median; under MIN_SAMPLES there is no median, only the samples."""
     recent = sorted(samples, key=lambda sample: sample.at)[-HISTORY_LIMIT:]
-    middle = median(row.minutes for row in recent) if recent else None
+    middle = median(row.minutes for row in recent) if len(recent) >= MIN_SAMPLES else None
     return {"samples": recent, "median_minutes": round(middle, 2) if middle is not None else None}
 
 
@@ -236,7 +254,7 @@ def build(  # noqa: PLR0913 - share the overview's independently aged reports
     assigned = sum(item.id in checked for item in flow.beads.items)
     tracked = flow.worktrees.count is not None and flow.beads.count is not None
     facts = (
-        [PageRow(label="Linked active work", value=f"{assigned} of {len(flow.beads.items)} listed tickets")]
+        [PageRow(label="Linked active work", value=f"{assigned} of {len(flow.beads.items)} listed issues")]
         if tracked
         else []
     )
@@ -262,19 +280,24 @@ def build(  # noqa: PLR0913 - share the overview's independently aged reports
                 ]
             ),
         )
+    waits = history([measure(*span).model_copy(update={"bead": span[0]}) for span in assignments])
+    if (wait := waits["median_minutes"]) is not None:
+        count = len(waits["samples"])
+        facts = [*facts, PageRow(label="Backlog wait", value=f"median {words(wait)} over {count} issues")]
     return [
         FactoryConnection(
             source="beads",
             destination="worktrees",
-            label="Bead created → worktree assigned",
+            label=BACKLOG,
             facts=facts,
             read_at=work.answer.read_at if work and work.usable else None,
-            note="Recorded worktree assignments, including closed tickets."
+            note="How long an issue waited before a worktree was assigned, including closed issues. "
+            "A wait in the backlog, not build time."
             if assignments
             else "No recorded assignment times."
             if work and work.usable
             else "Waiting for a fresh worktree report.",
-            **history([measure(*span).model_copy(update={"bead": span[0]}) for span in assignments]),
+            **waits,
         ),
         FactoryConnection(
             source="worktrees",
@@ -286,13 +309,13 @@ def build(  # noqa: PLR0913 - share the overview's independently aged reports
         FactoryConnection(
             source="prs",
             destination="rcs",
-            label="RC request → GitHub",
+            label=RC_LEAD,
             secondary=delivery,
             read_at=activity.answer.read_at,
             note=(
-                "Timed from the recorded request, including retained receipts. ETA uses fresh receipts only."
+                "Timed from the recorded request, including retained receipts. The ETA uses the same samples."
                 if retained
-                else "Timed from the recorded request to GitHub publication."
+                else "Timed from the recorded request to GitHub publication. The ETA uses the same samples."
             ),
             **history(requests),
         ),

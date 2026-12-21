@@ -132,7 +132,7 @@ def test_the_freeze_names_its_release_and_suppresses_speculative_merge_times():
     ]
     assert texts[-1] == "Review PRs"
     assert card.items[-1].detail == "Core #7"
-    assert card.items[-1].effect.path == "/plugins/sm/queue"
+    assert card.items[-1].effect.path == "/plugins/sm/pull-requests"
 
 
 def test_idle_pull_requests_that_need_work_do_not_turn_the_queue_to_attention():
@@ -232,10 +232,11 @@ def test_every_card_opens_its_page_and_offers_the_menu_bar():
     views = {let.route: let for let in module.lets if isinstance(let, ViewLet)}
     assert {name: let.detail.path for name, let in widgets.items()} == {
         "releases": ROUTES["releases"],
-        "merge-queue": ROUTES["queue"],
+        "merge-queue": ROUTES["pull-requests"],
         "runners": ROUTES["runners"],
-        "activity": ROUTES["activity"],
+        "issues": ROUTES["issues"],
     }
+    assert widgets["issues"].replaces == ("activity",)  # a menu bar that showed the old widget keeps it
     assert set(views) == set(ROUTES.values())
     assert all(let.menu_bar == "medium" for let in widgets.values())
     assert all(view.slot == "page" for view in views.values())

@@ -67,7 +67,7 @@ def test_assignment_counts_distinct_listed_beads_without_claiming_assignment_tim
         }
     )
     assigned = connections(reading(), flow=flow)["worktrees"]
-    assert assigned.facts[0].value == "1 of 2 listed tickets"
+    assert assigned.facts[0].value == "1 of 2 listed issues"
     assert assigned.samples == []
     assert assigned.median_minutes is None
     assert connections(reading())["worktrees"].facts == []
@@ -97,7 +97,7 @@ def test_merge_duration_matches_full_pr_keys_and_excludes_ambiguous_or_impossibl
     ]
     row = connections(reading({"prs": {"merged_list": ends}}), queue=reading({"entries": entries}, age=2))["prs"]
     assert samples(row) == [("Core #7", ago(22), 23), ("chart #7", ago(12), 13)]
-    assert row.median_minutes == 18
+    assert row.median_minutes is None  # under MIN_SAMPLES: the samples, no median
 
 
 def test_merge_history_uses_the_newest_24_samples_for_both_plot_and_median():
@@ -116,7 +116,7 @@ def test_github_clock_requires_its_own_request_and_publication_endpoints(done):
     stages = {rc: stage(rc, published=done, end=ago(9).isoformat(), minutes=41)}
     row = connections(activity, stages=stages)["rcs"]
     assert samples(row) == [(rc, ago(30), 20)]
-    assert row.median_minutes == 20
+    assert row.median_minutes is None  # under MIN_SAMPLES: the samples, no median
 
 
 @pytest.mark.parametrize(
@@ -149,7 +149,7 @@ def test_stable_interval_uses_last_prior_rc_of_its_version_in_observed_history()
     ]
     row = connections(reading({"releases": rows, "releases_cut": []}))["releases"]
     assert samples(row) == [("1.2.0", ago(120), 1680)]
-    assert row.median_minutes == 1680
+    assert row.median_minutes is None  # under MIN_SAMPLES: the samples, no median
 
 
 def test_stable_interval_never_joins_tags_from_different_owners():
@@ -203,15 +203,15 @@ def test_pr_and_stage_medians_use_their_own_sample_populations():
     data = {"metrics": metrics, "releases": releases}
     rows = connections(reading(), goals=reading(data))
     assert [(r.label, r.value, r.detail) for r in rows["prs"].facts] == [
-        ("Opened → merged", "8.5 min median · 12 in 24 h", "7-day median 10.1 min"),
-        ("Green → merged", "0.0 min median · 4 in 24 h", None),
+        ("Opened → merged", "8 min median · 12 in 24 h", "7-day median 10 min"),  # words(), as everywhere
+        ("Green → merged", "under 1 min median · 4 in 24 h", None),
     ]
     assert not rows["rcs"].facts
     ci, published = rows["releases"].facts
     assert (ci.label, published.label) == ("Stable PR CI", "Stable merge → GitHub")
-    assert "10.5 min" in ci.value
+    assert "10 min" in ci.value
     assert "2 release PRs" not in ci.value
-    assert "3.5 min" in published.value
+    assert "4 min" in published.value
     assert rows["rcs"].samples == []
     assert rows["rcs"].median_minutes is None
     stale = connections(reading(), goals=reading(data, age=20))

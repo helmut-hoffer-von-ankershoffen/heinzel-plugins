@@ -82,7 +82,8 @@ def test_a_round_writes_every_read_and_the_cards_read_the_same_from_files(settin
     assert names == sorted(
         [
             "why.json", "release.json", "why-1.4.3.json", "why-1.4.2.json", "queue-list.json", "why-main.json",
-            "status-runners.json", "status-activity.json", "status-metrics.json",
+            "status-performance.json",
+        "status-runners.json", "status-activity.json", "status-metrics.json",
             "work-stats-by-worktree.json", "work-agents-list.json",
         ]
     )  # fmt: skip
@@ -174,7 +175,7 @@ def test_a_refused_agent_is_an_error(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("minutes", "words"), [(0, "just now"), (4, "4 min ago"), (89, "89 min ago"), (200, "3 h ago")]
+    ("minutes", "words"), [(0, "under 1 min ago"), (4, "4 min ago"), (89, "89 min ago"), (200, "3 h ago")]
 )
 def test_age_in_words(minutes, words):
     assert age_words(NOW - timedelta(minutes=minutes), NOW) == words

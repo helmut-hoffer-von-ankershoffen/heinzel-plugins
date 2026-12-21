@@ -18,6 +18,7 @@ from heinzel_sm._present import (
     this_host_line,
 )
 from heinzel_sm._read import activity, queue, runners
+from heinzel_sm._routes import RENAMED, TITLES
 from heinzel_sm._sm import (
     SmClient,
     allowed,
@@ -45,6 +46,7 @@ def client(fake_sm, run):
     [
         ("status", "--runners"),
         ("status", "--activity"),
+        ("status", "--performance"),
     ],
 )
 def test_the_new_reads_are_allowed(args):
@@ -89,12 +91,12 @@ def test_the_activity_card_and_tab(client):
     assert len(card.rows[0].spark.values) == 14
     page = activity_page(value)
     assert page.chart is not None
-    assert [series.name for series in page.chart.series] == ["Merged PRs", "Closed tickets"]
+    assert [series.name for series in page.chart.series] == ["Merged PRs", "Closed issues"]
     assert [section.title for section in page.sections] == [
-        "Pull requests", "Tickets", "Per repository", "Open pull requests",
+        "Pull requests", "Issues", "Per repository", "Open pull requests",
     ]  # fmt: skip
     plugins = next(row for row in page.sections[2].rows if row.label == "Plugins")
-    assert "tickets: 7 open, 1 opened today, 1 closed today" in (plugins.detail or "")
+    assert "issues: 7 open, 1 opened today, 1 closed today" in (plugins.detail or "")
     assert page.sections[3].rows[0].href == "https://github.com/example-org/heinzel/pull/412"
     assert page.sections[1].rows[-1].href is None
 
@@ -113,11 +115,11 @@ def test_an_unread_tracker_shows_unknown_tickets_never_zeros(client, run, unknow
     assert isinstance(card, GraphicWidget)
     assert (card.rows[1].label, card.rows[1].value, card.rows[1].spark) == ("Open bugs", "unknown", None)
     page = activity_page(value)
-    assert [(row.label, row.value) for row in page.sections[1].rows] == [("Tickets", "unknown")]
+    assert [(row.label, row.value) for row in page.sections[1].rows] == [("Issues", "unknown")]
     assert page.chart is not None
     assert [series.name for series in page.chart.series] == ["Merged PRs"]
-    assert "closed tickets unknown" in page.chart.summary
-    assert all("tickets: unknown" in (row.detail or "") for row in page.sections[2].rows)
+    assert "closed issues unknown" in page.chart.summary
+    assert all("issues: unknown" in (row.detail or "") for row in page.sections[2].rows)
     assert "P0" not in page.headline
 
 
@@ -181,7 +183,7 @@ def test_the_runners_tab_shows_each_mac_its_availability_waits_and_the_speed_gai
     assert value.this_host.name == "air"
     page = runners_page(value)
     assert page.commands == ["sm status --runners"]
-    assert page.summary == "This Mac: Air \u00b7 CI runner \u00b7 driver: Mini \u00b7 3 of 41 jobs failed in 24 h"
+    assert page.summary == "This host: Air \u00b7 CI runner \u00b7 controller: Mini \u00b7 3 of 41 jobs failed in 24 h"
     hosts = page.sections[0]
     assert (hosts.title, hosts.preview) == ("Host details", 0)
     assert [(r.label, r.value, r.tone) for r in hosts.rows] == [
@@ -219,7 +221,7 @@ def test_the_queue_keeps_this_mac_in_data_only_and_reports_estimate_inputs(clien
     assert value.eta.total_minutes == 75
     assert value.stats.merged_7d == 31
     page = queue_page(value)
-    assert this_host_line(value.this_host) == "This Mac: Air · CI runner · driver: Mini"
+    assert this_host_line(value.this_host) == "This host: Air · CI runner · controller: Mini"
     assert page.summary is None
     rows = next(s for s in page.sections if s.title == "Queue history and estimates").rows
     assert not any(row.label == "Queue estimate" for row in rows)
@@ -230,7 +232,9 @@ def test_the_queue_keeps_this_mac_in_data_only_and_reports_estimate_inputs(clien
 
 
 def test_an_unlisted_mac_says_it_is_read_only():
-    assert this_host_line(ThisHost(name="Stranger")) == "This Mac: Stranger \u00b7 not in config/hosts.toml (read-only)"
+    assert (
+        this_host_line(ThisHost(name="Stranger")) == "This host: Stranger \u00b7 not in config/hosts.toml (read-only)"
+    )
     assert this_host_line(None) is None
 
 
@@ -239,9 +243,21 @@ def test_an_unlisted_mac_says_it_is_read_only():
 
 def test_every_tab_has_a_page_and_the_plugin_declares_no_write():
     views = {let.route: let for let in module.lets if isinstance(let, ViewLet)}
-    assert set(views) == {ROUTES[tab] for tab in TABS}
+    assert set(views) == {ROUTES[tab] for tab in (*TABS, *RENAMED)}
     assert "beads" not in TABS
-    assert "control" in TABS
+    assert TABS == ("overview", "issues", "pull-requests", "releases", "deployments", "runners", "fleet", "performance")
+    assert [TITLES[tab] for tab in TABS] == [
+        "Overview", "Issues", "Pull requests", "Releases", "Deployments", "Runners", "Fleet", "Performance",
+    ]  # fmt: skip
     assert not [view.name for view in views.values() if view.actions]
     writing = {let.name for let in module.lets if isinstance(let, OperationLet) and not let.read_only}
     assert writing <= {"snapshot", "producer-install", "producer-remove"}  # the producer agent, never a bead
+
+
+def test_an_old_route_is_a_view_of_its_new_tab_with_the_new_title():
+    views = {let.route: let for let in module.lets if isinstance(let, ViewLet)}
+    assert RENAMED == {"queue": "pull-requests", "activity": "issues", "events": "deployments", "control": "fleet"}
+    for old, new in RENAMED.items():
+        assert old not in TABS
+        stub, tab = views[f"/plugins/sm/{old}"], views[ROUTES[new]]
+        assert (stub.source, stub.title) == (tab.source, tab.title) == (tab.source, TITLES[new])

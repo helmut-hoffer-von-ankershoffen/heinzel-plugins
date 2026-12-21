@@ -317,6 +317,76 @@ for host in ANSWERS["status --runners"]["hosts"]:
         }
 
 
+# Thirty days of performance samples for three fictional hosts: alpha gets every release candidate, beta and gamma the
+# final releases. gamma sleeps at night and joined two days ago; 1.4.3rc1 starts slower on alpha; every ninth is busy.
+FIGURES = {
+    "cli_start_ms": 1900.0,
+    "cli_start_cpu_ms": 1450.0,
+    "cli_op_ms": 2600.0,
+    "api_p50_ms": 1.6,
+    "api_p95_ms": 2.9,
+    "web_rss_mb": 148.0,
+    "daemon_rss_mb": 46.0,
+    "web_cpu_pct": 0.9,
+    "daemon_cpu_pct": 1.4,
+}
+HOSTS = {
+    "alpha": (1.0, 0),
+    "beta": (0.72, 0),
+    "gamma": (1.25, 1344),
+}  # its speed, and the first half hour it was measured
+VERSIONS = {
+    "alpha": ((0, "1.4.0"), (420, "1.4.1rc1"), (700, "1.4.1"), (980, "1.4.2"), (1180, "1.4.3rc1"), (1392, "1.4.3rc2")),
+    "beta": ((0, "1.4.0"), (712, "1.4.1"), (1002, "1.4.2")),
+    "gamma": ((0, "1.4.1"), (1400, "1.4.2")),
+}
+
+
+def performance_sample(name, turn):
+    """One fictional sample: a steady figure with a small repeating wobble, never a random one."""
+    speed, first = HOSTS[name]
+    at = READ_AT - timedelta(minutes=30 * (1439 - turn) + 4)
+    if turn < first or (name == "gamma" and at.hour < 6) or (name == "beta" and 1290 <= turn < 1312):
+        return None
+    version = [label for start, label in VERSIONS[name] if turn >= start][-1]
+    busy = turn % 9 == 4 and turn % 4 == 0
+    wobble = 1 + ((turn * 37) % 23 - 11) / 260 + (0.55 if busy else 0)
+    figures = {key: round(value * speed * wobble, 2) for key, value in FIGURES.items()}
+    if version == "1.4.3rc1":
+        figures.update(
+            {key: round(figures[key] * 1.32, 2) for key in ("cli_start_ms", "cli_start_cpu_ms", "cli_op_ms")}
+        )
+    if name == "alpha":
+        figures["web_rss_mb"] = round(figures["web_rss_mb"] + (turn % 280) / 14, 1)
+    missing = {}
+    if any(turn == start for start, _ in VERSIONS[name]):
+        reason = "the hz service restarted since the previous sample"
+        figures.update(web_cpu_pct=None, daemon_cpu_pct=None)
+        missing = {"web_cpu_pct": reason, "daemon_cpu_pct": reason}
+    return {
+        "time": at.isoformat(),
+        "host": name,
+        "hz_version": version,
+        "channel": "edge" if name == "alpha" else "stable",
+        "load_1m": 14.2 if busy else 2.1,
+        "cores": 10,
+        "high_load": busy,
+        **figures,
+        "missing": missing,
+    }
+
+
+ANSWERS["status --performance"] = {
+    "read_at": READ_AT.isoformat(),
+    "source": "alpha",
+    "interval_minutes": 30,
+    "days": 30,
+    "problem": "",
+    "hosts": [{"host": name, "attempted_at": READ_AT.isoformat(), "error": ""} for name in HOSTS],
+    "samples": [row for turn in range(1440) for name in HOSTS if (row := performance_sample(name, turn))],
+}
+
+
 def ask(self, args, *, stdin=None):
     return Answer(ANSWERS[" ".join(args)], None, READ_AT)
 

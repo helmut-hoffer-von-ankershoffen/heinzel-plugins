@@ -54,7 +54,7 @@ def slide(page, key, name, label=""):
 def test_overview_is_the_first_tab_and_has_a_route():
     assert TABS[0] == "overview"
     assert ROUTES["overview"] == "/plugins/sm/overview"
-    assert "events" in TABS
+    assert "deployments" in TABS
 
 
 def test_verdict_names_the_live_version_with_a_time():
@@ -122,7 +122,9 @@ def test_a_cut_release_list_starts_the_range_where_it_reaches_and_says_so():
     for name in ("Calendar", "Timeline", "By product"):
         month = slide(page, "throughput", name, "30 d")
         assert month.lines == [f"99 published in 8 days, history read from {since}"]
-    assert slide(page, "throughput", "Calendar", "30 d").value == "12.1 releases/day, 12 in 24 h"
+    assert (
+        slide(page, "throughput", "Calendar", "30 d").value == "Core 0.0, sm 0.0, Plugins 12.1 per day, 12 in 24 h"
+    )  # products are not summed
     assert slide(page, "throughput", "Timeline", "90 d").bar_labels[0] == since
 
 
@@ -161,7 +163,7 @@ def test_lead_time_is_merge_to_the_next_release_of_the_product():
         "Targets",
         "Per release",
         "By stage",
-        "By lane",
+        "By product",
         "G1",
         "G2",
     ]
@@ -172,17 +174,21 @@ def test_lead_time_is_merge_to_the_next_release_of_the_product():
         ("Plugin", 10.0, 5.0),
         ("Release", 60.0, None),
     ]
-    assert [m.value for m in now.meters] == [41.0, 6.0, 30.0]  # 30 min each: #55 to 1.4.4, sm #2 to 0.3.0
-    assert [m.tone for m in now.meters] == ["bad", "ok", "ok"]
+    assert [m.value for m in now.meters] == [
+        41.0,
+        None,
+        30.0,
+    ]  # 30 min each; G2 has 1 sample, no median: #55 to 1.4.4, sm #2 to 0.3.0
+    assert [m.tone for m in now.meters] == ["bad", "neutral", "ok"]
     assert [row.text for row in now.meters] == [
         "41 min · target 30 min",
-        "6 min · target 10 min",
+        "in 7 d 1 sample: 6 min · target 10 min",
         "30 min · target 1 h",
     ]
     assert now.lines == []
     assert "Plugin stretch target 5 min" in now.details
     assert now.details[-1] == "2 merged pull requests in a release"
-    assert [m.label for m in slide(page, "lead", "By lane").meters] == ["Core", "sm", "Plugins"]
+    assert [m.label for m in slide(page, "lead", "By product").meters] == ["Core", "sm", "Plugins"]
     assert slide(page, "lead", "By stage").meters
 
 
@@ -211,7 +217,7 @@ def test_quality_counts_bugs_under_one_rule_and_accepted_releases():
     ]
     assert bugs.meters[-1].text == "3 of 4"
     assert [m.tone for m in slide(page, "quality", "Accepted").marks] == ["ok", "bad", "ok", "ok"]
-    assert slide(page, "quality", "Tickets closed").value == "5 closed in 2 days"
+    assert slide(page, "quality", "Issues closed").value == "5 closed in 2 days"
 
 
 def test_delivery_has_one_row_per_product_with_the_pull_requests_on_their_way():
@@ -309,7 +315,7 @@ def test_last_health_check_without_a_current_probe_is_history():
     cell = page.delivery[0].live
     assert (cell.heading, cell.detail, cell.tone) == ("Last verified", "2 h ago", "neutral")
     part = next(p for p in _control.build(source, SmSettings(), NOW).parts if p.label == "Release")
-    assert part.value == "Core stable 1.4.4 last verified"
+    assert part.value == "Core stable 1.4.4 last verified 2 h ago"  # with its age, as the header says
     assert part.tone == "neutral"
 
 
@@ -404,7 +410,7 @@ def test_a_host_with_cpu_and_pressure_gets_its_load_line_and_the_sizing_hint():
     )
     drawn = _overview.glance([Host(name="mini", slots=2, history=[point], usage=usage)], "").hosts[0]
     assert drawn.load == (
-        "Mac CPU busy (from load): 61 % on average, p95 100 %; "
+        "Host CPU busy (from load): 61 % on average, p95 100 %; "
         "memory pressure normal 21 %, warn 79 %, critical 0 % of the samples."
     )
     assert drawn.hint.startswith("How to read: dark bars")
@@ -416,15 +422,15 @@ def test_a_host_with_cpu_and_pressure_gets_its_load_line_and_the_sizing_hint():
     two = _overview.glance([Host(name="a", slots=2, usage=usage), Host(name="b", slots=2, usage=usage)], "").hosts
     assert [bool(host.hint) for host in two] == [True, False]  # the hint once, under the first chart that has overlays
     assert _overview.load_line(HostUsage(samples=3, cpu_busy_avg=12.0, cpu_busy_p95=30.0, cpu_from="idle")) == (
-        "Mac CPU busy: 12 % on average, p95 30 %."
+        "Host CPU busy: 12 % on average, p95 30 %."
     )
     assert _overview.load_line(HostUsage(samples=3)) == ""
 
 
 def test_no_tile_or_cell_says_beads():
-    """Tickets, not beads; the one exception is the source of the bug counts, named on owner request (i73m9)."""
+    """Issues, not beads; the one exception is the source of the bug counts, named on owner request (i73m9)."""
     # The factory flow and its connections explicitly name beads. Check vocabulary on the existing cards.
-    text = build().model_dump_json(exclude={"flow", "connections"}).lower().replace("the beads tracker", "")
+    text = build().model_dump_json(exclude={"flow", "connections"}).lower().replace("issue tracker (beads)", "")
     assert "bead" not in text
 
 
@@ -502,7 +508,7 @@ def test_each_mac_shows_its_offer_and_how_many_can_take_a_job():
 def test_the_verdict_names_what_needs_a_look():
     page = control()
     assert page.verdict.tone == "warn"
-    assert page.verdict.sentence == "Check Driver, Runner air."
+    assert page.verdict.sentence == "Check Controller, Runner air."
     parts = {part.label: part for part in page.parts}
     assert parts["Readings"].value == "5 of 5 fresh"
     assert parts["Merge queue"].value == "1 pull request queued"
@@ -535,7 +541,7 @@ def test_footer_shows_operational_exceptions_before_release_queue_and_pace():
     assert (item.presentation, item.icon, item.tone) == ("icon", "rocket", "warn")
     assert item.effect.path == ROUTES["overview"]
     lines = [line.text for line in item.detail]
-    assert lines[:2] == ["Runner status unknown · air", "SM driver unknown"]
+    assert lines[:2] == ["Runner status unknown · air", "Controller unknown"]
     assert page.queue in lines
     assert page.release in lines
     assert page.pace in lines
@@ -616,11 +622,11 @@ def test_the_release_line_says_published_and_live_when_they_differ():
 def test_the_goals_sit_in_the_lead_and_throughput_cards_with_target_and_samples():
     page = build()
     g1, g2 = slide(page, "lead", "G1"), slide(page, "lead", "G2")
-    assert g1.value.startswith("met: 41 min")
+    assert g1.value == "not met: 41 min median of 7 d, at least 3 samples"  # what the Targets row says
     assert [m.label for m in g1.meters] == [
         "Latest",
-        "Median of 5",
-        "Median of 10",
+        "Median of newest 5",
+        "Median of newest 10",
         "Target",
         "Stretch",
     ]
@@ -694,7 +700,7 @@ def test_every_overview_slide_stays_short_and_keeps_the_rest_in_its_disclosure()
     accel = slide(page, "acceleration", "request to RC published (median of last 10)")
     assert accel.lines == ["Trend: flat", "Median per stage: CI 38 min, wait for merge 1 min, merge to published 8 min"]
     assert accel.details == [
-        "7 days: 55 min from 10 samples; target at most 20 min.",
+        "24 h: 55 min, n 10. 7 d: 55 min; target at most 20 min.",
         "Not measured yet: PyPI upload; TestFlight upload.",
         "10 of the last 10 releases have a release pull request.",
     ]
@@ -720,9 +726,9 @@ def test_every_bar_and_square_says_its_value_with_the_split_by_product():
     per_release = slide(page, "lead", "Per release")
     assert len(per_release.bar_titles) == len(per_release.bars)
     assert "from merge to publish" in per_release.bar_titles[0]
-    closed = slide(page, "quality", "Tickets closed")
+    closed = slide(page, "quality", "Issues closed")
     assert len(closed.bar_titles) == len(closed.bars)
-    assert closed.bar_titles[-1].endswith("tickets closed")
+    assert closed.bar_titles[-1].endswith("issues closed")
 
 
 def test_the_quality_card_has_a_bug_history_per_priority_for_each_range():
@@ -803,7 +809,7 @@ def test_bugs_that_are_all_in_progress_are_counted_with_the_split_and_the_tracke
     bugs = slide(page, "quality", "Bugs")
     assert bugs.value == "40 bugs not closed"
     assert [(m.label, m.value) for m in bugs.meters][:4] == [("P0", 13), ("P1", 20), ("P2", 7), ("P3", 0)]
-    assert bugs.lines[0] == "Open 0, in progress 40, from the beads tracker."
+    assert bugs.lines[0] == "Open 0, in progress 40, from the issue tracker (beads)."
     assert "the same in every range" in bugs.lines[1]
     assert bugs.lines[1].endswith("In the last 7 d: 9 bugs opened, 0 closed.")  # six days of 1 and today's 3
     assert slide(page, "quality", "Bugs", "30 d").lines[1].endswith("In the last 30 d: 32 bugs opened, 0 closed.")
@@ -830,10 +836,10 @@ def test_read_false_alone_makes_the_bugs_and_the_tickets_closed_unknown():
         return {**beads, "read": False}
 
     page = _overview.build(Beads(unread), SmSettings(), NOW)  # no `beads: ` line in `unknown`: `read` alone decides
-    for name in ("Bugs", "Bug history", "Tickets closed"):
+    for name in ("Bugs", "Bug history", "Issues closed"):
         shown = slide(page, "quality", name)
         assert (shown.value, shown.state) == ("unknown", "unknown"), name
-    assert "not read" in slide(page, "quality", "Tickets closed").lines[0]
+    assert "not read" in slide(page, "quality", "Issues closed").lines[0]
 
 
 def test_footer_explains_reading_failures_without_raw_ssh_errors():
@@ -881,7 +887,7 @@ def test_unhealthy_fleet_groups_exceptions_without_crowding_out_the_evidence_age
     assert "Runner status unknown · air" in lines
     assert "Runner gated · spare" in lines
     assert "No current reading for Release state" in lines
-    assert "SM driver unknown" in lines
+    assert "Controller unknown" in lines
     assert lines[-1].startswith("Oldest sample ")
     assert len(lines) <= 10
 

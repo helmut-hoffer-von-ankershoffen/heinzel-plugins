@@ -114,7 +114,7 @@ def _work(work: Reading, tickets: Reading) -> tuple[FactoryBacklog, FactoryStage
         if tree:
             trees.append(FactoryItem(id=tree, **values))
     note = (
-        "Open tickets from the beads tracker. Details cover building and review."
+        "Open issues (beads tracker). Details cover building and review."
         if count is not None
         else "Tracker count unavailable."
     )
@@ -153,7 +153,9 @@ def _agents(
         (children if item.parent else roots).append(item)
     if explicit and not roots and not children:
         known = False
-    note = "Agent assignments reported by sm." if explicit else "Routes for building or review. Activity unverified."
+    note = (
+        "Agent assignments reported by sm." if explicit else "Routes for building or review. Agent activity unverified."
+    )
 
     def workers(items: list[FactoryItem], scope: str) -> FactoryWorkers:
         running = None

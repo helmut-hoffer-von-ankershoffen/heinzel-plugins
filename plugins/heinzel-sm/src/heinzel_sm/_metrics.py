@@ -9,10 +9,12 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from statistics import median
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from heinzel_sm._facts import (
     DAY,
     HOUR,
+    MIN_SAMPLES,
     MINUTE,
     Reading,
     dict_of,
@@ -137,7 +139,7 @@ def _unknown(label: str, names: Sequence[str], why: str) -> TileView:
 def throughput(activity: Reading, now: datetime, goals: Reading) -> Tile:
     definition = (
         "Published GitHub releases of Core, sm and the plugins, per day of the range. "
-        "A release counts when it is published, whether or not a Mac recorded it going live. The headline is "
+        "A release counts when it is published, whether or not a host recorded its deployment. The headline is "
         "the average per day of the range, "
         "then the last 24 hours. G3, the share of VM time spent in a job in working hours (goal: at least 70 "
         "%), is the last view."
@@ -152,7 +154,8 @@ def throughput(activity: Reading, now: datetime, goals: Reading) -> Tile:
         if not found:
             views.append(
                 TileView(
-                    label=label, slides=[*[_empty(name, NEEDS_SM) for name in names[:3]], *goal_slides(goals, "g3")]
+                    label=label,
+                    slides=[*[_empty(name, NEEDS_SM) for name in names[:3]], *goal_slides(goals, "g3", now=now)],
                 )
             )
             continue
@@ -162,11 +165,11 @@ def throughput(activity: Reading, now: datetime, goals: Reading) -> Tile:
         counts = _buckets([at for _, at in inside], start, now)
         titles = _day_titles(inside, start, counts)
         last_day = sum(at >= now - timedelta(days=1) for _, at in inside)
-        value = f"{len(inside) / span:.1f} releases/day, {last_day} in 24 h"
+        by_product = [sum(product == name for product, _ in inside) for name in PRODUCTS]
+        value = f"{per_day(by_product, span)}, {last_day} in 24 h"
         lines = [
             f"{len(inside)} published in {span:.0f} days" + (f", history read from {_day(start)}" if clipped else "")
         ]
-        by_product = [sum(product == name for product, _ in inside) for name in PRODUCTS]
         views.append(
             TileView(
                 label=label,
@@ -189,11 +192,17 @@ def throughput(activity: Reading, now: datetime, goals: Reading) -> Tile:
                             for name, count in zip(PRODUCTS, by_product, strict=True)
                         ],
                     ),
-                    *goal_slides(goals, "g3"),
+                    *goal_slides(goals, "g3", now=now),
                 ],
             )
         )
     return Tile(key="throughput", title="Throughput", definition=definition, views=views)
+
+
+def per_day(by_product: Sequence[int], span: float) -> str:
+    """`Core 3.6, sm 8.6, Plugins 3.1 per day`: products release at their own pace, so their sum is no rate."""
+    rates = ", ".join(f"{name} {count / span:.1f}" for name, count in zip(PRODUCTS, by_product, strict=True))
+    return f"{rates} per day"
 
 
 def _leads(activity: Reading, found: Sequence[Published]) -> tuple[list[tuple[str, str, datetime, float]], int]:
@@ -247,7 +256,20 @@ def _stage_meters(stages: dict[str, Answer]) -> tuple[list[Meter], list[str]]:
             versions.append(version)
         for name, minutes in timed:
             spent.setdefault(name, []).append(minutes)
-    return [Meter(label=name, value=median(all_), text=words(median(all_))) for name, all_ in spent.items()], versions
+    return [_stage_meter(name, all_) for name, all_ in spent.items()], versions
+
+
+def _stage_meter(name: str, minutes: Sequence[float]) -> Meter:
+    """A stage's median from MIN_SAMPLES releases on; fewer releases show their samples, not a median."""
+    if len(minutes) >= MIN_SAMPLES:
+        return Meter(label=name, value=median(minutes), text=f"{words(median(minutes))} median of {len(minutes)}")
+    return Meter(label=name, value=None, text=samples_words(minutes))
+
+
+def samples_words(minutes: Sequence[float]) -> str:
+    """`1 sample: 13 h 18 min`; the samples themselves where a median would mislead."""
+    count = len(minutes)
+    return f"{count} sample{'s' if count != 1 else ''}: " + ", ".join(words(m) for m in minutes)
 
 
 def _goal_found(goals: Reading, key: str) -> dict[str, object]:
@@ -272,24 +294,49 @@ def _lead_row(label: str, minutes: float | None, target: float, stretch: float |
     )
 
 
-def _lead_slide(goals: Reading, days: int, middle: float | None, count: int) -> Slide:
+def goal_reading(goal: dict[str, object], days: int, now: datetime) -> tuple[float | None, str]:
+    """A goal's median over DAYS days and its words, the one statement every surface makes about it.
+
+    The median is sm's, shown only from MIN_SAMPLES samples in the range on; else the samples of the range, or that
+    there is none and when the last one ended. The count is sm's per window (`counts`); without it, sm's sample list
+    (capped, newest first) gives it exactly when it reaches past the range's start, else only a lower bound.
+    """
+    start = now - timedelta(days=days)
+    ends = [
+        (at, minutes)
+        for row in map(dict_of, list_of(goal.get("samples")))
+        if (at := time_of(row.get("end"))) is not None and (minutes := _number(row.get("minutes"))) is not None
+    ]
+    inside = [minutes for at, minutes in sorted(ends) if start <= at]
+    value = _number(dict_of(goal.get("medians")).get(f"{days}d"))
+    counted = int_of(dict_of(goal.get("counts")).get(f"{days}d"))
+    exact = counted is not None or len(inside) < len(ends)
+    count = counted if counted is not None else len(inside)
+    if value is not None and count >= MIN_SAMPLES:
+        return value, f"{words(value)} median of {days} d, {'' if exact else 'at least '}{count} samples"
+    if inside:
+        return None, f"in {days} d {samples_words(inside)}"
+    last = max((at for at, _ in ends), default=None)
+    return None, f"no sample in {days} d" + (f", last {last:%-d %b}" if last else "")
+
+
+def _lead_slide(goals: Reading, days: int, middle: float | None, count: int, now: datetime) -> Slide:
     """The three lead times of a range, the RC first: its row is the card's headline."""
-    key = f"{days}d"
     rows: list[Meter] = []
     medians: dict[str, float | None] = {}
     for goal, label, fallback_target, fallback_stretch in (("g1", "RC", 30.0, 20.0), ("g2", "Plugin", 10.0, 5.0)):
         found = _goal_found(goals, goal)
-        value = _number(dict_of(found.get("medians")).get(key))
+        value, said = goal_reading(found, days, now) if found else (None, "not measured yet")
         target = _number(found.get("target")) or fallback_target
         stretch = _number(found.get("stretch")) or fallback_stretch
         medians[goal] = value
-        rows.append(_lead_row(label, value, target, stretch, "not measured yet"))
+        rows.append(_lead_row(label, value, target, stretch, said))
     rows.append(
         _lead_row("Release", middle, LEAD_TARGET_MINUTES, None, "no merge of the range is in a release yet"),
     )
     rc = medians["g1"]
     head = (
-        "RC lead time not measured yet"
+        f"RC: {rows[0].text.partition(' · ')[0]}"
         if rc is None
         else f"RC {words(rc)}, {'met' if rc <= (rows[0].target or 30.0) else 'not met'}"
     )
@@ -317,10 +364,10 @@ def lead(activity: Reading, stages: dict[str, Answer], now: datetime, goals: Rea
         "release signed for Mac and iOS TestFlight, at most 30 min, stretch 20; the request time is not measured "
         "yet, so it starts when the release pull request opens. Plugin (G2): a plugin pull request's merge to its "
         "wheel on PyPI, at most 10 min, stretch 5. Release: a pull request's merge to the next published release "
-        "of its product (Core and sm), at most 1 h. Going live on a Mac comes after the publish and is not "
+        "of its product (Core and sm), at most 1 h. Deployment to a host comes after the publish and is not "
         "included. sm lists the merges of the last 14 days; G1 and G2 reach back as far as sm kept their samples."
     )
-    names = ("Targets", "Per release", "By stage", "By lane", "G1", "G2")
+    names = ("Targets", "Per release", "By stage", "By product", "G1", "G2")
     found = published(activity) if activity.usable else []
     done, waiting = _leads(activity, found)
     stage_meters, versions = _stage_meters(stages)
@@ -329,13 +376,15 @@ def lead(activity: Reading, stages: dict[str, Answer], now: datetime, goals: Rea
         if not activity.usable:
             views.append(_unknown(label, names, activity.why_not))
             continue
-        extra = goal_slides(goals, "g1", "g2")
+        extra = goal_slides(goals, "g1", "g2", days=days, now=now)
         inside = [item for item in done if item[2] >= now - timedelta(days=days)]
         by_stage = (
             Slide(
                 name="By stage",
                 value=f"{len(versions)} release{'s' if len(versions) != 1 else ''} read",
-                lines=[f"Median per stage of {', '.join(versions)}."],
+                lines=[
+                    f"Per stage of {', '.join(versions)}: the median from {MIN_SAMPLES} releases on, else the samples."
+                ],
                 meters=stage_meters,
             )
             if stage_meters
@@ -344,10 +393,10 @@ def lead(activity: Reading, stages: dict[str, Answer], now: datetime, goals: Rea
         if not inside:
             text = NEEDS_SM if not found else "No merge of the range is in a published release."
             slides = [
-                _lead_slide(goals, days, None, 0),
+                _lead_slide(goals, days, None, 0, now),
                 _empty("Per release", text),
                 by_stage,
-                _empty("By lane", text),
+                _empty("By product", text),
                 *extra,
             ]
             views.append(TileView(label=label, slides=slides))
@@ -364,7 +413,7 @@ def lead(activity: Reading, stages: dict[str, Answer], now: datetime, goals: Rea
             TileView(
                 label=label,
                 slides=[
-                    _lead_slide(goals, days, middle, len(minutes)),
+                    _lead_slide(goals, days, middle, len(minutes), now),
                     Slide(
                         name="Per release",
                         value=f"last {len(order)} releases",
@@ -376,7 +425,7 @@ def lead(activity: Reading, stages: dict[str, Answer], now: datetime, goals: Rea
                     ),
                     by_stage,
                     Slide(
-                        name="By lane",
+                        name="By product",
                         value="median per product",
                         meters=[
                             Meter(
@@ -404,15 +453,15 @@ def _tracker_gone(activity: Reading, beads: dict[str, Any]) -> str | None:
 
 
 def _split(beads: dict[str, Any], tracker: str) -> str:
-    """`Open 137, in progress 40, from the beads tracker.`; without the split (an older sm) only the tracker."""
+    """`Open 137, in progress 40, from the issue tracker (beads).`; without the split (an older sm) only the tracker."""
     by_status = dict_of(beads.get("bugs_by_status"))
     if not by_status:
-        return f"Open or in progress, from the {tracker} tracker."
+        return f"Open or in progress, from the issue tracker ({tracker})."
     sums = {status: sum(int_of(n) or 0 for n in dict_of(by_status.get(status)).values()) for status in by_status}
     parts = [f"open {sums.get('open', 0)}", f"in progress {sums.get('in_progress', 0)}"]
     if sums.get("blocked"):
         parts.append(f"blocked {sums['blocked']}")
-    return f"{', '.join(parts).capitalize()}, from the {tracker} tracker."
+    return f"{', '.join(parts).capitalize()}, from the issue tracker ({tracker})."
 
 
 def _window(history: list[dict[str, Any]], days: int) -> str:
@@ -505,38 +554,38 @@ def _date_words(text: str) -> str:
 
 def quality(releases: Reading, activity: Reading, rows: Sequence[TailRow]) -> Tile:
     definition = (
-        "Bugs not closed (open, in progress or blocked) by priority now, from the beads tracker; the range sets the "
-        "days of the bug history and of the bugs opened and closed. Releases accepted (from sm release) and tickets "
-        "closed per day. The bug history is rebuilt from the tracker's created and closed times."
+        "Bugs not closed (open, in progress or blocked) by priority now, from the issue tracker (beads); the range "
+        "sets the days of the bug history and of the bugs opened and closed. Releases accepted (from sm release) and "
+        "issues closed per day. The bug history is rebuilt from the tracker's created and closed times."
     )
     closed: Slide
     gone = _tracker_gone(activity, dict_of(activity.data.get("beads"))) if activity.usable else None
     if gone is not None:
         closed = Slide(
-            name="Tickets closed",
+            name="Issues closed",
             value="unknown",
             state="unknown",
-            lines=[f"Tickets: the tracker was not read ({gone}); no count is shown rather than a wrong 0."],
+            lines=[f"Issues: the issue tracker was not read ({gone}); no count is shown rather than a wrong 0."],
         )
     elif activity.usable:
         trend = [dict_of(day) for day in list_of(activity.data.get("trend"))]
         values = [float(int_of(day.get("beads_closed")) or 0) for day in trend]
         closed = (
             Slide(
-                name="Tickets closed",
+                name="Issues closed",
                 value=f"{sum(values):.0f} closed in {len(values)} days",
                 bars=values,
                 bar_labels=[str(trend[0].get("date", ""))[5:], str(trend[-1].get("date", ""))[5:]],
                 bar_titles=[
-                    f"{_date_words(str(day.get('date')))}: {int_of(day.get('beads_closed')) or 0} tickets closed"
+                    f"{_date_words(str(day.get('date')))}: {int_of(day.get('beads_closed')) or 0} issues closed"
                     for day in trend
                 ],
             )
             if trend
-            else _empty("Tickets closed", "sm reports no trend.")
+            else _empty("Issues closed", "sm reports no trend.")
         )
     else:
-        closed = Slide(name="Tickets closed", value="unknown", state="unknown", lines=[activity.why_not])
+        closed = Slide(name="Issues closed", value="unknown", state="unknown", lines=[activity.why_not])
     accepted_meter: Meter | None = None
     if releases.usable:
         window = rows[-ACCEPTED_WINDOW:]
@@ -572,6 +621,8 @@ def quality(releases: Reading, activity: Reading, rows: Sequence[TailRow]) -> Ti
     return Tile(key="quality", title="Quality", definition=definition, views=views)
 
 
+SM_ZONE = ZoneInfo("Europe/Berlin")
+"""The zone sm writes a due date without one in."""
 GOAL_NOTE = "Met when the median of the last 5 samples is on the right side of the target."
 NO_METRICS = "No goal figures: sm status --metrics is not fresh or this sm lacks it; update sm."
 
@@ -584,15 +635,23 @@ def _shown(value: float | None, unit: str) -> str:
     return "not measured" if value is None else f"{value:.0f} %" if unit == "%" else words(value)
 
 
-def _due(goal: dict[str, object]) -> str:
-    """`Due 15 Dec 15:30`, in the time zone sm wrote it in."""
+def _due(goal: dict[str, object], now: datetime | None) -> str:
+    """`Due 15 Dec 15:30`, in the time zone sm wrote it in; a passed due date is not shown."""
     try:
-        return f"Due {datetime.fromisoformat(str(goal.get('due_at'))):%-d %b %H:%M}"
+        due = datetime.fromisoformat(str(goal.get("due_at")))
     except ValueError:
-        return f"Due {goal.get('due')}"
+        said = str(goal.get("due") or "")
+        try:  # an older sm writes only the local `2026-12-15 15:30`, in sm's zone
+            passed = now is not None and datetime.fromisoformat(said).replace(tzinfo=SM_ZONE) <= now
+        except ValueError:
+            passed = False
+        return f"Due {said}" if said and not passed else ""
+    if now is not None and (due if due.tzinfo else due.replace(tzinfo=SM_ZONE)) <= now:
+        return ""
+    return f"Due {due:%-d %b %H:%M}"
 
 
-def _goal_slide(goal: dict[str, object]) -> Slide:
+def _goal_slide(goal: dict[str, object], days: int | None = None, now: datetime | None = None) -> Slide:
     """One objective of `sm status --metrics` as a slide.
 
     Its figures against the target and one square per recent sample (its words on hover, focus and tap); how it is
@@ -600,16 +659,29 @@ def _goal_slide(goal: dict[str, object]) -> Slide:
     """
     unit = str(goal.get("unit") or "min")
     if unit == "%":
-        return _busy_slide(goal)
+        return _busy_slide(goal, now)
+    target, stretch = _number(goal.get("target")), _number(goal.get("stretch"))
     raw = goal.get("met")
     met: bool | None = raw if isinstance(raw, bool) else None
-    mark = {True: "met", False: "not met", None: "no data"}[met]
-    target, stretch = _number(goal.get("target")), _number(goal.get("stretch"))
+    count = len(list_of(goal.get("samples")))
+    headline = f"{_shown(_number(goal.get('latest')), unit)}, median of 5 {_shown(_number(goal.get('median5')), unit)}"
+    if days is not None and now is not None:
+        value, headline = goal_reading(goal, days, now)
+        met = None if value is None or target is None else value <= target
+    elif count < MIN_SAMPLES:
+        met, headline = None, f"latest {_shown(_number(goal.get('latest')), unit)}, {count} of {MIN_SAMPLES} samples"
+    mark = {True: "met", False: "not met", None: "no verdict"}[met]
     tone: Tone = "ok" if met is True else "bad" if met is False else "neutral"
-    figures = (("Latest", "latest"), ("Median of 5", "median5"), ("Median of 10", "median10"))
+    figures = (
+        ("Latest", "latest", 1),
+        ("Median of newest 5", "median5", MIN_SAMPLES),
+        ("Median of newest 10", "median10", MIN_SAMPLES),
+    )
     meters = [
         Meter(label=name, value=_number(goal.get(key)), text=_shown(_number(goal.get(key)), unit), tone=tone)
-        for name, key in figures
+        if count >= least
+        else Meter(label=name, value=None, text=f"{count} of {least} samples, no median")
+        for name, key, least in figures
     ]
     meters.append(Meter(label="Target", value=target, text=f"at most {_shown(target, unit)}"))
     if stretch is not None:
@@ -636,9 +708,8 @@ def _goal_slide(goal: dict[str, object]) -> Slide:
         details.append("Squares: the last samples, newest first; hover or tap one for its times.")
     return Slide(
         name=str(goal.get("label") or ""),
-        value=f"{mark}: {_shown(_number(goal.get('latest')), unit)}, "
-        f"median of 5 {_shown(_number(goal.get('median5')), unit)}",
-        lines=[_due(goal)],
+        value=f"{mark}: {headline}",
+        lines=[due] if (due := _due(goal, now)) else [],
         meters=meters,
         marks=marks,
         details=details,
@@ -649,7 +720,7 @@ def _host(name: object) -> str:
     return str(name or "?")[:1].upper() + str(name or "?")[1:]
 
 
-def _busy_slide(goal: dict[str, object]) -> Slide:
+def _busy_slide(goal: dict[str, object], now: datetime | None) -> Slide:
     """G3, the share of offered VM time spent in a job, readable at a glance.
 
     The headline, the last hour, one word per Mac, one bar per working hour and the due date; how it is counted, the
@@ -670,13 +741,14 @@ def _busy_slide(goal: dict[str, object]) -> Slide:
                 for row in macs
             )
         )
-    lines.append(_due(goal))
+    if due := _due(goal, now):
+        lines.append(due)
     note = " ".join(str(n) for n in list_of(goal.get("notes")))
-    details = ["The share of the time the Macs offered a VM that a VM spent running a job."]
+    details = ["The share of the time the hosts offered a VM slot that a VM spent running a job."]
     if found := re.search(r"working hours (\d\d:\d\d)-(\d\d:\d\d) (\S+)", note):
         details.append(f"Only working hours count: {found[1]} to {found[2]} ({found[3]}).")
     details += [
-        "A Mac offers a VM while its runner is up and nothing holds it back, such as power, memory or maintenance.",
+        "A host offers a VM slot while its runner is up and nothing holds it back (power, memory, maintenance).",
         f"Median of the last 10 hours: {_shown(_number(goal.get('median10')), '%')}.",
     ]
     details += [
@@ -712,8 +784,8 @@ def _busy_slide(goal: dict[str, object]) -> Slide:
     )
 
 
-def goal_slides(reading: Reading, *keys: str) -> list[Slide]:
-    """One slide per goal of KEYS (g1, g2, g3).
+def goal_slides(reading: Reading, *keys: str, days: int | None = None, now: datetime | None = None) -> list[Slide]:
+    """One slide per goal of KEYS (g1, g2, g3); with DAYS, it says what the range's Targets row says.
 
     An unreadable or missing `sm status --metrics` is an unknown slide for each, never a gap.
     """
@@ -723,7 +795,7 @@ def goal_slides(reading: Reading, *keys: str) -> list[Slide]:
             for key in keys
         ]
     found = {str(goal.get("key")): dict_of(goal) for goal in list_of(reading.data.get("goals"))}
-    return [_goal_slide(found[key]) if key in found else _empty(key.upper(), NO_METRICS) for key in keys]
+    return [_goal_slide(found[key], days, now) if key in found else _empty(key.upper(), NO_METRICS) for key in keys]
 
 
 def _metric_slide(row: dict[str, object]) -> Slide:
@@ -739,22 +811,39 @@ def _metric_slide(row: dict[str, object]) -> Slide:
     tone: Tone = "ok" if row.get("met") is True else "bad" if row.get("met") is False else "neutral"
     wanted = f"target {'at least' if higher else 'at most'} {as_text(target)}"
     lines = [f"Trend: {row.get('trend')}"]
-    stages = [dict_of(st) for st in list_of(row.get("stages"))]
+    count = int_of(row.get("n")) or 0
+    now_text = as_text(value)
+    if unit == "min" and value is not None and count < MIN_SAMPLES:  # a duration is a median: none under 3 samples
+        now_text, value, tone = f"{now_text}, {count} sample{'s' if count != 1 else ''}, no median", None, "neutral"
+    details = [f"24 h: {now_text}, n {count}. 7 d: {as_text(week)}; {wanted}."]
+    whole = _number(row.get("value"))
+    stages: list[dict[str, Any]] = []
+    for st in map(dict_of, list_of(row.get("stages"))):
+        part = _number(st.get("minutes"))
+        # sm rounds a stage to 0.1 min and not the whole: compare at its precision
+        if part is not None and whole is not None and round(part, 1) > round(whole, 1):
+            details.append(
+                f"Stage {st.get('name')} not shown: {as_text(part)}, part and whole {as_text(whole)} disagree."
+            )
+        else:
+            stages.append(st)
     if stages:
+        said = ", ".join(f"{st.get('name')} {as_text(_number(st.get('minutes')))}" for st in stages)
         lines.append(
-            "Median per stage: " + ", ".join(f"{st.get('name')} {as_text(_number(st.get('minutes')))}" for st in stages)
+            f"Median per stage: {said}"
+            if count >= MIN_SAMPLES
+            else f"Per stage, {count} sample{'s' if count != 1 else ''}, no median: {said}"
         )
-    details = [f"7 days: {as_text(week)} from {row.get('n')} samples; {wanted}."]
     if list_of(row.get("not_measured")):
         details.append("Not measured yet: " + "; ".join(str(x) for x in list_of(row.get("not_measured"))) + ".")
     if row.get("note"):
         details.append(str(row["note"])[:1].upper() + str(row["note"])[1:] + ".")
     return Slide(
         name=str(row.get("title") or ""),
-        value=as_text(value),
+        value=now_text,
         lines=lines,
         meters=[
-            Meter(label="Now", value=value, text=as_text(value), tone=tone),
+            Meter(label="Now", value=value, text=now_text, tone=tone),
             Meter(label="7 days", value=week, text=as_text(week)),
             Meter(label="Target", value=target, text=as_text(target)),
         ],
