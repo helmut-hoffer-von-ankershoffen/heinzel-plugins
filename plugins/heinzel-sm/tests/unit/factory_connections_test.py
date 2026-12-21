@@ -97,7 +97,7 @@ def test_merge_duration_matches_full_pr_keys_and_excludes_ambiguous_or_impossibl
     ]
     row = connections(reading({"prs": {"merged_list": ends}}), queue=reading({"entries": entries}, age=2))["prs"]
     assert samples(row) == [("Core #7", ago(22), 23), ("chart #7", ago(12), 13)]
-    assert row.median_minutes == 18
+    assert row.median_minutes is None  # under MIN_SAMPLES: the samples, no median
 
 
 def test_merge_history_uses_the_newest_24_samples_for_both_plot_and_median():
@@ -116,7 +116,7 @@ def test_github_clock_requires_its_own_request_and_publication_endpoints(done):
     stages = {rc: stage(rc, published=done, end=ago(9).isoformat(), minutes=41)}
     row = connections(activity, stages=stages)["rcs"]
     assert samples(row) == [(rc, ago(30), 20)]
-    assert row.median_minutes == 20
+    assert row.median_minutes is None  # under MIN_SAMPLES: the samples, no median
 
 
 @pytest.mark.parametrize(
@@ -149,7 +149,7 @@ def test_stable_interval_uses_last_prior_rc_of_its_version_in_observed_history()
     ]
     row = connections(reading({"releases": rows, "releases_cut": []}))["releases"]
     assert samples(row) == [("1.2.0", ago(120), 1680)]
-    assert row.median_minutes == 1680
+    assert row.median_minutes is None  # under MIN_SAMPLES: the samples, no median
 
 
 def test_stable_interval_never_joins_tags_from_different_owners():

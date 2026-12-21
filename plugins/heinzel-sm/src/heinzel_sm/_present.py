@@ -1473,7 +1473,8 @@ def activity_page(value: Activity) -> Page:
         else "PR counts incomplete"
     )
     if p0:
-        headline += f" · {p0} open P0 ticket{'s' if p0 != 1 else ''}"
+        # Tickets of every kind, not bugs: the Bugs chart counts only bugs, so its P0 can read 0 beside this
+        headline += f" · {p0} open P0 ticket{'s' if p0 != 1 else ''} of any kind, not only bugs"
     return Page(
         title=ACTIVITY,
         headline=headline,

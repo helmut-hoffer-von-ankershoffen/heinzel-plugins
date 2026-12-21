@@ -3,8 +3,8 @@
 from collections import Counter
 
 from heinzel_sm import _connections, _flow, _flow_wire
-from heinzel_sm._facts import Reading, dict_of, list_of, time_of
-from heinzel_sm._models import FactoryConnection, FactoryFlow, FactoryMeasurement, FactoryTiming
+from heinzel_sm._facts import Reading, dict_of, list_of, time_of, words
+from heinzel_sm._models import FactoryConnection, FactoryFlow, FactoryMeasurement, FactoryTiming, PageRow
 
 
 def intervals(flow: FactoryFlow, releases: Reading, tickets: Reading) -> list[FactoryTiming]:
@@ -51,11 +51,56 @@ def intervals(flow: FactoryFlow, releases: Reading, tickets: Reading) -> list[Fa
     ]
 
 
+def within(whole: FactoryConnection, parts: list[FactoryTiming]) -> tuple[list[FactoryTiming], list[PageRow]]:
+    """A part cannot take longer than its whole: such samples and parts are dropped and flagged, never shown.
+
+    Per RC, a part's sample longer than the whole's sample of the same RC is dropped. A part whose median is longer
+    than the whole's median is dropped as a whole (a part at most its whole per RC has a median at most the whole's).
+    """
+    totals = {sample.label: sample.minutes for sample in whole.samples}
+    kept: list[FactoryTiming] = []
+    flags: list[PageRow] = []
+    for part in parts:
+        longer = [s for s in part.samples if s.label in totals and s.minutes > totals[s.label]]
+        flags += [
+            PageRow(
+                label=f"Dropped {part.label}",
+                value=f"{s.label}: {words(s.minutes)}, longer than its whole {words(totals[s.label])}",
+                tone="warn",
+            )
+            for s in longer
+        ]
+        samples = [s for s in part.samples if s not in longer]
+        timing = part.model_copy(update=_connections.history(samples))
+        if not samples:
+            continue
+        if (
+            timing.median_minutes is not None
+            and whole.median_minutes is not None
+            and (timing.median_minutes > whole.median_minutes)
+        ):
+            flags.append(
+                PageRow(
+                    label=f"Dropped {part.label}",
+                    value=f"median {words(timing.median_minutes)} over {len(samples)}, longer than the whole "
+                    f"{words(whole.median_minutes)}",
+                    tone="warn",
+                )
+            )
+            continue
+        kept.append(timing)
+    return kept, flags
+
+
 def attach(
     connections: list[FactoryConnection], flow: FactoryFlow, releases: Reading, tickets: Reading
 ) -> list[FactoryConnection]:
     """Expose the drill-down on the same connection in the app, CLI and MCP."""
-    return [
-        edge.model_copy(update={"intervals": intervals(flow, releases, tickets)}) if edge.destination == "rcs" else edge
-        for edge in connections
-    ]
+    found: list[FactoryConnection] = []
+    for edge in connections:
+        if edge.destination != "rcs":
+            found.append(edge)
+            continue
+        parts, flags = within(edge, intervals(flow, releases, tickets))
+        found.append(edge.model_copy(update={"intervals": parts, "facts": [*edge.facts, *flags]}))
+    return found

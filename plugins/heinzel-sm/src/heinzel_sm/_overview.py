@@ -756,12 +756,13 @@ def build(
     )
     ci = Reading("Main CI", "sm why main", main, now, settings.stale_minutes)
     next_rows, by_pr = _next_rows(why, queue, ci, cut, now)
-    retained = _retained_rcs(client, tickets)
+    retained = retained_rcs(client, tickets)
     spans = _handoffs.intervals(work, tickets, queue)
     flow = flow.model_copy(update={"prs": _handoffs.related_prs(flow.prs, flow.worktrees, spans[1])})
     connections = _connections.build(flow, tickets, queue, goals, stages, work=work, retained=retained, spans=spans)
     connections = _rc_phases.attach(connections, flow, releases, tickets)
-    history = _connections.request_history(tickets, stages, releases.fresh_after)
+    # The flow table's RC clock is the ETA's population: one set of samples, one median.
+    history = next(edge for edge in connections if edge.destination == "rcs")
     if clock := _rc_eta.forecast(releases, why, tickets, history):
         next_rows[0] = clock.row(now)
     elif (
@@ -810,7 +811,7 @@ def _fetch_stages(client: SmClient, versions: Sequence[str]) -> dict[str, Answer
     return {command[1]: answer for command, answer in _fetch(client, commands).items()}
 
 
-def _retained_rcs(client: SmClient, activity: Reading) -> dict[str, Answer]:
+def retained_rcs(client: SmClient, activity: Reading) -> dict[str, Answer]:
     """Match local receipts to known publications without widening the normal stage reads."""
     retained = getattr(client, "retained", None)
     if retained is None:

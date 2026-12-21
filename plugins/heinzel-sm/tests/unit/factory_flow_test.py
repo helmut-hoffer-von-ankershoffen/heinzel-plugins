@@ -471,9 +471,9 @@ def test_release_intervals_are_completed_spans_and_never_computed_by_subtracting
         releases = {"rc_handoffs": records}
         flow = build(tickets=tickets, releases=releases)
         intervals = _rc_phases.intervals(flow, report(releases), report(tickets))
-        return [(item.label, item.median_minutes) for item in intervals]
+        return [(item.label, [s.minutes for s in item.samples]) for item in intervals]
 
-    expected = [("Request → PR opened", 5), ("PR opened → tag", 13), ("Tag → GitHub", 1)]
+    expected = [("Request → PR opened", [5]), ("PR opened → tag", [13]), ("Tag → GitHub", [1])]
     assert phases([handoff()], [publication]) == expected
     assert phases([handoff()], []) == expected[:2]
     assert phases([handoff(requested_at="")], [publication]) == expected[1:]

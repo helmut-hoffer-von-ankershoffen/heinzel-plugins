@@ -68,7 +68,7 @@ def test_ticket_priorities_are_named_and_partial_pr_counts_are_not_shown_as_zero
         prs_complete=False, open_by_priority={"P0": 23}, open_by_kind={"bug": 59}, trend=[TrendDay(date="2026-03-01")]
     )
     page = activity_page(value)
-    assert page.headline == "PR counts incomplete · 23 open P0 tickets"
+    assert page.headline == "PR counts incomplete · 23 open P0 tickets of any kind, not only bugs"
     assert "0 merged" not in page.model_dump_json()
     assert [series.name for series in page.chart.series] == ["Closed tickets"]
     assert activity_widget(value).rows[1].value == "59"
