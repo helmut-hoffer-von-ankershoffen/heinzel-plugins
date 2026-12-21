@@ -584,6 +584,9 @@ class Activity(_Frozen):
     beads_opened_week: int = 0
     beads_closed_week: int = 0
     open_by_priority: dict[str, int] = Field(default_factory=dict[str, int])
+    open_bugs_by_priority: dict[str, int] = Field(
+        default_factory=dict[str, int], description="Bugs not closed (open, in progress, blocked) by priority."
+    )
     open_by_kind: dict[str, int] = Field(default_factory=dict[str, int])
     oldest_urgent: UrgentBead | None = None
     repos: list[RepoActivity] = Field(default_factory=list[RepoActivity])
@@ -591,7 +594,7 @@ class Activity(_Frozen):
     trend: list[TrendDay] = Field(default_factory=list[TrendDay])
     tickets_unknown: str | None = Field(
         default=None,
-        description="Why sm could not read the ticket tracker; set, every ticket figure is unknown, never 0.",
+        description="Why sm could not read the issue tracker; set, every issue figure is unknown, never 0.",
     )
 
 
@@ -939,7 +942,7 @@ class Overview(_Frozen):
     plugin_version: str = Field(default_factory=plugin_version, description="This plugin's version, for the header.")
 
 
-# The Control Plane page: what sm offers and whether its parts answer
+# The Fleet page: what sm offers and whether its parts answer
 
 
 class VmOffer(_Frozen):
@@ -956,14 +959,14 @@ class VmOffer(_Frozen):
 
 
 class ControlPlane(_Frozen):
-    """The Control Plane page as data: the VM offer per Mac, each part's state, driver, queue and release."""
+    """The Fleet page as data: the VM slots per host, each part's state, controller, queue and release."""
 
     verdict: Verdict
     offers: list[VmOffer] = Field(default_factory=list[VmOffer])
     pace: str = ""
     consequence: str = Field(default="", description="What the offer means for jobs now.")
     parts: list[PageRow] = Field(default_factory=list[PageRow], description="Each part, with its tone.")
-    driver: str = Field(default="", description="The Mac whose sm runs the writing loops.")
+    driver: str = Field(default="", description="The controller: the host whose sm runs the writing loops.")
     queue: str = ""
     release: str = ""
     cards: list[PageRow] = Field(

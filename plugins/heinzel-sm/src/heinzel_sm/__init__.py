@@ -47,7 +47,8 @@ from heinzel_sm import (
     _read,
     _snapshot,
 )
-from heinzel_sm._facts import MINUTE, Reading
+from heinzel_sm._facts import MINUTE, Reading, words
+from heinzel_sm._metrics import samples_words
 from heinzel_sm._models import (
     Activity,
     ControlPlane,
@@ -113,7 +114,8 @@ class SmService:
         forecast = None
         if current.usable and (current.data.get("candidate_requested_at") or current.data.get("candidate_pr")):
             stages = {v: answer for v in versions if (answer := self.client.saved("why", v))}
-            history = _connections.request_history(activity, stages, current.fresh_after)
+            retained = _overview.retained_rcs(self.client, activity)
+            history = _connections.request_history(activity, stages, current.fresh_after, retained=retained)
             forecast = _rc_eta.forecast(current, state, activity, history)
 
         result = self._stale(
@@ -325,7 +327,7 @@ def _factory_stages(value: FactoryReport, table: Table) -> None:
         count = str(stage.count) if stage.count is not None else "unknown"
         table.add_row(label, f"{count} · {stage.note}")
     for label, worker in (("Agents", flow.agents), ("Subagents", flow.subagents)):
-        state = "unverified" if worker.count is not None else "no report"
+        state = f"{worker.count} reported, running not verified" if worker.count is not None else "no report"
         if worker.running is not None:
             state = f"{worker.running} running"
         table.add_row(label, f"{state} · {worker.note}")
@@ -335,7 +337,9 @@ def _factory_timings(value: FactoryReport, table: Table) -> None:
     for link in value.connections:
         for timing in (link, link.secondary):
             if timing and timing.median_minutes is not None:
-                table.add_row(timing.label, f"Median {timing.median_minutes:g} min · {len(timing.samples)} samples")
+                table.add_row(timing.label, f"Median {words(timing.median_minutes)} · {len(timing.samples)} samples")
+            elif timing and timing.samples:  # under three samples: the samples, never a median
+                table.add_row(timing.label, samples_words([sample.minutes for sample in timing.samples]))
         for fact in link.facts:
             table.add_row(fact.label, fact.value)
     for row in value.next[:3]:

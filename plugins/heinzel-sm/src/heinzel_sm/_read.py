@@ -574,6 +574,7 @@ def activity(client: SmClient) -> Activity:
             beads_opened_week=int(_number(beads.get("opened_week")) or 0),
             beads_closed_week=int(_number(beads.get("closed_week")) or 0),
             open_by_priority=_ints(beads.get("open_by_priority")),
+            open_bugs_by_priority=_ints(beads.get("open_bugs_by_priority")),
             open_by_kind=_ints(beads.get("open_by_kind")),
             oldest_urgent=UrgentBead.model_validate(urgent) if urgent.get("id") else None,
             repos=sorted(repos.values(), key=lambda row: row.repo),

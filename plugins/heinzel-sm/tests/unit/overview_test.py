@@ -122,7 +122,9 @@ def test_a_cut_release_list_starts_the_range_where_it_reaches_and_says_so():
     for name in ("Calendar", "Timeline", "By product"):
         month = slide(page, "throughput", name, "30 d")
         assert month.lines == [f"99 published in 8 days, history read from {since}"]
-    assert slide(page, "throughput", "Calendar", "30 d").value == "12.1 releases/day, 12 in 24 h"
+    assert (
+        slide(page, "throughput", "Calendar", "30 d").value == "Core 0.0, sm 0.0, Plugins 12.1 per day, 12 in 24 h"
+    )  # products are not summed
     assert slide(page, "throughput", "Timeline", "90 d").bar_labels[0] == since
 
 
@@ -172,11 +174,15 @@ def test_lead_time_is_merge_to_the_next_release_of_the_product():
         ("Plugin", 10.0, 5.0),
         ("Release", 60.0, None),
     ]
-    assert [m.value for m in now.meters] == [41.0, 6.0, 30.0]  # 30 min each: #55 to 1.4.4, sm #2 to 0.3.0
-    assert [m.tone for m in now.meters] == ["bad", "ok", "ok"]
+    assert [m.value for m in now.meters] == [
+        41.0,
+        None,
+        30.0,
+    ]  # 30 min each; G2 has 1 sample, no median: #55 to 1.4.4, sm #2 to 0.3.0
+    assert [m.tone for m in now.meters] == ["bad", "neutral", "ok"]
     assert [row.text for row in now.meters] == [
         "41 min · target 30 min",
-        "6 min · target 10 min",
+        "in 7 d 1 sample: 6 min · target 10 min",
         "30 min · target 1 h",
     ]
     assert now.lines == []
@@ -309,7 +315,7 @@ def test_last_health_check_without_a_current_probe_is_history():
     cell = page.delivery[0].live
     assert (cell.heading, cell.detail, cell.tone) == ("Last verified", "2 h ago", "neutral")
     part = next(p for p in _control.build(source, SmSettings(), NOW).parts if p.label == "Release")
-    assert part.value == "Core stable 1.4.4 last verified"
+    assert part.value == "Core stable 1.4.4 last verified 2 h ago"  # with its age, as the header says
     assert part.tone == "neutral"
 
 
@@ -616,11 +622,11 @@ def test_the_release_line_says_published_and_live_when_they_differ():
 def test_the_goals_sit_in_the_lead_and_throughput_cards_with_target_and_samples():
     page = build()
     g1, g2 = slide(page, "lead", "G1"), slide(page, "lead", "G2")
-    assert g1.value.startswith("met: 41 min")
+    assert g1.value == "not met: 41 min median of 7 d, at least 3 samples"  # what the Targets row says
     assert [m.label for m in g1.meters] == [
         "Latest",
-        "Median of 5",
-        "Median of 10",
+        "Median of newest 5",
+        "Median of newest 10",
         "Target",
         "Stretch",
     ]
@@ -694,7 +700,7 @@ def test_every_overview_slide_stays_short_and_keeps_the_rest_in_its_disclosure()
     accel = slide(page, "acceleration", "request to RC published (median of last 10)")
     assert accel.lines == ["Trend: flat", "Median per stage: CI 38 min, wait for merge 1 min, merge to published 8 min"]
     assert accel.details == [
-        "7 days: 55 min from 10 samples; target at most 20 min.",
+        "24 h: 55 min, n 10. 7 d: 55 min; target at most 20 min.",
         "Not measured yet: PyPI upload; TestFlight upload.",
         "10 of the last 10 releases have a release pull request.",
     ]

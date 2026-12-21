@@ -50,21 +50,21 @@ def test_closed_assignments_and_open_prs_have_independent_history_and_receipts()
     other = {"bead": "abc02", "created_at": stamp(82), "assigned_at": stamp(55), "branch_key": OTHER}
     prs = {"open_list": [{**OPEN, "number": 9, "opened_at": stamp(26), "branch_key": OTHER}], "merged_list": [MERGED]}
     first, second = links(assignments=[ASSIGNED, other], prs=prs, entries=[QUEUED], work_age=1, activity_age=2)
-    assert first.label == "Bead created → worktree assigned"
+    assert first.label == "Issue created → worktree assigned (backlog wait)"
     assert first.read_at == ago(1)
     assert [(s.label, s.minutes, s.at) for s in first.samples] == [("abc02", 27, ago(55)), ("abc01", 12, ago(48))]
     assert [(s.bead, s.repo, s.pr) for s in first.samples] == [("abc02", "", None), ("abc01", "", None)]
     assert [s.started_at for s in first.samples] == [ago(82), ago(60)]
     assert [s.started_at for s in second.samples] == [ago(55), ago(48)]
-    assert first.median_minutes == 19.5
+    assert first.median_minutes is None  # under MIN_SAMPLES: the samples, no median
     assert second.label == "Worktree assigned → PR opened"
     assert second.read_at == ago(2)
     assert [(s.label, s.minutes, s.at) for s in second.samples] == [("Core #9", 29, ago(26)), ("Core #7", 28, ago(20))]
     assert [(s.bead, s.repo, s.pr) for s in second.samples] == [("abc02", REPO, 9), ("abc01", REPO, 7)]
-    assert second.median_minutes == 28.5
+    assert second.median_minutes is None  # under MIN_SAMPLES: the samples, no median
     assert second.secondary.label == "Queued → merged"
     assert second.secondary.read_at == ago(4)
-    assert second.secondary.median_minutes == 9
+    assert second.secondary.median_minutes is None  # under MIN_SAMPLES: the samples, no median
     assert second.secondary.samples[0].at == ago(6)
     queued = second.secondary.samples[0]
     assert queued.started_at == ago(15)
@@ -76,7 +76,8 @@ def test_optional_or_invalid_keys_never_join_even_when_equal(key):
     first, second = links(
         assignments=[{**ASSIGNED, "branch_key": key}], prs={"open_list": [{**OPEN, "branch_key": key}]}
     )
-    assert first.median_minutes == 12
+    assert [s.minutes for s in first.samples] == [12]
+    assert first.median_minutes is None  # under MIN_SAMPLES: the samples, no median
     assert second.samples == []
     assert second.secondary is None
 
@@ -140,7 +141,8 @@ def test_ambiguous_stale_or_future_reports_do_not_prove_a_match(changes):
 def test_queue_claims_use_full_repository_and_number():
     other = {**QUEUED, "bead": "abc02"}
     _, second = links(entries=[{**other, "repo": "other/heinzel"}, {**other, "pr": 8}, {**QUEUED, "bead": ""}])
-    assert second.median_minutes == 28
+    assert [s.minutes for s in second.samples] == [28]
+    assert second.median_minutes is None  # under MIN_SAMPLES: the samples, no median
     assert second.secondary is None
 
 
@@ -210,7 +212,8 @@ def test_work_projection_only_keeps_bounded_fields_and_factory_reads_once(monkey
     service.client = Client()
     report = sm.factory(service)
     assert calls[_flow_wire.WORK] == calls["status", "--activity"] == 1
-    assert report.connections[1].median_minutes == 28
+    assert [s.minutes for s in report.connections[1].samples] == [28]
+    assert report.connections[1].median_minutes is None  # under MIN_SAMPLES: the samples, no median
     flow = report.flow.model_copy(
         update={
             "agents": report.flow.agents.model_copy(update={"count": 7, "running": None}),
@@ -221,7 +224,7 @@ def test_work_projection_only_keeps_bounded_fields_and_factory_reads_once(monkey
     rows = dict(zip(table.columns[0].cells, table.columns[1].cells, strict=True))
     assert "Open issues" in rows
     assert rows["Assigned worktrees"].startswith("1 ·")
-    assert rows["Agents"].startswith("unverified ·")
+    assert rows["Agents"].startswith("7 reported, running not verified ·")  # the count is said, not hidden
     assert rows["Subagents"].startswith("0 running ·")
     (pull,) = report.flow.prs.items
     (tree,) = report.flow.worktrees.items
@@ -248,12 +251,13 @@ def publication(*, rows=(UPLOAD,), age=2, releases=(RELEASE,), **changes):
 
 def test_distribution_uses_only_github_and_the_confirmed_upload_of_the_same_rc():
     row = publication()
-    assert row.median_minutes == 25
+    assert [s.minutes for s in row.samples] == [25]
+    assert row.median_minutes is None  # under MIN_SAMPLES: the samples, no median
     delivery = row.secondary
     assert delivery.label == "GitHub → PyPI"
     assert delivery.read_at == ago(2)
-    assert delivery.median_minutes == 3
-    assert [(s.label, s.at) for s in delivery.samples] == [(VERSION, ago(27))]
+    assert delivery.median_minutes is None  # under MIN_SAMPLES: the samples, no median
+    assert [(s.label, s.at, s.minutes) for s in delivery.samples] == [(VERSION, ago(27), 3)]
     missing_request = publication(start_kind="created", published=False)
     assert missing_request.samples == []
     assert missing_request.secondary == delivery

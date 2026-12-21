@@ -138,9 +138,13 @@ def test_factory_is_available_in_cli_and_mcp_with_the_overview_data(kernel, fake
     def summary(data):
         assert key not in json.dumps(data)
         first, second, third, _ = data["connections"]
-        assert first["median_minutes"] == 10
-        assert second["median_minutes"] == 20
-        assert third["secondary"]["median_minutes"] == 3
+        # One sample each: the samples are carried, no median under three
+        assert [s["minutes"] for s in first["samples"]] == [10]
+        assert first["median_minutes"] is None
+        assert [s["minutes"] for s in second["samples"]] == [20]
+        assert second["median_minutes"] is None
+        assert [s["minutes"] for s in third["secondary"]["samples"]] == [3]
+        assert third["secondary"]["median_minutes"] is None
         return (
             {row["key"]: (row["values"], row.get("target")) for row in data["trends"]},
             {name: stage.get("count") for name, stage in data["flow"].items()},
