@@ -622,11 +622,11 @@ def test_the_release_line_says_published_and_live_when_they_differ():
 def test_the_goals_sit_in_the_lead_and_throughput_cards_with_target_and_samples():
     page = build()
     g1, g2 = slide(page, "lead", "G1"), slide(page, "lead", "G2")
-    assert g1.value == "not met: 41 min median of 7 d, 3 samples"  # what the Targets row says
+    assert g1.value == "not met: 41 min median of 7 d, at least 3 samples"  # what the Targets row says
     assert [m.label for m in g1.meters] == [
         "Latest",
-        "Median of 5",
-        "Median of 10",
+        "Median of newest 5",
+        "Median of newest 10",
         "Target",
         "Stretch",
     ]
@@ -700,7 +700,7 @@ def test_every_overview_slide_stays_short_and_keeps_the_rest_in_its_disclosure()
     accel = slide(page, "acceleration", "request to RC published (median of last 10)")
     assert accel.lines == ["Trend: flat", "Median per stage: CI 38 min, wait for merge 1 min, merge to published 8 min"]
     assert accel.details == [
-        "7 days: 55 min from 10 samples; target at most 20 min.",
+        "24 h: 55 min, n 10. 7 d: 55 min; target at most 20 min.",
         "Not measured yet: PyPI upload; TestFlight upload.",
         "10 of the last 10 releases have a release pull request.",
     ]

@@ -76,6 +76,7 @@ def test_optional_or_invalid_keys_never_join_even_when_equal(key):
     first, second = links(
         assignments=[{**ASSIGNED, "branch_key": key}], prs={"open_list": [{**OPEN, "branch_key": key}]}
     )
+    assert [s.minutes for s in first.samples] == [12]
     assert first.median_minutes is None  # under MIN_SAMPLES: the samples, no median
     assert second.samples == []
     assert second.secondary is None
@@ -140,6 +141,7 @@ def test_ambiguous_stale_or_future_reports_do_not_prove_a_match(changes):
 def test_queue_claims_use_full_repository_and_number():
     other = {**QUEUED, "bead": "abc02"}
     _, second = links(entries=[{**other, "repo": "other/heinzel"}, {**other, "pr": 8}, {**QUEUED, "bead": ""}])
+    assert [s.minutes for s in second.samples] == [28]
     assert second.median_minutes is None  # under MIN_SAMPLES: the samples, no median
     assert second.secondary is None
 
@@ -210,6 +212,7 @@ def test_work_projection_only_keeps_bounded_fields_and_factory_reads_once(monkey
     service.client = Client()
     report = sm.factory(service)
     assert calls[_flow_wire.WORK] == calls["status", "--activity"] == 1
+    assert [s.minutes for s in report.connections[1].samples] == [28]
     assert report.connections[1].median_minutes is None  # under MIN_SAMPLES: the samples, no median
     flow = report.flow.model_copy(
         update={
@@ -248,12 +251,13 @@ def publication(*, rows=(UPLOAD,), age=2, releases=(RELEASE,), **changes):
 
 def test_distribution_uses_only_github_and_the_confirmed_upload_of_the_same_rc():
     row = publication()
+    assert [s.minutes for s in row.samples] == [25]
     assert row.median_minutes is None  # under MIN_SAMPLES: the samples, no median
     delivery = row.secondary
     assert delivery.label == "GitHub → PyPI"
     assert delivery.read_at == ago(2)
     assert delivery.median_minutes is None  # under MIN_SAMPLES: the samples, no median
-    assert [(s.label, s.at) for s in delivery.samples] == [(VERSION, ago(27))]
+    assert [(s.label, s.at, s.minutes) for s in delivery.samples] == [(VERSION, ago(27), 3)]
     missing_request = publication(start_kind="created", published=False)
     assert missing_request.samples == []
     assert missing_request.secondary == delivery

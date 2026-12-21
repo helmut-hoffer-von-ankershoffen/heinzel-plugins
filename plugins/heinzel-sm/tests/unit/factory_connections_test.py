@@ -203,15 +203,15 @@ def test_pr_and_stage_medians_use_their_own_sample_populations():
     data = {"metrics": metrics, "releases": releases}
     rows = connections(reading(), goals=reading(data))
     assert [(r.label, r.value, r.detail) for r in rows["prs"].facts] == [
-        ("Opened → merged", "8.5 min median · 12 in 24 h", "7-day median 10.1 min"),
-        ("Green → merged", "0.0 min median · 4 in 24 h", None),
+        ("Opened → merged", "8 min median · 12 in 24 h", "7-day median 10 min"),  # words(), as everywhere
+        ("Green → merged", "under 1 min median · 4 in 24 h", None),
     ]
     assert not rows["rcs"].facts
     ci, published = rows["releases"].facts
     assert (ci.label, published.label) == ("Stable PR CI", "Stable merge → GitHub")
-    assert "10.5 min" in ci.value
+    assert "10 min" in ci.value
     assert "2 release PRs" not in ci.value
-    assert "3.5 min" in published.value
+    assert "4 min" in published.value
     assert rows["rcs"].samples == []
     assert rows["rcs"].median_minutes is None
     stale = connections(reading(), goals=reading(data, age=20))

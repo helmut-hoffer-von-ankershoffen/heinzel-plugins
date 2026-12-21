@@ -109,33 +109,55 @@ def handoff(version, pr, requested, opened, tagged):
     }
 
 
-def test_2_a_part_longer_than_its_whole_is_dropped_and_flagged():
-    whole = FactoryConnection(
-        source="prs",
-        destination="rcs",
-        label="RC request → GitHub",
-        note="",
-        **_connections.history(
-            [
-                _connections.measure("0.9.99rc2", ago(100), ago(50)),
-                _connections.measure("0.9.99rc6", ago(140), ago(100)),
-                _connections.measure("0.9.99rc7", ago(160), ago(100)),
-            ]
-        ),
+def whole_of(*spans):
+    """The RC request → GitHub connection over (version, start minutes ago, end minutes ago)."""
+    samples = [_connections.measure(version, ago(start), ago(end)) for version, start, end in spans]
+    return FactoryConnection(
+        source="prs", destination="rcs", label="RC request → GitHub", note="", **_connections.history(samples)
     )
+
+
+def parts_of(whole, records):
+    found = _rc_phases.attach([whole], FactoryFlow(), reading({"rc_handoffs": records}), reading({}))[0]
+    return {part.label: part for part in found.intervals}, {fact.label: fact for fact in found.facts}
+
+
+def test_2_a_part_longer_than_its_whole_is_dropped_and_flagged():
+    whole = whole_of(("0.9.99rc2", 100, 50), ("0.9.99rc6", 140, 100), ("0.9.99rc7", 160, 100))
     records = [
         handoff("0.9.99rc2", 2, 500, 80, 60),  # 420 min to the PR, inside a whole of 50 min
-        *(handoff(f"0.9.99rc{n}", n, 300, 200, 190) for n in (3, 4, 5)),  # median 100 min, whole median 50
+        handoff("0.9.99rc6", 6, 140, 130, 120),
     ]
-    releases = reading({"rc_handoffs": records})
-    found = _rc_phases.attach([whole], FactoryFlow(), releases, reading({}))[0]
-    labels = [part.label for part in found.intervals]
-    assert "Request → PR opened" not in labels
-    assert "PR opened → tag" in labels
-    assert all(part.median_minutes is None or part.median_minutes <= whole.median_minutes for part in found.intervals)
-    flagged = [fact for fact in found.facts if fact.label == "Dropped Request → PR opened"]
-    assert len(flagged) == 2
-    assert all(fact.tone == "warn" for fact in flagged)
+    parts, facts = parts_of(whole, records)
+    assert [s.label for s in parts["Request → PR opened"].samples] == ["0.9.99rc6"]
+    said = facts["Request → PR opened: part and whole disagree"]
+    assert (said.value, said.tone) == ("1 of 2 samples not shown (0.9.99rc2 7 h of 50 min)", "warn")
+    assert len(facts) == len({fact.label for fact in found_facts(whole, records)})  # one row per part, unique keys
+
+
+def found_facts(whole, records):
+    return _rc_phases.attach([whole], FactoryFlow(), reading({"rc_handoffs": records}), reading({}))[0].facts
+
+
+def test_2b_parts_compare_per_rc_one_population():
+    """Review finding 2: slow newest RCs stay visible; parts of RCs without a whole are not shown, and said."""
+    spans = [(f"0.9.99rc{n}", 300 + 50 * n, 255 + 50 * n) for n in range(10, 20)]  # ten at 45 min
+    spans += [("0.9.99rc20", 900, 100), ("0.9.99rc21", 790, 90), ("0.9.99rc22", 680, 80)]  # 800, 700, 600
+    whole = whole_of(*spans)
+    assert whole.median_minutes == 45
+    records = [
+        handoff("0.9.99rc20", 20, 900, 400, 150),
+        handoff("0.9.99rc21", 21, 790, 390, 140),
+        handoff("0.9.99rc22", 22, 680, 380, 130),
+        handoff("0.9.99rc8", 8, 600, 177, 170),  # 423 min, no whole for rc8
+        handoff("0.9.99rc9", 9, 600, 177, 170),
+    ]
+    parts, facts = parts_of(whole, records)
+    shown = parts["Request → PR opened"]
+    assert [s.label for s in shown.samples] == ["0.9.99rc20", "0.9.99rc21", "0.9.99rc22"]
+    assert shown.median_minutes == 400  # above the whole's 45 min median, true for these RCs, shown
+    assert facts["Request → PR opened: no measured whole"].value == "2 samples without a measured whole, not shown"
+    assert not any("disagree" in label for label in facts)
 
 
 # 3. Backlog age is a wait, not a factory timing
@@ -171,7 +193,9 @@ def test_4_stage_figures_from_one_sample_are_samples_and_no_stage_exceeds_its_wh
     assert not any(line.startswith("Median per stage") for line in slide.lines)
     assert any("1 sample" in line for line in slide.lines)
     assert not any("tail" in line for line in slide.lines)
-    assert any(detail.startswith("Dropped stage tail") for detail in slide.details)
+    assert any(detail.startswith("Stage tail not shown") for detail in slide.details)
+    assert slide.value == "13 h 20 min, 1 sample, no median"
+    assert slide.meters[0].value is None
 
     stages = {
         "0.9.99rc3": Answer(
@@ -226,7 +250,7 @@ def test_5_g2_says_one_thing_on_the_targets_row_and_on_its_own_slide():
         assert said in lead[name].value
     assert "not measured" not in lead["Targets"].meters[1].text
     assert lead["G2"].value == "no verdict: no sample in 7 d, last 12 Dec"
-    assert lead["G1"].value == "not met: 41 min median of 7 d, 4 samples"
+    assert lead["G1"].value == "not met: 41 min median of 7 d, at least 4 samples"
 
 
 def test_6_a_passed_due_date_is_not_shown():
@@ -296,3 +320,40 @@ def test_the_footer_says_how_long_ago_core_was_last_verified():
 
     plane = _control.build(Stable(), SmSettings(), NOW)
     assert "last verified 20 min ago" in plane.release
+
+
+# Review of 703be185, findings 1, 3 and 4
+
+
+def test_r1_a_stage_rounded_by_sm_is_not_longer_than_its_whole():
+    lead = {"key": "lead", "unit": "min", "value": 800.376, "n": 5, "stages": [{"name": "PyPI", "minutes": 800.4}]}
+    slide = _metrics.acceleration(reading({"metrics": [lead]})).views[0].slides[0]
+    assert "Median per stage: PyPI 13 h 20 min" in slide.lines
+    assert not any("not shown" in detail for detail in slide.details)
+
+
+def test_r3_a_goal_median_carries_its_own_window_count():
+    capped = goal("g1", ends=[ago(60 * h) for h in range(1, 11)], medians={"7d": 47.0, "30d": 50.0, "90d": 50.0})
+    assert _metrics.goal_reading(capped, 30, NOW) == (50.0, "50 min median of 30 d, at least 10 samples")
+    counted = {**capped, "counts": {"7d": 12, "30d": 25, "90d": 40}}
+    assert [_metrics.goal_reading(counted, d, NOW)[1] for d in (7, 30, 90)] == [
+        "47 min median of 7 d, 12 samples",
+        "50 min median of 30 d, 25 samples",
+        "50 min median of 90 d, 40 samples",
+    ]
+    reaching = goal("g1", ends=[ago(60), ago(120), ago(180), NOW - timedelta(days=9)], medians={"7d": 41.0})
+    assert _metrics.goal_reading(reaching, 7, NOW)[1] == "41 min median of 7 d, 3 samples"
+    few = {**capped, "counts": {"30d": 2}}
+    assert _metrics.goal_reading(few, 30, NOW)[0] is None
+
+
+def test_r5_pr_and_stable_stage_rows_have_no_median_under_three_samples():
+    metrics = [
+        {"key": "open_to_merge", "unit": "min", "value": 8.5, "n": 2},
+        {"key": "lead", "unit": "min", "value": 50.0, "n": 1, "stages": [{"name": "CI", "minutes": 10.5}]},
+    ]
+    edges = _connections.build(FactoryFlow(), reading({}), reading({}), reading({"metrics": metrics}), {})
+    prs = next(edge for edge in edges if edge.destination == "prs")
+    stable = next(edge for edge in edges if edge.destination == "releases")
+    assert [(f.label, f.value) for f in prs.facts] == [("Opened → merged", "2 in 24 h, no median")]
+    assert [(f.label, f.value) for f in stable.facts] == [("Stable PR CI", "10 min, 1 sample, no median")]

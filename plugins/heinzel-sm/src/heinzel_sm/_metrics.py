@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from statistics import median
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from heinzel_sm._facts import (
     DAY,
@@ -296,8 +297,9 @@ def _lead_row(label: str, minutes: float | None, target: float, stretch: float |
 def goal_reading(goal: dict[str, object], days: int, now: datetime) -> tuple[float | None, str]:
     """A goal's median over DAYS days and its words, the one statement every surface makes about it.
 
-    The median is sm's, shown only when at least MIN_SAMPLES of its samples ended in the range; else the samples of
-    the range, or that there is none and when the last one ended.
+    The median is sm's, shown only from MIN_SAMPLES samples in the range on; else the samples of the range, or that
+    there is none and when the last one ended. The count is sm's per window (`counts`); without it, sm's sample list
+    (capped, newest first) gives it exactly when it reaches past the range's start, else only a lower bound.
     """
     start = now - timedelta(days=days)
     ends = [
@@ -307,8 +309,11 @@ def goal_reading(goal: dict[str, object], days: int, now: datetime) -> tuple[flo
     ]
     inside = [minutes for at, minutes in sorted(ends) if start <= at]
     value = _number(dict_of(goal.get("medians")).get(f"{days}d"))
-    if value is not None and len(inside) >= MIN_SAMPLES:
-        return value, f"{words(value)} median of {days} d, {len(inside)} samples"
+    counted = int_of(dict_of(goal.get("counts")).get(f"{days}d"))
+    exact = counted is not None or len(inside) < len(ends)
+    count = counted if counted is not None else len(inside)
+    if value is not None and count >= MIN_SAMPLES:
+        return value, f"{words(value)} median of {days} d, {'' if exact else 'at least '}{count} samples"
     if inside:
         return None, f"in {days} d {samples_words(inside)}"
     last = max((at for at, _ in ends), default=None)
@@ -616,6 +621,8 @@ def quality(releases: Reading, activity: Reading, rows: Sequence[TailRow]) -> Ti
     return Tile(key="quality", title="Quality", definition=definition, views=views)
 
 
+SM_ZONE = ZoneInfo("Europe/Berlin")
+"""The zone sm writes a due date without one in."""
 GOAL_NOTE = "Met when the median of the last 5 samples is on the right side of the target."
 NO_METRICS = "No goal figures: sm status --metrics is not fresh or this sm lacks it; update sm."
 
@@ -634,12 +641,12 @@ def _due(goal: dict[str, object], now: datetime | None) -> str:
         due = datetime.fromisoformat(str(goal.get("due_at")))
     except ValueError:
         said = str(goal.get("due") or "")
-        try:  # an older sm writes only the local `2026-12-15 15:30`
-            passed = now is not None and datetime.fromisoformat(said) <= now.replace(tzinfo=None)
+        try:  # an older sm writes only the local `2026-12-15 15:30`, in sm's zone
+            passed = now is not None and datetime.fromisoformat(said).replace(tzinfo=SM_ZONE) <= now
         except ValueError:
             passed = False
         return f"Due {said}" if said and not passed else ""
-    if now is not None and due.tzinfo is not None and due <= now:
+    if now is not None and (due if due.tzinfo else due.replace(tzinfo=SM_ZONE)) <= now:
         return ""
     return f"Due {due:%-d %b %H:%M}"
 
@@ -665,11 +672,15 @@ def _goal_slide(goal: dict[str, object], days: int | None = None, now: datetime 
         met, headline = None, f"latest {_shown(_number(goal.get('latest')), unit)}, {count} of {MIN_SAMPLES} samples"
     mark = {True: "met", False: "not met", None: "no verdict"}[met]
     tone: Tone = "ok" if met is True else "bad" if met is False else "neutral"
-    figures = (("Latest", "latest", 1), ("Median of 5", "median5", MIN_SAMPLES), ("Median of 10", "median10", 10))
+    figures = (
+        ("Latest", "latest", 1),
+        ("Median of newest 5", "median5", MIN_SAMPLES),
+        ("Median of newest 10", "median10", MIN_SAMPLES),
+    )
     meters = [
         Meter(label=name, value=_number(goal.get(key)), text=_shown(_number(goal.get(key)), unit), tone=tone)
         if count >= least
-        else Meter(label=name, value=None, text=f"{count} of {least} samples")
+        else Meter(label=name, value=None, text=f"{count} of {least} samples, no median")
         for name, key, least in figures
     ]
     meters.append(Meter(label="Target", value=target, text=f"at most {_shown(target, unit)}"))
@@ -801,12 +812,19 @@ def _metric_slide(row: dict[str, object]) -> Slide:
     wanted = f"target {'at least' if higher else 'at most'} {as_text(target)}"
     lines = [f"Trend: {row.get('trend')}"]
     count = int_of(row.get("n")) or 0
-    details = [f"7 days: {as_text(week)} from {count} samples; {wanted}."]
+    now_text = as_text(value)
+    if unit == "min" and value is not None and count < MIN_SAMPLES:  # a duration is a median: none under 3 samples
+        now_text, value, tone = f"{now_text}, {count} sample{'s' if count != 1 else ''}, no median", None, "neutral"
+    details = [f"24 h: {now_text}, n {count}. 7 d: {as_text(week)}; {wanted}."]
+    whole = _number(row.get("value"))
     stages: list[dict[str, Any]] = []
     for st in map(dict_of, list_of(row.get("stages"))):
         part = _number(st.get("minutes"))
-        if part is not None and value is not None and part > value:  # a part cannot take longer than its whole
-            details.append(f"Dropped stage {st.get('name')}: {as_text(part)}, longer than the whole {as_text(value)}.")
+        # sm rounds a stage to 0.1 min and not the whole: compare at its precision
+        if part is not None and whole is not None and round(part, 1) > round(whole, 1):
+            details.append(
+                f"Stage {st.get('name')} not shown: {as_text(part)}, part and whole {as_text(whole)} disagree."
+            )
         else:
             stages.append(st)
     if stages:
@@ -822,10 +840,10 @@ def _metric_slide(row: dict[str, object]) -> Slide:
         details.append(str(row["note"])[:1].upper() + str(row["note"])[1:] + ".")
     return Slide(
         name=str(row.get("title") or ""),
-        value=as_text(value),
+        value=now_text,
         lines=lines,
         meters=[
-            Meter(label="Now", value=value, text=as_text(value), tone=tone),
+            Meter(label="Now", value=value, text=now_text, tone=tone),
             Meter(label="7 days", value=week, text=as_text(week)),
             Meter(label="Target", value=target, text=as_text(target)),
         ],

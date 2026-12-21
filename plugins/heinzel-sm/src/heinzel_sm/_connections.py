@@ -23,7 +23,7 @@ from heinzel_sm._sm import Answer
 
 HISTORY_LIMIT = 24
 BACKLOG = "Ticket created → worktree assigned (backlog wait)"
-"""Backlog age, not a factory timing: no sample median that reads like one, its median only in words."""
+"""Backlog age, not a factory timing: labelled a wait, its median also said in days as the Backlog wait fact."""
 _MAX_EPOCH = 253402300799
 type Key = tuple[str, int]
 
@@ -193,8 +193,12 @@ def _stats(data: dict[str, Any], key: str) -> dict[str, Any]:
 
 def _duration(value: object) -> str:
     if isinstance(value, int | float) and not isinstance(value, bool) and isfinite(value) and value >= 0:
-        return f"{value:.1f} min"
+        return words(value)
     return ""
+
+
+def _samples(count: int) -> str:
+    return f"{count} sample{'s' if count != 1 else ''}, no median"
 
 
 def _pr_stats(data: dict[str, Any]) -> list[PageRow]:
@@ -204,7 +208,7 @@ def _pr_stats(data: dict[str, Any]) -> list[PageRow]:
         count = int_of(metric.get("n"))
         duration, week = _duration(metric.get("value")), _duration(metric.get("week"))
         if count and count > 0 and duration and metric.get("unit") == "min":
-            text = f"{duration} median · {count} in 24 h"
+            text = f"{duration} median · {count} in 24 h" if count >= MIN_SAMPLES else f"{count} in 24 h, no median"
             rows.append(PageRow(label=label, value=text, detail=f"7-day median {week}" if week else None))
     return rows
 
@@ -216,7 +220,9 @@ def _ci_stats(data: dict[str, Any]) -> list[PageRow]:
     if not count or count < 0:
         return []
     return [
-        PageRow(label=names[name], value=f"{duration} median")
+        PageRow(
+            label=names[name], value=f"{duration} median" if count >= MIN_SAMPLES else f"{duration}, {_samples(count)}"
+        )
         for stage in map(dict_of, list_of(metric.get("stages")))
         if (name := str(stage.get("name"))) in names and (duration := _duration(stage.get("minutes")))
     ]

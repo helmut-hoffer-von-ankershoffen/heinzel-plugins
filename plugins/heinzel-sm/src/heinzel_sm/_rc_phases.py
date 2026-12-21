@@ -52,43 +52,37 @@ def intervals(flow: FactoryFlow, releases: Reading, tickets: Reading) -> list[Fa
 
 
 def within(whole: FactoryConnection, parts: list[FactoryTiming]) -> tuple[list[FactoryTiming], list[PageRow]]:
-    """A part cannot take longer than its whole: such samples and parts are dropped and flagged, never shown.
+    """One population: a part keeps only samples of RCs the whole measured, each at most its own RC's whole.
 
-    Per RC, a part's sample longer than the whole's sample of the same RC is dropped. A part whose median is longer
-    than the whole's median is dropped as a whole (a part at most its whole per RC has a median at most the whole's).
+    A sample of an RC without a measured whole cannot be checked and is not shown; a sample longer than its RC's
+    whole means part and whole disagree. Each is said once per part, never hidden.
     """
     totals = {sample.label: sample.minutes for sample in whole.samples}
     kept: list[FactoryTiming] = []
     flags: list[PageRow] = []
     for part in parts:
-        longer = [s for s in part.samples if s.label in totals and s.minutes > totals[s.label]]
-        flags += [
-            PageRow(
-                label=f"Dropped {part.label}",
-                value=f"{s.label}: {words(s.minutes)}, longer than its whole {words(totals[s.label])}",
-                tone="warn",
-            )
-            for s in longer
-        ]
-        samples = [s for s in part.samples if s not in longer]
-        timing = part.model_copy(update=_connections.history(samples))
-        if not samples:
-            continue
-        if (
-            timing.median_minutes is not None
-            and whole.median_minutes is not None
-            and (timing.median_minutes > whole.median_minutes)
-        ):
+        unchecked = [s for s in part.samples if s.label not in totals]
+        longer = [s for s in part.samples if s.label in totals and round(s.minutes, 1) > round(totals[s.label], 1)]
+        samples = [s for s in part.samples if s not in unchecked and s not in longer]
+        if longer:
+            said = ", ".join(f"{s.label} {words(s.minutes)} of {words(totals[s.label])}" for s in longer)
             flags.append(
                 PageRow(
-                    label=f"Dropped {part.label}",
-                    value=f"median {words(timing.median_minutes)} over {len(samples)}, longer than the whole "
-                    f"{words(whole.median_minutes)}",
+                    label=f"{part.label}: part and whole disagree",
+                    value=f"{len(longer)} of {len(part.samples)} samples not shown ({said})",
                     tone="warn",
                 )
             )
-            continue
-        kept.append(timing)
+        if unchecked:
+            flags.append(
+                PageRow(
+                    label=f"{part.label}: no measured whole",
+                    value=f"{len(unchecked)} sample{'s' if len(unchecked) != 1 else ''} without a measured whole, "
+                    "not shown",
+                )
+            )
+        if samples:
+            kept.append(part.model_copy(update=_connections.history(samples)))
     return kept, flags
 
 
