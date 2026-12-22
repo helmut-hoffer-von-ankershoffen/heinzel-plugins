@@ -82,10 +82,6 @@ def test_without_a_previous_app_every_plugin_is_new(root):
     assert "Unchanged" not in body
 
 
-def test_an_edge_app_links_its_edge_core():
-    assert notes.core_link("1.3.0.dev4").endswith("/releases/tag/edge-v1.3.0.dev4")
-
-
 @pytest.mark.parametrize("version", ["0.4.0", None])
 def test_a_changed_plugin_without_its_section_stops_the_app_notes(root, version):
     if version is None:

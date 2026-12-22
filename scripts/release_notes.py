@@ -97,8 +97,7 @@ def _sections(root: Path, dist: str, old: str | None, new: str) -> list[tuple[st
 
 
 def core_link(version: str) -> str:
-    tag = f"edge-v{version}" if Version(version).is_devrelease else f"v{version}"
-    return f"https://github.com/{CORE_REPOSITORY}/releases/tag/{tag}"
+    return f"https://github.com/{CORE_REPOSITORY}/releases/tag/v{version}"
 
 
 def app_notes(

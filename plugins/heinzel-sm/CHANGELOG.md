@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1
+
+The Performance tab names the channel of a Mac Dev, Beta or Stable; the old
+name of Dev is gone. Dev builds do not count as published releases on the
+overview. Needs an sm that says `dev`; with an older one the tab leaves the
+channel of such a Mac out.
+
 ## 0.9.0
 
 The Releases tab says what the work costs in tokens, approximately: tokens per

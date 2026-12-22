@@ -59,9 +59,14 @@ def published_in(data: dict[str, object]) -> list[Published]:
             str(row.get("tag") or ""),
             time_of(row.get("published_at")),
         )
-        # `v1.2.3` for Core and sm, `name/v1.2.3` for a plugin: edge channels and app mirrors are not releases
+        # `v1.2.3` for Core and sm, `name/v1.2.3` for a plugin: Dev builds and app mirrors are not releases
         version = tag.partition("/")[2] if product == "Plugins" else tag
-        if at is None or product not in PRODUCTS or not (version[:1] == "v" and version[1:2].isdigit()):
+        if (
+            at is None
+            or product not in PRODUCTS
+            or ".dev" in version
+            or not (version[:1] == "v" and version[1:2].isdigit())
+        ):
             continue
         found.append((product, tag, at))
     return sorted(found, key=lambda item: item[2])

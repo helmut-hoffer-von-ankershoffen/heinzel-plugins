@@ -1057,7 +1057,7 @@ export default function createView(sdk) {
         h("div", {role: "list", "aria-label": "Hosts", style: {display: "flex", flexWrap: "wrap", gap: "0.375rem 1.25rem"}},
           page.hosts.map((host, index) => h("span", {key: host.host, role: "listitem", style: {...WRAP, display: "inline-flex", alignItems: "center", gap: 6}},
             h(LineSample, {index}), h("strong", null, host.host),
-            h("span", {style: small}, [host.version ? `hz ${host.version}` : "version unknown", {edge: "Edge", stable: "Stable"}[host.channel]].filter(Boolean).join(" \u00b7 "))))),
+            h("span", {style: small}, [host.version ? `hz ${host.version}` : "version unknown", {dev: "Dev", beta: "Beta", stable: "Stable"}[host.channel]].filter(Boolean).join(" \u00b7 "))))),
         h("div", {role: "group", "aria-label": "Range", style: {display: "flex", gap: 6}}, labels.map((label) => h("button", {key: label, type: "button",
           "aria-pressed": label === range, onClick: () => setRange(label), style: {...button, ...figures, letterSpacing: 0, padding: "0 1rem", border,
             fontWeight: label === range ? 600 : 400, background: label === range ? "var(--color-muted)" : "transparent"}}, label))),

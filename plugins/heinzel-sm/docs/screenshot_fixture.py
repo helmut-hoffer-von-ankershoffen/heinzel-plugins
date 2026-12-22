@@ -370,7 +370,7 @@ def performance_sample(name, turn):
         "time": at.isoformat(),
         "host": name,
         "hz_version": version,
-        "channel": "edge" if name == "alpha" else "stable",
+        "channel": "dev" if name == "alpha" else "stable",
         "load_1m": 14.2 if busy else 2.1,
         "cores": 10,
         "high_load": busy,

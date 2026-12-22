@@ -341,7 +341,7 @@ def test_dependency_pin_parser_refuses_empty_noncanonical_or_oversized_inputs(ra
     ("version", "tag", "wheel_tags"),
     [
         ("1.2.3", "v1.2.3", "py3-none-any"),
-        ("1.2.4.dev3", "edge-v1.2.4.dev3", "py3-none-any"),
+        ("1.2.4.dev3", "v1.2.4.dev3", "py3-none-any"),
         ("1.2.3", "v1.2.3", "1-py3-none-any"),
     ],
 )

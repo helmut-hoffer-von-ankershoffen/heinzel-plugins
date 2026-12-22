@@ -276,16 +276,12 @@ def compose(
     shutil.rmtree(destination / ".verified")
 
 
-def core_tag(version: str) -> str:
-    return f"{'edge-v' if Version(version).is_devrelease else 'v'}{version}"
-
-
 def core_wheel_filename(url: str, version: str) -> str:
     parsed = urlsplit(url)
     filename = parsed.path.rsplit("/", 1)[-1]
     if str(Version(version)) != version or not WHEEL_FILENAME.fullmatch(filename):
         raise ValueError("Use a canonical Core version and wheel filename")
-    expected = f"https://github.com/{CORE_REPOSITORY}/releases/download/{core_tag(version)}/{filename}"
+    expected = f"https://github.com/{CORE_REPOSITORY}/releases/download/v{version}/{filename}"
     if url != expected:
         raise ValueError("Use the immutable HTTPS wheel URL from the official core release")
     name, wheel_version, _, _ = parse_wheel_filename(filename)
@@ -301,7 +297,7 @@ def verified_core(url: str, version: str):
     _, content = fetch_bytes(url, hosts={"github.com"}, timeout=60, limit=CORE_WHEEL_LIMIT)
     if len(content) > CORE_WHEEL_LIMIT:
         raise ValueError("Core wheel exceeds its size limit")
-    revision = tag_revision(CORE_REPOSITORY, core_tag(version))
+    revision = tag_revision(CORE_REPOSITORY, f"v{version}")
     digest = hashlib.sha256(content).hexdigest()
     expected_revision = os.environ.get("EXPECTED_CORE_SHA", "")
     expected_digest = os.environ.get("EXPECTED_CORE_WHEEL_SHA256", "")
