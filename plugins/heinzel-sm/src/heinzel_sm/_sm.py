@@ -37,10 +37,13 @@ READ_ONLY: frozenset[tuple[str, ...]] = frozenset(
         ("status", "--activity"),
         ("status", "--metrics"),
         ("status", "--performance"),
+        ("status", "--releases"),
     }
 )
 """Every read-only sm command this plugin runs; each one is documented by sm as `Changes: nothing`."""
-SLOW: frozenset[tuple[str, ...]] = frozenset({("status", "--activity"), ("status", "--metrics")})
+SLOW: frozenset[tuple[str, ...]] = frozenset(
+    {("status", "--activity"), ("status", "--metrics"), ("status", "--releases")}
+)
 """Reads that cost sm GitHub searches across repositories: reused for `stats_cache_seconds`."""
 TIMEOUT_SECONDS = 180
 WORKER_TIMEOUT_SECONDS = 15
@@ -51,7 +54,9 @@ BUSY = 75
 EXTRA_PATH = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin")
 """Where uv tools and Homebrew put sm, uvx and gh; a launchd service's PATH often lacks them."""
 SIGNED_OUT = re.compile(r"gh auth login|not logged in|authentication required|bad credentials|HTTP 401", re.IGNORECASE)
-MISSING_OPTION = re.compile(r"no such option:? '?(--runners|--host|--activity|--metrics|--performance)", re.IGNORECASE)
+MISSING_OPTION = re.compile(
+    r"no such option:? '?(--runners|--host|--activity|--metrics|--performance|--releases)", re.IGNORECASE
+)
 NO_PROJECT = re.compile(r"no such command '?(status|why|queue|work|release)\b|plugin: none|not loaded", re.IGNORECASE)
 GH_MISSING = re.compile(r"gh: (command )?not found|no such file or directory: '?gh\b|gh is not installed", re.I)  # noqa: FURB167
 

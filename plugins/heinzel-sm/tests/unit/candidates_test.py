@@ -135,9 +135,7 @@ def test_without_a_sample_the_estimate_is_none_and_the_page_says_so():
     assert found[0].eta_minutes is None
     value, card = widget(found)
     assert card.rows[-1].detail == "no estimate"
-    detail = (
-        next(s for s in releases_page(value).sections if s.title == "Release candidates and TestFlight").rows[0].detail
-    )
+    detail = next(s for s in releases_page(value).sections if s.title == "Builds and TestFlight").rows[0].detail
     assert detail == "12 min since the cut · published: no estimate"
 
 

@@ -1070,9 +1070,160 @@ export default function createView(sdk) {
           h(Row, {key: release.version + release.at, row: {label: release.version, value: release.hosts.join(", "), tone: "neutral", detail: `first sampled ${utcStamp(release.at)}`}}))))) : null);
   }
 
+  // One bar per day from zero. A day without data is an empty column with a dot under it, never a zero; a day far above the
+  // others is cut at the top edge and marked. Dashed: the target. Dotted: the day the process changed.
+  const DAYS = {height: 64, base: 6};
+  const STATUS = {met: "●", missed: "▲"};
+  function DayBars({measure, marks}) {
+    const [at, setAt] = React.useState(null);
+    const {days, top, target_value: target} = measure;
+    const changed = (day) => marks.filter((mark) => mark.day === day.day).map((mark) => mark.text);
+    const say = (day) => day.text + changed(day).map((text) => `. Changed: ${text}`).join("");
+    const last = days.length - 1, shown = at === null ? last : at;
+    const plot = DAYS.height - DAYS.base;
+    const move = (event) => {
+      const to = {ArrowLeft: shown - 1, ArrowRight: shown + 1, Home: 0, End: last}[event.key];
+      if (typeof to === "number") { event.preventDefault(); setAt(Math.max(0, Math.min(last, to))); }
+      else if (event.key === "Escape") setAt(null);
+    };
+    return h("div", {style: {marginTop: "auto", paddingTop: "0.5rem"}},
+      h("div", {style: {display: "flex", gap: "0.375rem"}},
+        h("div", {"aria-hidden": "true", style: {display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "flex-end",
+          height: plot, lineHeight: 1, fontSize: "0.6875rem", minWidth: "2.75rem", color: MUTED.color, whiteSpace: "nowrap", ...figures, letterSpacing: 0}},
+          h("span", null, measure.top_text), h("span", null, "0")),
+        h("div", {role: "slider", tabIndex: 0, "aria-label": `${measure.name}, per day`, "aria-valuemin": 0, "aria-valuemax": last, "aria-valuenow": shown,
+          "aria-valuetext": say(days[shown]), onKeyDown: move, onBlur: () => setAt(null), onMouseLeave: () => setAt(null),
+          style: {position: "relative", flex: "1 1 auto", minWidth: 0, height: DAYS.height, display: "flex", gap: 2, cursor: "pointer"}},
+          days.map((day, i) => {
+            const cut = known(day.value) && day.value > top;
+            const tall = known(day.value) ? Math.max(1.5, Math.min(1, day.value / top) * plot) : 0;
+            return h("div", {key: day.day, title: say(day), onMouseEnter: () => setAt(i), onClick: () => setAt(i), "data-day": day.day, "data-gap": known(day.value) ? undefined : true,
+              style: {position: "relative", flex: "1 1 0", minWidth: 0, height: DAYS.height, borderLeft: changed(day).length ? "1px dotted var(--color-foreground)" : "1px solid transparent"}},
+              known(day.value) ? h("div", {style: {position: "absolute", left: 0, right: 0, bottom: DAYS.base, height: tall, borderRadius: "2px 2px 0 0",
+                background: "var(--color-foreground)", opacity: i === shown ? 0.9 : 0.4,
+                clipPath: cut ? "polygon(0 6px, 50% 0, 100% 6px, 100% 100%, 0 100%)" : undefined}})
+                : h("div", {style: {position: "absolute", left: "50%", bottom: 0, width: 3, height: 3, marginLeft: -1.5, borderRadius: 2, background: MUTED.color}}));
+          }),
+          h("div", {"aria-hidden": "true", style: {position: "absolute", left: 0, right: 0, bottom: DAYS.base, borderTop: border}}),
+          known(target) && target > 0 ? h("div", {"aria-hidden": "true", "data-target": target, style: {position: "absolute", left: 0, right: 0,
+            bottom: DAYS.base + Math.min(1, target / top) * plot, borderTop: "1.5px dashed var(--color-foreground)", pointerEvents: "none"}}) : null)),
+      h("p", {"aria-live": "polite", style: {...WRAP, ...small, margin: "0.125rem 0 0", minHeight: "1.25rem"}}, at === null ? days[last].text : say(days[at])));
+  }
+
+  function MeasureTile({measure, marks}) {
+    const m = measure, tone = TONES[m.tone] || TONES.neutral;
+    const line = [m.target ? `Target ${m.target}` : null, m.trend_text || null].filter(Boolean).join(" · ");
+    const under = [m.window, m.slowest].filter(Boolean).join(" · ");
+    const listed = m.cases.length + m.more_cases;
+    return h("section", {"aria-label": m.name, style: {...CARD, minWidth: 0, display: "flex", flexDirection: "column"}},
+      h("div", {style: {display: "flex", alignItems: "flex-start", gap: 6}},
+        h("h4", {style: {...WRAP, fontWeight: 600, margin: 0, flex: 1}}, m.name), m.definition ? h(Info, {title: m.name}, m.definition) : null),
+      h("div", {style: {display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "0 0.625rem"}},
+        h("strong", {style: {fontSize: "1.5rem", lineHeight: 1.3, fontVariantNumeric: "tabular-nums", fontWeight: m.known ? 650 : 400, color: m.known ? ink : MUTED.color}}, m.text),
+        h("span", {style: {color: tone.color, whiteSpace: "nowrap"}}, STATUS[m.status] || m.tone === "warn" ? h("span", {"aria-hidden": "true"}, `${STATUS[m.status] || "▲"} `) : null, m.status)),
+      line ? h("p", {style: {...WRAP, margin: 0, fontSize: MUTED.fontSize}}, line) : null,
+      under ? h("p", {style: {...WRAP, ...MUTED, margin: 0}}, under) : null,
+      m.note ? h("p", {style: {...WRAP, ...MUTED, margin: "0.125rem 0 0"}}, m.note) : null,
+      m.days.some((day) => known(day.value)) ? h(DayBars, {measure: m, marks}) : null,
+      listed || m.next_step ? h(More, {label: !listed ? "Next step" : `${m.next_step ? "Next step and cases" : "Cases"} (${listed})`},
+        m.next_step ? h("p", {style: {...WRAP, margin: "0 0 0.25rem"}}, m.next_step) : null,
+        h("div", {role: "list"}, m.cases.map((item, i) => h(Row, {key: i, row: {label: item.label, value: item.value, detail: item.detail, href: item.href, tone: "neutral"}}))),
+        m.more_cases ? h("p", {style: {...MUTED, margin: 0}}, `${m.more_cases} more in sm status --releases`) : null) : null);
+  }
+
+  // One bar: the parts of the way to a build in order; the longest is solid, the others are quiet. The list says the numbers.
+  function TimeBar({parts}) {
+    const timed = parts.filter((part) => part.minutes > 0);
+    if (!timed.length) return null;
+    const shade = (part) => part.longest ? "var(--color-foreground)" : "color-mix(in srgb, var(--color-foreground) 32%, transparent)";
+    return h("section", {"aria-label": "Where the time of a build goes", style: CARD},
+      h("div", {style: {display: "flex", alignItems: "flex-start", gap: 6}},
+        h("h3", {style: {...WRAP, fontWeight: 600, margin: 0, flex: 1}}, "Where the time of a build goes"),
+        h(Info, {title: "the parts"}, "Median minutes of each part over the last 7 days, in order. The first two are counted per pull request, the others per build, "
+          + "so together they are not exactly the lead time.")),
+      h("div", {role: "img", "aria-label": parts.map((part) => `${part.name} ${part.text}`).join(", "),
+        style: {display: "flex", gap: 2, height: "1.5rem", margin: "0.5rem 0"}},
+        timed.map((part) => h("div", {key: part.name, title: `${part.name}: ${part.text}`, style: {flex: `${part.minutes} 1 0`, minWidth: 2, borderRadius: 2, background: shade(part)}}))),
+      h("div", {role: "list", style: {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(15rem, 100%), 1fr))", gap: "0.125rem 1.5rem"}},
+        parts.map((part) => h("div", {key: part.name, role: "listitem", style: {display: "flex", gap: "0.5rem", alignItems: "baseline", minWidth: 0, fontWeight: part.longest ? 600 : 400}},
+          h("span", {style: WRAP}, part.name), h("span", {style: {...WRAP, marginLeft: "auto", fontVariantNumeric: "tabular-nums"}}, part.text)))));
+  }
+
+  // What each version cost, newest first: this is the table people come for, so it is open and needs no chart.
+  function TokenVersions({versions}) {
+    const go = useGo(), first = 8;
+    const cell = {...WRAP, fontVariantNumeric: "tabular-nums", textAlign: "right"};
+    const grid = {display: "grid", gridTemplateColumns: "minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.2fr)", gap: "0 0.75rem", alignItems: "baseline"};
+    const quiet = (text) => text === "no data" || text === "not known" ? MUTED.color : ink;
+    const change = (v) => v.since ? h("p", {key: `since-${v.version}`, role: "note", style: {...WRAP, ...small, margin: 0, padding: "0.375rem 0", borderTop: "1px dotted var(--color-foreground)"}},
+      h("span", {"aria-hidden": "true"}, "\u2191 "), v.since, ".") : null;
+    const row = (v) => h(React.Fragment, {key: v.version}, change(v), h("div", {role: "row", style: {...grid, padding: "0.375rem 0", borderTop: border}},
+      h("span", {role: "cell", style: WRAP}, v.href ? h("a", {href: v.href, onClick: (e) => { e.preventDefault(); go(v.href); }, style: {color: "inherit", fontWeight: 600}}, v.version) : h("strong", null, v.version),
+        h("span", {style: {...small, display: "block"}}, `${v.kind} · ${v.changes}`)),
+      h("span", {role: "cell", style: {...cell, color: quiet(v.cutting)}}, v.cutting),
+      h("span", {role: "cell", style: {...cell, color: quiet(v.contents)}}, v.contents)));
+    return h("section", {"aria-label": "Tokens per version", style: CARD},
+      h("div", {style: {display: "flex", alignItems: "flex-start", gap: 6}},
+        h("h4", {style: {...WRAP, fontWeight: 600, margin: 0, flex: 1}}, "Tokens per version"),
+        h(Info, {title: "tokens per version"}, "Contents: the work on the pull requests in it, whenever it was done, as far as agents name them. "
+          + "It is not known when they name fewer than half of its changes.")),
+      h("p", {style: {...WRAP, ...MUTED, margin: "0 0 0.25rem"}}, "Cutting is all coordination between the version before and this one, work on the process itself included."),
+      h("div", {role: "table", "aria-label": "Tokens per version"},
+        h("div", {role: "row", style: {...grid, ...small, padding: "0.25rem 0"}}, h("span", {role: "columnheader"}, "Version"),
+          h("span", {role: "columnheader", style: {textAlign: "right"}}, "Cutting"), h("span", {role: "columnheader", style: {textAlign: "right"}}, "Contents")),
+        versions.slice(0, first).map(row)),
+      versions.length > first ? h(More, {label: `${versions.length - first} older versions`}, h("div", {role: "table", "aria-label": "Older versions"}, versions.slice(first).map(row))) : null);
+  }
+
+  function TokenUse({tokens, marks}) {
+    if (tokens.gap) return h("p", {style: {...WRAP, ...MUTED, margin: 0}}, `No data: ${tokens.gap}.`);
+    const tile = (measure) => h(MeasureTile, {key: measure.key, measure, marks});
+    return h(React.Fragment, null,
+      h("div", {style: TILES}, tokens.headline.map(tile)),
+      tokens.versions.length ? h(TokenVersions, {versions: tokens.versions}) : null,
+      h("section", {"aria-label": "More on tokens", style: CARD},
+        [tokens.split, tokens.unattributed].filter(Boolean).map((line, i) => h("p", {key: i, style: {...WRAP, ...MUTED, margin: 0}}, line)),
+        tokens.measures.length ? h(More, {label: `More measures (${tokens.measures.length})`}, h("div", {style: TILES}, tokens.measures.map(tile))) : null,
+        tokens.issues.length ? h(More, {label: `Most expensive issues of the week (${tokens.issues.length})`}, h("div", {role: "list"}, tokens.issues.map((issue) =>
+          h(Row, {key: issue.label, row: {label: issue.label, value: issue.tokens, detail: issue.detail, tone: "neutral"}})))) : null,
+        tokens.weights ? h(More, {label: "How tokens are counted"}, h("p", {style: {...WRAP, ...MUTED, margin: 0}},
+          `Millions of tokens, ${tokens.weights}. From Claude Code's records on the Mac that runs sm: numbers only, never what was said. Other tools are not in them.`)) : null));
+  }
+
+  const TILES = {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(17rem, 100%), 1fr))", gap: "0.75rem"};
+  function Measures({page}) {
+    const go = useGo(), m = page.measures;
+    const title = (text, more) => h("div", {style: {display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "0 0.75rem", marginTop: "0.25rem"}},
+      h("h3", {style: {fontWeight: 600, fontSize: "1.125rem", margin: 0}}, text), more ? h("span", {style: {...WRAP, ...MUTED}}, more) : null);
+    return h(React.Fragment, null,
+      h("section", {"aria-label": "Channels", style: {...CARD, display: "grid", gap: "0.625rem"}},
+        h("p", {role: "status", style: {...WRAP, fontWeight: 600, margin: 0}}, h(Tone, {tone: page.tone}), " ", page.headline),
+        m.channels.length ? h("div", {role: "list", style: {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(7rem, 100%), 1fr))", gap: "0.625rem 1rem"}},
+          h("div", {role: "listitem"}, h("div", {style: MUTED}, "Builds in the last hour"), h("strong", {style: {fontSize: "1.25rem"}}, m.builds_text)),
+          m.channels.map((channel) => h("div", {key: channel.name, role: "listitem", style: WRAP},
+            h("div", {style: MUTED}, channel.name),
+            channel.href ? h("a", {href: channel.href, onClick: (e) => { e.preventDefault(); go(channel.href); }, style: {fontSize: "1.25rem", fontWeight: 650, color: "inherit"}}, channel.version)
+              : h("span", {style: {fontSize: "1.25rem", color: channel.version ? undefined : MUTED.color}}, channel.version || "none yet"),
+            channel.age || channel.note ? h("div", {style: MUTED}, [channel.age ? `${channel.age} old` : "", channel.note].filter(Boolean).join(" · ")) : null))) : null,
+        m.problem?.fix ? h("p", {style: {...WRAP, margin: 0}}, m.problem.fix) : null,
+        m.channels.length ? null : h("p", {style: {...WRAP, ...MUTED, margin: 0}}, m.verdict.sentence),
+        h(Chips, {sources: [m.source]})),
+      m.results.length ? title("Results", m.verdict.sentence) : null,
+      m.verdict.details.map((line, i) => h("p", {key: i, style: {...WRAP, color: TONES.warn.color, margin: 0}}, line)),
+      m.results.length ? h("div", {style: TILES}, m.results.map((measure) => h(MeasureTile, {key: measure.key, measure, marks: m.marks}))) : null,
+      h(TimeBar, {parts: m.parts}),
+      m.levers.length ? title("Levers", "what moves the results") : null,
+      m.levers.length ? h("div", {style: TILES}, m.levers.map((measure) => h(MeasureTile, {key: measure.key, measure, marks: m.marks}))) : null,
+      m.tokens ? title("Tokens", "approximate") : null,
+      m.tokens ? h(TokenUse, {tokens: m.tokens, marks: m.marks}) : null,
+      m.results.length ? h("p", {style: {...WRAP, ...MUTED, margin: 0}}, "Bars: one per day (Europe/Berlin). Dashed: the target. A dot instead of a bar: no data. "
+        + "A pointed bar goes beyond the scale. Dotted: a change of the process.") : null,
+      m.results.length ? title("Release now") : null);
+  }
+
   function PageBody({page}) {
     return h(React.Fragment, null,
-      h("div", {style: {...CARD, display: "flex", flexDirection: "column", gap: "0.25rem"}},
+      page.measures ? h(Measures, {page}) : h("div", {style: {...CARD, display: "flex", flexDirection: "column", gap: "0.25rem"}},
         h("p", {role: "status", style: {...WRAP, fontSize: "1.125rem", fontWeight: 600, margin: 0}},
           h(Tone, {tone: page.tone}), " ", page.headline),
         page.summary ? h("p", {style: {...WRAP, ...MUTED, margin: 0}}, page.summary) : null,

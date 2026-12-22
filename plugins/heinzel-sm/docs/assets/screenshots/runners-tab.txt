@@ -137,7 +137,7 @@ Unit
 ● success
 sm · build-mac · 15 Jan 09:30 · took 3 min · waited 12 s
 2 more · Job history, last 24 hours
-v0.9.98
+v0.9.97
 Updates are off here, off
 0
 System health, warning
