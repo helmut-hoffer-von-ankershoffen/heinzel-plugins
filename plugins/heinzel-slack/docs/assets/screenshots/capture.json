@@ -2,12 +2,12 @@
   "format": 2,
   "plugin": "heinzel-slack",
   "core_version": "0.9.98",
-  "inputs_sha256": "99a39ebe5d7177eb30339e94d6d67c440a46d1357fe3a0df2912acfd55d43489",
+  "inputs_sha256": "f2c5731be63303ee12c7468642470f4808f0b012709bc77ee1863ed067a1c068",
   "images": {
-    "docs/assets/screenshots/slack-settings.png": "41317a4a035a6b2e08539a730f37fe680b842492aa93c2dd0a4c1aaf5e23716b",
-    "docs/assets/screenshots/slack-notification-settings.png": "9d185292dad25b4bd28b5935616bcdb6737a87ef6d9c0a8543f5f02dfd17ec05",
-    "docs/assets/screenshots/slack-draft-cli.png": "1b869b8985af2ec3d7e404758cc17e5f35bf64ea70813c7358a5543de746bf96",
-    "docs/assets/screenshots/slack-draft-decision-cli.png": "37091fd71c6a59b073bbfeda067712bb3f03f63ef6e7590cbd1e05b31af9b1fc"
+    "docs/assets/screenshots/slack-settings.png": "576091c705b5bf151e35380c38182c997ec2e663468b0711145d946d5d0891ab",
+    "docs/assets/screenshots/slack-notification-settings.png": "8f27848ec096bda27208a93a0ee1db031a78686b61022101c0a7573659678e06",
+    "docs/assets/screenshots/slack-draft-cli.png": "deafce0823dac89ac55bd82af30659c5ca89da2d8d20647351959bade3a5ef19",
+    "docs/assets/screenshots/slack-draft-decision-cli.png": "c73817c1612ca1bcb357efcd31953186371538883b4d9c80d47f6cf0742fc410"
   },
   "transcripts": {
     "slack-settings.txt": "72267e64e753006fba753e3de132e06c7bd0c0e385bf9b7bb2a2ce6f5060238f",

@@ -38,11 +38,10 @@ from heinzel.kernel import (
     SignInStatus,
 )
 
+from heinzel_slack._late import ClientUnavailable, ensure_client
 from heinzel_slack._module import module
-from heinzel_slack._sdk import sdk_proxy, sdk_web_client
 from heinzel_slack._settings import SlackSettings
 from heinzel_slack._slack import APP_TOKEN, BOT_TOKEN
-from heinzel_slack._vendor.slack_sdk.errors import SlackApiError
 
 CLIENT_SECRET = module.credential(
     "client-secret",
@@ -259,6 +258,10 @@ class Callback:
 
 def _exchange(client_id: str, secret: str, code: str, redirect: str, timeout: float) -> dict[str, Any]:
     """`oauth.v2.access`: the Client ID and Secret travel as HTTP basic auth, the code in the body."""
+    ensure_client()
+    from heinzel_slack._sdk import sdk_proxy, sdk_web_client  # noqa: PLC0415 - loaded by ensure_client
+    from heinzel_slack._vendor.slack_sdk.errors import SlackApiError  # noqa: PLC0415 - the same
+
     client = sdk_web_client(proxy=sdk_proxy(), timeout=max(1, int(timeout)))
     try:
         reply = client.oauth_v2_access(client_id=client_id, client_secret=secret, code=code, redirect_uri=redirect)
@@ -275,8 +278,12 @@ def _held(token: str, timeout: float) -> set[str]:
     """The bot token's scopes, from the `x-oauth-scopes` header of one `auth.test`.
 
     Raises:
-        HeinzelError: If Slack refuses the token or does not answer.
+        HeinzelError: If Slack refuses the token or does not answer, or the Slack client cannot be loaded.
     """
+    ensure_client()
+    from heinzel_slack._sdk import sdk_proxy, sdk_web_client  # noqa: PLC0415 - loaded by ensure_client
+    from heinzel_slack._vendor.slack_sdk.errors import SlackApiError  # noqa: PLC0415 - the same
+
     client = sdk_web_client(proxy=sdk_proxy(), token=token, timeout=max(1, int(timeout)))
     try:
         reply = client.auth_test()
@@ -386,6 +393,8 @@ class SlackSignIn:
             try:
                 held = self.held(token, LIVE)
                 self._remember(held)
+            except ClientUnavailable as exc:  # says nothing about the token
+                problem, signed_in = str(exc), None
             except HeinzelError as exc:
                 problem = str(exc)
                 signed_in = None if "did not answer" in problem else False
@@ -437,6 +446,7 @@ class SlackSignIn:
         redirect = redirect_uri(self._settings.redirect_port)
         state = secrets.token_urlsafe(24)
         try:
+            ensure_client()  # before the person consents: Slack's code is good for one exchange, soon
             callback = self.callback(self._settings.redirect_port, state)
         except HeinzelError as exc:
             return SignInOutcome(state="failed", message=str(exc))

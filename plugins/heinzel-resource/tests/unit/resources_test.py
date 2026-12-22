@@ -1,9 +1,10 @@
 """Machine samples are bounded and shared, including concurrent callers and missing measurements."""
 
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
-from threading import Barrier, local
 from types import SimpleNamespace
+from typing import NamedTuple
 
 import psutil
 import pytest
@@ -12,16 +13,42 @@ from rich.console import Console
 from heinzel_resource import Resources, ResourceService, render
 
 pytestmark = pytest.mark.unit
-CPU_PERCENT = psutil.cpu_percent
+
+
+class Machine:
+    """A clock and processor counters a test moves by hand; `reads` counts the looks at the counters."""
+
+    def __init__(self):
+        self.now, self.busy, self.idle, self.reads = 10.0, 100.0, 900.0, 0
+
+    def run(self, seconds, percent):
+        """Let `seconds` pass with the processor `percent` busy."""
+        self.now += seconds
+        self.busy += seconds * percent / 100
+        self.idle += seconds * (100 - percent) / 100
+
+    def counters(self):
+        self.reads += 1
+        return Counters(self.busy, self.idle)
+
+
+class Counters(NamedTuple):
+    user: float
+    idle: float
 
 
 @pytest.fixture
 def probe(monkeypatch):
+    """A machine with an earlier reading from when the plugin was loaded, 12.5 percent busy since."""
     import heinzel_resource as resources
 
+    machine = Machine()
+    monkeypatch.setattr(resources.psutil, "cpu_times", machine.counters)
+    monkeypatch.setattr(resources, "monotonic", lambda: machine.now)
+    monkeypatch.setattr(resources, "_AT_LOAD", resources._cpu_reading())
+    machine.run(2, 12.5)
+    machine.reads = 0
     monkeypatch.setattr(resources, "gethostname", lambda: "workshop.local")
-    calls = []
-    monkeypatch.setattr(resources.psutil, "cpu_percent", lambda *, interval: calls.append(interval) or 12.5)
     monkeypatch.setattr(
         resources.psutil,
         "virtual_memory",
@@ -30,9 +57,8 @@ def probe(monkeypatch):
     monkeypatch.setattr(resources, "disk_usage", lambda _: SimpleNamespace(total=500 * 1000**3, free=212 * 1000**3))
     monkeypatch.setattr(resources.psutil, "getloadavg", lambda: (3.0, 2.0, 1.0))
     monkeypatch.setattr(resources.psutil, "cpu_count", lambda: 10)
-    monkeypatch.setattr(resources, "monotonic", lambda: 10.0)
     monkeypatch.setattr(resources, "datetime", SimpleNamespace(now=lambda _: datetime(2026, 10, 25, tzinfo=UTC)))
-    return calls
+    return machine
 
 
 def test_concurrent_callers_share_one_sample(probe):
@@ -40,7 +66,7 @@ def test_concurrent_callers_share_one_sample(probe):
     with ThreadPoolExecutor(max_workers=8) as pool:
         samples = list(pool.map(lambda _: service.sample(), range(8)))
     assert all(sample is samples[0] for sample in samples)
-    assert probe == [0.1]
+    assert probe.reads == 1
     sample = samples[0]
     assert (sample.cpu_percent, sample.memory_percent, sample.load_1m, sample.logical_cores) == (12.5, 40, 3, 10)
     assert sample.sampled_at.utcoffset().total_seconds() == 0
@@ -53,13 +79,12 @@ def test_concurrent_callers_share_one_sample(probe):
     assert "CPU" in output
 
 
-def test_expired_cache_collects_again(probe, monkeypatch):
-    monkeypatch.setattr("heinzel_resource.monotonic", lambda: 10.0)
+def test_expired_cache_collects_again(probe):
     service = ResourceService()
     first = service.sample()
-    monkeypatch.setattr("heinzel_resource.monotonic", lambda: 12.0)
+    probe.run(2, 50)
     assert service.sample() is not first
-    assert probe == [0.1, 0.1]
+    assert probe.reads == 2
 
 
 @pytest.mark.parametrize("cores_raise", [False, True])
@@ -67,7 +92,7 @@ def test_unavailable_measurements_are_not_zeros(probe, monkeypatch, cores_raise)
     def unavailable(*args, **kwargs):
         raise OSError
 
-    monkeypatch.setattr("heinzel_resource.psutil.cpu_percent", unavailable)
+    monkeypatch.setattr("heinzel_resource.psutil.cpu_times", unavailable)
     monkeypatch.setattr("heinzel_resource.psutil.virtual_memory", unavailable)
     monkeypatch.setattr("heinzel_resource.psutil.getloadavg", unavailable)
     monkeypatch.setattr("heinzel_resource.psutil.cpu_count", unavailable if cores_raise else lambda: None)
@@ -85,7 +110,8 @@ def test_unavailable_measurements_are_not_zeros(probe, monkeypatch, cores_raise)
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), -1.0, 101.0])
 def test_invalid_percentages_are_unavailable_without_losing_other_metrics(probe, monkeypatch, bad):
-    monkeypatch.setattr("heinzel_resource.psutil.cpu_percent", lambda **_: bad)
+    broken = float("nan") if bad == 101 else bad  # any count of seconds above zero is a valid counter
+    monkeypatch.setattr("heinzel_resource.psutil.cpu_times", lambda: Counters(broken, broken))
     monkeypatch.setattr(
         "heinzel_resource.psutil.virtual_memory", lambda: SimpleNamespace(percent=bad, total=8, available=2)
     )
@@ -105,28 +131,100 @@ def test_invalid_load_and_zero_cores_are_unavailable(probe, monkeypatch, bad):
     assert sample.problems == ["Load average is unavailable.", "Core count is unavailable."]
 
 
-def test_actual_psutil_first_sample_uses_two_readings_on_each_request_thread(probe, monkeypatch):
-    times = CPU_PERCENT.__globals__["_ntp"].scputimes
-    state = local()
-    ready = Barrier(2)
-    waits = []
+@pytest.fixture
+def no_waiting(monkeypatch):
+    """Any sleep, and psutil's own sampling, fails the test."""
 
-    def cpu_times():
-        count = getattr(state, "calls", 0)
-        state.calls = count + 1
-        if count == 0:
-            ready.wait(timeout=2)
-        values = dict.fromkeys(times._fields, 0)
-        return times(**{**values, "user": 10 * count, "idle": 100 + 10 * count})
+    def refuse(*args, **kwargs):
+        pytest.fail("a request waited for a sample")
 
-    monkeypatch.setattr(psutil, "cpu_percent", CPU_PERCENT)
-    monkeypatch.setattr(psutil, "_last_cpu_times", {})
-    monkeypatch.setattr(psutil, "cpu_times", cpu_times)
-    monkeypatch.setattr(psutil, "time", SimpleNamespace(sleep=waits.append))
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        samples = list(pool.map(lambda _: ResourceService().sample(), range(2)))
-    assert [sample.cpu_percent for sample in samples] == [50.0, 50.0]
-    assert waits == [0.1, 0.1]
+    monkeypatch.setattr(time, "sleep", refuse)
+    monkeypatch.setattr(psutil, "cpu_percent", refuse)
+
+
+def test_no_request_waits_and_each_collection_reads_the_counters_once(probe, no_waiting):
+    service = ResourceService()
+    for _ in range(20):
+        service.sample()  # within the second: the cached sample
+    assert probe.reads == 1
+    for expected in range(2, 12):
+        probe.run(2, 30)
+        service.sample()
+        assert probe.reads == expected
+
+
+def test_real_counters_answer_without_waiting(no_waiting):
+    sample = ResourceService().sample()
+    assert sample.cpu_percent is None or 0 <= sample.cpu_percent <= 100
+
+
+def test_the_first_answer_without_an_earlier_reading_says_no_value_yet_and_never_zero(probe, monkeypatch):
+    from heinzel_resource import NO_CPU_YET, machine, overview, sampling
+
+    monkeypatch.setattr("heinzel_resource._AT_LOAD", None)
+    service = ResourceService()
+    first = service.sample()
+    assert (first.cpu_percent, first.problems) == (None, [NO_CPU_YET])
+    assert first.memory_percent == 40
+    assert overview(first).value == "CPU no value yet"
+    footer = machine(first)
+    assert footer.meters[0].value is None
+    assert "CPU: no value yet" in [line.text for line in footer.detail]
+    assert (footer.tone, overview(first).tone, sampling(service)[0].status.value) == ("ok", "ok", "up")
+    console = Console(record=True, width=100)
+    console.print(render(first))
+    assert "no value yet" in console.export_text()
+    probe.run(2, 25)
+    second = service.sample()
+    assert (second.cpu_percent, second.problems) == (25.0, [])
+
+
+@pytest.mark.parametrize("gap", [0.05, 91])
+def test_a_reading_too_close_or_too_old_gives_no_value_instead_of_a_wrong_one(probe, monkeypatch, gap):
+    from heinzel_resource import NO_CPU_YET, _cpu_reading
+
+    monkeypatch.setattr("heinzel_resource._AT_LOAD", _cpu_reading())
+    probe.run(gap, 100)
+    service = ResourceService()
+    assert service.sample().problems == [NO_CPU_YET]
+    probe.run(60, 20)  # the Today card alone asks once a minute: since its previous reading
+    assert service.sample().cpu_percent == pytest.approx(20.0, abs=0.1)
+
+
+def test_the_figure_is_the_one_psutil_computes_from_the_same_counters(monkeypatch):
+    from heinzel_resource import CpuReading, _busy_percent
+
+    fields = type(psutil.cpu_times())
+    old = fields(*range(100, 100 + len(fields._fields)))
+    new = old._replace(user=old.user + 30, system=old.system + 11, idle=old.idle + 59)
+    counters = iter([old, new])
+    monkeypatch.setattr(psutil, "cpu_times", lambda: next(counters))
+    monkeypatch.setattr(psutil, "time", SimpleNamespace(sleep=lambda _: None))
+    ours = _busy_percent(CpuReading(0, old._asdict()), CpuReading(2, new._asdict()))
+    assert ours == pytest.approx(41.0)
+    assert psutil.cpu_percent(interval=0.1) == pytest.approx(ours, abs=0.1)
+
+
+def test_a_counter_reset_is_unavailable_never_a_wrong_number_and_recovers(probe):
+    service = ResourceService()
+    service.sample()
+    probe.busy = probe.idle = 0.0
+    probe.now += 2
+    reset = service.sample()
+    assert (reset.cpu_percent, reset.problems) == (None, ["CPU usage is unavailable."])
+    for _ in range(3):  # until the readings from before the reset have left the window
+        probe.run(2, 30)
+        sample = service.sample()
+    assert (sample.cpu_percent, sample.problems) == (30.0, [])
+
+
+def test_linux_guest_and_disk_wait_time_are_not_counted_as_work_twice():
+    from heinzel_resource import CpuReading, _busy_percent
+
+    old = CpuReading(0, dict.fromkeys(("user", "system", "idle", "iowait", "guest"), 100.0))
+    new = CpuReading(2, {"user": 130.0, "system": 110.0, "idle": 140.0, "iowait": 120.0, "guest": 110.0})
+    assert _busy_percent(old, new) == pytest.approx(40.0)  # 40 of 100: guest time is in user already
+    assert _busy_percent(old, old) is None
 
 
 def test_resource_model_rejects_nonfinite_json_values():
@@ -248,22 +346,18 @@ def test_large_disks_read_in_terabytes_and_the_table_shows_both_sizes(probe, mon
     assert "10 GB of 16 GB" in output
 
 
-def test_cpu_is_one_smoothed_reading_for_footer_card_and_health(probe, monkeypatch):
-    from heinzel_resource import SMOOTHING_SECONDS, machine, overview, sampling
+def test_cpu_is_one_smoothed_figure_for_footer_card_and_health(probe):
+    from heinzel_resource import machine, overview, sampling
 
-    clock = [10.0]
-    readings = iter([90.0, 10.0, 20.0, 40.0])
-    monkeypatch.setattr("heinzel_resource.monotonic", lambda: clock[0])
-    monkeypatch.setattr("heinzel_resource.psutil.cpu_percent", lambda *, interval: next(readings))
     service = ResourceService()
-    for tick in range(3):
-        clock[0] = 10.0 + 2 * tick
+    service.sample()
+    for percent in (90, 10, 20):
+        probe.run(2, percent)
         sample = service.sample()
-    assert sample.cpu_percent == pytest.approx(40.0)  # mean of 90, 10, 20, not the last snapshot
+    assert sample.cpu_percent == pytest.approx(40.0)  # the last 6 seconds, not the last 2
     footer = next(m.value for m in machine(sample).meters if m.label == "CPU")
-    card = overview(sample).value
     assert footer == sample.cpu_percent
-    assert card == f"CPU {sample.cpu_percent:.0f}%"
+    assert overview(sample).value == f"CPU {footer:.0f}%"
     assert sampling(service)[0].detail.endswith("available")  # same cached sample
-    clock[0] = 10.0 + SMOOTHING_SECONDS + 2.5  # old readings age out of the window
-    assert service.sample().cpu_percent == pytest.approx(30.0)  # only 20 and 40 remain
+    probe.run(4, 40)
+    assert service.sample().cpu_percent == pytest.approx((2 * 20 + 4 * 40) / 6, abs=0.1)  # older readings aged out

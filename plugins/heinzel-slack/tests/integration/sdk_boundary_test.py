@@ -12,7 +12,7 @@ from urllib.response import addinfourl
 import pytest
 from heinzel import HeinzelError
 
-from heinzel_slack import _sdk, _slack
+from heinzel_slack import _client, _sdk
 from heinzel_slack._vendor.slack_sdk.socket_mode.builtin.client import IntervalRunner
 
 pytestmark = pytest.mark.integration
@@ -30,7 +30,7 @@ def no_network_or_ambient_proxy(monkeypatch):
 
 @pytest.mark.parametrize(
     "factory",
-    [lambda: _slack.WebApi("fictional-bot", 3), lambda: _slack.SocketListener("fictional-app").start(lambda _: None)],
+    [lambda: _client.WebApi("fictional-bot", 3), lambda: _client.SocketListener("fictional-app").start(lambda _: None)],
 )
 @pytest.mark.parametrize(
     "proxy",
@@ -52,7 +52,7 @@ def test_unsupported_proxy_is_refused_before_sdk_construction(monkeypatch, caplo
     monkeypatch.setenv("HTTPS_PROXY", proxy)
     caplog.set_level(logging.DEBUG)
     monkeypatch.setattr(_sdk, "WebClient", lambda **_kw: pytest.fail("constructed WebClient before validation"))
-    monkeypatch.setattr(_slack, "SocketModeClient", lambda **_kw: pytest.fail("constructed socket before validation"))
+    monkeypatch.setattr(_client, "SocketModeClient", lambda **_kw: pytest.fail("constructed socket before validation"))
     with pytest.raises(HeinzelError, match="unauthenticated HTTP proxy") as error:
         factory()
     assert proxy not in str(error.value) + caplog.text
@@ -93,9 +93,9 @@ def test_real_web_and_socket_ticket_requests_keep_snapshot_and_private_logs(
     caplog.set_level(level)
     root = logging.getLogger()
     before_handlers = tuple(root.handlers)
-    web = _slack.WebApi("fictional-bot", 3)
+    web = _client.WebApi("fictional-bot", 3)
     captured = []
-    original_init = _slack.SocketModeClient.__init__
+    original_init = _client.SocketModeClient.__init__
 
     def construct(client, *args, **kwargs):
         # Simulate ambient configuration changing during constructor fallback.
@@ -106,9 +106,9 @@ def test_real_web_and_socket_ticket_requests_keep_snapshot_and_private_logs(
         captured.append(client)
         assert client.issue_new_wss_url() == TICKET
 
-    monkeypatch.setattr(_slack.SocketModeClient, "__init__", construct)
-    monkeypatch.setattr(_slack.SocketModeClient, "connect", connect)
-    listener = _slack.SocketListener("fictional-app")
+    monkeypatch.setattr(_client.SocketModeClient, "__init__", construct)
+    monkeypatch.setattr(_client.SocketModeClient, "connect", connect)
+    listener = _client.SocketListener("fictional-app")
     try:
         listener.start(lambda _: None)
         client = captured[0]
@@ -175,14 +175,14 @@ def test_real_socket_connection_uses_snapshot_after_environment_changes(monkeypa
     monkeypatch.setattr(internals, "_parse_connect_response", lambda _sock: (200, "HTTP/1.0 200 OK"))
     monkeypatch.setattr(connection, "_parse_handshake_response", lambda _sock: (101, {}, ""))
     monkeypatch.setattr(connection, "_validate_sec_websocket_accept", lambda *_args: True)
-    original_init = _slack.SocketModeClient.__init__
+    original_init = _client.SocketModeClient.__init__
 
     def construct(client, *args, **kwargs):
         monkeypatch.setenv("HTTPS_PROXY", "https://fictional-user:fictional-password@late.example.invalid")
         original_init(client, *args, **kwargs)
 
-    monkeypatch.setattr(_slack.SocketModeClient, "__init__", construct)
-    listener = _slack.SocketListener("fictional-app")
+    monkeypatch.setattr(_client.SocketModeClient, "__init__", construct)
+    listener = _client.SocketListener("fictional-app")
     try:
         listener.start(lambda _: None)
         assert listener._client.is_connected()

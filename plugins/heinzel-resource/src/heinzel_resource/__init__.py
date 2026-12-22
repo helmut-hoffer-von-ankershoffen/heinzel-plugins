@@ -10,7 +10,7 @@ from shutil import disk_usage
 from socket import gethostname
 from threading import Lock
 from time import monotonic
-from typing import Any
+from typing import Any, NamedTuple
 
 import psutil
 from heinzel import Check, DetailLine, GraphicRow, GraphicWidget, Module, Status, StatusItem, StatusMeter, Tone
@@ -19,10 +19,15 @@ from rich.table import Table
 
 module = Module("resource", "Show this computer's CPU, memory, disk and load.")
 
-SAMPLE_SECONDS = 0.1
 CACHE_SECONDS = 1.0
-# Every view reports CPU as the mean of the readings of this many seconds, never one 100 ms snapshot.
+# CPU usage is what the processor counters gained between two readings. Every view reports the same figure: over the
+# last SMOOTHING_SECONDS when readings are that frequent, else since the previous reading.
 SMOOTHING_SECONDS = 5.0
+# Counters closer together than this say little; readings further apart than MAX_GAP_SECONDS say nothing about now.
+# macOS stops this clock during sleep, so the first figure after waking can include time from before it.
+MIN_GAP_SECONDS = 0.1
+MAX_GAP_SECONDS = 90.0
+NO_CPU_YET = "CPU usage has no value yet; ask again in a moment."
 PERCENT_WARNING = 75
 PERCENT_BAD = 90
 PERCENT_MAX = 100
@@ -49,25 +54,53 @@ class Resources(BaseModel):
     problems: list[str] = Field(description="Why any measurement could not be read.")
 
 
+class CpuReading(NamedTuple):
+    """The processor counters at one moment, in seconds since the computer started."""
+
+    at: float
+    counters: dict[str, float]
+
+
+def _cpu_reading() -> CpuReading | None:
+    """Read the counters now; returns at once, with None when they cannot be read."""
+    try:
+        return CpuReading(monotonic(), dict(psutil.cpu_times()._asdict()))
+    except (OSError, psutil.Error, NotImplementedError):
+        return None
+
+
+def _busy_percent(old: CpuReading, new: CpuReading) -> float | None:
+    """Share of processor time spent working between two readings, counted as `psutil.cpu_percent` counts it."""
+    gained = {name: max(0.0, value - old.counters.get(name, value)) for name, value in new.counters.items()}
+    # Linux counts guest time in user and nice time too.
+    total = sum(gained.values()) - gained.get("guest", 0.0) - gained.get("guest_nice", 0.0)
+    if not isfinite(total) or total <= 0:
+        return None
+    idle = gained.get("idle", 0.0) + gained.get("iowait", 0.0)
+    return min(100.0, max(0.0, (total - idle) / total * 100))
+
+
+_AT_LOAD = _cpu_reading()
+"""Read when hz loads this plugin, so a single `hz resource` already has two readings."""
+
+
 class ResourceService:
-    """One cached sampler, serialized across callers without a permanent worker."""
+    """One cached sampler, serialized across callers; it never waits and needs no worker."""
 
     def __init__(self) -> None:
         """No sampling until an operation asks for it."""
         self._lock = Lock()
         self._sample: Resources | None = None
         self._expires = 0.0
-        self._cpu_readings: deque[tuple[float, float]] = deque()
+        self._readings: deque[CpuReading] = deque([_AT_LOAD] if _AT_LOAD is not None else [])
 
     def sample(self) -> Resources:
-        """Collect at most once a second; CPU measurement waits for a 100 ms interval."""
+        """Collect at most once a second, without waiting; CPU usage is measured since an earlier reading."""
         with self._lock:
             if self._sample is not None and monotonic() < self._expires:
                 return self._sample
             problems: list[str] = []
-            # A positive interval takes its own before/after readings, even on a new request thread.
-            cpu = _read(lambda: psutil.cpu_percent(interval=SAMPLE_SECONDS), "CPU usage", problems, maximum=100)
-            cpu = self._smoothed(cpu)
+            cpu = self._cpu(problems)
             memory, memory_used, memory_total = _memory(problems)
             disk_free, disk_total = _disk(problems)
             load = _read(lambda: psutil.getloadavg()[0], "Load average", problems)
@@ -88,15 +121,27 @@ class ResourceService:
             self._expires = monotonic() + CACHE_SECONDS
             return self._sample
 
-    def _smoothed(self, cpu: float | None) -> float | None:
-        """Mean of the valid readings in the last SMOOTHING_SECONDS; the one CPU figure of every view."""
-        now = monotonic()
-        while self._cpu_readings and now - self._cpu_readings[0][0] > SMOOTHING_SECONDS:
-            self._cpu_readings.popleft()
-        if cpu is None:
+    def _cpu(self, problems: list[str]) -> float | None:
+        """The one CPU figure of every view; None, never 0, while there is no earlier reading to compare with."""
+        now = _cpu_reading()
+        if now is None:
+            problems.append("CPU usage is unavailable.")
             return None
-        self._cpu_readings.append((now, cpu))
-        return sum(value for _, value in self._cpu_readings) / len(self._cpu_readings)
+        # Keep the newest reading that is at least SMOOTHING_SECONDS old, and everything after it.
+        while len(self._readings) > 1 and now.at - self._readings[1].at >= SMOOTHING_SECONDS:
+            self._readings.popleft()
+        if self._readings and now.at - self._readings[0].at > MAX_GAP_SECONDS:
+            self._readings.popleft()
+        since = self._readings[0] if self._readings else None
+        self._readings.append(now)
+        if since is None or now.at - since.at < MIN_GAP_SECONDS:
+            problems.append(NO_CPU_YET)
+            return None
+        percent = _busy_percent(since, now)
+        if percent is None:
+            problems.append("CPU usage is unavailable.")
+            return None
+        return round(percent, 1)
 
 
 def _read(
@@ -166,7 +211,7 @@ def render(sample: Resources) -> Table:
     """The same measurements and detected capacity in a small table."""
     table = Table("Resource", "Usage")
     table.add_row("Hostname", sample.hostname)
-    table.add_row("CPU", f"{sample.cpu_percent:g}%" if sample.cpu_percent is not None else "Unavailable")
+    table.add_row("CPU", f"{sample.cpu_percent:g}%" if sample.cpu_percent is not None else _cpu_text(sample))
     table.add_row("Memory", f"{sample.memory_percent:g}%" if sample.memory_percent is not None else "Unavailable")
     table.add_row("Memory used", _of(sample.memory_used_bytes, sample.memory_total_bytes, 1024))
     table.add_row("Disk free", _of(sample.disk_free_bytes, sample.disk_total_bytes, 1000))
@@ -192,6 +237,15 @@ def _tone(value: float | None, warn: float = PERCENT_WARNING, bad: float = PERCE
 
 def _percent(value: float | None) -> str:
     return "Unavailable" if value is None else f"{value:.0f}%"
+
+
+def _faults(sample: Resources) -> list[str]:
+    """What could not be read; a CPU figure that only needs a second reading is no fault."""
+    return [problem for problem in sample.problems if problem != NO_CPU_YET]
+
+
+def _cpu_text(sample: Resources) -> str:
+    return "no value yet" if NO_CPU_YET in sample.problems else _percent(sample.cpu_percent)
 
 
 def _disk_percent(sample: Resources) -> float | None:
@@ -223,9 +277,9 @@ def _tones(sample: Resources) -> tuple[Tone, Tone, Tone, Tone]:
 
 
 def _worst(sample: Resources) -> Tone:
-    """The worst of the four; a missing measurement is at least a warning."""
+    """The worst of the four; a measurement that could not be read is at least a warning."""
     tones = _tones(sample)
-    return "bad" if "bad" in tones else "warn" if "warn" in tones or sample.problems else "ok"
+    return "bad" if "bad" in tones else "warn" if "warn" in tones or _faults(sample) else "ok"
 
 
 def _load(sample: Resources) -> str:
@@ -251,11 +305,11 @@ def machine(sample: Resources) -> StatusItem:
         ],
         detail=[
             DetailLine(text=f"Host: {sample.hostname}"[:80]),
-            DetailLine(text=f"CPU: {_percent(sample.cpu_percent)}"),
+            DetailLine(text=f"CPU: {_cpu_text(sample)}"),
             DetailLine(text=f"Memory: {_percent(sample.memory_percent)}"),
             DetailLine(text=f"Disk free: {_of(sample.disk_free_bytes, sample.disk_total_bytes, 1000)}"),
             DetailLine(text=f"Load (1 min): {_load(sample)}; {sample.logical_cores or '?'} logical cores"),
-            *[DetailLine(text=problem[:80], tone="warn") for problem in sample.problems],
+            *[DetailLine(text=problem[:80], tone="warn") for problem in _faults(sample)],
         ],
     )
 
@@ -282,7 +336,7 @@ def overview(sample: Resources) -> GraphicWidget:
     cores = sample.logical_cores
     return GraphicWidget(
         label="Computer resources",
-        value=f"CPU {_percent(sample.cpu_percent)}",
+        value=f"CPU {_cpu_text(sample)}",
         caption=sample.hostname[:80] or None,
         detail=" ".join(sample.problems)[:160] or None,
         rows=[
@@ -305,7 +359,7 @@ def sampling(service: ResourceService) -> list[Check]:
     return [
         Check(
             name="machine resources",
-            status=Status.DEGRADED if sample.problems else Status.UP,
+            status=Status.DEGRADED if _faults(sample) else Status.UP,
             detail=f"{sample.hostname}: " + ("; ".join(sample.problems) or "CPU, memory, disk and load available"),
         )
     ]

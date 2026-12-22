@@ -8,6 +8,8 @@ Included in the standard app.
 hz resource                # CPU, memory, disk and load now; --json for agents
 ```
 
+A single `hz resource` measures CPU while hz itself starts, so its own work is in the figure.
+
 <!-- screenshots:start -->
 ## Screenshots
 

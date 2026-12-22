@@ -74,11 +74,16 @@ with patch.object(Config, "load", return_value=config):
     httpd = HTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
-    api_type = sys.modules["heinzel_slack._slack"].WebApi
+    late = ("heinzel_slack._client", "heinzel_slack._sdk", "heinzel_slack._vendor")
+    assert not [name for name in sys.modules if name.startswith(late)], "the bundled SDK was loaded at start"
 
     class LoopbackTransport:
         def api(self):
-            return api_type("synthetic-fixture-bot", 2, base_url=f"http://127.0.0.1:{httpd.server_port}/")
+            # What the plugin's own Transport does, with a loopback address.
+            sys.modules["heinzel_slack._late"].ensure_client()
+            return sys.modules["heinzel_slack._client"].WebApi(
+                "synthetic-fixture-bot", 2, base_url=f"http://127.0.0.1:{httpd.server_port}/"
+            )
 
         def has_tokens(self):
             return True, True
@@ -96,6 +101,37 @@ with patch.object(Config, "load", return_value=config):
         assert sum(len(data) for _, data in capture.finder.snapshot.files) < 2_000_000
         channel = slack.SlackChannel(service)
         assert channel.available()
+
+        def late_notice():
+            return ChannelNotice(key="late", helper="Lotte", title="Ready", body="Synthetic fixture only.", route="")
+
+        # An update in place before the first use: Core's source-bound loader refuses the late import, so nothing is
+        # sent or marked as sent, and the same notice is delivered once the captured files are back.
+        client_file = Path(slack.__file__).parent / "_client.py"
+        captured_bytes = client_file.read_bytes()
+        client_file.write_bytes(captured_bytes + b"\nraise SystemError('a newer file must never run')\n")
+        # The health check says so before any send, from Core's comparison and without loading the client.
+        stale = [check for check in service.checks() if check.status.value == "degraded"]
+        assert [check.fix for check in stale] == ["Restart Heinzel"], stale
+        assert not [name for name in sys.modules if name.startswith(late)]
+        refused = channel.deliver(late_notice())
+        assert refused.status == "refused" and "Restart Heinzel" in (refused.detail or ""), refused
+        assert service.store.delivery("late") is None
+        assert seen["posts"] == [] and seen["headers"] == []
+        assert not [name for name in sys.modules if name.startswith(late)]
+        client_file.write_bytes(captured_bytes)
+        first_uses = [threading.Thread(target=sys.modules["heinzel_slack._late"].ensure_client) for _ in range(8)]
+        for first_use in first_uses:
+            first_use.start()
+        for first_use in first_uses:
+            first_use.join()
+        assert channel.deliver(late_notice()).status == "delivered"
+        assert all(check.status.value == "up" for check in service.checks())
+        assert len(seen["posts"]) == 1
+        loaded = [module for name, module in sys.modules.items() if name.startswith(late)]
+        assert len(loaded) > 30
+        assert all(type(module.__spec__.loader).__name__ == "SourceOnlyFinder" for module in loaded)
+        seen["posts"].clear()
         assert channel.owner_actor() == "slack:T0TEAM001:U0OWNER01"
         target = channel.delivery_target()
         assert target is not None
@@ -175,6 +211,7 @@ with patch.object(Config, "load", return_value=config):
                     "nonowner_click_refused": True,
                     "repeat_click_refused": True,
                     "vendor_source_tamper_refused": True,
+                    "late_client_verified": True,
                 }
             )
         )

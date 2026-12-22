@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.11
+
+The Today card and the footer answer at once: CPU usage comes from the time between two readings, without a 0.1 s wait.
+The figure covers the last 5 seconds or a little more, or the time since the previous reading when readings are rarer.
+Until there is a second reading, CPU says "no value yet", never 0.
+
 ## 0.1.10
 
 The Today card, the footer and the Doctor show the same CPU figure: the average of the last 5 seconds, not one 100 ms snapshot.

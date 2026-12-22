@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 from heinzel_slack import _blocks
 from heinzel_slack._decide import Decided, Denied, decide
 from heinzel_slack._digest import check_draft, draft_digest
+from heinzel_slack._late import ClientUnavailable, client_problem, ensure_client
 from heinzel_slack._models import DECIDED, DraftStanding, State
 from heinzel_slack._settings import SlackSettings
 from heinzel_slack._slack import Listener, SlackApi, SlackRefused, Transport
@@ -266,6 +267,10 @@ class SlackService:
         posted message is withdrawn in Slack, best effort, on a background thread, replacing even a settled one
         that still shows the draft: forgetting never waits on the network and never fails because of it. At exit the
         process waits for those threads, at most `WITHDRAW_GRACE` seconds in total.
+
+        Raises:
+            ClientUnavailable: If a message must be withdrawn but the Slack client cannot be loaded; nothing is deleted
+                then, and Core retries.
         """
         keys = {key for key in (request_id, slot(request_id) if request_id else "", reference) if key}
         if not keys or (self._store is None and not (self._directory / "approvals.sqlite3").exists()):
@@ -274,15 +279,17 @@ class SlackService:
             # Decided before the delete, so a retry after a busy checkpoint has already withdrawn. Every posted
             # message goes, whatever its state: settle has just re-rendered it with the full draft.
             self.withdrawing = [thread for thread in self.withdrawing if thread.is_alive()]
-            for row in self.store.matching(keys):
-                if row.message_ts:
-                    where = (row.team, row.owner, row.channel, row.message_ts)
-                    thread = threading.Thread(target=self._withdraw, args=where, name="slack-withdraw", daemon=True)
-                    self.withdrawing.append(thread)
-                    thread.start()
-                    if not self._draining:
-                        self._draining = True
-                        atexit.register(self.drain)
+            posted = [row for row in self.store.matching(keys) if row.message_ts]
+            if posted:
+                ensure_client()  # refuse before the delete: once the row is gone, nothing can withdraw the message
+            for row in posted:
+                where = (row.team, row.owner, row.channel, row.message_ts)
+                thread = threading.Thread(target=self._withdraw, args=where, name="slack-withdraw", daemon=True)
+                self.withdrawing.append(thread)
+                thread.start()
+                if not self._draining:
+                    self._draining = True
+                    atexit.register(self.drain)
         self.store.forget(keys)
 
     def drain(self, timeout: float | None = None) -> None:
@@ -427,6 +434,8 @@ class SlackService:
         try:
             api = self._transport.api()
         except HeinzelError:
+            for row in expired:  # expired here either way; the audit trail says its message still looks open
+                self.store.deny(row.id, "message_not_updated", self.clock())
             return
         for row in expired:
             try:
@@ -444,13 +453,27 @@ class SlackService:
         api.update(row.channel, row.message_ts, text, blocks)
 
     def checks(self) -> list[Check]:
-        """Report prerequisites for an active bot; reviewed-link credentials are independent."""
+        """Report prerequisites for an active bot, and whether its client can still be loaded; no SDK import."""
         if not self.bot_active():
             return self._inactive_check()
         bot, app = self._transport.has_tokens()
         owner = self._settings.owner
         team = self._settings.team
+        problem = client_problem()
+        refused = (
+            [
+                Check(
+                    name="slack client",
+                    status=Status.DEGRADED,
+                    detail=f"Slack notices, approvals, questions, messages and sign-in are refused. {problem}",
+                    fix="Restart Heinzel",
+                )
+            ]
+            if problem
+            else []
+        )
         return [
+            *refused,
             Check(
                 name="owner",
                 status=Status.UP if owner else Status.DEGRADED,
@@ -503,6 +526,8 @@ class SlackService:
                     )
                 ]
             name = api.display_name(self._settings.owner)
+        except ClientUnavailable as error:
+            return [Check(name="auth.test", status=Status.DOWN, detail=str(error), fix="Restart Heinzel")]
         except HeinzelError as error:
             return [Check(name="auth.test", status=Status.DOWN, detail=str(error), fix="hz slack manifest")]
         shown = f"{clean_text(name)} ({self._settings.owner})" if name else self._settings.owner or "nobody yet"

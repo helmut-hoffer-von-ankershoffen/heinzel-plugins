@@ -1,24 +1,16 @@
-# pyright: reportUnknownMemberType=false, reportUnknownVariableType=false, reportUnknownArgumentType=false
-# pyright: reportOptionalMemberAccess=false
 """Any Slack Web API method behind one small seam, with Slack's rate limits and pagination handled in one place.
 
-`WebCall` is the seam: one method name and its arguments in, Slack's JSON reply out. `SdkWeb` implements it with the
-official SDK and a pinned bot token, reads form-encoded and writes as JSON; tests replace it with a fake. `Web` adds the
-policy every caller shares: a 429 waits for Slack's `Retry-After` (bounded), cursors are followed, and errors carry
-Slack's error code and nothing else, never a token or a reply body.
+`WebCall` is the seam: one method name and its arguments in, Slack's JSON reply out. `_client.SdkWeb` implements it
+with the official SDK and a pinned bot token, reads form-encoded and writes as JSON; tests replace it with a fake.
+`Web` adds the policy every caller shares: a 429 waits for Slack's `Retry-After` (bounded), cursors are followed, and
+errors carry Slack's error code and nothing else, never a token or a reply body.
 """
 
-import math
 import time
 from collections.abc import Callable, Iterator
 from typing import Any, Protocol, cast
 
 from heinzel import HeinzelError
-
-from heinzel_slack._sdk import sdk_proxy, sdk_web_client
-from heinzel_slack._slack import SlackUnknown, refusal
-from heinzel_slack._vendor.slack_sdk import WebClient
-from heinzel_slack._vendor.slack_sdk.errors import SlackApiError
 
 MAX_RETRY_AFTER = 30.0
 """Longest single wait Slack's `Retry-After` may ask for before the call gives up instead."""
@@ -68,60 +60,6 @@ class WebCall(Protocol):
             HeinzelError: If a read failed.
         """
         ...
-
-
-def _retry_after(error: SlackApiError) -> float | None:
-    response = error.response
-    if response is None or response.status_code != 429:  # noqa: PLR2004 - HTTP 429 Too Many Requests
-        return None
-    raw = (response.headers or {}).get("Retry-After") or (response.headers or {}).get("retry-after")
-    try:
-        return max(0.0, float(raw)) if raw is not None else 1.0
-    except (TypeError, ValueError):
-        return 1.0
-
-
-class SdkWeb:
-    """`WebCall` over the official SDK with one pinned bot token: reads form-encoded, writes with a JSON body.
-
-    The SDK sends every method as POST, as Slack accepts; the token travels in the Authorization header only.
-    """
-
-    def __init__(self, token: str, timeout: float, base_url: str = "https://slack.com/api/") -> None:
-        """Create the client; nothing is sent. `base_url` exists so tests can point at a local server."""
-        self._token = token.strip()
-        self._client: WebClient = sdk_web_client(
-            token=self._token, timeout=max(1, math.ceil(timeout)), base_url=base_url, proxy=sdk_proxy()
-        )
-
-    def __repr__(self) -> str:
-        """Never show the token."""
-        return "SdkWeb()"
-
-    def call(self, method: str, params: dict[str, Any], *, write: bool) -> dict[str, Any]:  # noqa: D102
-        # The SDK moves a `token` argument into the Authorization header, never into the URL or the body.
-        try:
-            if write:
-                reply = self._client.api_call(method, json={**params, "token": self._token})
-            else:
-                reply = self._client.api_call(method, params={**params, "token": self._token})
-        except SlackApiError as error:
-            wait = _retry_after(error)
-            if wait is not None:
-                raise RateLimited(wait) from None
-            if write:
-                raise refusal(method, error) from None
-            code = str(error.response.get("error", "unknown")) if error.response is not None else "unknown"
-            raise HeinzelError(f"Slack refused {method} ({code})") from None
-        except Exception as error:  # noqa: BLE001 - never expose SDK or token-bearing transport errors
-            if write:
-                msg = f"Slack did not answer {method} ({type(error).__name__}); it may or may not have happened"
-                raise SlackUnknown(msg) from None
-            raise HeinzelError(f"Slack did not answer {method} ({type(error).__name__})") from None
-        data = reply.data
-        if not isinstance(data, dict):
-            raise HeinzelError(f"Slack returned an invalid reply to {method}")
-        return data
 
 
 class Web:

@@ -9,8 +9,9 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from heinzel import HeinzelError
 
+from heinzel_slack._client import SdkWeb
 from heinzel_slack._slack import SlackRefused, SlackUnknown
-from heinzel_slack._web import RateLimited, SdkWeb, Web
+from heinzel_slack._web import RateLimited, Web
 
 pytestmark = pytest.mark.integration
 TOKEN = "xoxb-fictional-sentinel"  # noqa: S105 - a fictional sentinel that must never appear
