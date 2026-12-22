@@ -39,6 +39,8 @@ FIGURES = {
 """The figures of one hz version on one host, as sm names them."""
 UNITS = {"%": "%", "ms": "ms", "MB": "MB", "days": "d", "per working hour": "per hour", "failures": "failures"}
 """Units that follow the number; a count (`open`, `tests`) stands alone, its name says what it counts."""
+UNREAD = "could not be read"
+"""sm's note on a channel when GitHub did not list the releases."""
 OUTLIER = 3
 """A day this many times above every other one is cut at the top edge of its chart, so the others stay readable."""
 DEFINITIONS = {
@@ -191,12 +193,14 @@ def _measure(row: dict[str, Any]) -> Measure:
 
 def _channel(row: dict[str, Any]) -> ChannelNow:
     age = _number(row.get("age_hours"))
-    version = str(row.get("version") or "")
+    version, note = str(row.get("version") or ""), str(row.get("note") or "")
+    if not version and note == UNREAD:
+        version = "unknown"  # never "none yet": sm could not look
     return ChannelNow(
         name=str(row.get("name") or ""),
         version=version,
         age="" if age is None or not version else words(age * HOUR),
-        note=str(row.get("note") or ""),
+        note=note,
         href=_link(row.get("url")),
     )
 

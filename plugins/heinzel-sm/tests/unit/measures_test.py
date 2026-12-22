@@ -111,6 +111,14 @@ def test_a_stale_or_incomplete_reading_says_so():
     assert partial.builds_text == "unknown"
 
 
+def test_a_channel_that_could_not_be_read_is_unknown_not_empty():
+    value = measures(
+        {**DATA, "channels": [{"name": "Dev", "note": "could not be read"}, {"name": "Beta", "note": "no"}]}
+    )
+    assert [(c.name, c.version) for c in value.channels] == [("Dev", "unknown"), ("Beta", "")]
+    assert [row.value for row in releases_widget(Releases(measures=value)).rows[:2]] == ["unknown", "none yet"]
+
+
 def test_broken_rows_are_dropped_without_an_error():
     value = measures({"results": [None, {"key": "x", "days": [{"date": "?"}, 3], "trend": "sideways"}], "marks": [{}]})
     assert [(m.text, m.trend, m.days) for m in value.results] == [("no data", "unknown", [])]
