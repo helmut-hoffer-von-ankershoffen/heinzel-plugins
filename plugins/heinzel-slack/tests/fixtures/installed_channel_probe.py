@@ -110,13 +110,23 @@ with patch.object(Config, "load", return_value=config):
         client_file = Path(slack.__file__).parent / "_client.py"
         captured_bytes = client_file.read_bytes()
         client_file.write_bytes(captured_bytes + b"\nraise SystemError('a newer file must never run')\n")
+        # The health check says so before any send, from Core's comparison and without loading the client.
+        stale = [check for check in service.checks() if check.status.value == "degraded"]
+        assert [check.fix for check in stale] == ["Restart Heinzel"], stale
+        assert not [name for name in sys.modules if name.startswith(late)]
         refused = channel.deliver(late_notice())
         assert refused.status == "refused" and "Restart Heinzel" in (refused.detail or ""), refused
         assert service.store.delivery("late") is None
         assert seen["posts"] == [] and seen["headers"] == []
         assert not [name for name in sys.modules if name.startswith(late)]
         client_file.write_bytes(captured_bytes)
+        first_uses = [threading.Thread(target=sys.modules["heinzel_slack._late"].ensure_client) for _ in range(8)]
+        for first_use in first_uses:
+            first_use.start()
+        for first_use in first_uses:
+            first_use.join()
         assert channel.deliver(late_notice()).status == "delivered"
+        assert all(check.status.value == "up" for check in service.checks())
         assert len(seen["posts"]) == 1
         loaded = [module for name, module in sys.modules.items() if name.startswith(late)]
         assert len(loaded) > 30

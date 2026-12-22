@@ -4,7 +4,8 @@
 
 Heinzel starts faster: the bundled Slack SDK loads when Slack is first used, not at every start.
 If Heinzel was updated while it runs and Slack was not used before, the first Slack action asks you to restart Heinzel.
-Nothing is sent, marked as sent or deleted then, and the action works after the restart.
+Nothing is sent, marked as sent or deleted then, and the action works after the restart. The Doctor shows this state
+before the first action.
 
 ## 0.4.1
 

@@ -4,12 +4,16 @@ Heinzel can be updated in place while it runs, so a late import may find other f
 started with. Where Core loads the plugin from its captured source (ADR 0106), Core's own loader compiles the captured
 bytes and refuses once the files on disk differ; these are ordinary import statements, so they stay under it. Under
 Python's ordinary loader nobody checks that, so `ensure_client` does: it refuses when a source file of this plugin
-changed since the plugin was loaded. A failed load leaves nothing half-loaded behind, so the next try starts afresh.
+changed since the plugin was loaded. (There, a file replaced during the import may run its top-level code once before
+the second look refuses it.) A failed load leaves nothing half-loaded behind, so the next try starts afresh.
 
-Call it before recording that anything was sent, stored or removed.
+Call it before recording that anything was sent, stored or removed. `client_problem` tells the health check, without
+loading anything, that the next first use would be refused.
 """
 
 import importlib.machinery
+import importlib.util
+import logging
 import sys
 import threading
 from pathlib import Path
@@ -19,9 +23,13 @@ from heinzel import HeinzelError
 
 _PACKAGE = "heinzel_slack"
 _RESTART = "Heinzel was updated while it runs; Slack was not contacted. Restart Heinzel, then try again"
+_LOG = logging.getLogger(__name__)
 _ROOT = Path(__file__).parent
 _LOCK = threading.Lock()
 _READY = threading.Event()
+_WARNED = threading.Event()
+_failure: list[str] = []
+"""Why the last load failed; empty again once a load succeeds."""
 _Files = tuple[tuple[str, int, int, int], ...]
 
 
@@ -60,6 +68,29 @@ def _refuse_changed() -> None:
         raise ClientUnavailable(_RESTART)
 
 
+def client_problem() -> str | None:
+    """Why the next Slack action would be refused, or None; loads nothing, and warns in the log once per process."""
+    if _READY.is_set():
+        return None  # what is loaded stays loaded: later changes on disk do not matter
+    try:
+        _refuse_changed()
+        importlib.util.find_spec(f"{_PACKAGE}._client")  # Core's source-bound finder compares the files here
+    except Exception:  # noqa: BLE001 - whatever stops the lookup would stop the import too
+        problem: str | None = _RESTART
+    else:
+        problem = _failure[-1] if _failure else None
+    if problem is not None and not _READY.is_set():
+        _warn(problem)
+        return problem
+    return None
+
+
+def _warn(problem: str) -> None:
+    if not _WARNED.is_set():
+        _WARNED.set()
+        _LOG.warning("Slack actions are refused: %s", problem)
+
+
 def _own_modules() -> dict[str, ModuleType]:
     return {name: module for name, module in sys.modules.copy().items() if name.startswith(f"{_PACKAGE}.")}
 
@@ -88,10 +119,15 @@ def ensure_client() -> None:
             for name in _own_modules().keys() - before.keys():
                 sys.modules.pop(name, None)
             if isinstance(error, HeinzelError):  # changed files, found here or by Core's source-bound loader
+                _failure[:] = [_RESTART]
+                _warn(_RESTART)
                 raise ClientUnavailable(_RESTART) from None
             msg = (
                 f"The Slack client could not be loaded ({type(error).__name__}); Slack was not contacted. "
                 "Try again, and restart Heinzel if it keeps failing"
             )
+            _failure[:] = [msg]
+            _warn(msg)
             raise ClientUnavailable(msg) from None
+        _failure.clear()
         _READY.set()

@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field
 from heinzel_slack import _blocks
 from heinzel_slack._decide import Decided, Denied, decide
 from heinzel_slack._digest import check_draft, draft_digest
-from heinzel_slack._late import ensure_client
+from heinzel_slack._late import ClientUnavailable, client_problem, ensure_client
 from heinzel_slack._models import DECIDED, DraftStanding, State
 from heinzel_slack._settings import SlackSettings
 from heinzel_slack._slack import Listener, SlackApi, SlackRefused, Transport
@@ -453,13 +453,27 @@ class SlackService:
         api.update(row.channel, row.message_ts, text, blocks)
 
     def checks(self) -> list[Check]:
-        """Report prerequisites for an active bot; reviewed-link credentials are independent."""
+        """Report prerequisites for an active bot, and whether its client can still be loaded; no SDK import."""
         if not self.bot_active():
             return self._inactive_check()
         bot, app = self._transport.has_tokens()
         owner = self._settings.owner
         team = self._settings.team
+        problem = client_problem()
+        refused = (
+            [
+                Check(
+                    name="slack client",
+                    status=Status.DEGRADED,
+                    detail=f"Slack notices, approvals, questions, messages and sign-in are refused. {problem}",
+                    fix="Restart Heinzel",
+                )
+            ]
+            if problem
+            else []
+        )
         return [
+            *refused,
             Check(
                 name="owner",
                 status=Status.UP if owner else Status.DEGRADED,
@@ -512,6 +526,8 @@ class SlackService:
                     )
                 ]
             name = api.display_name(self._settings.owner)
+        except ClientUnavailable as error:
+            return [Check(name="auth.test", status=Status.DOWN, detail=str(error), fix="Restart Heinzel")]
         except HeinzelError as error:
             return [Check(name="auth.test", status=Status.DOWN, detail=str(error), fix="hz slack manifest")]
         shown = f"{clean_text(name)} ({self._settings.owner})" if name else self._settings.owner or "nobody yet"
