@@ -143,10 +143,12 @@ def run_gallery_ui(home: Path) -> None:
                 not kernel.errors and type(slack.__spec__.loader).__name__ == "SourceOnlyFinder",
                 "Slack gallery requires installed source capture",
             )
-            api_type = sys.modules["heinzel_slack._slack"].WebApi
 
             class LoopbackTransport:
                 def api(self) -> Any:
+                    # What the plugin's own Transport does, with the stand-in's address.
+                    sys.modules["heinzel_slack._late"].ensure_client()
+                    api_type = sys.modules["heinzel_slack._client"].WebApi
                     return api_type(token, 2, base_url=f"http://127.0.0.1:{server.server_port}/")
 
                 def has_tokens(self) -> tuple[bool, bool]:
