@@ -11,10 +11,11 @@
   </picture>
 </p>
 
-**Less busywork. More good work.** Ten plugins for [Heinzelmännchen](https://github.com/helmut-hoffer-von-ankershoffen/heinzel),
+**Less busywork. More good work.** Plugins for [Heinzelmännchen](https://github.com/helmut-hoffer-von-ankershoffen/heinzel),
 the open-source crew of AI helpers that drafts your team's busywork and asks before anything leaves your machine: a world
-clock, resource meters, weather, a theme with soundscapes, and adapters for GitHub, Jira and Confluence, Google Workspace
-and Zoom. Each one is its own project in [`plugins/`](plugins/).
+clock, resource meters, weather, a theme with soundscapes, adapters for GitHub, Jira and Confluence, Google Workspace,
+Zoom and Slack, and two plugins for the people who build Heinzel itself. Each one is its own project in
+[`plugins/`](plugins/).
 
 ```sh
 uvx heinzel@latest
@@ -110,6 +111,9 @@ Each one is its own project in [`plugins/`](plugins/) with its own code, tests, 
 - **[Google Workspace](https://heinzel.team/catalog/heinzel-google-49accfe7d6/) · [source](plugins/heinzel-google)** — Docs, Sheets, Drive, Calendar and Gmail, through the Google Workspace CLI. *Optional; needs `gws`.* Add it with `hz system plugin add google --confirm`.
 - **[Zoom](https://heinzel.team/catalog/heinzel-zoom-af3d213754/) · [source](plugins/heinzel-zoom)** — Meetings and decisions, read from Zoom's meeting-summary emails through your mail adapter. *Optional; needs a mail adapter.* Add it with `hz system plugin add zoom --confirm`.
 - **[Example](https://heinzel.team/catalog/heinzel-example-3a92941575/) · [source](plugins/heinzel-example)** — How a plugin is built: one module with an operation, settings and a health check. *Optional; for plugin authors.* Add it with `hz system plugin add example --confirm`.
+- **[Slack](https://heinzel.team/catalog/heinzel-slack-fedf2def7c/) · [source](plugins/heinzel-slack)** — Slack as an extra place for notices, and for sharing a draft and getting a yes or no back. *Optional; for teams that use Slack. Still in development: acceptance against the released SDK is pending.* Add it with `hz system plugin add slack --confirm`.
+- **[Issues](plugins/heinzel-issues)** — Report a problem or request something and see where it stands, in the app. *Optional; for the maintainers of Heinzel itself. It needs a Beads tracker you can write to.* Add it with `hz system plugin add issues --confirm`.
+- **[Sm](plugins/heinzel-sm)** — Watch Heinzel's releases, merge queue and CI runners on Today and in the Mac's menu bar. *Optional; for developers who ship Heinzel with steuermaschine.* Add it with `hz system plugin add sm --confirm`.
 
 The adapters for your tools run as you, through each vendor's own command-line login. `hz system doctor` lists
 what is missing and the command that fixes it.
