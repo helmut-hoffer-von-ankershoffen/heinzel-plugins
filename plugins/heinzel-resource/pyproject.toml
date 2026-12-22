@@ -1,6 +1,6 @@
 [project]
 name = "heinzel-resource"
-version = "0.1.10"
+version = "0.1.11"
 description = "See machine CPU, memory, disk and load on Today and in the Heinzel footer."
 license = "MIT"
 license-files = ["LICENSE"]
