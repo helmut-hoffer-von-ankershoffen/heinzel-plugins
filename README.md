@@ -307,7 +307,7 @@ approval or instructions. Every image, transcript and existing privacy check sti
 Read-only checks preserve ten exact pre-upgrade public galleries through closed whole-manifest pins, including their
 original receipts. This narrowly replaces the initial blanket rejection of older bundles; it grants no new review or
 publication permission and does not claim their source-story file was bundle-reviewed. Changed or unrecognized
-historical evidence needs fresh source analysis, capture and review. See the [compatibility boundary](docs/SCREENSHOT_AUTHORING.md#exact-historical-galleries-read-only).
+historical evidence needs fresh source analysis, capture and review. See [keeping the gallery current](docs/SCREENSHOT_AUTHORING.md#keep-the-gallery-current).
 
 Toolkit 0.3.4 runs its isolated capture children with Python `-I -B`, including the backend, fixture and installed
 CLI entry points, and terminal wrapper. Imports cannot add bytecode files to the verified source inventory.
