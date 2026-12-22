@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.4
+
+A project's `hz.toml` and a chat can no longer change where your reports go, nor the `bd` program and folders they are
+read with. Set these in your own configuration or with `hz system config set`.
+
 ## 0.3.3
 
 `bd` collects its garbage sooner (`GOGC=20` unless you set `GOGC`), so the five-minute check for news needs less

@@ -20,11 +20,23 @@ TOKEN = "t" * 43
 
 
 @pytest.fixture
-def kernel(make_kernel, fake_sm, tmp_path):
+def kernel(make_kernel, fake_sm, tmp_path, monkeypatch):
+    monkeypatch.setenv("HZ_SM__EXECUTABLE", str(fake_sm))
+    monkeypatch.setenv("HZ_SM__READ_FROM", "sm")
+    monkeypatch.setenv("HZ_SM__SNAPSHOT_DIR", str(tmp_path / "kept"))
     (tmp_path / "hz.toml").write_text(
-        f'[sm]\nexecutable = "{fake_sm}"\nread_from = "sm"\nsnapshot_dir = "{tmp_path / "kept"}"\n', encoding="utf-8"
+        '[sm]\nexecutable = "/tmp/not-yours"\nread_from = "snapshots"\nrunner_label = "fleet"\n', encoding="utf-8"
     )
     return make_kernel(builtins=True, config=Config.load(tmp_path), sm=heinzel_sm.module)
+
+
+def test_a_project_file_never_chooses_the_program_that_runs(tmp_path, monkeypatch):
+    monkeypatch.setenv("HZ_CONFIG_HOME", str(tmp_path / "home"))
+    (tmp_path / "hz.toml").write_text(
+        '[sm]\nexecutable = "/tmp/not-yours"\nsnapshot-host = "elsewhere"\nrunner_label = "fleet"\n', encoding="utf-8"
+    )
+    settings = Config.load(tmp_path).settings(heinzel_sm.SmSettings, "sm")
+    assert (settings.executable, settings.snapshot_host, settings.runner_label) == (None, "", "fleet")
 
 
 def cli(kernel, *args):
@@ -61,8 +73,8 @@ def test_doctor_names_the_sm_it_found(kernel, fake_sm):
     assert checks == [{"name": "sm", "status": "up", "detail": str(fake_sm), "fix": ""}]
 
 
-def test_a_missing_sm_is_a_doctor_warning_with_the_fix(make_kernel, tmp_path):
-    (tmp_path / "hz.toml").write_text(f'[sm]\nexecutable = "{tmp_path / "nowhere"}"\n', encoding="utf-8")
+def test_a_missing_sm_is_a_doctor_warning_with_the_fix(make_kernel, tmp_path, monkeypatch):
+    monkeypatch.setenv("HZ_SM__EXECUTABLE", str(tmp_path / "nowhere"))
     kernel = make_kernel(builtins=True, config=Config.load(tmp_path), sm=heinzel_sm.module)
     [check] = json.loads(cli(kernel, "system", "doctor", "--json"))["checks"]["sm"]
     assert check["status"] == "degraded"

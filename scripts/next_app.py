@@ -17,7 +17,6 @@ from packaging.version import Version
 from heinzel_plugin_tools.publishing import api, fetch_bytes, find_release, tag_revision
 
 CORE_REPOSITORY = "helmut-hoffer-von-ankershoffen/heinzel"
-EDGE_POINTER = f"https://github.com/{CORE_REPOSITORY}/releases/download/edge-channel/edge.json"
 MAX_METADATA = 2 * 1024 * 1024
 EXPLICIT_METADATA_ATTEMPTS = 4
 EXPLICIT_METADATA_WAIT = 10
@@ -226,21 +225,6 @@ def select(repository, *, version="", core_wheel=""):
     return {"version": version, "core_wheel": expected}
 
 
-def select_edge(repository):
-    """The newest edge SDK from its channel pointer, unless its composition exists (ADR 0114 in the core)."""
-    pointer = json.loads(download(EDGE_POINTER, 4096))
-    version = pointer["version"]
-    parsed = Version(version)
-    expected = (
-        f"https://github.com/{CORE_REPOSITORY}/releases/download/edge-v{version}/heinzel-{version}-py3-none-any.whl"
-    )
-    if str(parsed) != version or not parsed.is_devrelease or pointer["wheel"] != expected:
-        raise ValueError("The edge pointer does not name an edge release")
-    if find_release(repository, f"app-v{version}"):
-        return None
-    return {"version": version, "core_wheel": expected}
-
-
 def select_held(repository):
     """A final core release held for acceptance without its app, to compose as a pre-release (ADR 0114 in the core).
 
@@ -284,23 +268,13 @@ def held_to_finalize(repository):
 
 
 def selected(repository, version, core_wheel):
-    """An explicit release, else a missing stable composition, a held one, or a missing edge one."""
-    if version and Version(version).is_devrelease:
-        return select_edge(repository)
+    """An explicit release, else a missing stable composition, or a held one."""
     if not version and (ready := held_to_finalize(repository)):
         return {"finalize": ready}
     chosen = select(repository, version=version, core_wheel=core_wheel)
     if chosen or version:
         return chosen
-    held = select_held(repository)
-    if held:
-        return held
-    try:
-        return select_edge(repository)
-    except HTTPError as error:
-        if error.code == HTTPStatus.NOT_FOUND:  # no edge channel yet
-            return None
-        raise
+    return select_held(repository)
 
 
 def recovery_selection(repository, version, core_wheel, environ):

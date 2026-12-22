@@ -97,6 +97,7 @@ class WeatherSettings(ModuleSettings):
         "and recordings, `python -m heinzel_weather.fake`).",
     )
 
+    allowed_in_project: ClassVar[frozenset[str]] = frozenset({"units"})
     ignored_in_project: ClassVar[frozenset[str]] = frozenset({"base_url"})
     """A project's hz.toml must not send your API key somewhere else."""
 
