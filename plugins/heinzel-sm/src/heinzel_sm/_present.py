@@ -32,6 +32,7 @@ from heinzel_sm._models import (
     Problem,
     Queue,
     QueueItem,
+    ReleaseMeasures,
     Releases,
     RepoActivity,
     Runner,
@@ -241,10 +242,49 @@ def _card_release(value: Releases) -> tuple[str | None, str]:
     return value.live, "Last verified"
 
 
+def _measures_widget(value: Releases, measures: ReleaseMeasures) -> GraphicWidget:
+    """Builds in the last hour, what each channel offers and the lead time; the release in flight in one line."""
+    rows = [
+        GraphicRow(
+            label=clip(channel.name, VALUE),
+            value=clip(channel.version or "none yet", VALUE),
+            detail=clip(channel.age, VALUE) or None,
+            hint=clip(channel.note, TEXT) or None,
+        )
+        for channel in measures.channels[:3]
+    ]
+    if (lead := measures.result("lead_time_dev")) is not None:
+        target = lead.target.removeprefix("at most ")
+        rows.append(
+            GraphicRow(
+                label="Lead time",
+                value=clip(lead.text, VALUE),
+                detail=clip(f"target {target}", VALUE) if target else None,
+                hint=clip(f"Merge to build, median, {lead.window}; {lead.trend_text}", TEXT),
+                tone=lead.tone,
+            )
+        )
+    now = [next(iter(value.blockers), "") or _release_line(value)]
+    if value.unproven:
+        now.append(f"running {_v(value.unproven)} without a health proof")
+    stamp = f", as of {measures.read_at.astimezone():%H:%M}" if measures.stale and measures.read_at else ""
+    return GraphicWidget(
+        label=RELEASES,
+        size="small",
+        value=clip(measures.builds_text, VALUE),
+        caption=clip(f"builds in the last hour{stamp}", TEXT),
+        detail=clip(" · ".join(now), DETAIL),
+        rows=rows,
+        tone="bad" if _release_tone(value) == "bad" else "neutral",
+    )
+
+
 def releases_widget(value: Releases) -> GraphicWidget | CardWidget:
     """The release in flight, or the latest published version, with the next step and the three versions."""
     if value.problem is not None:
         return problem_card(RELEASES, value.problem)
+    if value.measures is not None and value.measures.channels:
+        return _measures_widget(value, value.measures)
     same = value.published and value.published == value.accepted == value.live and not value.unproven
     primary, status = _card_release(value)
     current = next((c for c in value.candidates if c.version == primary and value.active), None)
@@ -527,7 +567,7 @@ def releases_page(value: Releases) -> Page:
     notes = _note_rows(value.notes)
     builds = _candidate_rows(value, notes)
     if builds:
-        sections.append(PageSection(title="Release candidates and TestFlight", rows=builds))
+        sections.append(PageSection(title="Builds and TestFlight", rows=builds))
     sections.append(PageSection(title="Versions", rows=_version_rows(value)))
     if value.newest and (value.stages or value.unread):
         sections.append(
@@ -553,10 +593,11 @@ def releases_page(value: Releases) -> Page:
         title="Releases",
         headline=_release_line(value),
         tone=_release_tone(value),
-        summary=rc_rate_line(value),
+        summary=None if value.measures else rc_rate_line(value),
         read_at=value.read_at,
-        commands=commands,
+        commands=[*commands, "sm status --releases"] if value.measures else commands,
         sections=sections,
+        measures=value.measures,
     )
 
 

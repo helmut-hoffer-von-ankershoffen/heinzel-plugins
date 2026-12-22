@@ -1,0 +1,247 @@
+"""The release measures: sm's numbers in words, gaps with their reason, one definition per page. Fictional answers."""
+
+import json
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from heinzel import GraphicWidget
+from sm_fakes import FIXTURES, FakeRun
+from view_harness import TREE_HELPERS, VIEW, run_view_script
+
+import heinzel_sm
+from heinzel_sm import SmService, render
+from heinzel_sm._facts import Reading
+from heinzel_sm._measures import COMMAND, build, shown
+from heinzel_sm._models import Page, Problem, Releases, SmSettings
+from heinzel_sm._present import releases_page, releases_widget
+from heinzel_sm._sm import Answer, SmClient, allowed
+
+pytestmark = pytest.mark.unit
+NOW = datetime(2026, 1, 15, 10, 5, tzinfo=UTC)
+DATA = json.loads((FIXTURES / "releases.json").read_text())
+
+
+def measures(data=DATA, problem=None, now=NOW):
+    return build(Reading("Release measures", COMMAND, Answer(data, problem, NOW), now, 75))
+
+
+def measure(value, key):
+    return next(m for m in (*value.results, *value.levers) if m.key == key)
+
+
+def changed(key, **values):
+    """The fixture with one result changed."""
+    data = json.loads(json.dumps(DATA))
+    next(m for m in data["results"] if m["key"] == key).update(values)
+    return data
+
+
+@pytest.mark.parametrize(
+    ("value", "unit", "text"),
+    [
+        (0.1, "min", "0.1 min"),
+        (7.4, "min", "7.4 min"),
+        (120.4, "min", "2 h"),
+        (5.8, "h", "5 h 48 min"),
+        (56.7, "%", "56.7 %"),
+        (0.86, "per working hour", "0.86 per hour"),
+        (1740.0, "ms", "1.74 s"),
+        (19.0, "P0 or P1", "19"),
+        (24.5, "days", "24.5 d"),
+        (0.0, "tests", "0"),
+    ],
+)
+def test_a_value_is_told_in_words(value, unit, text):
+    assert shown(value, unit) == text
+
+
+def test_a_result_names_its_target_and_whether_it_is_met():
+    value = measures()
+    lead, stable, bugs = (measure(value, key) for key in ("lead_time_dev", "lead_time_stable", "bugs_on_stable"))
+    assert (lead.text, lead.target, lead.status, lead.tone) == ("24 min", "at most 15 min", "missed", "warn")
+    assert (lead.slowest, lead.window, lead.trend_text) == ("slowest tenth 58 min", "24 h, n 18", "better")
+    assert (stable.target, stable.status, stable.tone, stable.next_step) == ("at most 2 d", "met", "ok", "")
+    assert bugs.target == "0"
+    assert measure(value, "builds_per_hour").target == "at least 4 per hour"
+    assert value.verdict.sentence == "1 of 5 targets met, 1 not measured yet."
+    assert all(m.definition for m in (*value.results, *value.levers))
+
+
+def test_a_gap_is_no_data_with_its_reason_and_never_a_zero():
+    value = measures()
+    fix = measure(value, "stable_fix_hours")
+    assert (fix.text, fix.known, fix.status) == ("no data", False, "not measured")
+    assert fix.note == "no release has fixed one in the last 14 days"
+    days = {d.day.day: d for d in measure(value, "lead_time_dev").days}
+    assert (days[9].value, days[9].text) == (None, "9 Jan: no data")
+    assert days[15].text == "15 Jan: 24 min (n 6)"
+    assert measure(value, "builds_per_hour").days[3].text == "9 Jan: 0 per hour"  # nothing was built: that is a zero
+
+
+def test_a_target_missed_while_a_case_is_open_is_missed_without_a_value():
+    fix = measure(measures(changed("stable_fix_hours", met=False, next_step="release the fix")), "stable_fix_hours")
+    assert (fix.text, fix.status, fix.next_step) == ("no data", "missed", "release the fix")
+
+
+def test_one_extreme_day_does_not_flatten_the_others():
+    lead = measure(measures(), "lead_time_dev")
+    assert lead.top == pytest.approx(96 * 1.25)
+    assert lead.top_text == "2 h"
+    assert measure(measures(), "first_try").top == 90  # the target is always inside the chart
+
+
+def test_a_case_says_its_own_unit_and_the_figures_that_got_worse():
+    value = measures()
+    assert measure(value, "runner_wait").cases[0].value == "36 %"
+    assert measure(value, "open_bugs").cases[0].value == "6.2 d"
+    hz = measure(value, "hz_performance")
+    assert (hz.status, hz.tone) == ("worse than the last release", "warn")
+    assert hz.cases[0].detail.startswith("worse than 1.4.2: command start · ")
+    many = [{"id": f"#{i}", "url": "javascript:alert(1)"} for i in range(40)]
+    lead = measure(measures(changed("lead_time_dev", cases=many)), "lead_time_dev")
+    assert (len(lead.cases), lead.more_cases, lead.cases[0].href) == (12, 28, None)
+
+
+def test_a_stale_or_incomplete_reading_says_so():
+    value = measures(now=NOW + timedelta(hours=3))
+    assert value.stale
+    assert value.verdict.details == ["This reading is stale, 3 h old."]
+    partial = measures({**DATA, "unknown": ["GitHub releases: HTTP 502"], "builds_last_hour": None})
+    assert (partial.verdict.tone, partial.verdict.details) == ("warn", ["Not read: GitHub releases: HTTP 502"])
+    assert partial.builds_text == "unknown"
+
+
+def test_broken_rows_are_dropped_without_an_error():
+    value = measures({"results": [None, {"key": "x", "days": [{"date": "?"}, 3], "trend": "sideways"}], "marks": [{}]})
+    assert [(m.text, m.trend, m.days) for m in value.results] == [("no data", "unknown", [])]
+    assert (value.marks, value.verdict.sentence) == ([], "No result with a target yet.")
+
+
+# The card, the page and the terminal
+
+
+def test_the_card_shows_builds_channels_and_lead_time():
+    card = releases_widget(Releases(active=True, version="1.4.3", phase="candidate CI", measures=measures()))
+    assert isinstance(card, GraphicWidget)
+    assert (card.value, card.caption, card.detail) == ("3 of 4", "builds in the last hour", "v1.4.3: candidate CI")
+    assert [(row.label, row.value, row.detail) for row in card.rows] == [
+        ("Dev", "1.5.0-dev.12", "19 min"),
+        ("Beta", "1.4.3", "15 h"),
+        ("Stable", "1.4.2", "1 d"),
+        ("Lead time", "24 min", "target 15 min"),
+    ]
+
+
+def test_the_card_puts_a_blocker_first_and_dates_old_numbers():
+    value = Releases(
+        blockers=["Lint failed"],
+        active=True,
+        version="1.4.3",
+        unproven="1.4.4",
+        measures=measures(now=NOW + timedelta(hours=3)),
+    )
+    card = releases_widget(value)
+    assert (card.tone, card.detail) == ("bad", "Lint failed · running v1.4.4 without a health proof")
+    assert card.caption.startswith("builds in the last hour, as of ")
+
+
+def test_the_card_keeps_its_older_form_without_measures():
+    old = releases_widget(Releases(published="1.4.2", accepted="1.4.2", live="1.4.2"))
+    failed = measures(None, Problem(kind="timeout", message="sm gave no answer."))
+    assert failed.verdict.sentence == "sm gave no answer."
+    same = releases_widget(Releases(published="1.4.2", accepted="1.4.2", live="1.4.2", measures=failed))
+    assert old == same
+
+
+@pytest.fixture
+def service(fake_sm, monkeypatch):
+    monkeypatch.setattr(heinzel_sm, "now", lambda: NOW)
+    made = SmService(SmSettings(executable=str(fake_sm), read_from="sm"))
+    made.client = SmClient(made.settings, run=FakeRun(), background=False)
+    return made
+
+
+def test_the_page_has_one_definition_of_each_number(service):
+    assert allowed(("status", "--releases"))
+    page = heinzel_sm.releases_page(service)
+    assert page.measures is not None
+    assert (page.tiles, page.summary) == ([], None)
+    assert "sm status --releases" in page.commands
+    service.client._run.overrides[("status", "--releases")] = (2, "", "No such option: --releases")
+    service.client._answers.clear()
+    older = heinzel_sm.releases_page(service)
+    assert older.measures is None
+    assert older.tiles
+
+
+def test_the_terminal_lists_every_measure():
+    page = releases_page(Releases(measures=measures()))
+    table = render(page)
+    labels = list(table.columns[0].cells)
+    assert {"Lead time to Dev", "Flaky tests", "Beta", "[bold]Levers[/bold]"} <= set(labels)
+
+
+# The view
+
+
+def drawn(tmp_path, page: Page) -> dict:
+    source = (
+        TREE_HELPERS
+        + f"""
+import createView from {json.dumps(VIEW.as_uri())};
+let hooks = 0;
+const React = {{createElement: element, Fragment: "fragment", useState: (v) => [v, () => hooks++],
+  useRef: () => ({{current: null}}), useEffect: () => {{}}, useLayoutEffect: () => {{}}}};
+const sdk = {{abi: 1, React, PaneTitle: "title", router: {{
+  useLocation: () => ({{pathname: "/plugins/sm/releases", search: ""}}),
+  useNavigate: () => () => {{}}, Navigate: "navigate"}}}};
+const expand = (node) => {{
+  if (Array.isArray(node)) return node.map(expand);
+  if (!node || typeof node !== "object") return node;
+  if (typeof node.type === "function") return expand(node.type({{...node.props, children: node.children}}));
+  return {{...node, children: node.children.flat(9).map(expand)}};
+}};
+const tree = expand(element(createView(sdk), {{data: {page.model_dump_json()}, loading: false}}));
+const text = (node) => typeof node === "object" && node ? (node.children || []).map(text).join("") : node ?? "";
+const say = (test) => all(tree, test);
+console.log(JSON.stringify({{
+  text: text(tree),
+  tiles: say((n) => n.type === "h4").map(text),
+  gaps: say((n) => n.props["data-gap"]).length,
+  sliders: say((n) => n.props.role === "slider").map((n) => n.props["aria-valuetext"]),
+  targets: say((n) => n.props["data-target"]).length,
+  cut: say((n) => n.props.style?.clipPath).length,
+  bar: say((n) => n.props.role === "img").map((n) => n.props["aria-label"]),
+}}));
+"""
+    )
+    return json.loads(run_view_script(tmp_path, source))
+
+
+def test_the_page_draws_channels_tiles_one_bar_and_the_levers(tmp_path):
+    seen = drawn(tmp_path, releases_page(Releases(measures=measures())))
+    assert len(seen["tiles"]) == 13
+    assert seen["tiles"][0] == "Lead time to Dev"
+    assert seen["bar"] == [
+        ", ".join(f"{part['name']} {shown(part['minutes'], 'min')} (n {part['n']})" for part in DATA["time_parts"])
+    ]
+    assert seen["sliders"][0] == "15 Jan: 24 min (n 6)"
+    assert len(seen["sliders"]) == 11  # two measures have no day with data: they draw no empty chart
+    assert seen["gaps"] > 0
+    assert seen["cut"] == 1
+    for word in (
+        "Builds in the last hour3 of 4",
+        "1 of 5 targets met, 1 not measured yet.",
+        "1.5.0-dev.12",
+        "Target at most 15 min · trend better",
+        "not measured",
+    ):
+        assert word in seen["text"]
+
+
+def test_the_page_without_an_answer_says_why(tmp_path):
+    failed = measures(None, Problem(kind="timeout", message="sm gave no answer.", fix="It is tried again."))
+    seen = drawn(tmp_path, releases_page(Releases(measures=failed)))
+    assert seen["tiles"] == []
+    assert "sm gave no answer." in seen["text"]
+    assert "It is tried again." in seen["text"]

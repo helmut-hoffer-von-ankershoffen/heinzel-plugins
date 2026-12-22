@@ -45,7 +45,7 @@ The cards are offered in the Mac's menu bar window too. The tabs need nothing fr
 
 | Subject | sm commands (read only, `--format json`) |
 | --- | --- |
-| Releases | `sm why`, `sm release`, `sm why VERSION` |
+| Releases | `sm status --releases`, `sm why`, `sm release`, `sm why VERSION` |
 | Merge queue | `sm why`, `sm queue list`, `sm why main` |
 | Activity and factory history | `sm status --activity` |
 | Factory assignments | `sm work stats --by worktree`, `sm work agents list` |
@@ -126,7 +126,9 @@ require a current green main, an eligible PR and a unique, unexpired forecast. R
 absolute deadline. The workflow briefly highlights selections, recorded links and changes to counts. The operating
 system's reduced motion preference disables these transitions.
 
-**Releases** contains release stages and the throughput, lead time and acceleration galleries. **Activity** contains
+**Releases** shows the builds of the last hour, the channels Dev, Beta and Stable, eight results against their targets,
+where the time of a build goes and five levers, then the release stages. sm computes every number (`sm status --releases`);
+with an older sm the tab keeps the throughput, lead time and acceleration galleries. **Activity** contains
 quality history. Swipe or choose a dot to inspect other measures. Open a disclosure for the full list of jobs,
 PRs or events. **Control** distinguishes a host's offered slots, VMs already in jobs and free capacity.
 Unreachable hosts do not contribute free slots.

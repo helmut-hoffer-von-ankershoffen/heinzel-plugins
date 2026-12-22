@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.0
+
+The Releases tab now measures builds, release candidates and releases. On top:
+the builds of the last hour and what Dev, Beta and Stable offer. Below: eight
+results against their targets (lead time to Dev and to Stable, builds per hour,
+candidates that became a release, bugs that reached Stable and hours until
+fixed, open bugs, the start time of hz), one bar for where the time of a build
+goes, and five levers. Every tile shows its trend per day, how it is counted
+and the cases behind it. A day without data is a gap with its reason, never a
+zero.
+
+The Heinzel releases card on Today shows the builds of the last hour, the three
+channels and the lead time. The same numbers are in `hz sm releases`, REST and
+the MCP tool `sm_releases`.
+
+It needs an sm with `sm status --releases`; with an older one the tab and the
+card stay as they were.
+
 ## 0.7.0
 
 A new Performance tab shows how fast hz is on each host and how much memory

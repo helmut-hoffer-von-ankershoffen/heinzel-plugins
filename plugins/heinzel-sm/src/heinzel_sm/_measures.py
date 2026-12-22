@@ -1,0 +1,260 @@
+"""Builds, release candidates and releases measured: `sm status --releases`, contract in sm's docs/status-releases.md.
+
+sm computes every number; this module only words and arranges them, so the Releases page, the Today card, the terminal
+and MCP say the same. A day or a value sm has no data for is a gap with its reason, never a zero.
+"""
+
+from datetime import date
+from typing import Any
+
+from heinzel_sm._facts import HOUR, Reading, dict_of, int_of, list_of, time_of, words
+from heinzel_sm._models import (
+    ChannelNow,
+    Measure,
+    MeasureCase,
+    MeasureDay,
+    ProcessMark,
+    ReleaseMeasures,
+    TimePart,
+    Tone,
+    Trend,
+    Verdict,
+)
+
+ARGS = ("status", "--releases")
+COMMAND = "sm status --releases"
+WHOLE_MINUTES = 10
+"""From here on minutes are told without a fraction, and from an hour on in hours."""
+MAX_CASES = 12
+"""How many single cases a measure shows; sm sends at most 40."""
+FIGURES = {
+    "cli_start_ms": ("command start", "ms"),
+    "cli_op_ms": ("one operation", "ms"),
+    "api_p95_ms": ("API reply p95", "ms"),
+    "web_rss_mb": ("web memory", "MB"),
+    "daemon_rss_mb": ("daemon memory", "MB"),
+    "web_cpu_pct": ("web CPU", "%"),
+    "daemon_cpu_pct": ("daemon CPU", "%"),
+}
+"""The figures of one hz version on one host, as sm names them."""
+UNITS = {"%": "%", "ms": "ms", "MB": "MB", "days": "d", "per working hour": "per hour", "failures": "failures"}
+"""Units that follow the number; a count (`open`, `tests`) stands alone, its name says what it counts."""
+OUTLIER = 3
+"""A day this many times above every other one is cut at the top edge of its chart, so the others stay readable."""
+DEFINITIONS = {
+    "lead_time_dev": "From the merge of a change to the publication of the first build that contains it. Median.",
+    "builds_per_hour": "Builds published in working time (07:00 to 23:00) per working hour of the day.",
+    "lead_time_stable": "From the merge of a change to the first release that contains it. Median. "
+    "Also missed while a merged change waits longer than the target.",
+    "candidates_released": "Of the release candidates that were decided, the share that became a release unchanged.",
+    "bugs_on_stable": "P0 and P1 bugs of the product that a person met on a release.",
+    "stable_fix_hours": "From the report of such a bug to the release with its fix. "
+    "Also missed while one has no release with the fix.",
+    "open_bugs": "Open bugs of every priority at the end of each day.",
+    "hz_performance": "Start time of the newest measured build, compared with the last release on the same host. "
+    "Worse means more than 10 % above it in any figure.",
+    "first_try": "Pull request checks that were green without a second run, by the day of the check.",
+    "tested_twice": "Wall time of CI runs on files that an earlier run of the same kind had already passed.",
+    "runner_wait": "How long a job waited for a self-hosted Mac runner. Median.",
+    "flaky_tests": "Tests that failed in the full local suite and passed alone.",
+    "faults_before_build": "Faults stopped before a build, against product bugs found on a build or on main.",
+}
+"""How each measure is counted, as sm's docs/status-releases.md defines it."""
+TRENDS: dict[Trend, str] = {"better": "better", "worse": "worse", "flat": "no change", "unknown": "no trend yet"}
+
+
+def _number(value: object) -> float | None:
+    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+
+def _day(value: object) -> date | None:
+    try:
+        return date.fromisoformat(str(value))
+    except ValueError:
+        return None
+
+
+def _link(value: object) -> str | None:
+    return str(value) if str(value or "").startswith("https://") else None
+
+
+def _figure(value: float) -> str:
+    """A number in as many digits as it can bear: `0.86`, `7.4`, `120`."""
+    if value >= 100:  # noqa: PLR2004
+        return f"{value:.0f}"
+    return f"{value:.1f}".removesuffix(".0") if value >= 1 else f"{value:.2g}"
+
+
+def shown(value: float, unit: str) -> str:
+    """A value with its unit in words: `58 min`, `2 h 26 min`, `56.7 %`, `1.74 s`, `0.86 per hour`, `19`."""
+    if unit == "min":
+        return words(value) if value >= WHOLE_MINUTES else f"{_figure(value)} min"
+    if unit == "h":
+        return words(value * HOUR)
+    if unit == "ms" and value >= 1000:  # noqa: PLR2004 - a second
+        return f"{value / 1000:.2f} s"
+    return f"{_figure(value)} {UNITS.get(unit, '')}".rstrip()
+
+
+def _days(row: dict[str, Any], unit: str) -> list[MeasureDay]:
+    found: list[MeasureDay] = []
+    for entry in map(dict_of, list_of(row.get("days"))):
+        day, value, n = _day(entry.get("date")), _number(entry.get("value")), int_of(entry.get("n"))
+        if day is None:
+            continue
+        said = "no data" if value is None else shown(value, unit)
+        cases = f" (n {n})" if value is not None and n else ""
+        found.append(MeasureDay(day=day, value=value, text=f"{day.day} {day:%b}: {said}{cases}"))
+    return found
+
+
+def _top(days: list[MeasureDay], target: float | None) -> float:
+    """The upper edge of the chart: the largest day or the target, unless one day would flatten all the others."""
+    values = sorted((d.value for d in days if d.value is not None), reverse=True)
+    bound = target or 0.0
+    if len(values) > 2 and values[0] > OUTLIER * max(values[1], bound) > 0:  # noqa: PLR2004 - one against others
+        return max(values[1], bound) * 1.25
+    return max([bound, *values[:1]]) or 1.0
+
+
+def _case(row: dict[str, Any], unit: str) -> MeasureCase:
+    label = " ".join(part for part in (str(row.get("id") or ""), str(row.get("title") or "")) if part)
+    value = _number(row.get("value"))
+    figures = [
+        f"{name} {shown(number, unit_)}"
+        for key, (name, unit_) in FIGURES.items()
+        if (number := _number(dict_of(row.get("figures")).get(key))) is not None
+    ]
+    worse = [FIGURES.get(str(key), (str(key), ""))[0] for key in list_of(row.get("worse"))]
+    note = _plain(str(row.get("note") or ""))
+    detail = [f"worse: {', '.join(worse)}" if worse and "worse" not in note else "", note, ", ".join(figures)]
+    return MeasureCase(
+        label=label or "unnamed",
+        value="" if value is None else shown(value, str(row.get("unit") or unit)),
+        detail=" · ".join(part for part in detail if part),
+        href=_link(row.get("url")),
+    )
+
+
+def _plain(text: str) -> str:
+    """A note of sm with the figures of hz named in words."""
+    for key, (name, _) in FIGURES.items():
+        text = text.replace(key, name)
+    return text
+
+
+def _status(met: object, *, known: bool, target: float | None) -> tuple[str, Tone]:
+    if met is False:
+        return ("missed" if target is not None else "worse than the last release"), "warn"
+    if not known:
+        return "not measured", "neutral"
+    return ("met", "ok") if met is True else ("no target", "neutral")
+
+
+def _measure(row: dict[str, Any]) -> Measure:
+    unit, value = str(row.get("unit") or ""), _number(row.get("value"))
+    target, slowest, n = _number(row.get("target")), _number(row.get("slowest_tenth")), int_of(row.get("n"))
+    lower = row.get("better") != "higher"
+    status, tone = _status(row.get("met"), known=value is not None, target=target)
+    said = str(row.get("trend"))
+    trend: Trend = said if said in TRENDS else "unknown"  # pyright: ignore[reportAssignmentType]
+    cases = [_case(case, unit) for case in map(dict_of, list_of(row.get("cases")))]
+    days = _days(row, unit)
+    top = _top(days, target)
+    bound = "" if target is None else shown(target, unit)
+    window = str(row.get("window") or "")
+    if (day := _day(window)) is not None:
+        window = f"{day.day} {day:%b}"
+    return Measure(
+        key=str(row.get("key") or ""),
+        name=str(row.get("name") or row.get("key") or ""),
+        text="no data" if value is None else shown(value, unit),
+        known=value is not None,
+        window=", ".join(part for part in (window, f"n {n}" if n and n != value else "") if part),
+        slowest="" if slowest is None else f"slowest tenth {shown(slowest, unit)}",
+        target="" if not bound else bound if target == 0 else f"at most {bound}" if lower else f"at least {bound}",
+        target_value=target,
+        top=top,
+        top_text=shown(top, unit).removesuffix(" per hour"),
+        definition=DEFINITIONS.get(str(row.get("key")), ""),
+        status=status,
+        tone=tone,
+        trend=trend,
+        trend_text=TRENDS[trend],
+        note=" · ".join(_plain(str(row[part])) for part in ("gap", "note") if row.get(part)),
+        next_step=str(row.get("next_step") or "") if status == "missed" else "",
+        days=days,
+        cases=cases[:MAX_CASES],
+        more_cases=max(0, len(cases) - MAX_CASES),
+    )
+
+
+def _channel(row: dict[str, Any]) -> ChannelNow:
+    age = _number(row.get("age_hours"))
+    version = str(row.get("version") or "")
+    return ChannelNow(
+        name=str(row.get("name") or ""),
+        version=version,
+        age="" if age is None or not version else words(age * HOUR),
+        note=str(row.get("note") or ""),
+        href=_link(row.get("url")),
+    )
+
+
+def _parts(data: dict[str, Any]) -> list[TimePart]:
+    longest = str(data.get("longest_part") or "")
+    found: list[TimePart] = []
+    for row in map(dict_of, list_of(data.get("time_parts"))):
+        name, minutes, n = str(row.get("name") or ""), _number(row.get("minutes")), int_of(row.get("n"))
+        text = "no data" if minutes is None else shown(minutes, "min") + (f" (n {n})" if n else "")
+        found.append(TimePart(name=name, minutes=minutes, text=text, longest=bool(name) and name == longest))
+    return found
+
+
+def _verdict(results: list[Measure], unknown: list[str], reading: Reading) -> Verdict:
+    targeted = [m for m in results if m.target_value is not None]
+    met = [m for m in targeted if m.status == "met"]
+    details = [f"Not read: {text}" for text in unknown]
+    if not reading.usable:
+        details.insert(0, f"This reading is stale, {reading.source.age}.")
+    if not targeted:
+        return Verdict(tone="neutral", sentence="No result with a target yet.", details=details)
+    open_ = sum(m.status == "not measured" for m in targeted)
+    sentence = f"{len(met)} of {len(targeted)} targets met{f', {open_} not measured yet' if open_ else ''}."
+    tone: Tone = "ok" if len(met) == len(targeted) and not details else "warn"
+    return Verdict(tone=tone, sentence=sentence, details=details)
+
+
+def _group(data: dict[str, Any], name: str) -> list[Measure]:
+    return [_measure(row) for row in map(dict_of, list_of(data.get(name))) if row.get("key")]
+
+
+def build(reading: Reading) -> ReleaseMeasures:
+    """The measures from one answer of sm; without one, why there is none."""
+    answer, data = reading.answer, reading.data
+    if answer.problem is not None or answer.data is None:
+        outdated = answer.problem is not None and answer.problem.kind == "outdated"
+        said = "The installed sm does not measure releases yet." if outdated else reading.source.problem or "No answer."
+        return ReleaseMeasures(
+            verdict=Verdict(tone="warn", sentence=said),
+            problem=answer.problem,
+            source=reading.source,
+            read_at=answer.read_at,
+        )
+    results = _group(data, "results")
+    count, goal = int_of(data.get("builds_last_hour")), _number(data.get("builds_target"))
+    marks = [(_day(row.get("date")), str(row.get("text") or "")) for row in map(dict_of, list_of(data.get("marks")))]
+    return ReleaseMeasures(
+        verdict=_verdict(results, [str(text) for text in list_of(data.get("unknown"))], reading),
+        builds_last_hour=count,
+        builds_target=goal,
+        builds_text="unknown" if count is None else f"{count} of {goal:g}" if goal else str(count),
+        channels=[_channel(row) for row in map(dict_of, list_of(data.get("channels")))],
+        results=results,
+        levers=_group(data, "levers"),
+        parts=_parts(data),
+        marks=[ProcessMark(day=day, text=text) for day, text in marks if day is not None and text],
+        since=_day(data.get("since")),
+        source=reading.source,
+        read_at=time_of(data.get("read_at")) or answer.read_at,
+    )
