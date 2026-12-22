@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.5
+
+The example shows plugin authors how to name what a project's `hz.toml` may set (`allowed_in_project`). It may set
+`greeting`.
+
 ## 0.5.4
 
 The Today widget opens the Example pane from an Open button in its corner (`detail`, Heinzel 0.9.78 and later; older cores show no button). The README and the widget's docstring show plugin authors how a widget declares its detail page.

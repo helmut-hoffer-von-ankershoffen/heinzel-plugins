@@ -7,6 +7,9 @@ name of Dev is gone. Dev builds do not count as published releases on the
 overview. Needs an sm that says `dev`; with an older one the tab leaves the
 channel of such a Mac out.
 
+A project's `hz.toml` and a chat can no longer choose the sm program, nor the
+Mac and folder the snapshots come from. A project may set `runner_label` only.
+
 ## 0.9.0
 
 The Releases tab says what the work costs in tokens, approximately: tokens per

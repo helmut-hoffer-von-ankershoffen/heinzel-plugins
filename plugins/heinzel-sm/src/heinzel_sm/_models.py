@@ -3,7 +3,7 @@
 import datetime as dt
 import re
 from importlib.metadata import PackageNotFoundError, version
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, ClassVar, Literal
 
 from heinzel import ModuleSettings
 from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field
@@ -68,6 +68,12 @@ class SmSettings(ModuleSettings):
         le=7200,
         description="How long the activity statistics are reused; sm searches GitHub across repositories for them.",
     )
+
+    allowed_in_project: ClassVar[frozenset[str]] = frozenset({"runner_label"})
+    ignored_in_project: ClassVar[frozenset[str]] = frozenset(
+        {"executable", "read_from", "snapshot_dir", "snapshot_host"}
+    )
+    """A project's hz.toml must not choose the program that runs, nor the Mac and folder the facts come from."""
 
 
 def plugin_version() -> str:

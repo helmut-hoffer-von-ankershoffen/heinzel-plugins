@@ -33,5 +33,7 @@ Each directory in `plugins/` is an independent project. Read README.md for ownin
   ([author guide](https://github.com/helmut-hoffer-von-ankershoffen/heinzel/blob/main/docs/PLUGIN_AUTHORING.md)).
 - Set exactly one level marker per pytest file.
 - Use conventional commits and pull requests. Review nontrivial changes.
+- Every setting has its place in the plugin's `project_settings_test.py`: `allowed_in_project` only when a stranger's
+  repository may decide it, `ignored_in_project` when not even a chat may (program, path, address, identity, limit).
 - Public sources contain only fictional names.
 - Never weaken a screenshot guard to let a capture through; change the fixture instead.

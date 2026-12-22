@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.2
+
+A project's `hz.toml` may set `units` once Heinzel takes from such a file only what a plugin allows. Places, provider
+and notices stay your own.
+
 ## 0.7.1
 
 "Weather today" and "Temperature today" open the weather page from an Open button in their corner (Heinzel 0.9.78 and later; older cores show no button).

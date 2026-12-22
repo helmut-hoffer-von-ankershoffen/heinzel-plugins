@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.19
+
+A project's `hz.toml` may still set `zones` and `working_hours` once Heinzel takes from such a file only what a
+plugin allows.
+
 ## 0.9.18
 
 The World clock toolbar tooltip identifies its badge as the number of time zones currently in working hours on Heinzel versions that support badge labels.
