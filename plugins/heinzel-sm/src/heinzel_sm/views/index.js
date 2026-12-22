@@ -1112,7 +1112,7 @@ export default function createView(sdk) {
 
   function MeasureTile({measure, marks}) {
     const m = measure, tone = TONES[m.tone] || TONES.neutral;
-    const line = [m.target ? `Target ${m.target}` : null, m.trend === "unknown" ? null : `trend ${m.trend_text}`].filter(Boolean).join(" · ");
+    const line = [m.target ? `Target ${m.target}` : null, m.trend_text || null].filter(Boolean).join(" · ");
     const under = [m.window, m.slowest].filter(Boolean).join(" · ");
     const listed = m.cases.length + m.more_cases;
     return h("section", {"aria-label": m.name, style: {...CARD, minWidth: 0, display: "flex", flexDirection: "column"}},
@@ -1154,16 +1154,20 @@ export default function createView(sdk) {
     const go = useGo(), first = 8;
     const cell = {...WRAP, fontVariantNumeric: "tabular-nums", textAlign: "right"};
     const grid = {display: "grid", gridTemplateColumns: "minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.2fr)", gap: "0 0.75rem", alignItems: "baseline"};
-    const row = (v) => h("div", {key: v.version, role: "row", style: {...grid, padding: "0.375rem 0", borderTop: border}},
+    const quiet = (text) => text === "no data" || text === "not known" ? MUTED.color : ink;
+    const change = (v) => v.since ? h("p", {key: `since-${v.version}`, role: "note", style: {...WRAP, ...small, margin: 0, padding: "0.375rem 0", borderTop: "1px dotted var(--color-foreground)"}},
+      h("span", {"aria-hidden": "true"}, "\u2191 "), v.since, ".") : null;
+    const row = (v) => h(React.Fragment, {key: v.version}, change(v), h("div", {role: "row", style: {...grid, padding: "0.375rem 0", borderTop: border}},
       h("span", {role: "cell", style: WRAP}, v.href ? h("a", {href: v.href, onClick: (e) => { e.preventDefault(); go(v.href); }, style: {color: "inherit", fontWeight: 600}}, v.version) : h("strong", null, v.version),
         h("span", {style: {...small, display: "block"}}, `${v.kind} · ${v.changes}`)),
-      h("span", {role: "cell", style: {...cell, color: v.cutting === "no data" ? MUTED.color : ink}}, v.cutting),
-      h("span", {role: "cell", style: {...cell, color: v.contents === "no data" ? MUTED.color : ink}}, v.contents));
+      h("span", {role: "cell", style: {...cell, color: quiet(v.cutting)}}, v.cutting),
+      h("span", {role: "cell", style: {...cell, color: quiet(v.contents)}}, v.contents)));
     return h("section", {"aria-label": "Tokens per version", style: CARD},
       h("div", {style: {display: "flex", alignItems: "flex-start", gap: 6}},
         h("h4", {style: {...WRAP, fontWeight: 600, margin: 0, flex: 1}}, "Tokens per version"),
-        h(Info, {title: "tokens per version"}, "Cutting: the coordination between the version before and this one. Contents: the work on the pull requests in it, whenever it was done. "
-          + "\"about\": a change that no agent names gets the day's unnamed work, divided by that day's other merged pull requests, so such rows of one day look alike.")),
+        h(Info, {title: "tokens per version"}, "Contents: the work on the pull requests in it, whenever it was done, as far as agents name them. "
+          + "It is not known when they name fewer than half of its changes.")),
+      h("p", {style: {...WRAP, ...MUTED, margin: "0 0 0.25rem"}}, "Cutting is all coordination between the version before and this one, work on the process itself included."),
       h("div", {role: "table", "aria-label": "Tokens per version"},
         h("div", {role: "row", style: {...grid, ...small, padding: "0.25rem 0"}}, h("span", {role: "columnheader"}, "Version"),
           h("span", {role: "columnheader", style: {textAlign: "right"}}, "Cutting"), h("span", {role: "columnheader", style: {textAlign: "right"}}, "Contents")),

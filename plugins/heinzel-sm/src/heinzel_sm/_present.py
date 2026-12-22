@@ -260,7 +260,7 @@ def _measures_widget(value: Releases, measures: ReleaseMeasures) -> GraphicWidge
                 label="Lead time",
                 value=clip(lead.text, VALUE),
                 detail=clip(f"target {target}", VALUE) if target else None,
-                hint=clip(f"Merge to build, median, {lead.window}; {lead.trend_text}", TEXT),
+                hint=clip(f"Merge to build, median, {lead.window}; {lead.trend_text}".removesuffix("; "), TEXT),
                 tone=lead.tone,
             )
         )

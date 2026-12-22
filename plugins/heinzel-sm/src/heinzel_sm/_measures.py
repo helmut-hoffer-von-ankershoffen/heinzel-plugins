@@ -4,8 +4,10 @@ sm computes every number; this module only words and arranges them, so the Relea
 and MCP say the same. A day or a value sm has no data for is a gap with its reason, never a zero.
 """
 
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
+from statistics import median
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from heinzel_sm._facts import HOUR, Reading, dict_of, int_of, list_of, time_of, words
 from heinzel_sm._models import (
@@ -87,7 +89,16 @@ DEFINITIONS = {
     "tokens_cached": "How much of what the models read came from the cache, in plain tokens.",
 }
 """How each measure is counted, as sm's docs/status-releases.md defines it."""
-TRENDS: dict[Trend, str] = {"better": "better", "worse": "worse", "flat": "no change", "unknown": "no trend yet"}
+TRENDS: dict[Trend, str] = {
+    "better": "better than in the 7 days before",
+    "worse": "worse than in the 7 days before",
+    "flat": "as in the 7 days before",
+    "unknown": "",
+}
+"""sm compares the last 7 days with the 7 before them, and says nothing with under 3 days of data on a side."""
+BERLIN = ZoneInfo("Europe/Berlin")
+FEW_BUILDS = 3
+"""With fewer builds since a change of the process nobody can say whether it helped."""
 
 
 def _number(value: object) -> float | None:
@@ -271,11 +282,10 @@ def _token_measure(measure: Measure, steps: dict[str, str]) -> Measure:
 
 def _token_version(row: dict[str, Any]) -> TokenVersion:
     changes, known = int_of(row.get("changes")) or 0, int_of(row.get("changes_known")) or 0
-    contents = _millions(row.get("contents"))
+    contents = "not known" if _number(row.get("contents")) is None else _millions(row.get("contents"))
     said = "no change" if not changes else "1 change" if changes == 1 else f"{changes} changes"
     if _number(row.get("contents")) is not None and known < changes:
-        contents = f"about {contents}"
-        said += f", {changes - known} estimated" if known else ""
+        contents, said = f"at least {contents}", f"{said}, {known} known"
     kind = str(row.get("kind") or "")
     return TokenVersion(
         version=str(row.get("version") or ""),
@@ -285,6 +295,34 @@ def _token_version(row: dict[str, Any]) -> TokenVersion:
         changes=said,
         href=_link(row.get("url")),
     )
+
+
+def _token_versions(rows: list[dict[str, Any]], marks: list[dict[str, Any]]) -> list[TokenVersion]:
+    """The versions, newest first, each with the change of the process that came right after it."""
+    found = [_token_version(row) for row in rows]
+    dates = [time_of(row.get("published_at")) for row in rows]
+    for mark in marks:
+        at = time_of(mark.get("at"))
+        after = next((i for i, date in enumerate(dates) if at is not None and date is not None and date < at), None)
+        if at is None or after is None:
+            continue
+        since, before = (
+            [
+                value
+                for row, date in zip(rows, dates, strict=True)
+                if date is not None and start < date <= end and (value := _number(row.get("cutting"))) is not None
+            ]
+            for start, end in ((at, datetime.max.replace(tzinfo=UTC)), (at - timedelta(days=7), at))
+        )
+        text = f"{at.astimezone(BERLIN):%-d %b %H:%M}: {mark.get('text')}"
+        if since and before:
+            text += (
+                f". Cutting, median: {shown(median(since), 'M tokens')} since then ({len(since)} so far), "
+                f"{shown(median(before), 'M tokens')} in the 7 days before ({len(before)})"
+            )
+            text += ". Too few to judge" if len(since) < FEW_BUILDS else ""
+        found[after] = found[after].model_copy(update={"since": text})
+    return found
 
 
 def _token_issue(row: dict[str, Any]) -> TokenIssue:
@@ -315,7 +353,10 @@ def _tokens(data: dict[str, Any]) -> Tokens | None:
         unattributed="" if lost is None else f"{_figure(lost)} % of the work names no issue and no pull request",
         weights=str(found.get("weights") or ""),
         headline=[_token_measure(m, steps) for m in _group(found, "headline")],
-        versions=[_token_version(row) for row in map(dict_of, list_of(found.get("versions"))) if row.get("version")],
+        versions=_token_versions(
+            [row for row in map(dict_of, list_of(found.get("versions"))) if row.get("version")],
+            [dict_of(row) for row in list_of(data.get("marks"))],
+        ),
         measures=[_token_measure(m, steps) for m in _group(found, "measures")],
         issues=[_token_issue(row) for row in map(dict_of, list_of(found.get("beads"))) if row.get("id")],
     )

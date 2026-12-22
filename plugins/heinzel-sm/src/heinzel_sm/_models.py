@@ -1059,9 +1059,10 @@ class TokenVersion(_Frozen):
     version: str
     kind: str = Field(description="build, release candidate or release.")
     cutting: str = Field(description="The coordination since the version before, or `no data`.")
-    contents: str = Field(description="The changes in it, or `no data`; `about` when a part is estimated.")
+    contents: str = Field(description="The changes in it that agents name, or `not known` when they name under half.")
     changes: str = Field(default="", description="How many changes are in it, in words.")
     href: str | None = None
+    since: str = Field(default="", description="A change of the process right after this version, for a line above it.")
 
 
 class TokenIssue(_Frozen):

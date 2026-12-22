@@ -59,7 +59,11 @@ def test_a_result_names_its_target_and_whether_it_is_met():
     value = measures()
     lead, stable, bugs = (measure(value, key) for key in ("lead_time_dev", "lead_time_stable", "bugs_on_stable"))
     assert (lead.text, lead.target, lead.status, lead.tone) == ("24 min", "at most 15 min", "missed", "warn")
-    assert (lead.slowest, lead.window, lead.trend_text) == ("slowest tenth 58 min", "24 h, n 18", "better")
+    assert (lead.slowest, lead.window, lead.trend_text) == (
+        "slowest tenth 58 min",
+        "24 h, n 18",
+        "better than in the 7 days before",
+    )
     assert (stable.target, stable.status, stable.tone, stable.next_step) == ("at most 2 d", "met", "ok", "")
     assert bugs.target == "0"
     assert measure(value, "builds_per_hour").target == "at least 4 per hour"
@@ -132,18 +136,44 @@ def test_tokens_are_approximate_and_name_what_is_estimated():
     tokens = measures().tokens
     assert tokens is not None
     bead, build = tokens.headline
-    assert (bead.text, bead.status, bead.trend_text, bead.next_step) == ("1.4 M", "approximate", "better", "")
+    assert (bead.text, bead.status, bead.trend_text, bead.next_step) == (
+        "1.4 M",
+        "approximate",
+        "better than in the 7 days before",
+        "",
+    )
     assert build.next_step == "let sm do what the coordinator still does by hand"  # only when it gets worse
     rows = {v.version: v for v in tokens.versions}
     assert next(iter(rows)) == "1.5.0-dev.12"
     assert (rows["1.5.0-dev.12"].cutting, rows["1.5.0-dev.12"].contents) == ("0.4 M", "1.8 M")
-    assert (rows["1.5.0-dev.11"].contents, rows["1.5.0-dev.11"].changes) == ("about 3.1 M", "2 changes, 1 estimated")
-    assert (rows["1.5.0-dev.10"].contents, rows["1.5.0-dev.10"].changes) == ("about 2.2 M", "1 change")
-    assert (rows["1.5.0-dev.9"].contents, rows["1.4.3"].kind) == ("no data", "release candidate")
+    assert (rows["1.5.0-dev.11"].contents, rows["1.5.0-dev.11"].changes) == ("at least 3.1 M", "2 changes, 1 known")
+    assert (rows["1.5.0-dev.10"].contents, rows["1.5.0-dev.10"].changes) == ("not known", "1 change")
+    assert rows["1.4.3"].kind == "release candidate"
     assert (rows["1.5.0-dev.8"].contents, rows["1.5.0-dev.8"].changes) == ("0 M", "no change")
     assert tokens.split == "148 M in 7 days: building 61 %, reviewing 22 %, coordinating 14 %, other 3 %"
     assert tokens.issues[0].detail == "size m · closed · building 4.2 M · reviewing 1.9 M"
     assert all(m.definition for m in (*tokens.headline, *tokens.measures))
+
+
+def test_a_change_of_the_process_divides_the_versions_and_says_what_cutting_cost():
+    versions = measures().tokens.versions
+    assert [v.version for v in versions if v.since] == ["1.5.0-dev.10"]  # the newest version before the change
+    assert versions[2].since == (
+        "15 Jan 09:20: the cut runs on GitHub alone. Cutting, median: 0.55 M since then (2 so far), "
+        "0.75 M in the 7 days before (8). Too few to judge"
+    )
+    enough = json.loads(json.dumps(DATA))
+    enough["marks"] = [{"date": "2026-01-14", "text": "x", "at": "2026-01-14T12:00:00Z"}]
+    said = next(v.since for v in measures(enough).tokens.versions if v.since)
+    assert "(5 so far)" in said
+    assert "Too few" not in said
+    for at in ("", "2025-01-01T00:00:00Z"):  # a day without a time, or before every version
+        enough["marks"][0]["at"] = at
+        assert not any(v.since for v in measures(enough).tokens.versions)
+
+
+def test_no_trend_word_without_enough_days():
+    assert measure(measures(), "runner_wait").trend_text == ""
 
 
 def test_no_token_part_with_an_older_sm_and_a_reason_without_records():
@@ -261,7 +291,7 @@ def test_the_page_draws_channels_tiles_one_bar_and_the_levers(tmp_path):
     assert seen["bar"] == [
         ", ".join(f"{part['name']} {shown(part['minutes'], 'min')} (n {part['n']})" for part in DATA["time_parts"])
     ]
-    assert seen["sliders"][0] == "15 Jan: 24 min (n 6)"
+    assert seen["sliders"][0] == "15 Jan: 24 min (n 6). Changed: the cut runs on GitHub alone"
     assert len(seen["sliders"]) == 22  # two measures have no day with data: they draw no empty chart
     assert seen["gaps"] > 0
     assert seen["cut"] == 1
@@ -269,7 +299,7 @@ def test_the_page_draws_channels_tiles_one_bar_and_the_levers(tmp_path):
         "Builds in the last hour3 of 4",
         "1 of 5 targets met, 1 not measured yet.",
         "1.5.0-dev.12",
-        "Target at most 15 min · trend better",
+        "Target at most 15 min · better than in the 7 days before",
         "not measured",
     ):
         assert word in seen["text"]
@@ -277,7 +307,7 @@ def test_the_page_draws_channels_tiles_one_bar_and_the_levers(tmp_path):
 
 def test_the_token_part_shows_two_numbers_the_versions_and_folds_the_rest(tmp_path):
     seen = drawn(tmp_path, releases_page(Releases(measures=measures())))
-    for word in ("Tokens per version", "1.5.0-dev.12", "about 3.1 M", "2 older versions", "More measures (9)"):
+    for word in ("Tokens per version", "1.5.0-dev.12", "at least 3.1 M", "2 older versions", "More measures (9)"):
         assert word in seen["text"]
     gone = drawn(tmp_path, releases_page(Releases(measures=measures({**DATA, "tokens": {"gap": "no records"}}))))
     assert "No data: no records." in gone["text"]
