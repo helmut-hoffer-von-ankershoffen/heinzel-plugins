@@ -24,6 +24,7 @@ CACHE_SECONDS = 1.0
 # last SMOOTHING_SECONDS when readings are that frequent, else since the previous reading.
 SMOOTHING_SECONDS = 5.0
 # Counters closer together than this say little; readings further apart than MAX_GAP_SECONDS say nothing about now.
+# macOS stops this clock during sleep, so the first figure after waking can include time from before it.
 MIN_GAP_SECONDS = 0.1
 MAX_GAP_SECONDS = 90.0
 NO_CPU_YET = "CPU usage has no value yet; ask again in a moment."

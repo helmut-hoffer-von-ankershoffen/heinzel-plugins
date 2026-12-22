@@ -205,6 +205,19 @@ def test_the_figure_is_the_one_psutil_computes_from_the_same_counters(monkeypatc
     assert psutil.cpu_percent(interval=0.1) == pytest.approx(ours, abs=0.1)
 
 
+def test_a_counter_reset_is_unavailable_never_a_wrong_number_and_recovers(probe):
+    service = ResourceService()
+    service.sample()
+    probe.busy = probe.idle = 0.0
+    probe.now += 2
+    reset = service.sample()
+    assert (reset.cpu_percent, reset.problems) == (None, ["CPU usage is unavailable."])
+    for _ in range(3):  # until the readings from before the reset have left the window
+        probe.run(2, 30)
+        sample = service.sample()
+    assert (sample.cpu_percent, sample.problems) == (30.0, [])
+
+
 def test_linux_guest_and_disk_wait_time_are_not_counted_as_work_twice():
     from heinzel_resource import CpuReading, _busy_percent
 
