@@ -113,7 +113,7 @@ def with_receipt(metrics: Answer, receipt: Answer | None) -> Answer:
     proof = dict_of((receipt.data or {}).get("newest"))
     at = time_of(latest.get("published_at"))
     if (
-        "rc" not in version
+        not version
         or proof.get("version") != version
         or proof.get("tag") != f"v{version}"
         or latest.get("tag") != proof.get("tag")
@@ -135,7 +135,8 @@ def accepted_rc(metrics: dict[str, Any], final: str | None) -> str | None:
     latest = dict_of(dict_of(metrics.get("rc")).get("newest"))
     version = candidate_version(latest.get("version"))
     if (
-        "rc" not in version
+        not version
+        or latest.get("promoted_at")  # the release now, no candidate any more
         or latest.get("published") is not True
         or latest.get("accepted") is not True
         or latest.get("rejected") is True
@@ -243,7 +244,8 @@ def build(  # noqa: PLR0913 - the answers of three sm commands and the clock, by
             )
         )
     if (
-        "rc" in version
+        version
+        and not newest.get("promoted_at")
         and newer(version)
         and published
         and (candidate := _published_candidate(version, newest, why, metrics_at or now))

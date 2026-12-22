@@ -20,6 +20,7 @@ from heinzel_sm._models import (
 from heinzel_sm._pace import observations
 from heinzel_sm._read import batch_pr, runner_gaps, tracker_unread
 from heinzel_sm._sm import SmClient
+from heinzel_sm._stage import is_candidate, promotions
 
 _LIMIT = 60
 _WEEK_MINUTES = 7 * 24 * 60
@@ -218,6 +219,9 @@ def _history(tickets: Reading, now: datetime) -> tuple[list[str], bool]:
     start = end - timedelta(days=1)
     seen, boundary = observations(tickets, end)
     known = boundary is not None and boundary <= start
+    for version, promoted in promotions(tickets.data).items():
+        if promoted is not None and version in seen and promoted <= end:
+            seen[version] = max(seen[version], promoted)  # the same files came out again, on Stable
     return [v for v in sorted(seen, key=seen.__getitem__, reverse=True) if seen[v] > start], known
 
 
@@ -365,8 +369,9 @@ def _versions(
     if flight:
         (rows if "rc" in flight.id else finals)[flight.id] = flight
     published = _link.publications(tickets, goals)
+    plain = promotions(tickets.data)
     for version in history:
-        group = rows if "rc" in version else finals
+        group = rows if is_candidate(version, plain) else finals
         repo, pr = published.get(version, ("", None))
         group.setdefault(version, FactoryItem(id=version, target=version, state="published", repo=repo, pr=pr))
     latest_version, verdict = _newest_verdict(goals)

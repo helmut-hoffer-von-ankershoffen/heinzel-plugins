@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.2
+
+Release candidates may carry a plain number such as 1.5.0. The Pipeline, the
+Releases tab and the trends now show such a version as a candidate while it is
+on Beta and as a release from its promotion on, in place of taking it for a
+release from the first day. The events say "on Beta" first and "released" when
+it was promoted, and its lead time counts like that of an rc. Candidates with
+an rc number look as before.
+
+The stage comes from sm. With an sm that does not name it nothing changes.
+
 ## 0.9.1
 
 The Performance tab names the channel of a Mac Dev, Beta or Stable; the old

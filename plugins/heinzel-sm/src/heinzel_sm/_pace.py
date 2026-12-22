@@ -6,6 +6,7 @@ from heinzel_sm._facts import Reading, bug_totals, dict_of, list_of, short_repo,
 from heinzel_sm._flow_wire import version
 from heinzel_sm._models import FactoryTrend
 from heinzel_sm._read import tracker_unread
+from heinzel_sm._stage import promotions, was_candidate
 
 _HOURS = 24
 _CUT_FROM = 90
@@ -49,10 +50,13 @@ def observations(activity: Reading, end: datetime) -> tuple[dict[str, datetime],
 def _published(activity: Reading, end: datetime) -> list[FactoryTrend]:
     seen, start = observations(activity, end)
     counts: dict[str, list[int]] = {"rcs": [0] * _HOURS, "releases": [0] * _HOURS}
-    for name, at in seen.items():
+    plain = promotions(activity.data)
+    events = [("rcs" if was_candidate(name, plain) else "releases", at) for name, at in seen.items()]
+    events += [("releases", at) for name, at in plain.items() if at is not None and name in seen]  # the promotion
+    for series, at in events:
         age = (end - at) // _HOUR
         if 0 <= age < _HOURS:
-            counts["rcs" if "rc" in name else "releases"][_HOURS - 1 - age] += 1
+            counts[series][_HOURS - 1 - age] += 1
     # Use real elapsed hours across both changes of the local clock.
     ends = [end - i * _HOUR for i in reversed(range(_HOURS))]
     labels = [at.strftime("%d %b %H:%M UTC") for at in ends]
