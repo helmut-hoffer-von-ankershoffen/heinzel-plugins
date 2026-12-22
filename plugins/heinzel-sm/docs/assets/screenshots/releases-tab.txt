@@ -364,7 +364,7 @@ Note
 release 1.4.3 in flight: candidate CI running
 Note
 merge freeze on until acceptance
-v0.9.97
+v0.9.98
 Updates are off here, off
 0
 System health, warning
