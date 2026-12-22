@@ -16,6 +16,9 @@ from heinzel_sm._models import (
     ProcessMark,
     ReleaseMeasures,
     TimePart,
+    TokenIssue,
+    Tokens,
+    TokenVersion,
     Tone,
     Trend,
     Verdict,
@@ -37,10 +40,19 @@ FIGURES = {
     "daemon_cpu_pct": ("daemon CPU", "%"),
 }
 """The figures of one hz version on one host, as sm names them."""
-UNITS = {"%": "%", "ms": "ms", "MB": "MB", "days": "d", "per working hour": "per hour", "failures": "failures"}
+UNITS = {
+    "M tokens": "M",
+    "%": "%",
+    "ms": "ms",
+    "MB": "MB",
+    "days": "d",
+    "per working hour": "per hour",
+    "failures": "failures",
+}
 """Units that follow the number; a count (`open`, `tests`) stands alone, its name says what it counts."""
 UNREAD = "could not be read"
 """sm's note on a channel when GitHub did not list the releases."""
+ROLES = ("building", "reviewing", "coordinating", "other")
 OUTLIER = 3
 """A day this many times above every other one is cut at the top edge of its chart, so the others stay readable."""
 DEFINITIONS = {
@@ -60,6 +72,19 @@ DEFINITIONS = {
     "runner_wait": "How long a job waited for a self-hosted Mac runner. Median.",
     "flaky_tests": "Tests that failed in the full local suite and passed alone.",
     "faults_before_build": "Faults stopped before a build, against product bugs found on a build or on main.",
+    "tokens_per_bead": "All building and reviewing of the week, divided by the issues closed in it.",
+    "coordination_per_build": "The coordinating sessions, chores and shipping, divided by the builds. "
+    "It must fall as sm takes over.",
+    "tokens_bead_median": "The work on one closed issue over its whole life, for issues whose agents name them.",
+    "tokens_per_pr": "All building and reviewing of the week, divided by the merged pull requests of all repositories.",
+    "tokens_per_build": "All work of the week, coordination included, divided by the builds.",
+    "tokens_per_candidate": "All work between two release candidates.",
+    "tokens_per_release": "All work between two releases, coordination included.",
+    "tokens_dear_models": "The share of Opus and Fable; the cases say who used which model.",
+    "tokens_review_round": "One run of a reviewer. Blocking findings are not recorded as numbers yet.",
+    "tokens_lost": "Agents that never ended, and earlier runs of the same task. "
+    "An agent that only waited cannot be told apart.",
+    "tokens_cached": "How much of what the models read came from the cache, in plain tokens.",
 }
 """How each measure is counted, as sm's docs/status-releases.md defines it."""
 TRENDS: dict[Trend, str] = {"better": "better", "worse": "worse", "flat": "no change", "unknown": "no trend yet"}
@@ -233,6 +258,69 @@ def _group(data: dict[str, Any], name: str) -> list[Measure]:
     return [_measure(row) for row in map(dict_of, list_of(data.get(name))) if row.get("key")]
 
 
+def _millions(value: object) -> str:
+    number = _number(value)
+    return "no data" if number is None else shown(number, "M tokens")
+
+
+def _token_measure(measure: Measure, steps: dict[str, str]) -> Measure:
+    """A token measure has no target: it says `approximate`, and what to do once it gets worse."""
+    step = steps.get(measure.key, "") if measure.trend == "worse" else ""
+    return measure.model_copy(update={"status": "approximate" if measure.known else measure.status, "next_step": step})
+
+
+def _token_version(row: dict[str, Any]) -> TokenVersion:
+    changes, known = int_of(row.get("changes")) or 0, int_of(row.get("changes_known")) or 0
+    contents = _millions(row.get("contents"))
+    said = "no change" if not changes else "1 change" if changes == 1 else f"{changes} changes"
+    if _number(row.get("contents")) is not None and known < changes:
+        contents = f"about {contents}"
+        said += f", {changes - known} estimated" if known else ""
+    kind = str(row.get("kind") or "")
+    return TokenVersion(
+        version=str(row.get("version") or ""),
+        kind="release candidate" if kind == "candidate" else kind,
+        cutting=_millions(row.get("cutting")),
+        contents=contents,
+        changes=said,
+        href=_link(row.get("url")),
+    )
+
+
+def _token_issue(row: dict[str, Any]) -> TokenIssue:
+    parts = [
+        f"size {row['size']}" if row.get("size") else "",
+        str(row.get("status") or "").replace("_", " "),
+        *(f"{name} {_millions(row.get(name))}" for name in ("building", "reviewing") if _number(row.get(name))),
+    ]
+    label = " ".join(part for part in (str(row.get("id") or ""), str(row.get("title") or "")) if part)
+    return TokenIssue(label=label, tokens=_millions(row.get("tokens")), detail=" · ".join(p for p in parts if p))
+
+
+def _tokens(data: dict[str, Any]) -> Tokens | None:
+    if not isinstance(data.get("tokens"), dict):
+        return None
+    found = dict_of(data.get("tokens"))
+    if found.get("gap"):
+        return Tokens(gap=str(found["gap"]))
+    steps = {
+        str(row.get("key")): str(row.get("next_step") or "")
+        for name in ("headline", "measures")
+        for row in map(dict_of, list_of(found.get(name)))
+    }
+    roles = [f"{name} {_figure(n)} %" for name in ROLES if (n := _number(dict_of(found.get("roles")).get(name)))]
+    lost = _number(found.get("unattributed"))
+    return Tokens(
+        split=f"{_millions(found.get('weighted'))} in 7 days: {', '.join(roles)}" if roles else "",
+        unattributed="" if lost is None else f"{_figure(lost)} % of the work names no issue and no pull request",
+        weights=str(found.get("weights") or ""),
+        headline=[_token_measure(m, steps) for m in _group(found, "headline")],
+        versions=[_token_version(row) for row in map(dict_of, list_of(found.get("versions"))) if row.get("version")],
+        measures=[_token_measure(m, steps) for m in _group(found, "measures")],
+        issues=[_token_issue(row) for row in map(dict_of, list_of(found.get("beads"))) if row.get("id")],
+    )
+
+
 def build(reading: Reading) -> ReleaseMeasures:
     """The measures from one answer of sm; without one, why there is none."""
     answer, data = reading.answer, reading.data
@@ -256,6 +344,7 @@ def build(reading: Reading) -> ReleaseMeasures:
         channels=[_channel(row) for row in map(dict_of, list_of(data.get("channels")))],
         results=results,
         levers=_group(data, "levers"),
+        tokens=_tokens(data),
         parts=_parts(data),
         marks=[ProcessMark(day=day, text=text) for day, text in marks if day is not None and text],
         since=_day(data.get("since")),

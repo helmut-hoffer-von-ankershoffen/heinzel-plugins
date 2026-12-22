@@ -280,6 +280,14 @@ def _measure_rows(measures: ReleaseMeasures, table: Table) -> None:
         for m in group:
             target = f"target {m.target}, {m.status}" if m.target else m.status
             table.add_row(m.name, " · ".join(filter(None, (m.text, target, m.trend_text, m.window, m.note))))
+    if (tokens := measures.tokens) is not None:
+        table.add_row("[bold]Tokens (approximate)[/bold]", tokens.gap or tokens.split)
+        for m in (*tokens.headline, *tokens.measures):
+            table.add_row(m.name, " · ".join(filter(None, (m.text, m.trend_text, m.window, m.note))))
+        for v in tokens.versions[:10]:
+            table.add_row(v.version, f"cutting {v.cutting} · contents {v.contents} · {v.changes}")
+        for issue in tokens.issues:
+            table.add_row(issue.label, " · ".join(filter(None, (issue.tokens, issue.detail))))
     if measures.parts:
         table.add_row("[bold]Where the time goes[/bold]", ", ".join(f"{p.name} {p.text}" for p in measures.parts))
 

@@ -1053,6 +1053,38 @@ class ProcessMark(_Frozen):
     text: str
 
 
+class TokenVersion(_Frozen):
+    """What one version cost in weighted tokens."""
+
+    version: str
+    kind: str = Field(description="build, release candidate or release.")
+    cutting: str = Field(description="The coordination since the version before, or `no data`.")
+    contents: str = Field(description="The changes in it, or `no data`; `about` when a part is estimated.")
+    changes: str = Field(default="", description="How many changes are in it, in words.")
+    href: str | None = None
+
+
+class TokenIssue(_Frozen):
+    """One of the issues that cost most this week."""
+
+    label: str
+    tokens: str
+    detail: str = ""
+
+
+class Tokens(_Frozen):
+    """What the work costs in tokens; approximate."""
+
+    gap: str = Field(default="", description="Why there is nothing.")
+    split: str = Field(default="", description="How the week divides into building, reviewing and coordinating.")
+    unattributed: str = Field(default="", description="How much of the work names no issue and no pull request.")
+    weights: str = Field(default="", description="How the kinds of tokens are weighted into one figure.")
+    headline: list[Measure] = Field(default_factory=list[Measure])
+    versions: list[TokenVersion] = Field(default_factory=list[TokenVersion], description="Newest first.")
+    measures: list[Measure] = Field(default_factory=list[Measure])
+    issues: list[TokenIssue] = Field(default_factory=list[TokenIssue])
+
+
 class ReleaseMeasures(_Frozen):
     """The seven results and hz itself, the five levers, the channels and where the time of a build goes."""
 
@@ -1064,6 +1096,7 @@ class ReleaseMeasures(_Frozen):
     channels: list[ChannelNow] = Field(default_factory=list[ChannelNow])
     results: list[Measure] = Field(default_factory=list[Measure])
     levers: list[Measure] = Field(default_factory=list[Measure])
+    tokens: Tokens | None = Field(default=None, description="Null with an sm that does not measure tokens.")
     parts: list[TimePart] = Field(default_factory=list[TimePart])
     marks: list[ProcessMark] = Field(default_factory=list[ProcessMark])
     since: dt.date | None = Field(default=None, description="The first measured day.")

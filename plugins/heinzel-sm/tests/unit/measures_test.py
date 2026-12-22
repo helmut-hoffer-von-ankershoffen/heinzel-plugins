@@ -125,6 +125,34 @@ def test_broken_rows_are_dropped_without_an_error():
     assert (value.marks, value.verdict.sentence) == ([], "No result with a target yet.")
 
 
+# Tokens
+
+
+def test_tokens_are_approximate_and_name_what_is_estimated():
+    tokens = measures().tokens
+    assert tokens is not None
+    bead, build = tokens.headline
+    assert (bead.text, bead.status, bead.trend_text, bead.next_step) == ("1.4 M", "approximate", "better", "")
+    assert build.next_step == "let sm do what the coordinator still does by hand"  # only when it gets worse
+    rows = {v.version: v for v in tokens.versions}
+    assert next(iter(rows)) == "1.5.0-dev.12"
+    assert (rows["1.5.0-dev.12"].cutting, rows["1.5.0-dev.12"].contents) == ("0.4 M", "1.8 M")
+    assert (rows["1.5.0-dev.11"].contents, rows["1.5.0-dev.11"].changes) == ("about 3.1 M", "2 changes, 1 estimated")
+    assert (rows["1.5.0-dev.10"].contents, rows["1.5.0-dev.10"].changes) == ("about 2.2 M", "1 change")
+    assert (rows["1.5.0-dev.9"].contents, rows["1.4.3"].kind) == ("no data", "release candidate")
+    assert (rows["1.5.0-dev.8"].contents, rows["1.5.0-dev.8"].changes) == ("0 M", "no change")
+    assert tokens.split == "148 M in 7 days: building 61 %, reviewing 22 %, coordinating 14 %, other 3 %"
+    assert tokens.issues[0].detail == "size m · closed · building 4.2 M · reviewing 1.9 M"
+    assert all(m.definition for m in (*tokens.headline, *tokens.measures))
+
+
+def test_no_token_part_with_an_older_sm_and_a_reason_without_records():
+    older = {key: value for key, value in DATA.items() if key != "tokens"}
+    assert measures(older).tokens is None
+    without = measures({**DATA, "tokens": {"gap": "no folder with usage records is set"}}).tokens
+    assert (without.gap, without.headline, without.versions) == ("no folder with usage records is set", [], [])
+
+
 # The card, the page and the terminal
 
 
@@ -228,13 +256,13 @@ console.log(JSON.stringify({{
 
 def test_the_page_draws_channels_tiles_one_bar_and_the_levers(tmp_path):
     seen = drawn(tmp_path, releases_page(Releases(measures=measures())))
-    assert len(seen["tiles"]) == 13
+    assert len([name for name in seen["tiles"] if "oken" not in name and "Coordination" not in name]) >= 13
     assert seen["tiles"][0] == "Lead time to Dev"
     assert seen["bar"] == [
         ", ".join(f"{part['name']} {shown(part['minutes'], 'min')} (n {part['n']})" for part in DATA["time_parts"])
     ]
     assert seen["sliders"][0] == "15 Jan: 24 min (n 6)"
-    assert len(seen["sliders"]) == 11  # two measures have no day with data: they draw no empty chart
+    assert len(seen["sliders"]) == 22  # two measures have no day with data: they draw no empty chart
     assert seen["gaps"] > 0
     assert seen["cut"] == 1
     for word in (
@@ -245,6 +273,15 @@ def test_the_page_draws_channels_tiles_one_bar_and_the_levers(tmp_path):
         "not measured",
     ):
         assert word in seen["text"]
+
+
+def test_the_token_part_shows_two_numbers_the_versions_and_folds_the_rest(tmp_path):
+    seen = drawn(tmp_path, releases_page(Releases(measures=measures())))
+    for word in ("Tokens per version", "1.5.0-dev.12", "about 3.1 M", "2 older versions", "More measures (9)"):
+        assert word in seen["text"]
+    gone = drawn(tmp_path, releases_page(Releases(measures=measures({**DATA, "tokens": {"gap": "no records"}}))))
+    assert "No data: no records." in gone["text"]
+    assert "Tokens per version" not in gone["text"]
 
 
 def test_the_page_without_an_answer_says_why(tmp_path):

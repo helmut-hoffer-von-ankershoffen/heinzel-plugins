@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.0
+
+The Releases tab says what the work costs in tokens, approximately: tokens per
+closed issue and coordination per build, each with its trend, and for every
+version what cutting it and what its contents cost. Folded below: per pull
+request, build, release candidate and release, the share of the expensive
+models, review rounds, the cache, and the ten most expensive issues of the
+week. The kinds of tokens are weighted by list price; the page says how.
+
+It needs an sm that measures tokens; without one the part is not shown.
+
 ## 0.8.0
 
 The Releases tab now measures builds, release candidates and releases. On top:

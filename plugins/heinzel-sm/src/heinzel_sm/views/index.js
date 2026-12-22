@@ -1149,6 +1149,43 @@ export default function createView(sdk) {
           h("span", {style: WRAP}, part.name), h("span", {style: {...WRAP, marginLeft: "auto", fontVariantNumeric: "tabular-nums"}}, part.text)))));
   }
 
+  // What each version cost, newest first: this is the table people come for, so it is open and needs no chart.
+  function TokenVersions({versions}) {
+    const go = useGo(), first = 8;
+    const cell = {...WRAP, fontVariantNumeric: "tabular-nums", textAlign: "right"};
+    const grid = {display: "grid", gridTemplateColumns: "minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.2fr)", gap: "0 0.75rem", alignItems: "baseline"};
+    const row = (v) => h("div", {key: v.version, role: "row", style: {...grid, padding: "0.375rem 0", borderTop: border}},
+      h("span", {role: "cell", style: WRAP}, v.href ? h("a", {href: v.href, onClick: (e) => { e.preventDefault(); go(v.href); }, style: {color: "inherit", fontWeight: 600}}, v.version) : h("strong", null, v.version),
+        h("span", {style: {...small, display: "block"}}, `${v.kind} · ${v.changes}`)),
+      h("span", {role: "cell", style: {...cell, color: v.cutting === "no data" ? MUTED.color : ink}}, v.cutting),
+      h("span", {role: "cell", style: {...cell, color: v.contents === "no data" ? MUTED.color : ink}}, v.contents));
+    return h("section", {"aria-label": "Tokens per version", style: CARD},
+      h("div", {style: {display: "flex", alignItems: "flex-start", gap: 6}},
+        h("h4", {style: {...WRAP, fontWeight: 600, margin: 0, flex: 1}}, "Tokens per version"),
+        h(Info, {title: "tokens per version"}, "Cutting: the coordination between the version before and this one. Contents: the work on the pull requests in it, whenever it was done. "
+          + "\"about\": a change that no agent names gets the day's unnamed work, divided by that day's other merged pull requests, so such rows of one day look alike.")),
+      h("div", {role: "table", "aria-label": "Tokens per version"},
+        h("div", {role: "row", style: {...grid, ...small, padding: "0.25rem 0"}}, h("span", {role: "columnheader"}, "Version"),
+          h("span", {role: "columnheader", style: {textAlign: "right"}}, "Cutting"), h("span", {role: "columnheader", style: {textAlign: "right"}}, "Contents")),
+        versions.slice(0, first).map(row)),
+      versions.length > first ? h(More, {label: `${versions.length - first} older versions`}, h("div", {role: "table", "aria-label": "Older versions"}, versions.slice(first).map(row))) : null);
+  }
+
+  function TokenUse({tokens, marks}) {
+    if (tokens.gap) return h("p", {style: {...WRAP, ...MUTED, margin: 0}}, `No data: ${tokens.gap}.`);
+    const tile = (measure) => h(MeasureTile, {key: measure.key, measure, marks});
+    return h(React.Fragment, null,
+      h("div", {style: TILES}, tokens.headline.map(tile)),
+      tokens.versions.length ? h(TokenVersions, {versions: tokens.versions}) : null,
+      h("section", {"aria-label": "More on tokens", style: CARD},
+        [tokens.split, tokens.unattributed].filter(Boolean).map((line, i) => h("p", {key: i, style: {...WRAP, ...MUTED, margin: 0}}, line)),
+        tokens.measures.length ? h(More, {label: `More measures (${tokens.measures.length})`}, h("div", {style: TILES}, tokens.measures.map(tile))) : null,
+        tokens.issues.length ? h(More, {label: `Most expensive issues of the week (${tokens.issues.length})`}, h("div", {role: "list"}, tokens.issues.map((issue) =>
+          h(Row, {key: issue.label, row: {label: issue.label, value: issue.tokens, detail: issue.detail, tone: "neutral"}})))) : null,
+        tokens.weights ? h(More, {label: "How tokens are counted"}, h("p", {style: {...WRAP, ...MUTED, margin: 0}},
+          `Millions of tokens, ${tokens.weights}. From Claude Code's records on the Mac that runs sm: numbers only, never what was said. Other tools are not in them.`)) : null));
+  }
+
   const TILES = {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(17rem, 100%), 1fr))", gap: "0.75rem"};
   function Measures({page}) {
     const go = useGo(), m = page.measures;
@@ -1173,6 +1210,8 @@ export default function createView(sdk) {
       h(TimeBar, {parts: m.parts}),
       m.levers.length ? title("Levers", "what moves the results") : null,
       m.levers.length ? h("div", {style: TILES}, m.levers.map((measure) => h(MeasureTile, {key: measure.key, measure, marks: m.marks}))) : null,
+      m.tokens ? title("Tokens", "approximate") : null,
+      m.tokens ? h(TokenUse, {tokens: m.tokens, marks: m.marks}) : null,
       m.results.length ? h("p", {style: {...WRAP, ...MUTED, margin: 0}}, "Bars: one per day (Europe/Berlin). Dashed: the target. A dot instead of a bar: no data. "
         + "A pointed bar goes beyond the scale. Dotted: a change of the process.") : null,
       m.results.length ? title("Release now") : null);

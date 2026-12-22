@@ -1105,5 +1105,969 @@
    "text": "builds are cut from their own branch"
   }
  ],
- "unknown": []
+ "unknown": [],
+ "tokens": {
+  "approximate": true,
+  "gap": "",
+  "since": "2026-01-06",
+  "weights": "weighted by list price (15 Jan 2026): 1 = one new input token of the large model; there output counts 5, a cache read 0.05",
+  "weighted": 148.0,
+  "plain": {
+   "new input": 0.2,
+   "cache writes": 31.0,
+   "cache reads": 1210.0,
+   "output": 7.4
+  },
+  "roles": {
+   "building": 61.0,
+   "reviewing": 22.0,
+   "coordinating": 14.0,
+   "other": 3.0
+  },
+  "unattributed": 27.0,
+  "headline": [
+   {
+    "key": "tokens_per_bead",
+    "name": "Tokens per closed issue",
+    "unit": "M tokens",
+    "better": "lower",
+    "target": null,
+    "window": "7 days",
+    "value": 1.4,
+    "slowest_tenth": null,
+    "n": 88,
+    "met": null,
+    "trend": "better",
+    "days": [
+     {
+      "date": "2026-01-06",
+      "value": 2.6,
+      "n": 6
+     },
+     {
+      "date": "2026-01-07",
+      "value": 2.4,
+      "n": 6
+     },
+     {
+      "date": "2026-01-08",
+      "value": 2.1,
+      "n": 6
+     },
+     {
+      "date": "2026-01-09",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-10",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-11",
+      "value": 1.9,
+      "n": 6
+     },
+     {
+      "date": "2026-01-12",
+      "value": 1.7,
+      "n": 6
+     },
+     {
+      "date": "2026-01-13",
+      "value": 1.5,
+      "n": 6
+     },
+     {
+      "date": "2026-01-14",
+      "value": 1.2,
+      "n": 6
+     },
+     {
+      "date": "2026-01-15",
+      "value": 1.1,
+      "n": 6
+     }
+    ],
+    "cases": [],
+    "note": "all work of the week except coordination, divided by 88 closed issues",
+    "gap": "",
+    "next_step": "see the ten most expensive issues"
+   },
+   {
+    "key": "coordination_per_build",
+    "name": "Coordination per build",
+    "unit": "M tokens",
+    "better": "lower",
+    "target": null,
+    "window": "7 days",
+    "value": 0.62,
+    "slowest_tenth": null,
+    "n": 34,
+    "met": null,
+    "trend": "worse",
+    "days": [
+     {
+      "date": "2026-01-06",
+      "value": 0.3,
+      "n": 6
+     },
+     {
+      "date": "2026-01-07",
+      "value": 0.35,
+      "n": 6
+     },
+     {
+      "date": "2026-01-08",
+      "value": 0.4,
+      "n": 6
+     },
+     {
+      "date": "2026-01-09",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-10",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-11",
+      "value": 0.42,
+      "n": 6
+     },
+     {
+      "date": "2026-01-12",
+      "value": 0.5,
+      "n": 6
+     },
+     {
+      "date": "2026-01-13",
+      "value": 0.6,
+      "n": 6
+     },
+     {
+      "date": "2026-01-14",
+      "value": 0.71,
+      "n": 6
+     },
+     {
+      "date": "2026-01-15",
+      "value": 0.74,
+      "n": 6
+     }
+    ],
+    "cases": [],
+    "note": "divided by 34 builds",
+    "gap": "",
+    "next_step": "let sm do what the coordinator still does by hand"
+   }
+  ],
+  "measures": [
+   {
+    "key": "tokens_bead_median",
+    "name": "Work on one closed issue",
+    "unit": "M tokens",
+    "better": "lower",
+    "target": null,
+    "window": "7 days",
+    "value": 0.9,
+    "slowest_tenth": null,
+    "n": 41,
+    "met": null,
+    "trend": "better",
+    "days": [
+     {
+      "date": "2026-01-06",
+      "value": 1.4,
+      "n": 6
+     },
+     {
+      "date": "2026-01-07",
+      "value": 1.2,
+      "n": 6
+     },
+     {
+      "date": "2026-01-08",
+      "value": 1.3,
+      "n": 6
+     },
+     {
+      "date": "2026-01-09",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-10",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-11",
+      "value": 1.0,
+      "n": 6
+     },
+     {
+      "date": "2026-01-12",
+      "value": 0.9,
+      "n": 6
+     },
+     {
+      "date": "2026-01-13",
+      "value": 0.8,
+      "n": 6
+     },
+     {
+      "date": "2026-01-14",
+      "value": 0.9,
+      "n": 6
+     },
+     {
+      "date": "2026-01-15",
+      "value": 0.7,
+      "n": 6
+     }
+    ],
+    "cases": [
+     {
+      "id": "size s",
+      "title": "",
+      "url": "",
+      "at": "",
+      "value": 0.4,
+      "unit": "",
+      "note": "median of 22 closed issues",
+      "figures": {},
+      "worse": []
+     },
+     {
+      "id": "size m",
+      "title": "",
+      "url": "",
+      "at": "",
+      "value": 1.3,
+      "unit": "",
+      "note": "median of 15 closed issues",
+      "figures": {},
+      "worse": []
+     },
+     {
+      "id": "size l",
+      "title": "",
+      "url": "",
+      "at": "",
+      "value": 4.8,
+      "unit": "",
+      "note": "median of 4 closed issues",
+      "figures": {},
+      "worse": []
+     }
+    ],
+    "note": "median; the work of 41 of 88 closed issues is known",
+    "gap": "",
+    "next_step": ""
+   },
+   {
+    "key": "tokens_per_pr",
+    "name": "Tokens per merged pull request",
+    "unit": "M tokens",
+    "better": "lower",
+    "target": null,
+    "window": "7 days",
+    "value": 1.9,
+    "slowest_tenth": null,
+    "n": 65,
+    "met": null,
+    "trend": "flat",
+    "days": [
+     {
+      "date": "2026-01-06",
+      "value": 2.0,
+      "n": 6
+     },
+     {
+      "date": "2026-01-07",
+      "value": 1.9,
+      "n": 6
+     },
+     {
+      "date": "2026-01-08",
+      "value": 2.1,
+      "n": 6
+     },
+     {
+      "date": "2026-01-09",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-10",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-11",
+      "value": 1.8,
+      "n": 6
+     },
+     {
+      "date": "2026-01-12",
+      "value": 1.9,
+      "n": 6
+     },
+     {
+      "date": "2026-01-13",
+      "value": 2.0,
+      "n": 6
+     },
+     {
+      "date": "2026-01-14",
+      "value": 1.9,
+      "n": 6
+     },
+     {
+      "date": "2026-01-15",
+      "value": 1.8,
+      "n": 6
+     }
+    ],
+    "cases": [],
+    "note": "",
+    "gap": "",
+    "next_step": ""
+   },
+   {
+    "key": "tokens_per_build",
+    "name": "Tokens per build",
+    "unit": "M tokens",
+    "better": "lower",
+    "target": null,
+    "window": "7 days",
+    "value": 4.4,
+    "slowest_tenth": null,
+    "n": 34,
+    "met": null,
+    "trend": "better",
+    "days": [
+     {
+      "date": "2026-01-06",
+      "value": 9.1,
+      "n": 6
+     },
+     {
+      "date": "2026-01-07",
+      "value": 8.0,
+      "n": 6
+     },
+     {
+      "date": "2026-01-08",
+      "value": 7.2,
+      "n": 6
+     },
+     {
+      "date": "2026-01-09",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-10",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-11",
+      "value": 6.0,
+      "n": 6
+     },
+     {
+      "date": "2026-01-12",
+      "value": 5.1,
+      "n": 6
+     },
+     {
+      "date": "2026-01-13",
+      "value": 4.6,
+      "n": 6
+     },
+     {
+      "date": "2026-01-14",
+      "value": 4.0,
+      "n": 6
+     },
+     {
+      "date": "2026-01-15",
+      "value": 3.8,
+      "n": 6
+     }
+    ],
+    "cases": [],
+    "note": "",
+    "gap": "",
+    "next_step": ""
+   },
+   {
+    "key": "tokens_per_candidate",
+    "name": "Tokens per release candidate",
+    "unit": "M tokens",
+    "better": "lower",
+    "target": null,
+    "window": "since the records begin",
+    "value": 21.0,
+    "slowest_tenth": null,
+    "n": 3,
+    "met": null,
+    "trend": "unknown",
+    "days": [
+     {
+      "date": "2026-01-06",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-07",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-08",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-09",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-10",
+      "value": 24.0,
+      "n": 6
+     },
+     {
+      "date": "2026-01-11",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-12",
+      "value": 19.0,
+      "n": 6
+     },
+     {
+      "date": "2026-01-13",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-14",
+      "value": 21.0,
+      "n": 6
+     },
+     {
+      "date": "2026-01-15",
+      "value": null,
+      "n": 0
+     }
+    ],
+    "cases": [],
+    "note": "",
+    "gap": "",
+    "next_step": ""
+   },
+   {
+    "key": "tokens_per_release",
+    "name": "Tokens per release",
+    "unit": "M tokens",
+    "better": "lower",
+    "target": null,
+    "window": "since the records begin",
+    "value": 38.0,
+    "slowest_tenth": null,
+    "n": 2,
+    "met": null,
+    "trend": "unknown",
+    "days": [
+     {
+      "date": "2026-01-06",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-07",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-08",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-09",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-10",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-11",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-12",
+      "value": 41.0,
+      "n": 6
+     },
+     {
+      "date": "2026-01-13",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-14",
+      "value": 35.0,
+      "n": 6
+     },
+     {
+      "date": "2026-01-15",
+      "value": null,
+      "n": 0
+     }
+    ],
+    "cases": [],
+    "note": "",
+    "gap": "",
+    "next_step": ""
+   },
+   {
+    "key": "tokens_dear_models",
+    "name": "Share of Opus and Fable",
+    "unit": "%",
+    "better": "lower",
+    "target": null,
+    "window": "7 days",
+    "value": 64.0,
+    "slowest_tenth": null,
+    "n": 5210,
+    "met": null,
+    "trend": "better",
+    "days": [
+     {
+      "date": "2026-01-06",
+      "value": 82,
+      "n": 6
+     },
+     {
+      "date": "2026-01-07",
+      "value": 80,
+      "n": 6
+     },
+     {
+      "date": "2026-01-08",
+      "value": 77,
+      "n": 6
+     },
+     {
+      "date": "2026-01-09",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-10",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-11",
+      "value": 71,
+      "n": 6
+     },
+     {
+      "date": "2026-01-12",
+      "value": 68,
+      "n": 6
+     },
+     {
+      "date": "2026-01-13",
+      "value": 66,
+      "n": 6
+     },
+     {
+      "date": "2026-01-14",
+      "value": 61,
+      "n": 6
+     },
+     {
+      "date": "2026-01-15",
+      "value": 60,
+      "n": 6
+     }
+    ],
+    "cases": [
+     {
+      "id": "building: large model",
+      "title": "",
+      "url": "",
+      "at": "",
+      "value": 41.0,
+      "unit": "%",
+      "note": "60.7 M tokens in 2100 calls",
+      "figures": {},
+      "worse": []
+     },
+     {
+      "id": "reviewing: small model",
+      "title": "",
+      "url": "",
+      "at": "",
+      "value": 12.0,
+      "unit": "%",
+      "note": "17.8 M tokens in 1900 calls",
+      "figures": {},
+      "worse": []
+     }
+    ],
+    "note": "",
+    "gap": "",
+    "next_step": ""
+   },
+   {
+    "key": "tokens_review_round",
+    "name": "One review round",
+    "unit": "M tokens",
+    "better": "lower",
+    "target": null,
+    "window": "7 days",
+    "value": 0.5,
+    "slowest_tenth": null,
+    "n": 52,
+    "met": null,
+    "trend": "flat",
+    "days": [
+     {
+      "date": "2026-01-06",
+      "value": 0.5,
+      "n": 6
+     },
+     {
+      "date": "2026-01-07",
+      "value": 0.5,
+      "n": 6
+     },
+     {
+      "date": "2026-01-08",
+      "value": 0.6,
+      "n": 6
+     },
+     {
+      "date": "2026-01-09",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-10",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-11",
+      "value": 0.5,
+      "n": 6
+     },
+     {
+      "date": "2026-01-12",
+      "value": 0.5,
+      "n": 6
+     },
+     {
+      "date": "2026-01-13",
+      "value": 0.4,
+      "n": 6
+     },
+     {
+      "date": "2026-01-14",
+      "value": 0.5,
+      "n": 6
+     },
+     {
+      "date": "2026-01-15",
+      "value": 0.5,
+      "n": 6
+     }
+    ],
+    "cases": [],
+    "note": "median; 1.6 rounds per reviewed pull request (31 named); blocking findings are not recorded as numbers",
+    "gap": "",
+    "next_step": ""
+   },
+   {
+    "key": "tokens_lost",
+    "name": "Stopped or started again",
+    "unit": "%",
+    "better": "lower",
+    "target": null,
+    "window": "7 days",
+    "value": 3.1,
+    "slowest_tenth": null,
+    "n": 4,
+    "met": null,
+    "trend": "flat",
+    "days": [
+     {
+      "date": "2026-01-06",
+      "value": 2,
+      "n": 6
+     },
+     {
+      "date": "2026-01-07",
+      "value": 4,
+      "n": 6
+     },
+     {
+      "date": "2026-01-08",
+      "value": 3,
+      "n": 6
+     },
+     {
+      "date": "2026-01-09",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-10",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-11",
+      "value": 3,
+      "n": 6
+     },
+     {
+      "date": "2026-01-12",
+      "value": 3,
+      "n": 6
+     },
+     {
+      "date": "2026-01-13",
+      "value": 4,
+      "n": 6
+     },
+     {
+      "date": "2026-01-14",
+      "value": 3,
+      "n": 6
+     },
+     {
+      "date": "2026-01-15",
+      "value": 2,
+      "n": 6
+     }
+    ],
+    "cases": [],
+    "note": "",
+    "gap": "",
+    "next_step": ""
+   },
+   {
+    "key": "tokens_cached",
+    "name": "Read from cache",
+    "unit": "%",
+    "better": "higher",
+    "target": null,
+    "window": "7 days",
+    "value": 96.0,
+    "slowest_tenth": null,
+    "n": 0,
+    "met": null,
+    "trend": "flat",
+    "days": [
+     {
+      "date": "2026-01-06",
+      "value": 95,
+      "n": 6
+     },
+     {
+      "date": "2026-01-07",
+      "value": 96,
+      "n": 6
+     },
+     {
+      "date": "2026-01-08",
+      "value": 96,
+      "n": 6
+     },
+     {
+      "date": "2026-01-09",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-10",
+      "value": null,
+      "n": 0
+     },
+     {
+      "date": "2026-01-11",
+      "value": 96,
+      "n": 6
+     },
+     {
+      "date": "2026-01-12",
+      "value": 97,
+      "n": 6
+     },
+     {
+      "date": "2026-01-13",
+      "value": 96,
+      "n": 6
+     },
+     {
+      "date": "2026-01-14",
+      "value": 96,
+      "n": 6
+     },
+     {
+      "date": "2026-01-15",
+      "value": 96,
+      "n": 6
+     }
+    ],
+    "cases": [],
+    "note": "",
+    "gap": "",
+    "next_step": ""
+   }
+  ],
+  "versions": [
+   {
+    "version": "1.5.0-dev.12",
+    "kind": "build",
+    "url": "https://github.com/example-org/heinzel/releases/tag/v1.5.0-dev.12",
+    "published_at": "2026-01-15T09:41:00Z",
+    "cutting": 0.4,
+    "contents": 1.8,
+    "changes": 1,
+    "changes_known": 1
+   },
+   {
+    "version": "1.5.0-dev.11",
+    "kind": "build",
+    "url": "https://github.com/example-org/heinzel/releases/tag/v1.5.0-dev.11",
+    "published_at": "2026-01-15T09:41:00Z",
+    "cutting": 0.7,
+    "contents": 3.1,
+    "changes": 2,
+    "changes_known": 1
+   },
+   {
+    "version": "1.5.0-dev.10",
+    "kind": "build",
+    "url": "https://github.com/example-org/heinzel/releases/tag/v1.5.0-dev.10",
+    "published_at": "2026-01-15T09:41:00Z",
+    "cutting": 0.5,
+    "contents": 2.2,
+    "changes": 1,
+    "changes_known": 0
+   },
+   {
+    "version": "1.4.3",
+    "kind": "candidate",
+    "url": "https://github.com/example-org/heinzel/releases/tag/v1.4.3",
+    "published_at": "2026-01-15T09:41:00Z",
+    "cutting": 1.9,
+    "contents": 14.0,
+    "changes": 8,
+    "changes_known": 7
+   },
+   {
+    "version": "1.5.0-dev.9",
+    "kind": "build",
+    "url": "https://github.com/example-org/heinzel/releases/tag/v1.5.0-dev.9",
+    "published_at": "2026-01-15T09:41:00Z",
+    "cutting": 0.6,
+    "contents": null,
+    "changes": 1,
+    "changes_known": 0
+   },
+   {
+    "version": "1.4.2",
+    "kind": "release",
+    "url": "https://github.com/example-org/heinzel/releases/tag/v1.4.2",
+    "published_at": "2026-01-15T09:41:00Z",
+    "cutting": 2.4,
+    "contents": 17.0,
+    "changes": 11,
+    "changes_known": 11
+   },
+   {
+    "version": "1.5.0-dev.8",
+    "kind": "build",
+    "url": "https://github.com/example-org/heinzel/releases/tag/v1.5.0-dev.8",
+    "published_at": "2026-01-15T09:41:00Z",
+    "cutting": 0.5,
+    "contents": 0.0,
+    "changes": 0,
+    "changes_known": 0
+   },
+   {
+    "version": "1.5.0-dev.7",
+    "kind": "build",
+    "url": "https://github.com/example-org/heinzel/releases/tag/v1.5.0-dev.7",
+    "published_at": "2026-01-15T09:41:00Z",
+    "cutting": 0.8,
+    "contents": 4.4,
+    "changes": 2,
+    "changes_known": 2
+   },
+   {
+    "version": "1.5.0-dev.6",
+    "kind": "build",
+    "url": "https://github.com/example-org/heinzel/releases/tag/v1.5.0-dev.6",
+    "published_at": "2026-01-15T09:41:00Z",
+    "cutting": 0.9,
+    "contents": 2.0,
+    "changes": 1,
+    "changes_known": 1
+   },
+   {
+    "version": "1.5.0-dev.5",
+    "kind": "build",
+    "url": "https://github.com/example-org/heinzel/releases/tag/v1.5.0-dev.5",
+    "published_at": "2026-01-15T09:41:00Z",
+    "cutting": 0.7,
+    "contents": 1.1,
+    "changes": 1,
+    "changes_known": 1
+   }
+  ],
+  "beads": [
+   {
+    "id": "ex7q2",
+    "title": "Widgets flicker after waking from sleep",
+    "size": "m",
+    "status": "closed",
+    "tokens": 6.1,
+    "building": 4.2,
+    "reviewing": 1.9,
+    "other": 0.0
+   },
+   {
+    "id": "ex9k4",
+    "title": "The search field loses its text",
+    "size": "s",
+    "status": "in_progress",
+    "tokens": 3.3,
+    "building": 3.3,
+    "reviewing": 0.0,
+    "other": 0.0
+   }
+  ]
+ }
 }
