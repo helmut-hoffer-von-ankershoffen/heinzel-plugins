@@ -81,7 +81,7 @@ Core v1.4.3rc27 released
 Jan 15 09:45 UTC
 ●
 Core 1.4.2 live
-v0.9.98
+v0.9.97
 Updates are off here, off
 0
 System health, warning

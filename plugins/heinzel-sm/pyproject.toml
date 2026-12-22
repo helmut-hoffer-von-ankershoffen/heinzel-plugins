@@ -152,9 +152,14 @@ surface = "ui"
 caption = "The Overview tab on a phone — fictional sm answers"
 
 [[tool.heinzel.catalog.screenshots]]
-path = "docs/assets/screenshots/fleet-tab.png"
+path = "docs/assets/screenshots/releases-tab.png"
 surface = "ui"
-caption = "The Fleet tab: the VM slots each host offers and the state of each part — fictional sm answers"
+caption = "The Releases tab: channels, results against their targets, where the time goes and the levers — fictional sm answers"
+
+[[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/phone-releases-tab.png"
+surface = "ui"
+caption = "The Releases tab on a phone — fictional sm answers"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/today-sm.png"
@@ -170,11 +175,6 @@ caption = "The cards on a phone, each opening its own tab — fictional sm answe
 path = "docs/assets/screenshots/runners-tab.png"
 surface = "ui"
 caption = "The Runners tab: each host's cores, memory, VMs and last 24 hours of slots — fictional sm answers"
-
-[[tool.heinzel.catalog.screenshots]]
-path = "docs/assets/screenshots/phone-runners-tab.png"
-surface = "ui"
-caption = "The Runners tab on a phone — fictional sm answers"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/cli-queue.png"
