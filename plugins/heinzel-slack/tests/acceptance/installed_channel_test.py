@@ -66,3 +66,4 @@ def test_installed_channel_requires_exact_reviewed_target_and_owner_reply(tmp_pa
     assert proof["nonowner_click_refused"]
     assert proof["repeat_click_refused"]
     assert proof["vendor_source_tamper_refused"]
+    assert proof["late_client_verified"]

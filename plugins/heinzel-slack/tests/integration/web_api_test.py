@@ -8,7 +8,8 @@ import pytest
 from heinzel import Credentials, HeinzelError
 
 from heinzel_slack import APP_TOKEN, BOT_TOKEN, SlackSettings, Transport
-from heinzel_slack._slack import SlackRefused, SlackUnknown, SocketListener, WebApi
+from heinzel_slack._client import SocketListener, WebApi
+from heinzel_slack._slack import SlackRefused, SlackUnknown
 
 pytestmark = pytest.mark.integration
 

@@ -374,3 +374,23 @@ def test_sign_out_removes_the_bot_token_only(tmp_path):
     assert "removed" in sign_in.sign_out()
     keys = sign_in._credentials  # type: ignore[attr-defined]
     assert not keys.has(BOT_TOKEN) and keys.has(APP_TOKEN) and keys.has(CLIENT_SECRET)
+
+
+# --- the Slack client is loaded late ---------------------------------------------
+
+
+def test_a_client_that_cannot_load_stops_the_sign_in_before_the_person_consents(tmp_path, monkeypatch):
+    from heinzel_slack import _late, _sign_in
+
+    def refuse() -> None:
+        raise _late.ClientUnavailable("Restart Heinzel, then try again")
+
+    monkeypatch.setattr(_sign_in, "ensure_client", refuse)
+    sign_in = provider(tmp_path)
+    shown: list[object] = []
+    outcome = sign_in.sign_in(frozenset({"chat-write"}), shown.append, threading.Event())
+    assert (outcome.state, outcome.message) == ("failed", "Restart Heinzel, then try again")
+    assert shown == []
+    sign_in.held = _sign_in._held  # the live check says it does not know, never "signed out"
+    status = sign_in.status(live=True)
+    assert (status.signed_in, status.problem) == (None, "Restart Heinzel, then try again")

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2
+
+Heinzel starts faster: the bundled Slack SDK loads when Slack is first used, not at every start.
+If Heinzel was updated while it runs and Slack was not used before, the first Slack action asks you to restart Heinzel.
+Nothing is sent, marked as sent or deleted then, and the action works after the restart.
+
 ## 0.4.1
 
 `message_person` for Core ADR 0185: Core sends one line it composed, such as "I'm stuck in X, will be N min late for

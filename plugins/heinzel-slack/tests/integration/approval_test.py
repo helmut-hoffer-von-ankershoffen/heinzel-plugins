@@ -197,7 +197,7 @@ def test_settlement_uses_persisted_target_when_current_configuration_changes(rig
 
 @pytest.mark.parametrize("route", ["explicit", "expiry", "click"])
 def test_an_update_transport_failure_never_hides_the_recorded_decision(rig, route, monkeypatch):
-    from heinzel_slack._slack import WebApi
+    from heinzel_slack._client import WebApi
 
     ref = posted(rig)
     payload = rig.click(ref)
