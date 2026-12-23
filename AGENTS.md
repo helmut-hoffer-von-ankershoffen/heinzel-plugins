@@ -9,8 +9,9 @@ Each directory in `plugins/` is an independent project. Read README.md for ownin
 - Before release: `make check NAME=<owner>`, `make build NAME=<owner>`, `make acceptance NAME=<owner>`.
 - `make lock NAME=<owner>` refreshes ordinary dependencies. `CORE=<wheel>` selects a candidate SDK.
   `make tooling-check` checks shared tooling only.
-- Release: `make release NAME=<owner>` previews; after a reviewed merge, `make publish NAME=<owner>` dispatches the
-  owning protected workflow.
+- Release: `make release NAME=<owner>` previews. Merging a version bump publishes it by itself (`auto-release.yml`,
+  once CI is green for that plugin); `make publish NAME=<owner>` dispatches the same protected workflow by hand, only
+  when that run did not.
 - After an interface change: `make screenshots NAME=<owner> OPEN=1`. The plan is the hand-edited
   `docs/screenshot-definition.json`; capture is deterministic (Playwright, fixture scenes, fictional data, text
   guards) and never calls an agent. Offline freshness: `make screenshots-check NAME=<owner>`; CI re-captures
@@ -32,5 +33,7 @@ Each directory in `plugins/` is an independent project. Read README.md for ownin
   ([author guide](https://github.com/helmut-hoffer-von-ankershoffen/heinzel/blob/main/docs/PLUGIN_AUTHORING.md)).
 - Set exactly one level marker per pytest file.
 - Use conventional commits and pull requests. Review nontrivial changes.
+- Every setting has its place in the plugin's `project_settings_test.py`: `allowed_in_project` only when a stranger's
+  repository may decide it, `ignored_in_project` when not even a chat may (program, path, address, identity, limit).
 - Public sources contain only fictional names.
 - Never weaken a screenshot guard to let a capture through; change the fixture instead.

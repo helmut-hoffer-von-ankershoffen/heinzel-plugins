@@ -143,10 +143,10 @@ def test_sm_naming_the_cut_lists_overrides_the_length_of_a_list():
     )
 
 
-def test_edge_channels_are_not_releases():
+def test_dev_builds_and_other_tags_are_not_releases():
     rows = releases_every_two_hours(1, "example-org/heinzel", "v1.4.{}")
-    rows += releases_every_two_hours(1, "example-org/heinzel", "edge-channel")
-    rows += releases_every_two_hours(1, "example-org/heinzel", "edge-v0.9.11.dev{}")
+    rows += releases_every_two_hours(1, "example-org/heinzel", "channel")
+    rows += releases_every_two_hours(1, "example-org/heinzel", "v0.9.11.dev{}")
     page = _overview.build(Listed(rows), SmSettings(), NOW)
     assert slide(page, "throughput", "By product").value == "1 releases"
 

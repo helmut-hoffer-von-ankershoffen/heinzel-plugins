@@ -1,8 +1,9 @@
 """What the plugin reads from sm and shows: settings, the three subjects and one generic detail page."""
 
+import datetime as dt
 import re
 from importlib.metadata import PackageNotFoundError, version
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, ClassVar, Literal
 
 from heinzel import ModuleSettings
 from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field
@@ -13,6 +14,7 @@ if TYPE_CHECKING:
 READ_AT = "When sm answered, in UTC."
 
 type Tone = Literal["neutral", "ok", "warn", "bad"]
+type Trend = Literal["better", "worse", "flat", "unknown"]
 type ProblemKind = Literal[
     "missing",
     "gh-missing",
@@ -66,6 +68,12 @@ class SmSettings(ModuleSettings):
         le=7200,
         description="How long the activity statistics are reused; sm searches GitHub across repositories for them.",
     )
+
+    allowed_in_project: ClassVar[frozenset[str]] = frozenset({"runner_label"})
+    ignored_in_project: ClassVar[frozenset[str]] = frozenset(
+        {"executable", "read_from", "snapshot_dir", "snapshot_host"}
+    )
+    """A project's hz.toml must not choose the program that runs, nor the Mac and folder the facts come from."""
 
 
 def plugin_version() -> str:
@@ -156,6 +164,9 @@ class Releases(_Frozen):
     unread: str | None = Field(
         default=None,
         description="Why the newest version's stages could not be read; published and live not found are unknown.",
+    )
+    measures: "ReleaseMeasures | None" = Field(
+        default=None, description="Builds, release candidates and releases measured by sm; its numbers and words."
     )
 
 
@@ -359,6 +370,9 @@ class Page(_Frozen):
     chart: Chart | None = None
     commands: list[str] = Field(default_factory=list[str], description="The read-only sm commands it came from.")
     tiles: "list[Tile]" = Field(default_factory=list["Tile"], description="The Overview's galleries this tab shows.")
+    measures: "ReleaseMeasures | None" = Field(
+        default=None, description="The results and levers the Releases tab draws."
+    )
     delivery: "list[DeliveryRow]" = Field(default_factory=list["DeliveryRow"])
     runners: "RunnersGlance | None" = None
     next: list[PageRow] = Field(default_factory=list[PageRow], description="What is expected next, with its ETA.")
@@ -977,4 +991,134 @@ class ControlPlane(_Frozen):
     plugin_version: str = Field(default_factory=plugin_version, description="This plugin's version, for the header.")
 
 
+class MeasureDay(_Frozen):
+    """One day of a measure. `value` null is a gap: nothing was measured."""
+
+    day: dt.date
+    value: float | None = None
+    text: str = Field(description="The day, its value and how many cases it rests on, in words.")
+
+
+class MeasureCase(_Frozen):
+    """One case behind a measure: a merged change, a build, a bug, a check."""
+
+    label: str
+    value: str = ""
+    detail: str = ""
+    href: str | None = None
+
+
+class Measure(_Frozen):
+    """One result or lever: its value, its target, its trend and the days behind it."""
+
+    key: str
+    name: str
+    text: str = Field(description="The value with its unit, or that there is none.")
+    known: bool = Field(description="Whether there is a value.")
+    window: str = Field(default="", description="What the value covers, e.g. `24 h`, with the number of cases.")
+    slowest: str = Field(default="", description="The slowest tenth, for a median; empty under ten cases.")
+    target: str = Field(default="", description="The target in words; empty without one.")
+    target_value: float | None = None
+    top: float = Field(default=1, description="The upper edge of the chart; a day far above the others is cut there.")
+    top_text: str = ""
+    definition: str = Field(default="", description="How it is counted.")
+    status: str = Field(description="`met`, `missed`, `no target` or `not measured`.")
+    tone: Tone = "neutral"
+    trend: Trend = "unknown"
+    trend_text: str = ""
+    note: str = ""
+    next_step: str = Field(default="", description="What to do about a missed target.")
+    days: list[MeasureDay] = Field(default_factory=list[MeasureDay])
+    cases: list[MeasureCase] = Field(default_factory=list[MeasureCase])
+    more_cases: int = Field(default=0, description="Cases sm sent that are not listed here.")
+
+
+class ChannelNow(_Frozen):
+    """A channel and the version on it now."""
+
+    name: str
+    version: str = Field(default="", description="Empty while nothing was published on it.")
+    age: str = ""
+    note: str = ""
+    href: str | None = None
+
+
+class TimePart(_Frozen):
+    """One part of the way from a pull request to a build, in order."""
+
+    name: str
+    minutes: float | None = None
+    text: str = ""
+    longest: bool = False
+
+
+class ProcessMark(_Frozen):
+    """A dated change of the process, to read the days before and after it apart."""
+
+    day: dt.date
+    text: str
+
+
+class TokenVersion(_Frozen):
+    """What one version cost in weighted tokens."""
+
+    version: str
+    kind: str = Field(description="build, release candidate or release.")
+    cutting: str = Field(description="The coordination since the version before, or `no data`.")
+    contents: str = Field(description="The changes in it that agents name, or `not known` when they name under half.")
+    changes: str = Field(default="", description="How many changes are in it, in words.")
+    href: str | None = None
+    since: str = Field(default="", description="A change of the process right after this version, for a line above it.")
+
+
+class TokenIssue(_Frozen):
+    """One of the issues that cost most this week."""
+
+    label: str
+    tokens: str
+    detail: str = ""
+
+
+class Tokens(_Frozen):
+    """What the work costs in tokens; approximate."""
+
+    gap: str = Field(default="", description="Why there is nothing.")
+    split: str = Field(default="", description="How the week divides into building, reviewing and coordinating.")
+    unattributed: str = Field(default="", description="How much of the work names no issue and no pull request.")
+    weights: str = Field(default="", description="How the kinds of tokens are weighted into one figure.")
+    headline: list[Measure] = Field(default_factory=list[Measure])
+    versions: list[TokenVersion] = Field(default_factory=list[TokenVersion], description="Newest first.")
+    measures: list[Measure] = Field(default_factory=list[Measure])
+    issues: list[TokenIssue] = Field(default_factory=list[TokenIssue])
+
+
+class ReleaseMeasures(_Frozen):
+    """The seven results and hz itself, the five levers, the channels and where the time of a build goes."""
+
+    verdict: Verdict
+    problem: Problem | None = None
+    builds_last_hour: int | None = Field(default=None, description="Null: GitHub did not list the releases.")
+    builds_target: float | None = None
+    builds_text: str = Field(default="unknown", description="`3 of 4`: the builds of the last hour and the target.")
+    channels: list[ChannelNow] = Field(default_factory=list[ChannelNow])
+    results: list[Measure] = Field(default_factory=list[Measure])
+    levers: list[Measure] = Field(default_factory=list[Measure])
+    tokens: Tokens | None = Field(default=None, description="Null with an sm that does not measure tokens.")
+    parts: list[TimePart] = Field(default_factory=list[TimePart])
+    marks: list[ProcessMark] = Field(default_factory=list[ProcessMark])
+    since: dt.date | None = Field(default=None, description="The first measured day.")
+    source: Source
+    read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
+
+    @property
+    def stale(self) -> bool:
+        """Whether the numbers are older than they should be."""
+        return self.source.state == "stale"
+
+    def result(self, key: str) -> Measure | None:
+        """A result by its key; None when sm did not send it."""
+        return next((m for m in self.results if m.key == key), None)
+
+
+Releases.model_rebuild()
 Page.model_rebuild()

@@ -83,6 +83,7 @@ def test_a_round_writes_every_read_and_the_cards_read_the_same_from_files(settin
         [
             "why.json", "release.json", "why-1.4.3.json", "why-1.4.2.json", "queue-list.json", "why-main.json",
             "status-performance.json",
+            "status-releases.json",
         "status-runners.json", "status-activity.json", "status-metrics.json",
             "work-stats-by-worktree.json", "work-agents-list.json",
         ]

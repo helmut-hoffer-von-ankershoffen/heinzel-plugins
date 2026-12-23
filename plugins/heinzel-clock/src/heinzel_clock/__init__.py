@@ -10,7 +10,7 @@ import warnings
 from contextlib import suppress
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Annotated, Any, Literal, Self, cast
+from typing import Annotated, Any, ClassVar, Literal, Self, cast
 from zoneinfo import ZoneInfo, available_timezones
 
 from heinzel import (
@@ -109,6 +109,9 @@ class ClockSettings(ModuleSettings):
         description="Deprecated: the hours of every zone given by name only. Give each zone its hours instead.",
         json_schema_extra={"deprecated": True},  # the web app's Settings leave it out; doctor reports it when set
     )
+
+    allowed_in_project: ClassVar[frozenset[str]] = frozenset({"zones", "working_hours"})
+    """A project may say where its team is: both only decide which times are shown."""
 
     @model_validator(mode="before")
     @classmethod

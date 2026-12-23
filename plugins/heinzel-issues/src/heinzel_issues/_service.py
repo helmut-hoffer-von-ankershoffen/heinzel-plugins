@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from datetime import time as Time
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 from heinzel import (
     Config,
@@ -85,6 +85,9 @@ class IssuesSettings(ModuleSettings):
         title="Other trackers",
         description="Settings of further installed connectors, by connector name.",
     )
+
+    ignored_in_project: ClassVar[frozenset[str]] = frozenset({"tracker", "beads", "releases", "connectors"})
+    """A project's hz.toml must not choose where your reports go, nor the program and folders they are read with."""
 
 
 class Details(BaseModel):

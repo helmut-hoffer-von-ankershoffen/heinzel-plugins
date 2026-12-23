@@ -234,45 +234,11 @@ def test_explicit_unreviewed_core_urls_are_rejected(releases):
         SELECT("example/plugins", version="1.2.3", core_wheel="https://example.test/not-the-sdk.whl")
 
 
-EDGE = "0.9.10.dev7"
-EDGE_WHEEL = (
-    "https://github.com/helmut-hoffer-von-ankershoffen/heinzel/releases/download/"
-    f"edge-v{EDGE}/heinzel-{EDGE}-py3-none-any.whl"
-)
-
-
-def _pointer(monkeypatch, pointer):
-    monkeypatch.setitem(SELECT.__globals__, "download", lambda *_args: json.dumps(pointer).encode())
-
-
-def test_edge_composes_from_its_pointer(monkeypatch):
-    _pointer(monkeypatch, {"version": EDGE, "wheel": EDGE_WHEEL})
-    monkeypatch.setitem(SELECT.__globals__, "find_release", lambda *_args: None)
-    assert SELECT.__globals__["select_edge"]("owner/repo") == {"version": EDGE, "core_wheel": EDGE_WHEEL}
-
-
-def test_an_existing_edge_composition_is_a_no_op(monkeypatch):
-    _pointer(monkeypatch, {"version": EDGE, "wheel": EDGE_WHEEL})
-    monkeypatch.setitem(SELECT.__globals__, "find_release", lambda *_args: {"tag_name": f"app-v{EDGE}"})
-    assert SELECT.__globals__["select_edge"]("owner/repo") is None
-
-
-@pytest.mark.parametrize(
-    "pointer",
-    [
-        {"version": "0.9.10", "wheel": EDGE_WHEEL},
-        {"version": EDGE, "wheel": "https://example.org/heinzel.whl"},
-    ],
-)
-def test_a_wrong_pointer_never_composes(monkeypatch, pointer):
-    _pointer(monkeypatch, pointer)
-    with pytest.raises(ValueError, match="edge pointer"):
-        SELECT.__globals__["select_edge"]("owner/repo")
-
-
-def test_the_default_selection_still_refuses_edge(releases):
+def test_a_dev_build_never_becomes_an_app(releases):
+    selected = SELECT.__globals__["selected"]
+    wheel = "https://github.com/helmut-hoffer-von-ankershoffen/heinzel/releases/download/v0.9.10.dev7/heinzel-0.9.10.dev7-py3-none-any.whl"
     with pytest.raises(ValueError, match="stable"):
-        SELECT("owner/repo", version=EDGE, core_wheel=EDGE_WHEEL)
+        selected("owner/repo", "0.9.10.dev7", wheel)
 
 
 def _core_releases(monkeypatch, releases, app=None):
@@ -292,7 +258,7 @@ def test_a_held_core_release_gets_a_prerelease_app(monkeypatch):
     "release",
     [
         {"tag_name": "v1.2.3", "prerelease": False, "assets": [{"name": "heinzel-1.2.3-py3-none-any.whl"}]},
-        {"tag_name": "edge-v1.2.3.dev4", "prerelease": True, "assets": []},
+        {"tag_name": "v1.2.3.dev4", "prerelease": True, "assets": []},
         {"tag_name": "v1.2.3", "prerelease": True, "assets": []},
     ],
 )

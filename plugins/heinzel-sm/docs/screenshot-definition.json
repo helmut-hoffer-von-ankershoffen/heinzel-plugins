@@ -78,18 +78,50 @@
       ]
     },
     {
-      "name": "fleet-tab",
+      "name": "releases-tab",
       "surface": "ui",
-      "route": "/plugins/sm/fleet",
-      "caption": "The Fleet tab: the VM slots each host offers and the state of each part \u2014 fictional sm answers",
+      "route": "/plugins/sm/releases",
+      "caption": "The Releases tab: channels, results against their targets, where the time goes and the levers \u2014 fictional sm answers",
       "viewport": {
         "width": 1280,
-        "height": 1000
+        "height": 1920
       },
       "steps": [
         {
           "action": "wait",
-          "text": "VMs offered"
+          "text": "Where the time of a build goes"
+        },
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "sm: 3 to check, error"
+        },
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "Background service not installed, off"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "phone-releases-tab",
+      "surface": "ui",
+      "route": "/plugins/sm/releases",
+      "caption": "The Releases tab on a phone \u2014 fictional sm answers",
+      "viewport": {
+        "width": 390,
+        "height": 1920
+      },
+      "steps": [
+        {
+          "action": "wait",
+          "text": "Where the time of a build goes"
         },
         {
           "action": "wait",
@@ -200,38 +232,6 @@
       "viewport": {
         "width": 1280,
         "height": 1500
-      }
-    },
-    {
-      "name": "phone-runners-tab",
-      "surface": "ui",
-      "route": "/plugins/sm/runners",
-      "caption": "The Runners tab on a phone \u2014 fictional sm answers",
-      "steps": [
-        {
-          "action": "wait",
-          "text": "Speed gain, last 7 days"
-        },
-        {
-          "action": "wait",
-          "role": "button",
-          "name": "sm: 3 to check, error"
-        },
-        {
-          "action": "wait",
-          "role": "button",
-          "name": "Background service not installed, off"
-        },
-        {
-          "action": "click",
-          "role": "button",
-          "name_regex": "^Dismiss Doctor",
-          "optional": true
-        }
-      ],
-      "viewport": {
-        "width": 390,
-        "height": 1920
       }
     },
     {

@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.9.1
+
+The Performance tab names the channel of a Mac Dev, Beta or Stable; the old
+name of Dev is gone. Dev builds do not count as published releases on the
+overview. Needs an sm that says `dev`; with an older one the tab leaves the
+channel of such a Mac out.
+
+A project's `hz.toml` and a chat can no longer choose the sm program, nor the
+Mac and folder the snapshots come from. A project may set `runner_label` only.
+
+## 0.9.0
+
+The Releases tab says what the work costs in tokens, approximately: tokens per
+closed issue and coordination per build, each with its trend, and for every
+version what cutting it and what its contents cost. Folded below: per pull
+request, build, release candidate and release, the share of the expensive
+models, review rounds, the cache, and the ten most expensive issues of the
+week. The kinds of tokens are weighted by list price; the page says how.
+
+It needs an sm that measures tokens; without one the part is not shown.
+
+## 0.8.0
+
+The Releases tab now measures builds, release candidates and releases. On top:
+the builds of the last hour and what Dev, Beta and Stable offer. Below: eight
+results against their targets (lead time to Dev and to Stable, builds per hour,
+candidates that became a release, bugs that reached Stable and hours until
+fixed, open bugs, the start time of hz), one bar for where the time of a build
+goes, and five levers. Every tile shows its trend per day, how it is counted
+and the cases behind it. A day without data is a gap with its reason, never a
+zero.
+
+The Heinzel releases card on Today shows the builds of the last hour, the three
+channels and the lead time. The same numbers are in `hz sm releases`, REST and
+the MCP tool `sm_releases`.
+
+It needs an sm with `sm status --releases`; with an older one the tab and the
+card stay as they were.
+
 ## 0.7.0
 
 A new Performance tab shows how fast hz is on each host and how much memory

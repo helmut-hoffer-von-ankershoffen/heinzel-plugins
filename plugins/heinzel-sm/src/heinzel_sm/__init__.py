@@ -37,6 +37,7 @@ from heinzel_sm import (
     _connections,
     _control,
     _flow_wire,
+    _measures,
     _notices,
     _overview,
     _pace,
@@ -56,6 +57,7 @@ from heinzel_sm._models import (
     Overview,
     Page,
     Queue,
+    ReleaseMeasures,
     Releases,
     Runners,
     SmSettings,
@@ -137,7 +139,14 @@ class SmService:
             and abs((activity.answer.read_at - result.read_at).total_seconds()) >= MINUTE
         ):
             pace += f" · {activity.answer.read_at:%H:%M %Z}"
-        return result.model_copy(update={"pace": pace})
+        return result.model_copy(update={"pace": pace, "measures": self._measures(stamp)})
+
+    def _measures(self, stamp: datetime) -> ReleaseMeasures | None:
+        """What `sm status --releases` measured; None with an sm that cannot, so the older figures stay."""
+        answer = self.client.read(*_measures.ARGS)
+        if answer.problem is not None and answer.problem.kind == "outdated":
+            return None
+        return _measures.build(Reading("Release measures", _measures.COMMAND, answer, stamp, self._stats_minutes()))
 
     def queue(self) -> Queue:
         """The merge queue, its reasons and main's CI."""
@@ -224,6 +233,7 @@ def _write_snapshots(settings: SmSettings, folder: Path, *, run: Runner, workers
         lambda: _read.activity(client),
         lambda: client.read("status", "--metrics"),
         lambda: client.read(*_performance.ARGS),
+        lambda: client.read(*_measures.ARGS),
         lambda: client.read(*_flow_wire.WORK),
         lambda: client.read(*_flow_wire.AGENTS),
     )
@@ -256,11 +266,39 @@ def _read_release_stages(client: SmClient, files: _snapshot.Snapshots, settings:
 module.service(SmService)
 
 
+def _measure_rows(measures: ReleaseMeasures, table: Table) -> None:
+    """The channels, results, levers and time parts; every row names its target, or why it has no value."""
+    table.add_row("[bold]Builds in the last hour[/bold]", measures.builds_text)
+    for channel in measures.channels:
+        table.add_row(
+            channel.name, " · ".join(filter(None, (channel.version or "none yet", channel.age, channel.note)))
+        )
+    table.add_row("[bold]Results[/bold]", measures.verdict.sentence)
+    for title, group in (("", measures.results), ("Levers", measures.levers)):
+        if title and group:
+            table.add_row(f"[bold]{title}[/bold]", "")
+        for m in group:
+            target = f"target {m.target}, {m.status}" if m.target else m.status
+            table.add_row(m.name, " · ".join(filter(None, (m.text, target, m.trend_text, m.window, m.note))))
+    if (tokens := measures.tokens) is not None:
+        table.add_row("[bold]Tokens (approximate)[/bold]", tokens.gap or tokens.split)
+        for m in (*tokens.headline, *tokens.measures):
+            table.add_row(m.name, " · ".join(filter(None, (m.text, m.trend_text, m.window, m.note))))
+        for v in tokens.versions[:10]:
+            table.add_row(v.version, f"cutting {v.cutting} · contents {v.contents} · {v.changes}")
+        for issue in tokens.issues:
+            table.add_row(issue.label, " · ".join(filter(None, (issue.tokens, issue.detail))))
+    if measures.parts:
+        table.add_row("[bold]Where the time goes[/bold]", ", ".join(f"{p.name} {p.text}" for p in measures.parts))
+
+
 def render(page: Page) -> Table:
     """A page in the terminal: its headline, then each section's facts."""
     table = Table(page.title, page.headline)
     if page.problem is not None and page.problem.fix:
         table.add_row("Fix", page.problem.fix)
+    if page.measures is not None:
+        _measure_rows(page.measures, table)
     for section in page.sections:
         table.add_row(f"[bold]{section.title}[/bold]", "" if section.rows else section.empty or "")
         for row in section.rows:
@@ -540,7 +578,8 @@ def releases_page(service: SmService) -> Page:
     """The Releases detail page as data."""
     page = _present.releases_page(value := service.releases())
     over = service.overview()
-    shown = {"tiles": [tile for tile in over.tiles if tile.key != "quality"]}
+    # The measures replace the older galleries: two definitions of one number never stand on the same page.
+    shown = {"tiles": [] if page.measures else [tile for tile in over.tiles if tile.key != "quality"]}
     return _aged_page(page.model_copy(update=shown), value.stale_minutes)
 
 

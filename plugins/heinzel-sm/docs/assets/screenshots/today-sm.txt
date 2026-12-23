@@ -23,16 +23,25 @@ Open bugs
 9
 Heinzel releases
 
-v1.4.3
+3 of 4
 
-candidate CI · Last hour · 3 RCs · 1 stable
+builds in the last hour
 
-Published
-—
-Accepted
-v1.4.1
-Live
-—
+v1.4.3: candidate CI
+
+Dev
+1.5.0-dev.12
+19 min
+Beta
+1.4.3
+15 h
+Stable
+1.4.2
+1 d
+Lead time
+24 min
+target 15 min
+Merge to build, median, 24 h, n 18; better than in the 7 days before
 Merge queue · under 1 min ago
 2 queued · 2 idle
 Main CI red

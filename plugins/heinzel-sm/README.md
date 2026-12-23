@@ -45,7 +45,7 @@ The cards are offered in the Mac's menu bar window too. The tabs need nothing fr
 
 | Subject | sm commands (read only, `--format json`) |
 | --- | --- |
-| Releases | `sm why`, `sm release`, `sm why VERSION` |
+| Releases | `sm status --releases`, `sm why`, `sm release`, `sm why VERSION` |
 | Merge queue | `sm why`, `sm queue list`, `sm why main` |
 | Activity and factory history | `sm status --activity` |
 | Factory assignments | `sm work stats --by worktree`, `sm work agents list` |
@@ -126,7 +126,9 @@ require a current green main, an eligible PR and a unique, unexpired forecast. R
 absolute deadline. The workflow briefly highlights selections, recorded links and changes to counts. The operating
 system's reduced motion preference disables these transitions.
 
-**Releases** contains release stages and the throughput, lead time and acceleration galleries. **Activity** contains
+**Releases** shows the builds of the last hour, the channels Dev, Beta and Stable, eight results against their targets,
+where the time of a build goes and five levers, then the release stages. sm computes every number (`sm status --releases`);
+with an older sm the tab keeps the throughput, lead time and acceleration galleries. **Activity** contains
 quality history. Swipe or choose a dot to inspect other measures. Open a disclosure for the full list of jobs,
 PRs or events. **Control** distinguishes a host's offered slots, VMs already in jobs and free capacity.
 Unreachable hosts do not contribute free slots.
@@ -211,9 +213,13 @@ The Pipeline shows hourly releases, open bugs and the work behind each stage —
 
 The Overview tab on a phone — fictional sm answers
 
-<img src="docs/assets/screenshots/fleet-tab.png" alt="The Fleet tab: the VM slots each host offers and the state of each part — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/releases-tab.png" alt="The Releases tab: channels, results against their targets, where the time goes and the levers — fictional sm answers" width="960">
 
-The Fleet tab: the VM slots each host offers and the state of each part — fictional sm answers
+The Releases tab: channels, results against their targets, where the time goes and the levers — fictional sm answers
+
+<img src="docs/assets/screenshots/phone-releases-tab.png" alt="The Releases tab on a phone — fictional sm answers" width="960">
+
+The Releases tab on a phone — fictional sm answers
 
 <img src="docs/assets/screenshots/today-sm.png" alt="Releases, merge queue, CI runners and issues on Today — fictional sm answers" width="960">
 
@@ -226,10 +232,6 @@ The cards on a phone, each opening its own tab — fictional sm answers
 <img src="docs/assets/screenshots/runners-tab.png" alt="The Runners tab: each host&#x27;s cores, memory, VMs and last 24 hours of slots — fictional sm answers" width="960">
 
 The Runners tab: each host&#x27;s cores, memory, VMs and last 24 hours of slots — fictional sm answers
-
-<img src="docs/assets/screenshots/phone-runners-tab.png" alt="The Runners tab on a phone — fictional sm answers" width="960">
-
-The Runners tab on a phone — fictional sm answers
 
 <details>
 <summary>Command line</summary>
