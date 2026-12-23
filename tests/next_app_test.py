@@ -401,9 +401,95 @@ def _rc(releases):
     responses["repos/helmut-hoffer-von-ankershoffen/heinzel/releases/tags/v" + RC] = sdk
 
 
-def test_an_explicit_rc_composes_from_its_prerelease_core(releases):
-    _rc(releases)
+def test_an_explicit_rc_composes_from_its_prerelease_core(releases, monkeypatch):
+    _rc(releases)  # beside its upload to PyPI, which is never asked here
+    monkeypatch.setitem(SELECT.__globals__, "package", lambda *_a, **_k: pytest.fail("the upload may still run"))
     assert SELECT("example/plugins", version=RC, core_wheel=RC_URL) == {"version": RC, "core_wheel": RC_URL}
+    releases[1]["assets"] = []
+    assert SELECT("example/plugins", version=RC, core_wheel=RC_URL) is None
+
+
+def _composed(digest="a" * 64, version=RC, name="heinzel"):
+    core = {"name": name, "version": version, "filename": f"heinzel-{version}-py3-none-any.whl", "sha256": digest}
+    return json.dumps({"artifacts": [{"name": "heinzel-harbor", "version": "4.5.6"}, core]}).encode()
+
+
+def test_an_rcs_app_is_published_only_with_the_core_that_pypi_serves(releases, monkeypatch):
+    require = SELECT.__globals__["require_public_core"]
+    _rc(releases)
+    metadata, asked = releases[0], []
+    monkeypatch.setitem(SELECT.__globals__, "package", lambda *args, **how: asked.append((args, how)) or metadata)
+    require(RC, _composed())
+    assert asked == [((RC,), {"attempts": 31})]  # five minutes, as the core waits for its own upload
+    misnamed = _composed().replace(f'"version": "{RC}"'.encode(), b'"version": "1.2.3rc2"')
+    for wrong in (_composed("b" * 64), _composed(version="1.2.3rc2"), misnamed, _composed(name="heinzel-core")):
+        with pytest.raises(ValueError, match="refusing to publish"):
+            require(RC, wrong)
+    metadata["info"]["version"] = "1.2.3"
+    with pytest.raises(ValueError, match="refusing to publish"):
+        require(RC, _composed())
+    metadata["info"]["version"] = RC
+    metadata["urls"][0]["yanked"] = True
+    with pytest.raises(ValueError, match="refusing to publish"):
+        require(RC, _composed())
+    metadata["urls"] = []
+    with pytest.raises(ValueError, match="refusing to publish"):
+        require(RC, _composed())
+
+
+@pytest.mark.parametrize("version", ["1.2.3", "1.2.3.dev1", "1.2.3rc0"])
+def test_only_an_rc_is_composed_before_pypi_serves_its_core(releases, version):
+    with pytest.raises(ValueError, match="Only a release candidate"):
+        SELECT.__globals__["require_public_core"](version, _composed(version=version))
+
+
+def test_a_core_that_never_reaches_pypi_publishes_no_app(monkeypatch):
+    from urllib.error import HTTPError
+
+    waits = []
+    url = f"https://pypi.org/pypi/heinzel/{RC}/json"
+
+    def download(_url):
+        raise HTTPError(url, 404, "Not Found", {}, io.BytesIO())
+
+    monkeypatch.setitem(SELECT.__globals__, "download", download)
+    monkeypatch.setattr(SELECT.__globals__["time"], "sleep", waits.append)
+    with pytest.raises(HTTPError) as failure:
+        SELECT.__globals__["require_public_core"](RC, _composed())
+    failure.value.close()
+    assert sum(waits) == 300
+
+
+def test_the_publish_job_checks_pypi_for_an_rc_before_it_writes_the_app(monkeypatch, releases):
+    import yaml
+
+    root = Path(__file__).parents[1]
+    workflow = yaml.safe_load((root / ".github/workflows/compose.yml").read_text())
+    steps = workflow["jobs"]["publish"]["steps"]
+    (check,) = [index for index, step in enumerate(steps) if "--public-core" in step.get("run", "")]
+    (write,) = [index for index, step in enumerate(steps) if "scripts/publish.py" in step.get("run", "")]
+    (fetch,) = [index for index, step in enumerate(steps) if "download-artifact" in step.get("uses", "")]
+    assert fetch < check < write
+    assert steps[check]["if"] == "contains(needs.select.outputs.version, 'rc')"
+    assert "continue-on-error" not in steps[check]
+    assert "if" not in steps[write]  # a failed check stops the job here
+    command = steps[check]["run"].split("scripts/next_app.py", 1)[1].split()
+    assert command == ["--public-core", '"$VERSION"', "<", "dist/standard.json"]
+    assert steps[check]["env"]["VERSION"] == steps[write]["env"]["VERSION"] == "${{ needs.select.outputs.version }}"
+
+    _rc(releases)
+
+    def profile(content):
+        monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(content)))
+
+    monkeypatch.setattr("sys.argv", ["next_app.py", "--public-core", RC])
+    profile(_composed())
+    monkeypatch.setitem(SELECT.__globals__, "selected", lambda *_a, **_k: pytest.fail("it selects nothing"))
+    SELECT.__globals__["main"]()
+    for wrong in (_composed("b" * 64), b""):  # another wheel, and nothing at all
+        profile(wrong)
+        with pytest.raises(ValueError, match=r"refusing to publish|Expecting value"):
+            SELECT.__globals__["main"]()
 
 
 def test_an_rc_core_release_is_never_the_newest_final(releases):
@@ -454,7 +540,7 @@ def test_an_existing_prerelease_rc_app_is_verified_and_is_a_no_op(releases, monk
     checked = []
     monkeypatch.setitem(SELECT.__globals__, "complete_app", lambda *args: checked.append(args))
     assert SELECT("example/plugins", version=RC, core_wheel=RC_URL) is None
-    assert len(checked) == 1
+    assert [args[-1] for args in checked] == [releases[0]]  # an existing app is checked against PyPI
 
 
 def test_an_existing_rc_app_that_is_not_a_prerelease_needs_review(releases):
