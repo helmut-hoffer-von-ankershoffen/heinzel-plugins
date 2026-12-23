@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(new URL("../../web/package.json", import.meta.url));
 const { chromium } = require("playwright-core");
+import { navigationEntry, topBarAction } from "../../../../src/heinzel_plugin_tools/browser/navigation.mjs";
 import { openAppWithSetupClosed } from "./app-ready.mjs";
 
 const [url] = process.argv.slice(2);
@@ -15,7 +16,7 @@ await page.addInitScript(() =>
 await page.clock.install({ time: new Date("2026-10-26T17:00:00Z") });
 try {
   await openAppWithSetupClosed(page, url);
-  await page.getByRole("button", { name: /^World clock(?: \(\d+\))?$/ }).click();
+  await (await navigationEntry(page, /^World clock(?: \(\d+\))?$/)).click();
   const panel = page.getByRole("region", { name: "World clock", exact: true });
   await panel.waitFor();
   const pane = page.locator('[data-placement="below"]');
@@ -95,7 +96,7 @@ try {
   }));
   assert.ok(chatFacts.top >= chatFacts.mainBottom - 1, "chat follows the page");
   assert.equal(chatFacts.mainInert, false);
-  await page.getByRole("button", { name: "Open a terminal", exact: true }).click();
+  await (await topBarAction(page, "Open a terminal")).click();
   const terminal = page.getByRole("region", { name: "Terminal", exact: true });
   await terminal.scrollIntoViewIfNeeded();
   const terminalFacts = await pane.evaluate((element) => ({
