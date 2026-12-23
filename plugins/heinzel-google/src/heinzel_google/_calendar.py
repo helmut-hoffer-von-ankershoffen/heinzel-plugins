@@ -29,6 +29,9 @@ hour, and need no scope beyond reading; a failed read leaves events uncolored, l
 
 On a Core with `ical_uid` (0.9.79), each event also carries Google's `iCalUID` and, for an occurrence of a recurring
 event, its `originalStartTime`, so that Core shows a meeting several of the user's calendars hold once.
+
+`event` reads one event of the primary calendar by its id: a Core that knows it asks it before it answers an invitation
+too far ahead for its window, and says so when that has moved. An older Core never calls it.
 """
 
 import html
@@ -570,6 +573,17 @@ class GoogleCalendar:
                 if event.start < until and event.end > since:
                     found.setdefault(event.id, event)
         return sorted(found.values(), key=lambda e: (e.start, e.end, e.id))
+
+    def event(self, event: str) -> Event | None:
+        """`event` as the primary calendar has it now, in one request; None when nothing of it is left.
+
+        A cancelled one comes with that status, as in `events`; a series' own id is None, since it is no occurrence.
+
+        Raises:
+            HeinzelError: If the id is malformed, the sign-in is missing, or Google fails or knows no such event.
+        """
+        item = self._item(event)
+        return None if item.get("recurrence") else _event(item, None)
 
     def _colors_for(self, calendar: str, items: list[Json]) -> Colors:
         """The color definitions `items` use, read once an hour per sign-in; none on a Core without `color`.

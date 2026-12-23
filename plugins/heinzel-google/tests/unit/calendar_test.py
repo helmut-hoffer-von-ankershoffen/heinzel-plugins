@@ -537,6 +537,7 @@ def test_an_event_id_that_could_name_another_path_never_reaches_gws(session, fak
         lambda: calendar.update_event(bad, EventChange(title="x")),
         lambda: calendar.cancel_event(bad, notify=True),
         lambda: calendar.respond(bad, "accepted"),
+        lambda: calendar.event(bad),
     ):
         with pytest.raises(HeinzelError, match="is not a Google Calendar event id"):
             write()
@@ -566,6 +567,28 @@ def test_answering_an_invitation_sets_only_your_own_entry(session, fake_gws):
             {**ADA, "responseStatus": "declined"},
         ]
     }
+
+
+def test_one_event_is_read_by_its_id_in_one_request(session, fake_gws):
+    fake_gws.json(GET, mine())
+    found = GoogleCalendar(session).event("e1")
+    assert found is not None
+    assert (found.id, found.start, found.end - found.start) == ("e1", TEN, timedelta(minutes=30))
+    assert [(run.command, run.params) for run in fake_gws.api_runs] == [
+        (GET, {"calendarId": "primary", "eventId": "e1"})
+    ]
+
+
+def test_one_event_that_is_gone_says_so(session, fake_gws):
+    calendar = GoogleCalendar(session)
+    fake_gws.json(GET, mine(status="cancelled"))
+    cancelled = calendar.event("e1")
+    assert cancelled is not None
+    assert cancelled.status == "cancelled"
+    fake_gws.json(GET, {"id": "e1", "status": "cancelled"})  # a deleted occurrence keeps no times
+    assert calendar.event("e1") is None
+    fake_gws.json(GET, mine(recurrence=["RRULE:FREQ=WEEKLY"]))
+    assert calendar.event("e1") is None, "a series is no occurrence"
 
 
 def test_an_answer_needs_an_invitation_and_a_known_word(session, fake_gws):

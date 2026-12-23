@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.18
+
+Heinzel can read one calendar event again by itself. A Heinzelmännchen version that asks for it does so before it answers an invitation more than a few days ahead, and shows the new time first when the meeting has moved. With older Heinzelmännchen versions the Calendar stays as it was.
+
 ## 0.9.17
 
 With Heinzelmännchen 0.9.79, a meeting that is in several of your Google calendars (your own, a team calendar, a colleague's you can see) shows once, and a colleague's working location no longer shows as yours. With older Heinzelmännchen versions the Calendar stays as it was.
