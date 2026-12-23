@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.15
+
+The sharing browser check knows that Heinzelmännchen gives every link you share a key of its own since 0.9.99rc39.
+It checks that the link signs in and doesn't carry the page's own key.
+
 ## 0.9.14
 
 The sharing browser check now follows Share into More when the footer changes size during startup.

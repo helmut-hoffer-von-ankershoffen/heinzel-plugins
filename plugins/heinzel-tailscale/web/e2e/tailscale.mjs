@@ -24,8 +24,20 @@ async function sharingStatus(page) {
   });
 }
 
+const tokenOf = (url) => new URLSearchParams(new URL(url).hash.slice(1)).get("token");
+
+/** Whether this Core makes a link of its own to hand on; an older one shares the page's own. */
+async function makesOwnLinks(request, url) {
+  const made = await request.post(new URL("/api/_web/link", url).href, {
+    headers: { Authorization: `Bearer ${tokenOf(url)}` },
+  });
+  if (made.ok()) return true;
+  assert.ok([404, 405].includes(made.status()), `Core answers ${made.status()} to a request for a link.`);
+  return false;
+}
+
 async function externalStatus(request, url) {
-  const session = new URLSearchParams(new URL(url).hash.slice(1)).get("token");
+  const session = tokenOf(url);
   assert.ok(session);
   return request.get(new URL("/api/tailscale/status", url).href, {
     headers: {
@@ -130,12 +142,17 @@ try {
   assert.equal(shared.length, 1);
   assert.deepEqual(Object.keys(shared[0]), ["url"]);
   assert.equal(new URL(shared[0].url).origin, ORIGIN);
-  assert.equal(new URL(shared[0].url).hash, new URL(url).hash);
+  // Whoever gets the link signs in with it, and removing their device must not sign this page out.
+  const ownLink = await makesOwnLinks(context.request, url);
+  if (ownLink) assert.notEqual(tokenOf(shared[0].url), tokenOf(url), "The shared link hands on this page's own key.");
+  else assert.equal(tokenOf(shared[0].url), tokenOf(url));
+  const elsewhere = new URL(url);
+  elsewhere.hash = new URL(shared[0].url).hash;
+  assert.equal((await externalStatus(context.request, elsewhere.href)).status(), 200, "The shared link signs in.");
   await panel.getByRole("button", { name: COPY, exact: true }).click();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   assert.equal(shared[0].url, copied);
   assert.equal(new URL(copied).origin, "https://workstation.tail-example.ts.net");
-  assert.equal(new URL(copied).hash, new URL(url).hash);
   // Core 0.9.69 masks the token in the shown link (older cores print it); Copy keeps the whole link either way.
   const shownText = await panel.textContent();
   const masked = shownText.includes("#token=••••••••");
