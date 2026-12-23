@@ -5,6 +5,7 @@
 """Capture an owning plugin in an isolated demonstration profile; never run during catalog discovery."""
 
 import argparse
+import base64
 import contextlib
 import hashlib
 import html
@@ -967,6 +968,50 @@ def publish_draft(root: Path) -> dict:
     return install_gallery(root, folder, plan, manifest, tomlkit.dumps(document), updated_readme)
 
 
+_TERMINAL_FONTS = "'DejaVu Sans Mono',monospace"
+_LINE_GLYPHS = ("\u2501", "\u2513", "\u2517")
+_FONT_FILE = Path(__file__).parent / "fonts" / "DejaVuSansMono.ttf"
+_FONT_PROBE = (
+    "async()=>{await document.fonts.ready;const pre=document.querySelector('pre');"
+    "const width=(c)=>{const s=document.createElement('span');s.textContent=c;pre.appendChild(s);"  # measureText
+    "const w=s.getBoundingClientRect().width;s.remove();return w;};"
+    "return Object.fromEntries(['M',...arguments[0]].map((c)=>[c,width(c)]));}"
+)
+
+
+def terminal_document(document: str, command: str) -> str:
+    """Style a Rich HTML export so a terminal picture is drawn in one monospace font that has the line characters.
+
+    A font without the heavy line characters of a table header makes the browser draw them from another font,
+    about twice as wide, so the border outgrew the table. The picture therefore carries DejaVu Sans Mono (Bitstream
+    Vera licence, `fonts/LICENSE`) itself, whatever fonts the recording machine or its container has.
+    """
+    face = base64.b64encode(_FONT_FILE.read_bytes()).decode("ascii")
+    document = document.replace(
+        "</style>",
+        "@font-face{font-family:'DejaVu Sans Mono';font-weight:normal;font-style:normal;"
+        f"src:url(data:font/ttf;base64,{face}) format('truetype');}}"
+        f"body{{padding:24px;font:16px/1.5 {_TERMINAL_FONTS};}}"
+        f"pre,pre code{{white-space:pre;font-family:{_TERMINAL_FONTS}!important;}}p{{font:14px system-ui;}}</style>",
+    )
+    head, separator, body = document.partition("<body>")
+    return head + separator + f"<p>{html.escape(command)}</p>" + body
+
+
+def check_terminal_font(page) -> None:
+    """Stop the recording unless the line characters of a table border are as wide as one letter in the page."""
+    probe = _FONT_PROBE.replace("arguments[0]", json.dumps(list(_LINE_GLYPHS)))
+    widths = page.evaluate(probe) or {}
+    letter = widths.get("M")
+    wrong = [glyph for glyph in _LINE_GLYPHS if not letter or abs(widths.get(glyph, 0) - letter) > 0.01 * letter]
+    if wrong:
+        names = ", ".join(f"U+{ord(glyph):04X}" for glyph in wrong)
+        raise CaptureError(
+            f"The terminal font has no {names} at the width of one character, so table borders would be wider than "
+            "their table; DejaVu Sans Mono must be loadable (src/heinzel_plugin_tools/fonts) before this capture"
+        )
+
+
 def terminal_scene(page, command: list[str]) -> None:
     """Show real useful command results in the app terminal using safe argument quoting."""
     page.get_by_role("button", name="Open a terminal", exact=True).click()
@@ -1222,14 +1267,9 @@ def capture(
                                 console = Console(record=True, width=110, force_terminal=True, file=io.StringIO())
                                 console.print(Text.from_ansi(output), end="", soft_wrap=True)
                                 document = console.export_html(inline_styles=True, theme=MONOKAI)
-                                document = document.replace(
-                                    "</style>",
-                                    "body{padding:24px;font:16px/1.5 monospace;}"
-                                    "pre{white-space:pre;}p{font:14px system-ui;}</style>",
-                                )
-                                command = "hz " + " ".join(scene["command"])
-                                document = document.replace("<body>", f"<body><p>{html.escape(command)}</p>")
+                                document = terminal_document(document, "hz " + " ".join(scene["command"]))
                                 page.set_content(document)
+                                check_terminal_font(page)
                                 height = int(page.locator("pre").evaluate("el => el.getBoundingClientRect().bottom"))
                                 if height > 2400:
                                     raise CaptureError(

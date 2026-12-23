@@ -101,6 +101,7 @@ class FakePage:
     def __init__(self, browser):
         self.log, self.failures, self.boxes = browser.log, browser.failures, browser.boxes
         self.text, self.pre_height, self.png = browser.text, browser.pre_height, browser.png
+        self.glyphs = browser.glyphs
         self.page_title = browser.title
         self.clock = types.SimpleNamespace(set_fixed_time=lambda value: self.log.append(("clock", str(value))))
         self.keyboard = types.SimpleNamespace(
@@ -130,6 +131,8 @@ class FakePage:
         self.log.append(("evaluate", argument))
         if "NodeFilter.SHOW_TEXT" in script:
             return self.text
+        if "document.fonts.ready" in script and "'pre'" in script:
+            return self.glyphs
         return None
 
     def title(self):
@@ -164,6 +167,7 @@ class FakeBrowser:
         self.boxes, self.text = settings["boxes"], settings["text"]
         self.pre_height, self.png = settings["pre_height"], settings["png"]
         self.title = settings.get("title", "Heinzel")
+        self.glyphs = settings.get("glyphs", {glyph: 9.6 for glyph in ("M", "\u2501", "\u2513", "\u2517")})
 
     def new_page(self, **options):
         self.log.append(("page", options["viewport"], options["reduced_motion"]))
@@ -565,6 +569,14 @@ def test_an_oversized_cli_rendering_is_refused(harness):
     harness.settings["pre_height"] = 5000
     with pytest.raises(privacy.CaptureError, match="output is too tall"):
         record(harness, draft_only=True)
+
+
+def test_a_terminal_font_without_the_line_characters_stops_the_recording(harness):
+    wide = {"M": 9.6, "\u2501": 19.2, "\u2513": 9.6, "\u2517": 19.2}
+    harness.settings["glyphs"] = wide
+    with pytest.raises(privacy.CaptureError, match=r"no U\+2501, U\+2517 at the width of one character"):
+        record(harness, draft_only=True)
+    assert not backend_is_running(harness)
 
 
 def test_an_image_over_the_size_limit_is_refused(harness):
