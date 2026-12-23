@@ -1,5 +1,10 @@
-"""Select a published SDK whose independently verified standard composition is still missing."""
+"""Select a published SDK whose independently verified standard composition is still missing.
 
+With `--public-core VERSION PROFILE` it instead proves, before a release candidate's app is published, that PyPI serves
+the core wheel inside it.
+"""
+
+import argparse
 import hashlib
 import json
 import os
@@ -20,6 +25,7 @@ CORE_REPOSITORY = "helmut-hoffer-von-ankershoffen/heinzel"
 MAX_METADATA = 2 * 1024 * 1024
 EXPLICIT_METADATA_ATTEMPTS = 4
 EXPLICIT_METADATA_WAIT = 10
+PUBLIC_CORE_ATTEMPTS = 31  # five minutes: the core uploads a release candidate while its app is composed
 PLUGINS_REPOSITORY = f"{CORE_REPOSITORY}-plugins"
 MARKER = "acceptance.json"
 STABLE_VERSION = re.compile(r"\d+\.\d+\.\d+", re.ASCII)
@@ -61,7 +67,7 @@ def package(version, *, attempts=EXPLICIT_METADATA_ATTEMPTS):
                 raise
             error.close()
             print(
-                f"Explicit SDK metadata returned HTTP 404 (attempt {attempt}/{EXPLICIT_METADATA_ATTEMPTS}); "
+                f"Explicit SDK metadata returned HTTP 404 (attempt {attempt}/{attempts}); "
                 f"waiting {EXPLICIT_METADATA_WAIT}s before checking the same version again",
                 file=sys.stderr,
                 flush=True,
@@ -110,6 +116,27 @@ def newest_final_core():
                 continue
         return version
     return None
+
+
+def is_public_core(artifact, version, metadata):
+    """Whether PyPI serves, not yanked, exactly the core wheel that an app profile names."""
+    public = next((item for item in metadata["urls"] if item["filename"] == artifact["filename"]), None)
+    return bool(
+        artifact["version"] == version
+        and public
+        and not public.get("yanked")
+        and public["digests"]["sha256"] == artifact["sha256"]
+    )
+
+
+def require_public_core(version, profile):
+    """A release candidate's app is composed beside the core's upload, so its publication waits for the same bytes."""
+    if not is_rc(version):
+        raise ValueError("Only a release candidate is composed before PyPI serves its SDK")
+    cores = [artifact for artifact in json.loads(profile)["artifacts"] if artifact["name"] == "heinzel"]
+    metadata = package(version, attempts=PUBLIC_CORE_ATTEMPTS)
+    if metadata["info"]["version"] != version or len(cores) != 1 or not is_public_core(cores[0], version, metadata):
+        raise ValueError("The composed app does not contain the SDK that PyPI serves; refusing to publish it")
 
 
 def complete_app(repository, version, release, metadata):
@@ -161,27 +188,24 @@ def complete_app(repository, version, release, metadata):
         asset = assets.get(artifact["filename"])
         if not asset or asset.get("digest") != "sha256:" + artifact["sha256"]:
             raise ValueError("Published app is missing a matching provider asset; operator review is required")
-        if name == "heinzel":
-            public = next((item for item in metadata["urls"] if item["filename"] == artifact["filename"]), None)
-            if (
-                artifact["version"] != version
-                or not public
-                or public.get("yanked")
-                or public["digests"]["sha256"] != artifact["sha256"]
-            ):
-                raise ValueError("Published app does not match its public SDK; operator review is required")
+        if name == "heinzel" and not is_public_core(artifact, version, metadata):
+            raise ValueError("Published app does not match its public SDK; operator review is required")
     if "heinzel" not in names:
         raise ValueError("Published app contains no SDK; operator review is required")
 
 
 def select(repository, *, version="", core_wheel=""):
-    """Return a fully published candidate, or None when its composition already exists."""
+    """Return a fully published SDK, or None when its composition already exists.
+
+    A release candidate is composed while the core uploads it to PyPI; `require_public_core` proves the same wheel there
+    before its app is published. Every other SDK must be on PyPI already.
+    """
     if bool(version) != bool(core_wheel):
         raise ValueError("An explicit composition needs both its SDK version and official wheel")
     if version:
         if not (STABLE_VERSION.fullmatch(version) or is_rc(version)) or str(Version(version)) != version:
             raise ValueError("Only canonical stable or release-candidate SDK releases can become the app")
-        metadata = package(version)
+        metadata = None if is_rc(version) else package(version)
     else:
         version = newest_final_core()
         if version is None:
@@ -193,7 +217,7 @@ def select(repository, *, version="", core_wheel=""):
     parsed = Version(version)
     if str(parsed) != version or parsed.is_devrelease or parsed.local or not (rc or STABLE_VERSION.fullmatch(version)):
         raise ValueError("Only canonical stable or release-candidate SDK releases can become the standard app")
-    if metadata["info"]["version"] != version:
+    if metadata is not None and metadata["info"]["version"] != version:
         raise ValueError("Explicit SDK metadata does not match the requested release")
     filename = f"heinzel-{version}-py3-none-any.whl"
     expected = f"https://github.com/{CORE_REPOSITORY}/releases/download/v{version}/{filename}"
@@ -205,7 +229,7 @@ def select(repository, *, version="", core_wheel=""):
             raise ValueError(
                 "An unpublished or prerelease app already owns this identity; resume it with operator review"
             )
-        complete_app(repository, version, existing, metadata)
+        complete_app(repository, version, existing, package(version) if metadata is None else metadata)
         return None
     if api(f"repos/{repository}/git/ref/tags/app-v{version}", missing=True):
         raise ValueError("An existing app tag has no release; operator review is required before recomposing")
@@ -217,6 +241,8 @@ def select(repository, *, version="", core_wheel=""):
     if released.get("prerelease") and not rc:
         return None
     wheel = next((asset for asset in released.get("assets", []) if asset["name"] == filename), None)
+    if metadata is None:
+        return {"version": version, "core_wheel": expected} if wheel else None
     public = next((item for item in metadata["urls"] if item["filename"] == filename and not item["yanked"]), None)
     if wheel is None or public is None:
         return None
@@ -325,6 +351,13 @@ def recovery_selection(repository, version, core_wheel, environ):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--public-core", nargs=2, metavar=("VERSION", "PROFILE"))
+    if public_core := parser.parse_args().public_core:
+        version, profile = public_core
+        require_public_core(version, Path(profile).read_bytes())
+        print(f"PyPI serves the SDK {version} that the composed app contains")
+        return
     repository = os.environ["GH_REPO"]
     version, core_wheel = os.environ.get("VERSION", ""), os.environ.get("CORE_URL", "")
     chosen = recovery_selection(repository, version, core_wheel, os.environ) or selected(
