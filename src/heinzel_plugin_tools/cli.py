@@ -784,7 +784,16 @@ def acceptance(project: Project, core: str | None, *, wheel: Path | None = None)
         "HZ_SPEC": selected,
         "PLUGIN_TEST_WHEEL": str(wheels[0]),
     }
-    run([str(interpreter), "-m", "pytest", *suites, "-q"], cwd=project.directory, env=environment)
+    from heinzel_plugin_tools import _failures
+
+    report = interpreter.parents[1] / "report.xml"
+    report.unlink(missing_ok=True)
+    tests = [*suites, "-q", f"--junitxml={report}", *_failures.REPORT_OPTIONS]
+    try:
+        run([str(interpreter), "-m", "pytest", *tests], cwd=project.directory, env=environment)
+    except SystemExit:
+        _failures.announce(project.name, report)
+        raise
     if hashlib.sha256(wheels[0].read_bytes()).hexdigest() != digest:
         raise ValueError("The tested wheel changed during acceptance; rebuild and test that exact artifact again")
 

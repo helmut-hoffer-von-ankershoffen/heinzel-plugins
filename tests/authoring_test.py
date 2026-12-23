@@ -78,6 +78,36 @@ def test_acceptance_uses_the_supplied_wheel_and_refuses_changed_bytes(project, t
         assert tests["env"]["PLUGIN_TEST_WHEEL"] == str(artifact)
 
 
+def test_a_failed_acceptance_names_the_test_and_never_that_of_an_earlier_run(project, tmp_path, monkeypatch, capsys):
+    artifact = wheel(tmp_path / "heinzel_unforeseen-1.0.0-py3-none-any.whl")
+    (project.directory / "tests/browser").mkdir(parents=True)
+    monkeypatch.setattr(cli, "validate_lock", lambda *_: {"core": {"version": "0.9.1"}})
+    monkeypatch.setattr(cli, "core_metadata", lambda _: {"version": "0.9.1", "requires_python": ">=3.15"})
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    reports = [
+        "<testcase file='tests/browser/a_test.py' name='test_menu'><failure message='AssertionError: no'/></testcase>",
+        "",
+    ]
+
+    def run(command, **_):
+        if "pytest" not in command:
+            return
+        (written,) = [part.removeprefix("--junitxml=") for part in command if part.startswith("--junitxml=")]
+        assert "junit_family=xunit1" in command
+        if case := reports.pop(0):
+            Path(written).parent.mkdir(parents=True, exist_ok=True)
+            Path(written).write_text(f"<testsuites><testsuite>{case}</testsuite></testsuites>", encoding="utf-8")
+        raise SystemExit(1)
+
+    monkeypatch.setattr(cli, "run", run)
+    line = "::error::heinzel-unforeseen: tests/browser/a_test.py::test_menu: AssertionError: no\n"
+    for said in (line, ""):  # the second run ends before pytest writes its report
+        with pytest.raises(SystemExit) as ended:
+            cli.acceptance(project, "candidate.whl", wheel=artifact)
+        assert ended.value.code == 1
+        assert capsys.readouterr().out == said
+
+
 def test_mislabeled_wheel_is_refused_before_installation(project, tmp_path, monkeypatch):
     artifact = wheel(tmp_path / "heinzel_unforeseen-1.0.0-py3-none-any.whl", name="another-provider")
     monkeypatch.setattr(cli, "validate_lock", lambda *_: {"core": {"version": "0.9.1"}})
