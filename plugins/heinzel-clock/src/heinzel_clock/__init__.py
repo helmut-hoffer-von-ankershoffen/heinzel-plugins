@@ -496,7 +496,13 @@ def _row(zone: ZoneTime, moment: datetime, you: ZoneInfo, *, label: str, primary
         hint=hint if primary else f"{_offset(info, you, moment)} · {hint}",
         tone="ok" if active else "neutral",
         timeline=day_timeline(zone, moment, you),
+        **_ticking(GraphicRow, zone),
     )
+
+
+def _ticking(shape: type[GraphicRow | GraphicWidget], zone: ZoneTime) -> dict[str, Any]:
+    """Lets the app tell the time in the zone itself, on a core that can; an older one shows the last reading's."""
+    return {"clock_zone": zone.zone} if "clock_zone" in shape.model_fields else {}
 
 
 def _labels(zones: list[ZoneTime]) -> list[str]:
@@ -539,6 +545,7 @@ def timezones(times: list[ZoneTime], moment: datetime) -> GraphicWidget:
             for zone, label in zip(shown, _labels(shown), strict=True)
         ],
         tone="ok" if everyone else "neutral",
+        **_ticking(GraphicWidget, zones[0]),
     )
 
 
