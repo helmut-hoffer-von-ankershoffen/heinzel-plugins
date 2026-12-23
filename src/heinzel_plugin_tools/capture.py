@@ -967,6 +967,28 @@ def publish_draft(root: Path) -> dict:
     return install_gallery(root, folder, plan, manifest, tomlkit.dumps(document), updated_readme)
 
 
+_CELL_GLYPHS = re.compile("[\u2500-\u259f]")
+_TERMINAL_FONTS = "'DejaVu Sans Mono','Liberation Mono',Menlo,Consolas,'Courier New',monospace"
+
+
+def terminal_document(document: str, command: str) -> str:
+    """Style a Rich HTML export so a terminal picture keeps its character grid on any machine.
+
+    A machine whose monospace font lacks the heavy line characters of a table header draws them from another
+    font, about twice as wide, so the border outgrew the table. Every line or block character therefore sits in a
+    cell one character wide that clips what is drawn there.
+    """
+    document = document.replace(
+        "</style>",
+        f"body{{padding:24px;font:16px/1.5 {_TERMINAL_FONTS};}}"
+        f"pre,pre code{{white-space:pre;font-family:{_TERMINAL_FONTS}!important;}}p{{font:14px system-ui;}}"
+        "b.cell{display:inline-block;width:1ch;overflow:hidden;vertical-align:top;font-weight:inherit}</style>",
+    )
+    head, separator, body = document.partition("<body>")
+    body = _CELL_GLYPHS.sub(lambda glyph: f'<b class="cell">{glyph.group()}</b>', body)
+    return head + separator + f"<p>{html.escape(command)}</p>" + body
+
+
 def terminal_scene(page, command: list[str]) -> None:
     """Show real useful command results in the app terminal using safe argument quoting."""
     page.get_by_role("button", name="Open a terminal", exact=True).click()
@@ -1222,13 +1244,7 @@ def capture(
                                 console = Console(record=True, width=110, force_terminal=True, file=io.StringIO())
                                 console.print(Text.from_ansi(output), end="", soft_wrap=True)
                                 document = console.export_html(inline_styles=True, theme=MONOKAI)
-                                document = document.replace(
-                                    "</style>",
-                                    "body{padding:24px;font:16px/1.5 monospace;}"
-                                    "pre{white-space:pre;}p{font:14px system-ui;}</style>",
-                                )
-                                command = "hz " + " ".join(scene["command"])
-                                document = document.replace("<body>", f"<body><p>{html.escape(command)}</p>")
+                                document = terminal_document(document, "hz " + " ".join(scene["command"]))
                                 page.set_content(document)
                                 height = int(page.locator("pre").evaluate("el => el.getBoundingClientRect().bottom"))
                                 if height > 2400:
