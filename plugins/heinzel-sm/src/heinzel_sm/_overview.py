@@ -72,6 +72,7 @@ from heinzel_sm._models import (
 from heinzel_sm._read import runner_gaps
 from heinzel_sm._routes import ROUTES
 from heinzel_sm._sm import Answer, SmClient
+from heinzel_sm._stage import promotions, was_candidate
 
 NOT_RECORDED = "live version not recorded on this host"
 """sm names a live version only from this Mac's own records: an empty one says nothing about the Mini."""
@@ -343,14 +344,23 @@ def _failed_jobs(runners: Reading) -> list[Event]:
 
 
 def _releases_out(releases: Reading, activity: Reading) -> list[Event]:
-    """Published releases; a Core version this Mac saw going live says so at that time instead."""
+    """Published releases; a Core version this Mac saw going live says so at that time instead.
+
+    A plain candidate comes to Beta first and is released by its promotion.
+    """
     live = live_rows(release_rows(releases)) if releases.usable else []
     went = {f"v{row.version}": at for row, at in live}
     events = [Event(at=at, text=f"Core {row.version} live", tone="ok", href=ROUTES["releases"]) for row, at in live]
     found = _metrics.published(activity) if activity.usable else []
+    plain = promotions(activity.data) if activity.usable else {}
     for product, tag, at in found:
-        if not (product == "Core" and tag in went):
-            events.append(Event(at=at, text=f"{product} {tag} released", tone="ok", href=ROUTES["releases"]))
+        version = tag.removeprefix("v")
+        released: datetime | None = at
+        if product == "Core" and version in plain:
+            events.append(Event(at=at, text=f"Core {tag} on Beta", tone="ok", href=ROUTES["releases"]))
+            released = plain[version]
+        if released is not None and not (product == "Core" and tag in went):
+            events.append(Event(at=released, text=f"{product} {tag} released", tone="ok", href=ROUTES["releases"]))
     return events
 
 
@@ -691,6 +701,8 @@ def published_stage(answer: Answer, version: str, published: datetime, now: date
         return False
     stages = list(map(dict_of, list_of(why.get("stages"))))
     required = {"tag and release": "published", "PyPI": "success", "acceptance": "success", "Mini follow": "LIVE-OK"}
+    if any(stage.get("name") == "on Beta" for stage in stages):  # a promoted candidate: cut without a pull request
+        required = {"acceptance": "success", "on Beta": "promoted", "Mini follow": "LIVE-OK"}
     for name, result in required.items():
         rows = [stage for stage in stages if stage.get("name") == name]
         if len(rows) != 1 or not str(rows[0].get("result", "")).startswith(result):
@@ -817,7 +829,8 @@ def retained_rcs(client: SmClient, activity: Reading) -> dict[str, Answer]:
     retained = getattr(client, "retained", None)
     if retained is None:
         return {}
-    candidates = [(v, at) for v, at in _connections.core_versions(activity).items() if "rc" in v]
+    plain = promotions(activity.data)
+    candidates = [(v, at) for v, at in _connections.core_versions(activity).items() if was_candidate(v, plain)]
     return {
         version: answer
         for version, published in candidates[-_connections.HISTORY_LIMIT :]

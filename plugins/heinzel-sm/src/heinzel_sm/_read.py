@@ -144,11 +144,11 @@ def _last_accepted_rc(
     latest = candidate_version(newest.get("version"))
     if accepted:
         return newest
-    if "rc" not in latest:
+    if not latest:
         return {}
     # The producer already collects these versioned receipts. A newly published build can still be awaiting acceptance.
     for version in reversed(versions):
-        if not candidate_version(version) or "rc" not in version or _key(version) >= _key(latest):
+        if not candidate_version(version) or _key(version) >= _key(latest):
             continue
         if final and _key(version) <= _key(final):
             continue
@@ -166,7 +166,7 @@ def _release_metrics(
     metrics = client.read("status", "--metrics")  # a candidate's ETA is optional: no answer means no estimate
     fresh = metrics_since is None or metrics.read_at >= metrics_since
     latest = _candidates.newest_version(metrics)
-    if fresh and "rc" in latest and latest in recent_versions:
+    if fresh and latest and latest in recent_versions:
         metrics = _candidates.with_receipt(metrics, client.read("why", latest))
     return metrics, metrics.data if fresh else None
 
@@ -224,7 +224,8 @@ def releases(
         if live and row.get("version") == live and (at := time_of(row.get("live_at"))) and at <= release.read_at
     ]
     live_at = max(recorded, default=proof_times.get(live or ""))
-    finals = [v for v in (published, accepted, live) if v and "rc" not in v]
+    stable = candidate_version(release.data.get("published")) or None  # Core's Latest on GitHub, never a candidate
+    finals = [v for v in (published, accepted, live, stable) if v and "rc" not in v]
     final = max(finals, key=_key, default=None)
     displayed = _release_flight(flight, release.data)
     blockers = _strings(displayed.get("blockers"))

@@ -47,6 +47,7 @@ from heinzel_sm import (
     _rc_status,
     _read,
     _snapshot,
+    _stage,
 )
 from heinzel_sm._facts import MINUTE, Reading, words
 from heinzel_sm._metrics import samples_words
@@ -251,11 +252,12 @@ def _read_release_stages(client: SmClient, files: _snapshot.Snapshots, settings:
     budget = settings.stats_cache_seconds / MINUTE + settings.stale_minutes
     activity = Reading("Issues", "sm status --activity", answer, stamp, budget)
     publications = _connections.core_versions(activity)
+    plain = _stage.promotions(activity.data) if activity.usable else {}
     refresh_after = stamp - timedelta(seconds=settings.stale_minutes * MINUTE - _snapshot.ROUND_SECONDS)
     for version in _overview.recent_versions(activity.data) if activity.usable else ():
         kept = Answer(*files.load(("why", version), stamp, retained=True))
         published = publications.get(version)
-        if published and "rc" in version:
+        if published and _stage.is_candidate(version, plain):
             complete = _connections.complete_rc(kept, version, published, stamp) and kept.read_at > refresh_after
         else:
             complete = published is not None and _overview.published_stage(kept, version, published, stamp)

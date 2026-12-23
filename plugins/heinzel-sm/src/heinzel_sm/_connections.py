@@ -20,6 +20,7 @@ from heinzel_sm._models import (
 )
 from heinzel_sm._pace import observations
 from heinzel_sm._sm import Answer
+from heinzel_sm._stage import Promotions, promotions, was_candidate
 
 HISTORY_LIMIT = 24
 BACKLOG = "Issue created → worktree assigned (backlog wait)"
@@ -94,11 +95,15 @@ def matching_rc(answer: Answer | None, version: str, published: datetime, now: d
 
 
 def complete_rc(answer: Answer, version: str, published: datetime, now: datetime) -> bool:
-    """A genuine upload and a terminal acceptance verdict let the producer reuse a receipt."""
+    """A genuine upload and a terminal acceptance verdict let the producer reuse a receipt.
+
+    A plain number has no upload to wait for: it reaches PyPI only when it is promoted.
+    """
     rc = matching_rc(answer, version, published, now)
     accepted, rejected = rc.get("accepted"), rc.get("rejected")
     verdict = (accepted is True and rejected is False) or (accepted is False and rejected is True)
-    return rc.get("published") is True and verdict and _upload(rc, published, answer.read_at) is not None
+    uploaded = "rc" not in version or _upload(rc, published, answer.read_at) is not None
+    return rc.get("published") is True and verdict and uploaded
 
 
 def core_versions(activity: Reading) -> dict[str, datetime]:
@@ -110,6 +115,15 @@ def core_versions(activity: Reading) -> dict[str, datetime]:
         return {}
     counts = Counter(str(r.get("tag")) for r in core)
     return {v: seen[v] for v in sorted(seen, key=seen.__getitem__) if counts[f"v{v}"] == 1}
+
+
+def _promoted(seen: dict[str, datetime], plain: Promotions, cutoff: datetime) -> list[FactoryMeasurement]:
+    """How long each plain candidate was on Beta before the same files became the release."""
+    return [
+        measure(version, seen[version], stable)
+        for version, stable in plain.items()
+        if version in seen and stable is not None and seen[version] < stable <= cutoff
+    ]
 
 
 def _publications(
@@ -131,11 +145,12 @@ def _publications(
     receipts: list[datetime] = []
     latest: dict[str, datetime] = {}
     used_retained = False
+    plain = promotions(activity.data)
     for version, stamp in seen.items():
         base, _, suffix = version.partition("rc")
-        if not suffix:
+        if not was_candidate(version, plain):
             continue
-        if base in seen and stamp < seen[base]:
+        if suffix and base in seen and stamp < seen[base]:
             latest[base] = max(latest.get(base, stamp), stamp)
         fresh = stages.get(version)
         answer = fresh if fresh and fresh.read_at.tzinfo is not None and fresh.read_at >= fresh_after else None
@@ -154,6 +169,7 @@ def _publications(
             receipts.append(answer.read_at)
             used_retained |= answer is not fresh or answer.read_at < fresh_after
     finals = [measure(v, at, seen[v]) for v, at in latest.items() if since is not None]
+    finals += _promoted(seen, plain, activity.cutoff) if since is not None else []
     delivery = (
         FactoryTiming(
             label="GitHub → PyPI",
