@@ -131,6 +131,12 @@ jobs:
         with:
           name: standard-app
           path: dist
+      - name: Wait until PyPI serves the core wheel inside a release candidate's app
+        # The core composes an rc while it uploads it: an app whose core PyPI does not serve is never published.
+        if: contains(needs.select.outputs.version, 'rc')
+        env:
+          VERSION: ${{ needs.select.outputs.version }}
+        run: uv run --frozen --no-build --group tooling python scripts/next_app.py --public-core "$VERSION" < dist/standard.json
       - name: Publish the approved immutable app profile
         env:
           VERSION: ${{ needs.select.outputs.version }}
