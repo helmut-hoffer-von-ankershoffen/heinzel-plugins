@@ -460,7 +460,7 @@ def test_a_core_that_never_reaches_pypi_publishes_no_app(monkeypatch):
     assert sum(waits) == 300
 
 
-def test_the_publish_job_checks_pypi_for_an_rc_before_it_writes_the_app(tmp_path, monkeypatch, releases):
+def test_the_publish_job_checks_pypi_for_an_rc_before_it_writes_the_app(monkeypatch, releases):
     import yaml
 
     root = Path(__file__).parents[1]
@@ -474,18 +474,22 @@ def test_the_publish_job_checks_pypi_for_an_rc_before_it_writes_the_app(tmp_path
     assert "continue-on-error" not in steps[check]
     assert "if" not in steps[write]  # a failed check stops the job here
     command = steps[check]["run"].split("scripts/next_app.py", 1)[1].split()
-    assert command == ["--public-core", '"$VERSION"', "dist/standard.json"]
+    assert command == ["--public-core", '"$VERSION"', "<", "dist/standard.json"]
     assert steps[check]["env"]["VERSION"] == steps[write]["env"]["VERSION"] == "${{ needs.select.outputs.version }}"
 
     _rc(releases)
-    profile = tmp_path / "standard.json"
-    profile.write_bytes(_composed())
-    monkeypatch.setattr("sys.argv", ["next_app.py", "--public-core", RC, str(profile)])
+
+    def profile(content):
+        monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(content)))
+
+    monkeypatch.setattr("sys.argv", ["next_app.py", "--public-core", RC])
+    profile(_composed())
     monkeypatch.setitem(SELECT.__globals__, "selected", lambda *_a, **_k: pytest.fail("it selects nothing"))
     SELECT.__globals__["main"]()
-    profile.write_bytes(_composed("b" * 64))
-    with pytest.raises(ValueError, match="refusing to publish"):
-        SELECT.__globals__["main"]()
+    for wrong in (_composed("b" * 64), b""):  # another wheel, and nothing at all
+        profile(wrong)
+        with pytest.raises(ValueError, match=r"refusing to publish|Expecting value"):
+            SELECT.__globals__["main"]()
 
 
 def test_an_rc_core_release_is_never_the_newest_final(releases):

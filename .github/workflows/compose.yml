@@ -136,7 +136,7 @@ jobs:
         if: contains(needs.select.outputs.version, 'rc')
         env:
           VERSION: ${{ needs.select.outputs.version }}
-        run: uv run --frozen --no-build --group tooling python scripts/next_app.py --public-core "$VERSION" dist/standard.json
+        run: uv run --frozen --no-build --group tooling python scripts/next_app.py --public-core "$VERSION" < dist/standard.json
       - name: Publish the approved immutable app profile
         env:
           VERSION: ${{ needs.select.outputs.version }}

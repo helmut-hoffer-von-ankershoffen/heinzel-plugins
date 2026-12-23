@@ -1,7 +1,7 @@
 """Select a published SDK whose independently verified standard composition is still missing.
 
-With `--public-core VERSION PROFILE` it instead proves, before a release candidate's app is published, that PyPI serves
-the core wheel inside it.
+With `--public-core VERSION` and the app's profile on standard input it instead proves, before a release candidate's app
+is published, that PyPI serves the core wheel inside it.
 """
 
 import argparse
@@ -352,10 +352,9 @@ def recovery_selection(repository, version, core_wheel, environ):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--public-core", nargs=2, metavar=("VERSION", "PROFILE"))
-    if public_core := parser.parse_args().public_core:
-        version, profile = public_core
-        require_public_core(version, Path(profile).read_bytes())
+    parser.add_argument("--public-core", metavar="VERSION")
+    if version := parser.parse_args().public_core:
+        require_public_core(version, sys.stdin.buffer.read())
         print(f"PyPI serves the SDK {version} that the composed app contains")
         return
     repository = os.environ["GH_REPO"]
