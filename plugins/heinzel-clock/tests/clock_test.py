@@ -1,8 +1,9 @@
 import inspect
 import tomllib
+from datetime import UTC, datetime
 
 import pytest
-from heinzel import LiveClock, Module, Navigate
+from heinzel import GraphicRow, GraphicWidget, LiveClock, Module, Navigate
 from heinzel.kernel import user_config_dir
 from pydantic import ValidationError
 
@@ -410,3 +411,24 @@ def test_the_world_clock_list_says_after_work_and_weekend(monkeypatch):
     details = [entry.detail for entry in heinzel_clock.zones_list(_zone_times(3)).items]
     # Friday 30 October 2026, 20:00 UTC: 21:00 in Berlin, 16:00 in New York, Saturday 04:00 in Singapore.
     assert details == ["After work", "2 h of work left", "Weekend"]
+
+
+@pytest.mark.skipif("clock_zone" not in GraphicWidget.model_fields, reason="this core shows the last reading's time")
+def test_the_timezones_card_lets_the_app_tell_each_zones_time():
+    import heinzel_clock
+
+    card = heinzel_clock.timezones(TIMES, datetime(2026, 12, 22, 10, 56, tzinfo=UTC))
+    zones = {heinzel_clock.city(zone.zone): zone.zone for zone in TIMES}
+    assert card.clock_zone == TIMES[0].zone
+    assert [row.clock_zone for row in card.rows] == [zones[row.label] for row in card.rows]
+
+
+def test_an_older_core_gets_no_zone_it_would_refuse(monkeypatch):
+    import heinzel_clock
+
+    for shape in (GraphicWidget, GraphicRow):
+        fields = {name: field for name, field in shape.model_fields.items() if name != "clock_zone"}
+        monkeypatch.setattr(shape, "model_fields", fields)
+    card = heinzel_clock.timezones(TIMES, datetime(2026, 12, 22, 10, 56, tzinfo=UTC))
+    assert "clock_zone" not in card.model_fields_set
+    assert not any("clock_zone" in row.model_fields_set for row in card.rows)
