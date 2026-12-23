@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.20
+
+The Timezones card on Today shows the right minute at all times (Heinzel 0.9.99rc33 and later).
+
 ## 0.9.19
 
 A project's `hz.toml` may still set `zones` and `working_hours` once Heinzel takes from such a file only what a
