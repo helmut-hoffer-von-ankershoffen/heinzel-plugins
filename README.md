@@ -172,6 +172,10 @@ locked `playwright-core` CLI; `browser:install-deps` declares matching Linux run
 by the shared `scripts/browser_dependencies.py` hook in owning CI, the guarded release build, and the
 published standard-profile composition before their installed-wheel acceptance.
 
+A browser test reaches its plugin's entry in the navigation with `navigationEntry` and an action of the top bar with
+`topBarAction` (`src/heinzel_plugin_tools/browser/navigation.mjs`): on a phone Core keeps the entry in a drawer and most
+actions under "More workspace actions".
+
 Browser OS preparation inherits its owning workflow's existing job deadline
 (15 minutes in owning CI, 20 minutes in release verification and composition),
 as the original inline setup did. It adds no independent npm-process deadline;

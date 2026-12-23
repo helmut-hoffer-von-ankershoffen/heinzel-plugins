@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
+import { topBarAction } from "../../../../src/heinzel_plugin_tools/browser/navigation.mjs";
 import { openAppWithSetupClosed } from "./personal_conversation.mjs";
 
 const [url, engine, corePackage, executable] = process.argv.slice(2);
@@ -12,7 +13,7 @@ const context = await browser.newContext({ serviceWorkers: "block", viewport: { 
 const page = await context.newPage();
 try {
   await openAppWithSetupClosed(page, url);
-  await page.getByRole("button", { name: "Google source review" }).click();
+  await (await topBarAction(page, "Google source review")).click();
   const panel = page.getByRole("region", { name: "Google source review", exact: true });
   await panel.waitFor();
   assert.match(await panel.innerText(), /does not authenticate the publisher/);
