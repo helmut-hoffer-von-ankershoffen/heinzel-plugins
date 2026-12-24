@@ -16,7 +16,7 @@ from typer.testing import CliRunner
 import heinzel_issues._copy as copy_module
 from heinzel_issues import TOASTS, Asked, Attachment, TrackerError, _render_asked, report_fields, setup
 from heinzel_issues._identity import authenticated
-from heinzel_issues._outbox import LostError, Write
+from heinzel_issues._outbox import LostError, Outbox, Write
 
 pytestmark = pytest.mark.integration
 
@@ -570,6 +570,39 @@ def test_it_moves_along_where_a_link_stays_at_the_old_place(
     until(lambda: not again.copy().outbox.waits and waiting in made_up.rows)
 
 
+def left_behind(service, folder, key, title):
+    """What another hz kept for the tracker in `folder` before it ended: nobody carries it now."""
+    write = Write(key=key, what="create", at=datetime.now(UTC), actor="human/ada", title=title)
+    Outbox(service._state, folder).add(write)
+
+
+def test_a_new_hz_finds_what_waits_behind_a_link(service, owner, made_up, hasty, until, tmp_path):
+    (made_up.folder / ".beads" / "metadata.json").write_text('{"project_id": "p-1"}')
+    left_behind(service, made_up.folder, "demo-late1", "It waits")
+    before = made_up.folder
+    before.symlink_to(moved(made_up, tmp_path, "p-1"))
+    assert "demo-late1" in shown(service)
+    until(lambda: "demo-late1" in made_up.rows)
+
+
+def test_what_waits_for_two_trackers_never_gets_mixed(service, owner, made_up, hasty, until, tmp_path):
+    first, second = made_up.folder, tmp_path / "elsewhere"
+    another(made_up, second)
+    left_behind(service, second, "demo-late2", "For the second")
+    (first / ".beads" / "metadata.json").write_text('{"project_id": "p-1"}')
+    left_behind(service, first, "demo-late1", "For the first")
+    second.rename(tmp_path / "away")
+    made_up.folder = first
+    made_up.add({"id": "demo-a"})
+    moved(made_up, tmp_path, "p-1")  # the first one lies now where the second one was
+    assert service.connect(NOWHERE, str(second)).ready
+    (left,) = service.board().left
+    assert left.title == "For the second"
+    service.again(left.name, is_wanted=False)
+    assert "demo-late1" in shown(service)
+    until(lambda: set(made_up.rows) == {"demo-a", "demo-late1"})
+
+
 def test_a_new_tracker_at_the_old_place_gets_nothing_of_what_waits(
     service, waiting, made_up, until, tmp_path, restarted
 ):
@@ -658,6 +691,60 @@ def test_setup_shows_the_words_and_asks_before_they_are_given_up(service, waitin
     assert "“The bell rings twice”" in " ".join(said)
     assert asked[0] == ("Put it away? Its words are lost then.", False)
     assert ("issues.tracker" in saved, service.only_here() == "") == (is_given_up, is_given_up)
+
+
+@pytest.fixture
+def asks(service):
+    """`hz setup issues` for a folder, with `meanwhile` going on while the person thinks: what it said and saved."""
+
+    def run(folder, meanwhile):
+        said, saved, answers = [], {}, iter(["beads", str(folder)])
+
+        def text(_question, *, default=""):
+            answer = next(answers, None)
+            if answer is None:  # the last question, about the clone
+                meanwhile()
+            return answer or default
+
+        prompter = SimpleNamespace(
+            choice=lambda *_, **__: next(answers), text=text, say=said.append, confirm=lambda *_, **__: True
+        )
+        setup(service.settings, prompter, SimpleNamespace(write=saved.__setitem__), service)
+        return said, saved
+
+    return run
+
+
+def test_setup_gives_up_only_what_it_has_shown(service, waiting, made_up, tmp_path, asks):
+    copy = service.copy()
+    made_up.folder.rename(tmp_path / "deleted")
+    late = Write(key="demo-a", what="note", at=datetime.now(UTC), actor="human/ada", text="Sent from the open app")
+    said, saved = asks(another(made_up, tmp_path / "other"), lambda: copy.write(late))
+    assert (saved, [left.title or left.text for left in service.stranded()]) == (
+        {},
+        ["The bell rings twice", "Sent from the open app"],
+    )
+    assert "Sent from the open app" not in " ".join(said) and said[-1].endswith("Nothing was saved.")
+
+
+def test_setup_leaves_nothing_behind_when_the_old_tracker_comes_back(service, waiting, made_up, tmp_path, asks):
+    before, away = made_up.folder, made_up.folder.rename(tmp_path / "away")
+    said, saved = asks(another(made_up, tmp_path / "other"), lambda: away.rename(before))
+    assert (saved, len(service.copy().outbox.left), said[-1].endswith("Nothing was saved.")) == ({}, 1, True)
+
+
+def test_setup_asks_again_when_something_came_that_was_not_there_before(service, owner, made_up, hasty, tmp_path, asks):
+    made_up.add({"id": "demo-a"})
+    other = tmp_path / "other"
+    (other / ".beads").mkdir(parents=True)
+
+    def meanwhile():
+        made_up.switch("held")
+        service.submit("Sent from the open app")
+
+    said, saved = asks(other, meanwhile)
+    assert (saved, len(service.copy().outbox.left)) == ({}, 1)
+    assert said[-1].startswith("1 change is only on this Mac") and said[-1].endswith("Nothing was saved.")
 
 
 def test_switching_it_off_says_what_still_waits(service, owner, made_up, hasty):

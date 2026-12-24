@@ -149,12 +149,15 @@ described in [docs/CONTRACT.md](docs/CONTRACT.md), without a change to Issues or
 
 Heinzel files what you suggest in it with the tracker you chose. To make that this one, pick **issues** as Tracker under
 "Which connector serves what" in Settings, or run `hz system config set capabilities.tracker issues`. Issues never takes
-that place by itself, so installing it never unbinds or replaces the tracker other plugins (GitHub, Atlassian) use. A
-Heinzel that cannot let a tracker wait to be chosen does not get this one offered.
+that place by itself, so installing it never unbinds or replaces the tracker other plugins (GitHub, Atlassian) use. It
+is in that list also before Issues is set up; chosen then, it takes no suggestion and says "Issue tracking is not set
+up." A Heinzel that cannot let a tracker wait to be chosen does not get this one offered.
 
 Chosen as the tracker, Issues takes new suggestions, pictures and notes, and says how each suggestion stands. It answers
-at once: a tracker that is in use gets them when it is free. Whatever reads your tracker, such as a playbook, sees the
-title, the state and the version of every suggestion for the project it asks for, and nothing else of this tracker.
+at once: a tracker that is in use gets them when it is free. Whatever reads your tracker, such as a playbook, sees of
+every suggestion for the project it asks for: the title, how it stands and since when, what was done and in which
+version, the labels, who sent it and who works on it. It never sees the rest of the words, the pictures or the
+notes, nor anything else of this tracker.
 
 ## Privacy
 

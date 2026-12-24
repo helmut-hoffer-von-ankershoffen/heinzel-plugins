@@ -101,7 +101,7 @@
 .hzi-asked { margin: 0; padding-left: 0.75rem; border-left: 3px solid var(--color-border); white-space: pre-wrap; overflow-wrap: anywhere; }
 .hzi-pictures { display: grid; gap: 0.5rem; }
 .hzi-pictures img { display: block; max-width: 100%; border: 1px solid var(--color-border); border-radius: var(--radius-lg, 0.5rem); }
-.hzi-steps { list-style: none; margin: 0; padding: 0; }
+.hzi-steps { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
 .hzi-steps li { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.75rem; padding: 0.1875rem 0 0.1875rem 1.25rem; }
 .hzi-steps li::before { content: ""; position: absolute; left: 0.25rem; top: 0.6875rem; width: 7px; height: 7px; border-radius: 50%; background: var(--color-series-2); }
 .hzi-steps li:not(:last-child)::after { content: ""; position: absolute; left: calc(0.25rem + 3px); top: 1.25rem; bottom: -0.5rem; width: 1px; background: var(--color-border); }

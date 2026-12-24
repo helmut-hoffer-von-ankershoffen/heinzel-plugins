@@ -12,14 +12,14 @@ Today
 Today
 1
 Your issues
-Quiet hours for the calendar bell
-Not started yet
 The footer clock jumps by a pixel every minute
 Being worked on
-A darker line between the days in the week view
-Not started yet
 Say who is in the meeting before I join
 Being worked on
+Quiet hours for the calendar bell
+Not started yet
+A darker line between the days in the week view
+Not started yet
 The list of rooms forgets its order
 Not started yet
 

@@ -53,7 +53,7 @@ from heinzel_issues._copy import LOOK_LIMIT, PATIENCE, Copy
 from heinzel_issues._export import OLD, Export, Flow
 from heinzel_issues._identity import Access, access
 from heinzel_issues._news import LOOKED_BACK, Memory, Notice, Stand, look, notice
-from heinzel_issues._outbox import HeldError, Laid, Outbox, Write, changed
+from heinzel_issues._outbox import HeldError, Laid, Outbox, Write, changed, on_their_own
 from heinzel_issues._previews import kind_of, lacks, make, preview_of
 from heinzel_issues._releases import PullRequest, Release, ReleaseResolver, ReleaseSource, released_text
 from heinzel_issues._rows import details, labels_of, references_of, text_of
@@ -354,9 +354,15 @@ class IssuesService:
             for name, write in outbox.left
         ]
 
-    def give_up(self) -> None:
-        """Forget what `stranded` says; whoever sets Issues up was shown it and asked."""
-        for left in self.stranded():
+    def give_up(self, shown: Sequence[Left]) -> None:
+        """Forget what was `shown` to whoever sets Issues up, and nothing else.
+
+        Raises:
+            TrackerError: If that is not what waits any more; then nothing is forgotten.
+        """
+        if self.stranded() != list(shown):
+            raise TrackerError("What waits has changed meanwhile, so nothing was put away. Run it again to see it.")
+        for left in shown:
             self._outbox().forget(left.name)
 
     def _outbox(self) -> Outbox:
@@ -562,12 +568,16 @@ class IssuesService:
         if write.state != "failed" and is_here:
             raise TrackerError("That change is no longer here.")
         if not is_wanted:
-            outbox.forget(name)
+            for each in reversed(outbox.with_it(name)):  # the report last: what belongs to it is nothing without it
+                outbox.forget(each)
+            if not is_here:
+                self._copy = None  # what is kept elsewhere for the tracker that lies here now can come along then
             return Asked(id=write.key, is_saved=False)
         if not is_here:
             raise TrackerError("The tracker it is for is not there.")
         copy = self.copy()
-        copy.outbox.again(name)
+        for each in copy.outbox.with_it(name):  # the report first: as long as that is refused, so is the rest
+            copy.outbox.again(each)
         copy.carrier.wake()
         result = copy.carrier.result(name, PATIENCE)
         if result and result.state == "failed":
@@ -789,6 +799,7 @@ class IssuesService:
             return
         copy = self.copy()
         copy.carrier.settle(CARRY_SECONDS)
+        copy.prepare()
         export, _ = copy.export()
         caller = access()
         mine = [row for row in export.rows if is_yours(row, caller)] if export else []
@@ -801,9 +812,15 @@ class IssuesService:
         stands, as_of = self._stands(memory)
         news, after = look(stands, memory, self.clock(), as_of)
         _write(self._memory, after)
+        with contextlib.suppress(OSError):
+            self._memory.with_name("watch.json").unlink(missing_ok=True)  # an older version's, with titles in it
         said = [Change(title=piece.stand.title, status=piece.lead, key=piece.key) for piece in news]
         is_told = bool(news) and notifications is not None and _tell(notifications, notice(news))
         return Watched(checked=True, changes=said, noticed=len(news) if is_told else 0)
+
+    def noticed(self) -> dict[str, datetime]:
+        """When this computer first saw each request as it stands now, which can be long after it came to that."""
+        return {key: known.changed_here for key, known in _read(self._memory).known.items() if known.changed_here}
 
     def _stands(self, memory: Memory) -> tuple[list[Stand], datetime]:
         """How everything the person asked for stands, and until when nothing of it is missing."""
@@ -829,6 +846,8 @@ class IssuesService:
             is_done=is_done,
             version=release.version if release else "",
             is_released=release is not None,
+            state=task.state.value,
+            turn=task.closed_at if is_done else None,
         )
 
     def _stands_of_beads(self, tracker: BeadsTracker, memory: Memory, now: datetime) -> tuple[list[Stand], datetime]:
@@ -844,22 +863,26 @@ class IssuesService:
         mine = [row for row in rows if is_yours(row, caller)]
         release = self.released(copy.tracker.sent_here)
         facts = Facts(rows=mine, now=now, flow=flow, running=version("heinzel"), release=release)
-        stands = [
-            Stand(
-                id=item.id,
-                title=item.title,
-                asked_at=item.asked_at,
-                began=item.group == "now",
-                is_done=item.group == "done" and item.where != "not_planned",
-                version=item.version or "",
-                is_released=item.where == "released",
-                is_here=item.is_here,
-                is_told=FROM_HZ in item.labels,
-                outcome=item.outcome,
-            )
-            for item in items_of(facts, LOOKED_BACK)
-        ]
-        return stands, as_of
+        return [_stand_of(item) for item in items_of(facts, LOOKED_BACK)], as_of
+
+
+def _stand_of(item: Item) -> Stand:
+    """How something on the board stands, as the notices need it."""
+    opened = item.reopened[-1].at if item.reopened else None
+    return Stand(
+        id=item.id,
+        title=item.title,
+        asked_at=item.asked_at,
+        began=item.group == "now",
+        is_done=item.group == "done" and item.where != "not_planned",
+        version=item.version or "",
+        is_released=item.where == "released",
+        is_here=item.is_here,
+        is_told=FROM_HZ in item.labels,
+        outcome=item.outcome,
+        state="not_planned" if item.where == "not_planned" else item.group,
+        turn=item.since if item.group == "done" else opened,
+    )
 
 
 def _tell(notifications: Notifications, told: Notice) -> bool:
@@ -902,7 +925,7 @@ def _only_here(outbox: Outbox) -> dict[str, int]:
     """How many changes the caller may know of are on their way to the tracker, and how many it refused."""
     caller = access()
     count = {"waiting": 0, "refused": 0}
-    for _, write in outbox.all():
+    for write in on_their_own(outbox.all()):
         is_own = authored(write.actor, caller.actor)
         if write.state in {"waiting", "trying"}:
             count["waiting"] += is_own or caller.legacy_owner

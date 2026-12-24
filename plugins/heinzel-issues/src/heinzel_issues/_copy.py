@@ -14,7 +14,7 @@ from heinzel_issues._beads import TIMEOUT, UNNAMED, BeadsTracker, attachment_ref
 from heinzel_issues._board import Files, Picture
 from heinzel_issues._contract import TrackerError
 from heinzel_issues._export import FLOW_FILE, OLD, Export, Flow, is_ahead, read_export, read_flow
-from heinzel_issues._outbox import PREFIX, Carrier, HeldError, Laid, Outbox, Turn, Write, lay_over
+from heinzel_issues._outbox import PREFIX, Carrier, HeldError, Laid, Outbox, Turn, Write, lay_over, project_of
 from heinzel_issues._previews import is_picture, shown
 
 ASK_LIMIT = 20
@@ -38,7 +38,8 @@ class Copy:
     def __init__(self, tracker: BeadsTracker, export: Path | None, state: Path, now: Callable[[], datetime]) -> None:
         """Read and start nothing yet."""
         self.tracker, self._named, self._now = tracker, export, now
-        self.outbox = Outbox(state, tracker.folder)
+        self._folder = tracker.folder
+        self.outbox = Outbox(state, self._folder)
         self.carrier = Carrier(self.outbox, self._carry, now)
         self._guard = threading.Lock()
         self._read: tuple[tuple[object, ...], Export, Flow | None] | None = None
@@ -47,6 +48,12 @@ class Copy:
         self._answer: Export | None = None
         self._silence = ""
         self._prefix = ""
+        self._project = project_of(self._folder)
+
+    def _forget_another(self) -> None:
+        """Drop what a tracker said that lay in this folder before the one that does now."""
+        if (project := project_of(self._folder)) and project != self._project:
+            self._project, self._prefix, self._answer, self._asked_at = project, "", None, None
 
     def _carry(self, write: Write, turn: Turn) -> dict[str, Any]:
         """Hand `write` over, but only to the tracker it is for.
@@ -75,6 +82,7 @@ class Copy:
 
     def known(self) -> Export | None:
         """What this computer knows without asking the tracker: sm's export or the last answer, whichever is newer."""
+        self._forget_another()
         found = [copy for copy in (self.export()[0], self._answer) if copy]
         return max(found, key=lambda copy: copy.taken_at, default=None)
 
@@ -176,6 +184,9 @@ class Copy:
 
     def _told(self) -> str:
         """How the tracker itself said that its ids begin, or showed by taking a new one."""
+        self._forget_another()
+        if self.outbox.place == "another":
+            return self._prefix  # what is written down here is about the one before
         if not self._prefix:
             with contextlib.suppress(OSError, ValueError):
                 kept = (self.outbox.folder / PREFIX).read_text(encoding="utf-8").strip()
@@ -194,9 +205,14 @@ class Copy:
         if not prefix or prefix == self._prefix:
             return
         self._prefix = prefix
-        with contextlib.suppress(OSError):  # it is asked again
-            self.outbox.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with contextlib.suppress(OSError, TrackerError):  # it is asked again
+            self.outbox.own()
             (self.outbox.folder / PREFIX).write_text(prefix, encoding="utf-8")
+
+    def prepare(self) -> None:
+        """Ask how the ids begin unless the tracker has said so, before anybody has to wait for it."""
+        if not self._told():
+            self.learn(limit=LOOK_LIMIT)
 
     def names(self, key: str) -> tuple[str, ...]:
         """The id `key`, and the one the tracker gave the report since, if it had none here at first."""

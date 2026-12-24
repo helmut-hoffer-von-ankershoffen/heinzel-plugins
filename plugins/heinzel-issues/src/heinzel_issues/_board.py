@@ -45,8 +45,11 @@ FITTING: Mapping[Group, tuple[Act, ...]] = {
 """What can be done with a report of each group, by whoever may."""
 STATIONS = ("asked", "building", "review", "checks", "queue", "main", "candidate", "released")
 _VERSION = re.compile(r"^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:rc(\d{1,6}))?$")
-_ALONG = re.compile(r"(?:^|\n)\n(?P<along>- Page: .+(?:\n- [A-Z][a-z]+: .+)*)\s*$")
-"""The lines that core's "Suggest a change" puts below the text."""
+_ALONG = re.compile(
+    r"(?:^|\n)\n(?P<along>- Page: .+(?:\n- [A-Z][a-z]+: .+)*"
+    r"|(?:- Element: .+\n)?- Version: .+(?:\n- (?:Window|Look): .+)*)\s*$"
+)
+"""The lines that core's "Suggest a change" puts below the text; from a terminal there may be no page."""
 _DROPPED = re.compile(
     r"^\s*(not needed|not planned|closed by requester|won'?t (do|fix)|wontfix|duplicate|obsolete|superseded)",
     re.IGNORECASE,
@@ -102,6 +105,7 @@ class Reopened(Slim):
     outcome: str = Field(default="", description="What had been done, as whoever closed it wrote.")
     at: AwareDatetime
     is_by_you: bool = False
+    is_dropped: bool = Field(default=False, description="Whether it had been closed because nobody would do it.")
 
 
 class Refused(Slim):
@@ -276,6 +280,7 @@ def _openings(row: Mapping[str, Any], is_you: Callable[[str], bool]) -> list[Reo
             outcome=cut(text_of(entry, "outcome"), OUTCOME),
             at=at,
             is_by_you=is_you(text_of(entry, "by")),
+            is_dropped=is_dropped({"close_reason": entry.get("outcome")}),
         )
         for entry in openings_of(row)
         if (at := moment(entry.get("at")))

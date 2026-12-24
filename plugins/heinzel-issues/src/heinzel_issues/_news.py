@@ -41,6 +41,10 @@ class Stand:
     """Whether Heinzel itself tells that this one is done and in which version: it does for what was suggested in it."""
     outcome: str = ""
     """What was done, as whoever closed it wrote."""
+    state: str = ""
+    """Where it stands in one word: open, being worked on, done or not planned."""
+    turn: datetime | None = None
+    """When it was closed, else opened again: the same step after that is another piece of news."""
 
 
 class Known(BaseModel):
@@ -51,6 +55,10 @@ class Known(BaseModel):
     is_done: bool = False
     version: str = ""
     is_here: bool = False
+    state: str = ""
+    changed_here: AwareDatetime | None = Field(
+        default=None, description="When this computer first saw it in this state, unless it was so at the first look."
+    )
 
 
 class Memory(BaseModel):
@@ -83,7 +91,8 @@ class News(NamedTuple):
     def key(self) -> str:
         """What makes the same news the same."""
         said = f":{self.stand.version}" if self.stage in {"version", "here"} else ""
-        return f"issues:{self.stand.id}:{self.stage}{said}"
+        turn = f":{self.stand.turn.isoformat()}" if self.stand.turn else ""
+        return f"issues:{self.stand.id}:{self.stage}{said}{turn}"
 
 
 class Notice(NamedTuple):
@@ -104,6 +113,8 @@ def look(stands: Iterable[Stand], memory: Memory, now: datetime, as_of: datetime
     for stand in stands:
         before = kept.get(stand.id)
         after = kept[stand.id] = _after(stand, before, now)
+        if since is not None and (before is None or before.state != stand.state):
+            after.changed_here = now
         if before is None:
             if since is None or stand.asked_at <= since:
                 continue  # it was there before anybody looked: old news
@@ -125,6 +136,8 @@ def _after(stand: Stand, before: Known | None, now: datetime) -> Known:
         is_done=is_done,
         version=(stand.version or stood.version) if is_done else "",
         is_here=is_done and (stand.is_here == "yes" or stood.is_here),
+        state=stand.state,
+        changed_here=before.changed_here if before else None,
     )
 
 

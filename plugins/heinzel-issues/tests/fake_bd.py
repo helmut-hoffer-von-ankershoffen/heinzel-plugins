@@ -4,7 +4,7 @@ A file `.beads/held` makes it answer as `bd` does while another program has the 
 reason to refuse every write with, and `.beads/cut-off` makes the next write reach the database but not its caller.
 While `.beads/hangs` is there every call waits, `where` too, as during a push. `.beads/killed` holds how many of the
 next writes end the program right after they reached the database, `.beads/garbled` makes the next one answer no
-JSON, and `.beads/dies` ends the program before every write.
+JSON, and `.beads/dies` ends the program before every write. `.beads/begins` says how its ids begin, if not `demo`.
 """
 
 import json
@@ -18,6 +18,7 @@ from pathlib import Path
 STORE = Path(".beads/fake.json")
 HELD, REFUSES, CUT_OFF, CALLS = (Path(".beads") / name for name in ("held", "refuses", "cut-off", "calls"))
 HANGS, KILLED, GARBLED, DIES = (Path(".beads") / name for name in ("hangs", "killed", "garbled", "dies"))
+BEGINS = Path(".beads/begins")
 WRITES = {"create", "update", "close"}
 
 
@@ -61,13 +62,13 @@ def save(rows: list[dict]) -> bool:
 
 def main(args: list[str]) -> int:
     rows = json.loads(STORE.read_text()) if STORE.exists() else []
-    command, rest = args[0], args[1:]
+    command, rest, begins = args[0], args[1:], BEGINS.read_text() if BEGINS.exists() else "demo"
     with CALLS.open("a") as calls:
         calls.write(command + "\n")
     while HANGS.exists():
         time.sleep(0.05)
     if command == "where":
-        print(json.dumps({"path": str(STORE.parent), "prefix": "demo", "schema_version": 1}))
+        print(json.dumps({"path": str(STORE.parent), "prefix": begins, "schema_version": 1}))
         return 0
     if HELD.exists():
         return refuse(
@@ -83,9 +84,9 @@ def main(args: list[str]) -> int:
         print(json.dumps(sorted(begin, key=lambda row: row.get("priority", 2))))
         return 0
     if command == "create":
-        key = option(rest, "--id") or f"demo-{len(rows) + 1}"
-        if not key.startswith("demo-"):
-            return refuse(f"prefix mismatch: database uses 'demo-' but ID '{key}' doesn't match")
+        key = option(rest, "--id") or f"{begins}-{len(rows) + 1}"
+        if not key.startswith(f"{begins}-"):
+            return refuse(f"prefix mismatch: database uses '{begins}-' but ID '{key}' doesn't match")
         if any(row["id"] == key for row in rows):
             return refuse(f"{key} already exists; use bd update, or bd import for upsert semantics")
         row = {

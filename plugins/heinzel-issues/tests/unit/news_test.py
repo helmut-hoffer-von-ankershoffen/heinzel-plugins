@@ -85,6 +85,24 @@ def test_heinzel_itself_tells_that_a_suggestion_is_done_and_issues_the_rest():
         [stand(is_told=True, **CANDIDATE, is_here="yes")],
     ]
     assert told(*at_once) == [[], [], ["demo-a: On your Mac"]]  # its own notice names the version already
+    assert told([stand(is_told=True)], at_once[2]) == [[], ["demo-a: On your Mac"]]  # which its own never says
+
+
+def test_done_once_more_is_another_piece_of_news():
+    first, second = (News("done", stand(**DONE, turn=T0 + timedelta(hours=hours))) for hours in (1, 2))
+    assert first.key == News("done", first.stand).key != second.key  # core drops a repeated key for a day
+
+
+def test_it_is_remembered_when_something_was_first_seen_as_it_is_now():
+    def seen(*states, memory=None):
+        for index, state in enumerate(states):
+            now = T0 + timedelta(minutes=5 * index)
+            _, memory = look([stand(state=state)], memory or Memory(), now, now)
+        return memory.known["demo-a"].changed_here
+
+    assert seen("next", "next") is None  # it was like that when anybody looked first
+    assert seen("next", "done") == seen("next", "done", "done") == T0 + timedelta(minutes=5)
+    assert seen("next", "done", "next") == T0 + timedelta(minutes=10)
 
 
 def test_the_news_says_what_was_done_where_somebody_wrote_it():

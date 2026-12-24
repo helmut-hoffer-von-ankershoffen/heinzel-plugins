@@ -16,6 +16,7 @@
 - An open report never covers the column with its row, and what you can do with it stays in sight while you read.
 - The small signs say in words what they mean when the mouse rests on them.
 - An open report reads "Not started yet" everywhere, on Today and in the command line too, where it said "Received".
+  Today shows first what is being worked on.
 - What waits for a tracker that you moved goes along also when you asked for more after the move, or left a link at the
   old place. A new tracker at the old place never gets it. When the old one is gone for good, the Issues page and
   `hz setup issues` show the words of what waits, and you can put it away and pick another tracker.

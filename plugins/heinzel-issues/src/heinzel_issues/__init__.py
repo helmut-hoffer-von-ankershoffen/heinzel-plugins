@@ -340,10 +340,11 @@ def _detail_options() -> dict[str, Any]:
 
 @module.widget(source="list", order=650, **_detail_options())
 def today(result: Reports) -> ListWidget | None:
-    """Your open reports and requests on Today; nothing while issue tracking is off or all is done."""
+    """Your open reports on Today, first what is being worked on; nothing while tracking is off or all is done."""
     if not result.ready:
         return None
-    open_ = [report for report in result.reports if report.state != TaskState.DONE]
+    found = [report for report in result.reports if report.state != TaskState.DONE]
+    open_ = sorted(found, key=lambda report: report.state != TaskState.WORKING)
     if not open_:
         return None
     return ListWidget(
@@ -409,8 +410,13 @@ def setup(settings: IssuesSettings, prompter: Prompter, editor: ConfigEditor, se
     if not prompter.confirm(f"Send reports and requests to the Beads database in {folder}?"):
         prompter.say("Nothing was saved.")
         return
-    if lost:
-        service.give_up()
+    try:
+        if lost:
+            service.give_up(lost)
+        service.leave(folder)  # something may have come while the person was asked
+    except TrackerError as error:
+        prompter.say(f"{error} Nothing was saved.")
+        return
     editor.write("issues.beads", {**settings.beads.model_dump(mode="json"), "path": str(folder)})
     if clone:
         editor.write("issues.releases", [{"path": str(Path(clone).expanduser())}])

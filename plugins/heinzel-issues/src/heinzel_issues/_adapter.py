@@ -26,6 +26,8 @@ from heinzel_issues._schema import Kind, for_person, vocabulary
 from heinzel_issues._service import MAX_TEXT, NOT_SET_UP, PAGE, IssuesService
 from heinzel_issues._words import ATTACHMENT_NOTE, FROM_HZ, plain, stamped
 
+NAMING = 8
+"""Seconds a suggestion waits at most for the tracker to say how its ids begin; hardly ever, for it is asked before."""
 PICTURE_LIMIT = 3 * 1024 * 1024
 """Bytes a picture may have at most, as core promises."""
 TITLE_LIMIT = 200
@@ -74,8 +76,10 @@ class Suggestions:
             words = vocabulary(self._service.settings.beads.path)
             filing = for_person(words, text, _kind(fields or {}, labels), None, None)
             if (key := copy.new_key()).startswith(UNNAMED):  # core follows it by this id, so it is worth a moment
-                copy.learn(limit=PATIENCE)
+                copy.learn(limit=NAMING)
                 key = copy.new_key()
+            if key.startswith(UNNAMED):  # nobody would ever hear of it, nor find its picture
+                raise TrackerError("The tracker does not answer. Nothing was sent; send it again in a moment.")
             write = Write(
                 key=key,
                 what="create",
@@ -185,10 +189,12 @@ class Suggestions:
             write.key: write for _, write in copy.outbox.all() if write.what == "create" and write.state == "failed"
         }
         steps = {short(key): step for key, step in flow.items.items()} if flow else {}
-        known = {text_of(row, "id"): row for row in rows}
+        known, noticed = {text_of(row, "id"): row for row in rows}, self._service.noticed()
         for item in items_of(facts, LOOKED_BACK):
-            row = known[item.id]
-            yield self._told(item, row, _moved(steps.get(short(item.id), {})), refused.get(item.id))
+            moved = _moved(steps.get(short(item.id), {}))
+            if item.id in noticed:  # it may have been closed elsewhere long before that was seen here
+                moved.append(noticed[item.id])
+            yield self._told(item, known[item.id], moved, refused.get(item.id))
 
     @staticmethod
     def _told(item: Item, row: Mapping[str, Any], moved: Sequence[datetime], refused: Write | None) -> Issue:

@@ -181,7 +181,7 @@ export function history(item) {
     if (item.group === "done") steps.push({words: item.where === "not_planned" ? "Not needed any more" : "Done", at: item.since});
   }
   for (const again of item.reopened) {
-    steps.push({words: `Done${again.outcome ? `: ${again.outcome}` : ""}`, at: again.done_at, before: again.at});
+    steps.push({words: `${again.is_dropped ? "Closed" : "Done"}${again.outcome ? `: ${again.outcome}` : ""}`, at: again.done_at, before: again.at});
     steps.push({words: `Opened again${again.is_by_you ? " by you" : ""}`, at: again.at});
   }
   steps.sort((one, other) => time(one.at || one.before) - time(other.at || other.before));

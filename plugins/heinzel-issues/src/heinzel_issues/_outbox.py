@@ -43,7 +43,8 @@ KEPT_MOST = timedelta(days=30)
 """How long it is kept when sm's export does not get newer than it."""
 LOST = 5
 """How often the tracker may end without an answer before a write is given up."""
-
+UNSAVED = "the report itself could not be saved"
+"""Why something added to a new report was not tried: the tracker had refused the report."""
 
 WHOSE = "tracker"
 """The file beside the writes that says which tracker they are for: the project's id, and the folder it lay in."""
@@ -205,6 +206,13 @@ class Outbox:
         with contextlib.suppress(OSError):
             (self.folder / f"{name}.json").unlink()
 
+    def with_it(self, name: str) -> list[str]:
+        """The write `name` and, for a new report that was refused, what was refused only because of that."""
+        found = self.all()
+        key = next((write.key for each, write in found if each == name and write.what == "create"), None)
+        along = _with_their_report(found)
+        return [name, *(each for each, write in found if each in along and write.key == key)]
+
     def again(self, name: str) -> bool:
         """Put a refused write back in line; whether there was one.
 
@@ -248,7 +256,7 @@ class Outbox:
         if any(
             other.key == write.key and other.what == "create" and other.state == "failed" for _, other in self.all()
         ):
-            self._end(name, write, now, problem="the report itself could not be saved")
+            self._end(name, write, now, problem=UNSAVED)
             return True
         try:
             row = perform(write, Turn(remember, lock))
@@ -432,6 +440,18 @@ class Laid(NamedTuple):
     """The words of a refused note."""
 
 
+def _with_their_report(writes: Sequence[tuple[str, Write]]) -> frozenset[str]:
+    """The names of what was refused only because the new report it belongs to was: it goes wherever that goes."""
+    refused = {write.key for _, write in writes if write.what == "create" and write.state == "failed"}
+    return frozenset(name for name, write in writes if write.problem == UNSAVED and write.key in refused)
+
+
+def on_their_own(writes: Sequence[tuple[str, Write]]) -> list[Write]:
+    """The writes without those that only wait for a refused report; for a person these are one with it."""
+    along = _with_their_report(writes)
+    return [write for name, write in writes if name not in along]
+
+
 MISSING = "missing"
 """The status an item is shown with that only a refused change names: the tracker has none like it."""
 
@@ -442,8 +462,9 @@ def lay_over(
     """The items as they will be once everything that waits is written, and what the board says about these writes.
 
     A refused write changes nothing, so the item is shown as it was, with the reason. What exists nowhere else stays
-    visible: a refused new report, and a note to an item that the tracker does not have.
+    visible: a refused new report with everything added to it, and a note to an item that the tracker does not have.
     """
+    along = _with_their_report(writes)
     found: dict[str, dict[str, Any]] = {str(row.get("id")): dict(row) for row in rows}
     laid: dict[str, list[Laid]] = {}
     written = [(name, write) for name, write in writes if write.state == "done" and write.ended_at is not None]
@@ -458,7 +479,7 @@ def lay_over(
         if write.state == "done":
             continue
         before = found.get(write.key)
-        if write.what == "create" or (before is not None and write.state != "failed"):
+        if write.what == "create" or (before is not None and (write.state != "failed" or name in along)):
             found[write.key] = changed(before or {}, write)
         elif before is None and write.state == "failed":
             at = write.at.isoformat()
@@ -470,7 +491,7 @@ def lay_over(
                 "updated_at": at,
                 "created_by": write.actor,
             }
-        if write.key in found:
+        if write.key in found and name not in along:
             text = write.text if write.what == "note" and write.state == "failed" else ""
             laid.setdefault(write.key, []).append(Laid(name, write.what, write.state, write.problem, write.actor, text))
     return list(found.values()), laid

@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 import anyio
 import pytest
 from fastapi.testclient import TestClient
-from heinzel import CallIdentity, CurrentUser, Principal
+from heinzel import CallIdentity, CurrentUser, Notifications, Principal
 from heinzel.heads import mcp, web
 from heinzel.heads.cli import build
 from mcp import Client
@@ -261,6 +261,34 @@ def test_the_owner_hears_what_became_of_their_own_requests_and_of_nothing_else(
     monkeypatch.setattr("heinzel_issues._service.version", lambda _name: "0.9.99rc54")
     assert check() == [("On your Mac: Title a", f"{page}?report=demo-a")]
     assert check() == []
+
+
+def test_done_again_within_a_day_is_told_again(service, kernel, owner, board):
+    key = service.submit("Clock").details.id
+    notices = kernel.resolve(Notifications)  # core's own, which drop a key they had within a day
+
+    def close(reason):
+        row = rows(board)[key]
+        now = datetime.now(UTC).isoformat()
+        row |= {"status": "closed", "closed_at": now, "updated_at": now, "close_reason": reason}
+        (board / ".beads" / "fake.json").write_text(json.dumps([row]))
+        service.watch(notices)
+
+    service.watch(notices)
+    close("It has numbers")
+    service.change(key, "reopen")
+    service.watch(notices)
+    close("It has bigger numbers")
+    said = [notice.body for notice in notices.recent() if notice.title == "Done: Clock"]
+    assert sorted(said) == ["You asked for this. It has bigger numbers.", "You asked for this. It has numbers."]
+
+
+def test_what_an_older_version_remembered_goes_with_the_first_look(service, owner):
+    old = service._state / "issues" / "watch.json"  # it held the titles, and nothing reads it any more
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_text("{}")
+    assert service.watch(Notices()).checked
+    assert not old.exists()
 
 
 def test_a_tracker_in_use_is_looked_at_again_later(service, owner, board):

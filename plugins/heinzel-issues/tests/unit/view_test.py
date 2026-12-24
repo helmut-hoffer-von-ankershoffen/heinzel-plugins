@@ -195,6 +195,22 @@ def test_after_open_again_both_stay_in_what_happened(page):
     assert f"Done Opened again today at {times[2]} Work began today" in text and "by you" not in text
 
 
+def test_one_that_was_closed_undone_and_opened_again_was_never_done(page):
+    before = {"done_at": "2026-12-24T13:04:00Z", "at": "2026-12-24T13:09:00Z", "is_by_you": True, "is_dropped": True}
+    mine = item("a", place=1, is_yours=True, reopened=[{**before, "outcome": "Not needed any more"}])
+    text = page(data(mine), report="demo-a")["text"]
+    assert "Closed: Not needed any more today at" in text and "Done:" not in text
+
+
+@pytest.mark.parametrize("shown", ["asked", "steps", "notes", "text"])
+def test_a_word_without_an_end_breaks_instead_of_running_out_of_the_box(shown):
+    """What others write can be one long link; the page itself is measured in a browser."""
+    style = VIEW.with_name("style.css").read_text()
+    rules = [rule.partition("{") for rule in style.split("}")]
+    said = [rule for names, _, rule in rules if f".hzi-{shown}" in [name.strip() for name in names.split(",")]]
+    assert any("overflow-wrap: anywhere" in rule for rule in said)
+
+
 def test_what_one_sent_is_sent_and_what_others_asked_for_is_asked(page):
     ours = [item("a", place=1, is_yours=True), item("b", place=2, labels=["from-hz"]), item("c", place=3)]
     said = [page(data(*ours), report=f"demo-{key}")["text"] for key in "abc"]

@@ -67,9 +67,11 @@ it; a core without that argument gets no adapter.
 | `claim`, `transition`, `close` | Not supported: that is for the page and for whoever does the work. |
 
 `attach` and `note` take only an item labelled `from-hz` that the same actor sent. A write that the tracker cannot take
-within 2.5 seconds stays in the outbox, and the key given out is the one it will have.
+within 2.5 seconds stays in the outbox, and the key given out is the one it will have. While nothing here says how the
+ids begin, `create` asks the tracker for up to 8 seconds; without an answer it takes nothing and says so.
 
-`state` is one of these, and `updated_at` also moves when the item got into a version:
+`state` is one of these. `updated_at` also moves when the item got into a version, and when this computer first saw a
+state that is older, because it came from another one:
 
 | `state` | When | `closed_at` |
 |---|---|---|
@@ -111,7 +113,8 @@ is checked with the tracker's own words right before it is changed.
 Only a reason that `bd` itself gives is a refusal. When `bd` was ended, or answered something else, nobody knows whether
 the item was written, also when it ended with a plain line, which is passed on: the write stays, the next try looks for
 the item first, and after five such tries it is set aside. What cannot be handed to `bd` at all is set aside at once.
-Set aside means: the others go on, and the page shows the reason until the person tries it again or puts it away. Files
+Set aside means: the others go on, and the page shows the reason until the person tries it again or puts it away. What
+was added to a new report that is set aside, such as the picture of a suggestion, goes with it both ways. Files
 sent with a report are deleted only when the tracker refused it while the person waits.
 
 An export or a flow from the future (a clock was set back) counts as none, and of a flow older than 15 minutes only the

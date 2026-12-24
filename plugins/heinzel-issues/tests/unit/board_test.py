@@ -182,6 +182,21 @@ def test_what_core_wrote_below_a_suggestion_stands_apart_from_the_words_of_the_p
     assert (found["d"].body, found["d"].along) == ("", where)
 
 
+@pytest.mark.parametrize(
+    ("along", "where"),
+    [
+        ("- Version: 0.9.99", {"Version": "0.9.99"}),  # sent from a terminal, where nobody points at anything
+        ("- Element: Save\n- Version: 1\n- Look: dark", {"Element": "Save", "Version": "1", "Look": "dark"}),
+        ("- Look: a darker one", {}),
+        ("- Tea: green\n- Version: 2", {}),
+    ],
+)
+def test_only_what_core_writes_is_taken_for_it(along, where):
+    said = "Two things, please."
+    found = show([row("a", labels=["from-hz"], description=f"{said}\n\n{along}")])["a"]
+    assert (found.body, found.along) == (said if where else f"{said}\n\n{along}", where)
+
+
 def test_one_the_tracker_calls_blocked_is_stuck_also_when_nobody_says_why():
     found = show([row("a", "blocked"), row("b", "blocked")], step("b", "building", stuck="a test failed"))
     assert [found[key].stuck for key in "ab"] == ["the tracker calls it blocked", "a test failed"]
@@ -324,6 +339,9 @@ def test_one_that_was_opened_again_still_says_that_it_had_been_done():
             NOW - timedelta(minutes=20),
         )
         assert (first.is_by_you, second.done_at, second.is_by_you) == (True, None, False)
+        assert not first.is_dropped
+    never = [{**before, "outcome": "Not needed any more"}]
+    assert show([row("a", metadata={"reopened": never})])["a"].reopened[0].is_dropped
     assert show([row("a", metadata={"reopened": "{"})])["a"].reopened == []
     many = json.dumps([{**before, "outcome": "x" * 5000}] * 50)
     found = show([row("a", metadata={"reopened": many})])["a"].reopened
