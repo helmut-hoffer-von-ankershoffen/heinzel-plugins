@@ -103,6 +103,7 @@ class FakePage:
         self.text, self.pre_height, self.png = browser.text, browser.pre_height, browser.png
         self.glyphs = browser.glyphs
         self.page_title = browser.title
+        self.late, self.clockwork, self.listeners = browser.late, browser.clockwork, {}
         self.clock = types.SimpleNamespace(set_fixed_time=lambda value: self.log.append(("clock", str(value))))
         self.keyboard = types.SimpleNamespace(
             press=lambda key: self.log.append(("press", key)), type=lambda text: self.log.append(("type", text))
@@ -123,9 +124,21 @@ class FakePage:
     def add_init_script(self, script):
         self.log.append(("init", script))
 
+    def on(self, event, listener):
+        self.listeners[event] = listener
+
     def goto(self, url):
         self.log.append(("goto", url))
         self.url = url.split("#", 1)[0]
+        if self.late:
+            self.listeners["request"]("status")
+
+    def wait_for_timeout(self, milliseconds):
+        """No test waits for real; the text that comes late is there after a second."""
+        self.clockwork.waited += milliseconds / 1000
+        if self.late and self.clockwork.waited >= 1:
+            self.text, self.late = self.late, None
+            self.listeners["response"](types.SimpleNamespace(request="status"))
 
     def evaluate(self, script, argument=None):
         self.log.append(("evaluate", argument))
@@ -167,6 +180,7 @@ class FakeBrowser:
         self.boxes, self.text = settings["boxes"], settings["text"]
         self.pre_height, self.png = settings["pre_height"], settings["png"]
         self.title = settings.get("title", "Heinzel")
+        self.late, self.clockwork = settings.get("late"), settings["clockwork"]
         self.glyphs = settings.get("glyphs", {glyph: 9.6 for glyph in ("M", "\u2501", "\u2513", "\u2517")})
 
     def new_page(self, **options):
@@ -208,13 +222,24 @@ def harness(tmp_path, monkeypatch):
     for path in (interpreter, bin_directory / "hz"):
         path.chmod(0o755)
 
+    clockwork = types.SimpleNamespace(waited=0.0)
+    now = time.monotonic
+    monkeypatch.setattr(
+        capture, "time", types.SimpleNamespace(monotonic=lambda: now() + clockwork.waited, sleep=time.sleep)
+    )
     state = types.SimpleNamespace(
         owner=owner,
         interpreter=interpreter,
         log=[],
         failures=set(),
         launch_errors=[],
-        settings={"boxes": {}, "text": "Harbor greeting: Hello, Mira!", "pre_height": 400, "png": PNG},
+        settings={
+            "boxes": {},
+            "text": "Harbor greeting: Hello, Mira!",
+            "pre_height": 400,
+            "png": PNG,
+            "clockwork": clockwork,
+        },
         installs=[],
         browsers=[],
         pid_file=bin_directory / "backend.pid",
@@ -498,6 +523,14 @@ def test_a_draft_capture_records_every_scene_privately(harness):
     assert (folder / "ui.txt").read_text() == "Harbor greeting: Hello, Mira!\n"
     assert all((folder / name).read_bytes().startswith(PNG) for name in draft["images"])
     assert not (harness.owner / capture.OUTPUT).exists(), "A draft must not touch the public gallery"
+
+
+def test_a_scene_has_the_text_that_its_page_gets_late(harness):
+    harness.settings["late"] = "Harbor greeting: Hello, Noa!"
+    record(harness, draft_only=True)
+    folder = harness.owner / capture.DRAFT
+    assert (folder / "ui.txt").read_text() == "Harbor greeting: Hello, Noa!\n"
+    assert (folder / "cli.txt").read_text() == "Hello, Mira!\n"
 
 
 def test_a_whole_capture_starts_no_agent_process(harness, monkeypatch):
