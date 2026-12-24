@@ -56,7 +56,7 @@ def test_batch_members_have_one_card_row_but_individual_links_and_no_solo_eta_or
     assert queue.items[2].unarmed
     assert [row.key for row in queue.eta.items] == ["9", "19"]
     assert queue.eta.total_minutes is None
-    rows = sm.queue_page(service).sections[0].rows
+    rows = sm.queue_page(service).more.sections[0].rows
     assert [row.value for row in rows] == [
         "In batch #19",
         "In batch #19",

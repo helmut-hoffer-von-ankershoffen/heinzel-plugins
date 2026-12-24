@@ -184,3 +184,12 @@ out = [m.timeWords([{name: "cut", minutes: 3}, {name: "PR checks", minutes: 11, 
         "v1.4.3: candidate CI.",
         "Nothing is being cut.",
     ]
+
+
+def test_a_bar_keeps_its_number_while_there_is_room_beside_it(tmp_path):
+    steps = """
+const bar = (number, from, to, state = "accepted", lane = 0) =>
+  ({train: {version: `1.5.0rc${number}`, state}, from, to, lane});
+out = m.labelsOf([bar(34, 0.1, 0.11), bar(35, 0.2, 0.21, "rejected"), bar(36, 0.23, 0.24, "rejected"),
+  bar(37, 0.241, 0.25), bar(38, 0.24, 0.25, "accepted", 1)], 1000);"""
+    assert run(tmp_path, steps) == ["34", "✕", "", "", "38"]  # 36 and 37 all but touch

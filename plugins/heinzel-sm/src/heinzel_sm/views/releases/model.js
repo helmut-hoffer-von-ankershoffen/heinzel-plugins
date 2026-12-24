@@ -111,6 +111,15 @@ export function timetable(trains, now, hours, gap = 0.004) {
   }
   return {bars: drawn, lanes: lanes.length};
 }
+/** The number on each bar. It may be wider than its bar, but keeps to its half of the gap to the next one in its lane. */
+export function labelsOf(bars, width) {
+  return bars.map((bar) => {
+    const lane = bars.filter((entry) => entry.lane === bar.lane), place = lane.indexOf(bar), name = nameOf(bar.train).replace(/^RC/, "");
+    const left = place ? (bar.from - lane[place - 1].to) / 2 : bar.from, right = place < lane.length - 1 ? (lane[place + 1].from - bar.to) / 2 : 1 - bar.to;
+    const room = (bar.to - bar.from + 2 * Math.min(left, right)) * width, fits = (words) => words.length * 7.5 + 6 <= room;
+    return (bar.train.state === "rejected" ? [`✕ ${name}`, "✕"] : [name]).find(fits) || "";
+  });
+}
 /** "17 release candidates, 1 did not pass". */
 export function dayWords(bars) {
   const failed = bars.filter(({train}) => train.state === "rejected").length;

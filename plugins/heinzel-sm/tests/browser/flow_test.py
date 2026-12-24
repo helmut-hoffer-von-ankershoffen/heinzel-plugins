@@ -289,13 +289,32 @@ def test_releases_open_a_channel_and_walk_the_trains_of_the_day(open_releases):
     expect(panel.get_by_role("heading")).to_have_text(str(before))
 
 
-@pytest.mark.parametrize("tab", ["releases", "machines"])
+def test_a_pull_request_opens_the_story_of_its_change_and_the_hours_of_the_day_can_be_walked(open_tab):
+    page = open_tab("pull-requests", "[data-tile]")
+    expect(page.locator(".sm-flow").get_by_role("status").first).to_contain_text("Main is red")
+    page.locator("[data-tile]").filter(has_text="Core #2041").click()
+    panel = page.get_by_role("dialog")
+    expect(panel).to_have_attribute("data-flow-panel", "pull")
+    expect(panel).to_contain_text("It goes on when main is repaired.")
+    page.keyboard.press("Escape")
+    expect(panel).to_have_count(0)
+    hours = page.locator("[data-hour]")
+    hours.last.focus()
+    page.keyboard.press("ArrowLeft")
+    before = hours.nth(hours.count() - 2).get_attribute("data-hour")
+    assert page.evaluate("document.activeElement.dataset.hour") == before
+    page.keyboard.press("Enter")
+    expect(panel).to_have_attribute("data-flow-panel", "merged")
+
+
+@pytest.mark.parametrize("tab", ["pull-requests", "releases", "machines"])
 def test_on_a_phone_every_fold_and_tile_is_a_finger_high(open_tab, tab):
     page = open_tab(tab, "[data-tile]", 390, 844, has_touch=True, is_mobile=True)
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     for fold in page.locator(".sm-flow-fold > summary").all():
         fold.click()
-    small = page.evaluate("""[...document.querySelectorAll(":is(.sm-flow) :is(summary, [data-tile], [data-train])")]
+    small = page.evaluate("""["summary", "[data-tile]", "[data-train]", "[data-hour]"]
+      .flatMap((name) => [...document.querySelectorAll(`.sm-flow ${name}`)])
       .filter((node) => node.checkVisibility() && node.getBoundingClientRect().height < 44)
       .map((node) => `${node.textContent} ${node.getBoundingClientRect().height}`)""")
     assert small == []

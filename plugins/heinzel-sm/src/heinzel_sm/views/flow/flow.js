@@ -6,7 +6,7 @@ import createAround, {SPEEDS} from "./around.js";
 import createFrame, {BESIDE, CSS, NARROW} from "./frame.js";
 import createPanel, {PANEL} from "./panel.js";
 import createPicture from "./picture.js";
-import {MUTED, SMALL} from "./marks.js";
+import {coded, MUTED, SMALL} from "./marks.js";
 
 const TICK = 250;
 const SEEN = "heinzel-sm.flow.seen";
@@ -82,7 +82,7 @@ export default function createFlow(sdk) {
       wasAway ? h("p", {style: {margin: 0, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0 0.5rem", color: MUTED}}, `Since you looked ${span((end - seen) / 60_000)} ago: ${wasAway}.`,
         h("button", {type: "button", className: "sm-flow-button", onClick: () => { setGreeted(true); setSpeed(SPEEDS[1]); setMoment(seen); setPlaying(!isCalm); }}, "Play it")) : null,
       page.is_stale ? h("p", {role: "status", style: {margin: 0, color: "var(--color-warn)"}}, h("span", {"aria-hidden": "true"}, "▲ "), `This is the flow of ${when(end, Date.now())}, ${span(page.age_minutes)} old: what moved since is not here. `,
-        h("span", {style: {color: MUTED}}, "It comes back when sm answers again; `hz sm snapshot` asks it now.")) : null,
+        h("span", {style: {color: MUTED}}, coded(h, "It comes back when sm answers again; `hz sm snapshot` asks it now."))) : null,
       flow.gaps.length ? h("ul", {role: "list", "aria-label": "What is missing", style: {listStyle: "none", margin: 0, padding: 0, color: "var(--color-warn)", fontSize: SMALL}}, flow.gaps.map((gap) => h("li", {key: gap}, h("span", {"aria-hidden": "true"}, "▲ "), gap))) : null,
       isNarrow ? replay : null,
       h("section", {"aria-label": "The flow", onKeyDown: (event) => { if (event.key === "Escape" && chosen) close(); }, style: {position: "relative", minWidth: 0, minHeight: isNarrow ? 0 : 430}},

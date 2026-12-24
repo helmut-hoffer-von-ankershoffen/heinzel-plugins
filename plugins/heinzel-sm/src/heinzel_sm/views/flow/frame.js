@@ -38,6 +38,12 @@ export const CSS = `
 @media (prefers-reduced-motion:reduce){.sm-flow *,.sm-flow-sheet,.sm-flow-shade{animation:none!important;transition:none!important}}
 `;
 
+/** The next place for an arrow key in a row of `count` things; null for every other key. */
+export function stepTo(key, at, count) {
+  const move = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[key];
+  return key === "Home" ? 0 : key === "End" ? count - 1 : move ? Math.min(count - 1, Math.max(0, at + move)) : null;
+}
+
 export default function createFrame(React) {
   const h = React.createElement;
   const {useEffect, useLayoutEffect, useMemo, useRef, useState} = React;
@@ -88,13 +94,13 @@ export default function createFrame(React) {
       }));
   }
 
-  /** One thing on a tab: solid and tinted while something happens in it, dashed while it is empty. `share`: how far it is. */
+  /** One thing on a tab: tinted while something happens in it, with a warning edge while it is `stuck`, dashed while it is empty (`quiet`, `warn`). `share`: how far it is. */
   function Tile({name, icon, title, note, look = "quiet", share = null, isChosen, label, onClick}) {
-    const isBusy = look === "busy", edge = {busy: mix(WATER, 70), warn: mix("var(--color-warn)", 55)}[look] || "var(--color-border)";
+    const isBusy = look === "busy", isSolid = look !== "quiet" && look !== "warn", edge = {busy: mix(WATER, 70), warn: mix("var(--color-warn)", 55), stuck: "var(--color-warn)"}[look] || "var(--color-border)";
     return h("button", {type: "button", className: "sm-flow-tile", "data-tile": name, "aria-label": label, onClick,
-      style: {background: isBusy ? mix(WATER, 24, "var(--color-card)") : "transparent", border: `1.5px ${isBusy || look === "solid" ? "solid" : "dashed"} ${isChosen ? "var(--color-foreground)" : edge}`}},
+      style: {background: isBusy ? mix(WATER, 24, "var(--color-card)") : "transparent", border: `1.5px ${isSolid ? "solid" : "dashed"} ${isChosen ? "var(--color-foreground)" : edge}`}},
       icon, h("span", {style: {minWidth: 0}},
-        h("span", {style: {display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", overflowWrap: "anywhere", color: isBusy || look === "solid" ? "inherit" : MUTED}}, title),
+        h("span", {style: {display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", overflowWrap: "anywhere", color: isSolid ? "inherit" : MUTED}}, title),
         note ? h("span", {style: {display: "block", color: MUTED, fontSize: SMALL}}, note) : null),
       share === null ? null : h("span", {"aria-hidden": "true", style: {position: "absolute", left: 0, bottom: 0, height: 3, width: `${share * 100}%`, background: WATER}}));
   }
@@ -107,5 +113,21 @@ export default function createFrame(React) {
       h("summary", null, h("span", null, h("strong", {style: {fontWeight: 620, marginRight: "0.625rem"}}, title), h("span", {style: {color: MUTED}}, line))),
       isOpen ? h("div", {style: {display: "grid", gap: "0.75rem", padding: "0 0 1rem"}}, draw()) : null);
   }
-  return {useSize, useSeen, useCalm, Sentence, Tile, Fold};
+  /** The dot of a stop: full while something is there. */
+  const Stop = ({isFull}) => h("span", {"aria-hidden": "true", style: {width: 14, height: 14, boxSizing: "border-box", borderRadius: 999, flex: "none", border: `3px solid ${WATER}`, background: isFull ? WATER : "var(--color-background)"}});
+
+  /** One stop of the line: its dot, its name, the rail to the next one, and what stands there. */
+  function Station({name, isLast, isFull, isNarrow, isEdge, children}) {
+    const rail = {"aria-hidden": "true", style: isNarrow ? {position: "absolute", left: 5, top: "1.75rem", bottom: "-0.25rem", width: 4, background: mix(WATER, 45)} : {flex: 1, height: 4, background: mix(WATER, 45), marginRight: isEdge ? 0 : -14}};
+    return h("li", {style: {display: "grid", alignContent: "start", gap: "0.5rem", minWidth: 0, position: "relative", paddingLeft: isNarrow ? "1.75rem" : 0}},
+      h("div", {style: {display: "flex", alignItems: "center", gap: isNarrow ? 0 : "0.625rem", minHeight: "1.5rem"}}, h("span", {style: {display: "inline-flex", ...(isNarrow ? {position: "absolute", left: 0} : {})}}, h(Stop, {isFull})),
+        h("strong", {style: {fontSize: "1.125rem", fontWeight: 620, whiteSpace: "nowrap"}}, name), isLast || isNarrow ? null : h("span", rail)), isLast || !isNarrow ? null : h("span", rail),
+      children);
+  }
+  /** A line with stops, from left to right; on a phone it runs down. `columns`: how wide each stop is. */
+  function Stops({label, isNarrow, columns, children}) {
+    return h("ol", {"aria-label": label, style: {listStyle: "none", margin: 0, padding: "0.75rem 0 1rem", display: "grid", gap: isNarrow ? "1rem" : "1.25rem 0.875rem", gridTemplateColumns: isNarrow ? "minmax(0, 1fr)" : columns,
+      borderTop: "1px solid var(--color-border)", borderBottom: "1px solid var(--color-border)"}}, children);
+  }
+  return {useSize, useSeen, useCalm, Sentence, Tile, Fold, Station, Stop, Stops};
 }
