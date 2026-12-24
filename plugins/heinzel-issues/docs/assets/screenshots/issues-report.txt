@@ -10,7 +10,7 @@ Mira
 · EM
 Issues
 
-4 issues are being worked on, 1 of them is stuck, 7 wait, 2 of yours are done.
+4 issues are being worked on, 1 of them is stuck, 7 wait. Done: 2 of yours
 
 What should be different?
 Send
@@ -34,30 +34,23 @@ In the checks for 2 h 43 min
 ▲ Stuck: a test failed twice
 Next
 7
-In the order it is taken
+Waiting in line
 Yours
-4
 Quiet hours for the calendar bell
-You asked today at 06:00
-6
+4th in line, you asked today at 06:00
 A darker line between the days in the week view
-You asked on Friday
-7
+6th in line, you asked on Friday
 The list of rooms forgets its order
 Waits for “Search finds a word in the notes of a meeting”
 Everything else
-1
 Printing an agenda leaves an empty page
-Asked for on Thursday
-2
+1st in line, asked for on Thursday
 One place for all the sounds
-Asked for on Friday
-3
+2nd in line, asked for on Friday
 The weather keeps the last town after a trip
-Asked for today at 03:00
-5
+3rd in line, asked for today at 03:00
 Shorter words in the update notice
-Asked for on Tuesday
+5th in line, asked for on Tuesday
 Done
 5
 The last 14 days
@@ -79,7 +72,7 @@ The footer clock jumps by a pixel every minute
 You asked for this yesterday at 09:00. Builder on Demo Mac works on it, now in the checks for 43 min.
 
 It moves the words beside it, so I look at it every time. I would like it to stand still.
-Asked
+Sent
 yesterday at 09:00
 Work began
 today at 06:00
@@ -89,8 +82,8 @@ Went into the checks
 today at 10:17
 The digits have different widths; figures of one width fix it. today at 10:20
 Add a note
-Not needed any more
 Details
+Not needed any more
 v0.9.98
 Updates are off here, off
 0

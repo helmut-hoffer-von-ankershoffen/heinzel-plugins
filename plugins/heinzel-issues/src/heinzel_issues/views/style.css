@@ -14,6 +14,8 @@
 .hzi-sentence button, .hzi-lost button { position: relative; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.2em; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); }
 .hzi-sentence button:hover, .hzi-lost button:hover { text-decoration-color: currentColor; }
 
+.hzi-sentence .hzi-aside { font-size: var(--text-ui-sm, 0.8125rem); font-weight: 400; color: var(--color-muted-foreground); text-decoration-thickness: 1px; margin-left: 0.25rem; }
+
 /* One line to ask for something; the rest of it opens below once something is typed. */
 .hzi-ask { display: grid; gap: 0.5rem; padding: 0.375rem; border: 1px solid var(--color-border); border-radius: var(--radius-xl, 0.75rem); background: var(--color-card); }
 .hzi-ask:focus-within { border-color: var(--color-ring); }
@@ -44,6 +46,7 @@
 .hzi-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0; }
 .hzi-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; align-items: start; }
 .hzi-groups.is-narrow { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+.hzi-groups.is-one { grid-template-columns: minmax(0, 1fr); }
 .hzi-group { min-width: 0; }
 .hzi-group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.5rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--color-border); }
 .hzi-group-head h2 { margin: 0; font-size: 1.125rem; font-weight: 620; line-height: 1.4; }
@@ -63,7 +66,6 @@
 .hzi-card:hover { background: var(--color-accent); }
 .hzi-card[aria-current] { background: var(--color-accent); box-shadow: inset 0 0 0 1.5px var(--color-foreground); }
 .hzi-mark { flex: none; overflow: visible; margin-top: -1px; }
-.hzi-place { flex: none; min-width: 1.375rem; text-align: end; font-variant-numeric: tabular-nums; color: var(--color-muted-foreground); }
 .hzi-card-text { flex: 1 1 auto; min-width: 0; display: grid; gap: 0.125rem; }
 .hzi-card-title { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; }
 .hzi-card .hzi-warn, .hzi-where { font-size: var(--text-ui-sm, 0.8125rem); }
@@ -80,15 +82,16 @@
 .hzi-more-button:hover, .hzi-icon:hover { background: var(--color-accent); color: var(--color-foreground); }
 
 /* One report beside the groups; on a phone a sheet over them. */
-.hzi-panel { display: grid; gap: 0.75rem; align-content: start; padding: 0 1rem 1rem; border: 1px solid var(--color-border); border-radius: var(--radius-xl, 0.75rem); background: var(--color-popover); overflow-y: auto; overscroll-behavior: contain; }
-.hzi-panel.is-beside { box-shadow: 0 12px 40px rgb(0 0 0 / 0.18); max-height: calc(100vh - 8rem); position: sticky; top: 0.5rem; animation: hzi-in 0.22s ease-out; }
-.hzi-stage:not(.has-report) > .hzi-panel { position: absolute; top: 0; right: 0; width: min(24rem, 100%); z-index: 5; }
+.hzi-panel { --hzi-end: 1rem; display: flex; flex-direction: column; gap: 0.75rem; padding: 0 1rem; border: 1px solid var(--color-border); border-radius: var(--radius-xl, 0.75rem); background: var(--color-popover); overflow-y: auto; overscroll-behavior: contain; }
+.hzi-panel.is-beside { box-shadow: 0 12px 40px rgb(0 0 0 / 0.18); position: sticky; top: 0.5rem; animation: hzi-in 0.22s ease-out; }
+.hzi-panel > * { flex: none; }
+.hzi-panel > :last-child { padding-bottom: var(--hzi-end); }
 .hzi-board.has-inside > :not(.hzi-stage), .hzi-board.has-inside .hzi-main { display: none; }
 .hzi-stage > .hzi-panel.is-inside { position: static; width: auto; padding: 0; border: 0; background: none; overflow: visible; }
 .hzi-panel.is-inside .hzi-panel-head { position: static; }
 .hzi-over { position: fixed; inset: 0; z-index: var(--layer-modal, 60); }
 .hzi-shade { position: absolute; inset: 0; background: rgb(0 0 0 / 0.45); animation: hzi-fade 0.2s; }
-.hzi-panel.is-sheet { position: absolute; inset: auto 0 0; max-height: 82vh; border-radius: 1rem 1rem 0 0; padding-bottom: calc(1rem + var(--hz-viewport-safe-bottom, 0px)); animation: hzi-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.hzi-panel.is-sheet { position: absolute; inset: auto 0 0; max-height: 82vh; border-radius: 1rem 1rem 0 0; --hzi-end: calc(1rem + var(--hz-viewport-safe-bottom, 0px)); animation: hzi-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .hzi-panel-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; margin: 0 -0.5rem; padding: 0.375rem 0; background: inherit; }
 .hzi-panel-head span { flex: 1; padding-left: 0.5rem; }
 .hzi-icon { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; border: 0; border-radius: var(--radius-lg, 0.5rem); background: none; color: inherit; cursor: pointer; }
@@ -105,8 +108,16 @@
 .hzi-notes { list-style: none; display: grid; gap: 0.5rem; margin: 0; padding: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .hzi-note { display: grid; gap: 0.5rem; justify-items: end; }
 .hzi-note textarea { width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg, 0.5rem); background: var(--color-input); color: inherit; font: inherit; line-height: 1.5; resize: none; }
-.hzi-acts { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--color-border); }
+/* What one can do stays in sight at the end of the box while its text scrolls. */
+.hzi-acts { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--color-border); background: inherit; }
+.hzi-acts > p { flex-basis: 100%; }
+.hzi-panel.is-inside .hzi-acts { background: var(--color-background); }
+.hzi-outcome { display: grid; gap: 0.125rem; }
+.hzi-outcome > .hzi-quiet { margin: 0; }
 .hzi-refused { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--color-warn); border-radius: var(--radius-lg, 0.5rem); }
+.hzi-left { list-style: none; display: grid; gap: 0.75rem; margin: 0; padding: 0; }
+.hzi-left > li { display: grid; gap: 0.375rem; justify-items: start; min-width: 0; }
+.hzi-left-words { max-height: 12rem; overflow-y: auto; }
 .hzi-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .hzi-dot { display: inline-block; width: 7px; height: 7px; margin-right: 0.375rem; border-radius: 50%; background: var(--color-series-2); vertical-align: 1px; animation: hzi-pulse 1.4s ease-in-out infinite alternate; }
 .hzi-details summary { display: flex; align-items: center; min-height: 2.75rem; color: var(--color-muted-foreground); font-size: var(--text-ui-sm, 0.8125rem); cursor: pointer; }
@@ -126,10 +137,11 @@
 .hzi-muted { color: var(--color-muted-foreground); }
 .hzi-bad { color: var(--color-bad, #b42318); }
 .hzi-form { display: flex; flex-direction: column; gap: 0.5rem; }
+.hzi-form p { overflow-wrap: anywhere; }
 .hzi-label { font-weight: 600; }
 .hzi-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--color-border); }
 
-@keyframes hzi-in { from { transform: translateX(16px); opacity: 0; } }
+@keyframes hzi-in { from { transform: translateX(16px); } }
 @keyframes hzi-up { from { transform: translateY(100%); } }
 @keyframes hzi-pulse { to { opacity: 0.25; } }
 @keyframes hzi-fade { from { opacity: 0; } }

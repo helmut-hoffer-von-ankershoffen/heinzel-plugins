@@ -18,6 +18,7 @@ Everything after that happens in the app; no step needs a terminal.
   show the three below each other, with Done folded. Filter by All, Yours, Bugs or Wishes, or search.
 - **Steer:** a click opens a report beside the list: what was asked, its pictures, what happened so far, and a field for
   a note. **Do this next** moves it to the front, **Not needed any more** closes it, and **Open again** takes that back.
+  A finished one says first what was done, in the words of whoever closed it.
   Whoever owns this Heinzel may do this with every report. Everybody else sees only their own and can only close
   them. A Heinzel in a chat has none of these buttons: it can send a report, and close one sent in the same name.
 - **When the tracker does not answer:** what you ask for is kept on this computer before the tracker is asked
@@ -38,8 +39,12 @@ Everything after that happens in the app; no step needs a terminal.
 
   `hz issues list --json` adds the details for agents and experts: the tracker, its id and status, and each pull
   request with its release. `hz issues show <id>` shows one.
-- **Notices:** every five minutes the daemon looks for changes and tells you when a report is being worked on, is
-  done, and when it is released. The first check after turning Issues on only remembers what is there.
+- **Notices:** every five minutes the daemon looks what became of the things you asked for, and tells you once each when
+  work on one began, when it is done, which version has it, and when the Heinzel you use has it. Several at once are one
+  notice. Of what others asked for, or what is not planned, it tells nothing. The first check after turning Issues on
+  only remembers what is there.
+- **Suggest a change:** where Heinzel offers it, you point at something and say what should be different. That becomes a
+  report here, with its picture. Choose Issues as your tracker for it: see [Trackers](#trackers).
 
 When nothing is set up, the app says **Issue tracking is not set up** and asks for the tracker folder;
 `hz issues list` says the same and names `hz setup issues`.
@@ -123,8 +128,10 @@ another person of this Heinzel sent, or a Heinzel found by itself, is not "Yours
 What you change waits in a small folder under Heinzel's state folder, readable by you only, until the tracker has it,
 and is kept there for a day longer. What the tracker refused stays until you try it again or put it away. As long as
 something is only there, Issues does not let you pick another tracker, because nobody would see it any more. When you
-moved the folder, pick its new place: what waits goes along. When you switch Issues off, `hz setup issues` says how much
-waits; it goes to the tracker once you switch it on again.
+moved the folder, pick its new place: what waits goes along. A new tracker at the old place gets nothing of it. When the
+old one is gone for good, the Issues page and `hz setup issues` show the words of what waits, and you can put it away;
+then you can pick another tracker. When you switch Issues off, `hz setup issues` says how much waits; it goes to the
+tracker once you switch it on again.
 A picture you sent gets a small preview beside it (at most 900 pixels wide and 60 KB); the page loads only previews.
 
 ## How "Released in" is found
@@ -140,9 +147,14 @@ Beads is built in: Issues runs `bd ... --json` in the configured folder, on this
 pushes or publishes. Other trackers (Linear, Jira, GitHub issues, cards in git) plug in behind the same contract,
 described in [docs/CONTRACT.md](docs/CONTRACT.md), without a change to Issues or to Heinzel's core.
 
-Issues writes to Beads through the methods of Heinzel's `Tracker` contract (core ADR 0141): each write runs
-`bd --actor`, and a claim is Beads' atomic `--claim`. It registers no `tracker` capability adapter, so installing it
-never unbinds or replaces the tracker other plugins (GitHub, Atlassian) use.
+Heinzel files what you suggest in it with the tracker you chose. To make that this one, pick **issues** as Tracker under
+"Which connector serves what" in Settings, or run `hz system config set capabilities.tracker issues`. Issues never takes
+that place by itself, so installing it never unbinds or replaces the tracker other plugins (GitHub, Atlassian) use. A
+Heinzel that cannot let a tracker wait to be chosen does not get this one offered.
+
+Chosen as the tracker, Issues takes new suggestions, pictures and notes, and says how each suggestion stands. It answers
+at once: a tracker that is in use gets them when it is free. Whatever reads your tracker, such as a playbook, sees the
+title, the state and the version of every suggestion for the project it asks for, and nothing else of this tracker.
 
 ## Privacy
 

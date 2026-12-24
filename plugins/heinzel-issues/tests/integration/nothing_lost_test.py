@@ -29,7 +29,7 @@ MINUTES = timedelta(minutes=1)
 def hasty(monkeypatch):
     """Nobody waits for the tracker: what is asked for goes on beside them."""
     whole = copy_module.Copy.write
-    monkeypatch.setattr("heinzel_issues._copy.Copy.write", lambda self, write: whole(self, write, 0))
+    monkeypatch.setattr("heinzel_issues._copy.Copy.write", lambda self, write, _patience=0: whole(self, write, 0))
 
 
 @pytest.fixture
@@ -347,10 +347,10 @@ def test_the_command_line_says_where_a_report_is(kernel, made_up, monkeypatch, h
     sent = json.loads(said("submit", "Its light stays on", "--json"))
     assert (sent["is_saved"], sent["status"]) == (False, "Kept on this Mac")
     assert said("note", "demo-a", "Hello").strip() == KEPT
-    assert "Received" not in said("show", sent["details"]["id"])
+    assert "Not started yet" not in said("show", sent["details"]["id"])
     made_up.switch("held", is_on=False)
     until(lambda: all(report["is_saved"] for report in json.loads(said("list", "--json"))["reports"]))
-    assert said("show", sent["details"]["id"]).splitlines() == ["Its light stays on", "Received"]
+    assert said("show", sent["details"]["id"]).splitlines() == ["Its light stays on", "Not started yet"]
 
 
 @pytest.mark.parametrize("as_data", [False, True])
@@ -496,8 +496,168 @@ def test_another_tracker_does_not_get_what_waits_for_one_that_is_gone(service, o
     with pytest.raises(TrackerError) as said:
         service.connect(SimpleNamespace(write=lambda *_: None), str(there))
     assert str(said.value).startswith(f"1 change is only on this Mac, for the tracker that was in {before}.")
-    assert str(outbox.folder) in str(said.value)
+    assert "put away on the Issues page" in str(said.value)
     assert (len(outbox.all()), list(made_up.rows)) == (1, ["demo-a"])
+
+
+NOWHERE = SimpleNamespace(write=lambda *_: None)
+
+
+@pytest.fixture
+def waiting(service, owner, made_up, hasty):
+    """A tracker with an id of its own, and one report that waits for it; how the folder was called."""
+    made_up.add({"id": "demo-a"})
+    (made_up.folder / ".beads" / "metadata.json").write_text('{"project_id": "p-1"}')
+    assert shown(service)
+    made_up.switch("held")
+    return service.submit("The bell rings twice").details.id
+
+
+@pytest.fixture
+def restarted(service):
+    """Issues as it is after a restart: nothing of what it knew but its settings and the disk."""
+
+    def restart(*, is_off=False):
+        settings = service.settings
+        service.use(settings.model_copy(update={"tracker": "none"}))
+        if not is_off:
+            service.use(settings)
+        return service
+
+    return restart
+
+
+def another(made_up, folder):
+    """A new tracker in `folder`, with ids that begin the same; the made-up one from now on."""
+    (folder / ".beads").mkdir(parents=True)
+    (folder / ".beads" / "metadata.json").write_text('{"project_id": "p-2"}')
+    made_up.folder = folder
+    made_up.add({"id": "demo-new"})
+    return folder
+
+
+def test_it_moves_along_also_when_more_is_asked_for_after_the_move(service, waiting, made_up, until, tmp_path):
+    copy = service.copy()
+    there = moved(made_up, tmp_path, "p-1")
+    for text in ("Once more", "And again"):  # sm's copy of the tracker is still shown, so one can
+        copy.write(Write(key="demo-a", what="note", at=datetime.now(UTC), actor="human/ada", text=text))
+    made_up.switch("held", is_on=False)
+    assert service.connect(NOWHERE, str(there)).ready
+    until(lambda: not service.copy().outbox.waits)
+    assert (waiting in made_up.rows, made_up.rows["demo-a"]["notes"]) == (True, "Once more\nAnd again")
+    # And on to a third place, before anything new was asked for at the second.
+    made_up.switch("held")
+    service.change("demo-a", "note", "At the second place")
+    made_up.folder = made_up.folder.rename(tmp_path / "third")
+    made_up.switch("held", is_on=False)
+    assert service.connect(NOWHERE, str(made_up.folder)).ready
+    until(lambda: not service.copy().outbox.waits)
+    assert made_up.rows["demo-a"]["notes"].endswith("At the second place")
+
+
+@pytest.mark.parametrize("is_chosen", [True, False])
+def test_it_moves_along_where_a_link_stays_at_the_old_place(
+    service, waiting, made_up, until, tmp_path, restarted, is_chosen
+):
+    before = made_up.folder
+    there = moved(made_up, tmp_path, "p-1")
+    before.symlink_to(there)
+    made_up.switch("held", is_on=False)
+    again = restarted()
+    if is_chosen:
+        again.connect(NOWHERE, str(there))
+    assert waiting in shown(again)
+    until(lambda: not again.copy().outbox.waits and waiting in made_up.rows)
+
+
+def test_a_new_tracker_at_the_old_place_gets_nothing_of_what_waits(
+    service, waiting, made_up, until, tmp_path, restarted
+):
+    before, copy = made_up.folder, service.copy()
+    there = moved(made_up, tmp_path, "p-1")
+    another(made_up, before)
+    copy.carrier.settle(1)
+    again = restarted()
+    board = again.board()
+    assert ([item.id for item in board.items], [left.title for left in board.left]) == (
+        ["demo-new"],
+        ["The bell rings twice"],
+    )
+    again.copy().carrier.settle(1)
+    assert list(made_up.rows) == ["demo-new"]
+    # What is asked for now would wait among it for the wrong tracker.
+    with pytest.raises(TrackerError, match="another tracker lies there now"):
+        again.submit("For the new one")
+    made_up.folder = there
+    made_up.switch("held", is_on=False)
+    assert again.connect(NOWHERE, str(there)).ready
+    until(lambda: not again.copy().outbox.waits)
+    assert waiting in made_up.rows
+
+
+def test_a_new_tracker_at_the_old_place_starts_afresh_once_nothing_waits(
+    service, waiting, made_up, until, tmp_path, restarted
+):
+    made_up.switch("held", is_on=False)
+    until(lambda: not service.copy().outbox.waits)
+    before = made_up.folder
+    moved(made_up, tmp_path, "p-1")
+    another(made_up, before)
+    again = restarted()
+    again.submit("For the new one")
+    until(lambda: not again.copy().outbox.waits)
+    titles = {"demo-new", "For the new one"}
+    assert {row["title"] for row in made_up.rows.values()} == {item.title for item in shown(again).values()} == titles
+
+
+@pytest.mark.parametrize("is_off", [False, True])
+def test_what_waits_for_a_tracker_that_is_gone_for_good_can_be_put_away(
+    service, waiting, made_up, tmp_path, restarted, kernel, is_off
+):
+    service.copy().write(Write(key="demo-a", what="note", at=datetime.now(UTC), actor="human/ada", text="Of no use"))
+    made_up.folder.rename(tmp_path / "deleted")
+    again = restarted(is_off=is_off)
+    board = again.board()
+    assert (board.ready, [(left.what, left.item, left.title, left.text) for left in board.left]) == (
+        False,
+        [("create", None, "The bell rings twice", ""), ("note", "demo-a", "", "Of no use")],
+    )
+    other = another(made_up, tmp_path / "other")
+    with pytest.raises(TrackerError, match="put away on the Issues page"):
+        again.connect(NOWHERE, str(other))
+    with pytest.raises(TrackerError, match="is not there"):
+        again.again(board.left[0].name, is_wanted=True)
+    rights = frozenset({"private:read", "private:write"})
+    guest = CallIdentity(Principal("u-" + "a" * 32), "web-session", "fixture", "hz-web", rights)
+    current = kernel.resolve(CurrentUser)
+    with current.using(guest), authenticated(current):
+        assert again.board().left == []
+        with pytest.raises(TrackerError, match="no longer here"):
+            again.again(board.left[0].name, is_wanted=False)
+    for left in board.left:
+        assert not again.again(left.name, is_wanted=False).is_saved
+    assert again.board().left == []
+    assert again.connect(NOWHERE, str(other)).ready
+    assert list(shown(again)) == ["demo-new"]
+
+
+@pytest.mark.parametrize("is_given_up", [False, True])
+def test_setup_shows_the_words_and_asks_before_they_are_given_up(service, waiting, made_up, tmp_path, is_given_up):
+    made_up.folder.rename(tmp_path / "deleted")
+    other, said, asked, saved = another(made_up, tmp_path / "other"), [], [], {}
+
+    def confirm(question, *, default=True):
+        asked.append((question, default))
+        return is_given_up or len(asked) > 1
+
+    answers = iter(["beads", str(other), ""])
+    prompter = SimpleNamespace(
+        choice=lambda *_, **__: next(answers), text=lambda *_, **__: next(answers), say=said.append, confirm=confirm
+    )
+    setup(service.settings, prompter, SimpleNamespace(write=lambda key, value: saved.setdefault(key, value)), service)
+    assert "“The bell rings twice”" in " ".join(said)
+    assert asked[0] == ("Put it away? Its words are lost then.", False)
+    assert ("issues.tracker" in saved, service.only_here() == "") == (is_given_up, is_given_up)
 
 
 def test_switching_it_off_says_what_still_waits(service, owner, made_up, hasty):

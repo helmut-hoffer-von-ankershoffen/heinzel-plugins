@@ -68,7 +68,7 @@ def test_health_today_and_the_view_follow_the_tracker(issues_kernel, board, fake
         widget = today(service.overview())
     assert isinstance(widget, ListWidget)
     assert widget.items[0].text == "The footer clock jumps"
-    assert widget.items[0].detail == "Received"
+    assert widget.items[0].detail == "Not started yet"
     bd_run([fake_bd, "close", report.details.id, "--reason", "Fixed in #7"], board)
     with current.local("cli"), authenticated(current):
         assert today(service.overview()) is None  # all done
@@ -108,7 +108,7 @@ def test_health_today_and_the_view_follow_the_tracker(issues_kernel, board, fake
         json={"text": "Dark mode loses the focus ring"},
     )
     assert sent.status_code == 200, sent.text
-    assert sent.json()["status"] == "Received"
+    assert sent.json()["status"] == "Not started yet"
 
 
 def test_the_app_sets_it_up_sends_a_file_and_shows_the_history_without_a_terminal(
@@ -195,7 +195,7 @@ def test_every_operation_is_a_command_and_a_tool_of_your_own_agent_only(issues_k
             reports = json.loads((await agent.call_tool("issues_list", {})).content[0].text)["reports"]
             assert [report["title"] for report in reports] == ["The footer clock jumps"]
             shown = await agent.call_tool("issues_show", {"id": task_id})
-            assert json.loads(shown.content[0].text)["status"] == "Received"
+            assert json.loads(shown.content[0].text)["status"] == "Not started yet"
             again = await agent.call_tool("issues_connect", {"path": str(board), "labels": "intake"})
             assert not again.is_error, again.content
             assert json.loads(again.content[0].text)["extra_labels"] == ["intake"]
@@ -240,5 +240,5 @@ def test_the_watch_job_notices_state_changes(issues_kernel, board, fake_bd, bd_r
     with current.local("daemon"):
         result = watch(service, kernel, current)
     assert result["noticed"] == 1
-    assert notices.sent == ["Being worked on: The footer clock jumps"]
-    assert json.loads(json.dumps(result))["changes"][0]["status"] == "Being worked on"
+    assert notices.sent == ["Work began: The footer clock jumps"]
+    assert json.loads(json.dumps(result))["changes"][0]["status"] == "Work began"

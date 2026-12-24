@@ -15,8 +15,8 @@ from pydantic import AwareDatetime, BaseModel, Field, SerializerFunctionWrapHand
 
 from heinzel_issues._export import Flow, moment
 from heinzel_issues._outbox import MISSING, Laid, What
-from heinzel_issues._rows import details, labels_of, objects, text_of
-from heinzel_issues._words import NEXT, NEXT_AT, notes_of
+from heinzel_issues._rows import OUTCOME, details, labels_of, objects, openings_of, text_of
+from heinzel_issues._words import FROM_HZ, NEXT, NEXT_AT, cut, notes_of, outcome_of, unstamped
 
 DONE_DAYS = 14
 """How long something that got done stays on the board."""
@@ -45,6 +45,8 @@ FITTING: Mapping[Group, tuple[Act, ...]] = {
 """What can be done with a report of each group, by whoever may."""
 STATIONS = ("asked", "building", "review", "checks", "queue", "main", "candidate", "released")
 _VERSION = re.compile(r"^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:rc(\d{1,6}))?$")
+_ALONG = re.compile(r"(?:^|\n)\n(?P<along>- Page: .+(?:\n- [A-Z][a-z]+: .+)*)\s*$")
+"""The lines that core's "Suggest a change" puts below the text."""
 _DROPPED = re.compile(
     r"^\s*(not needed|not planned|closed by requester|won'?t (do|fix)|wontfix|duplicate|obsolete|superseded)",
     re.IGNORECASE,
@@ -60,7 +62,7 @@ class Slim(BaseModel):
         return {
             key: value
             for key, value in full.items()
-            if value is not None and value is not False and value not in ("", [])
+            if value is not None and value is not False and value not in ("", [], {})
         }
 
 
@@ -93,6 +95,15 @@ class Picture(Slim):
     data: str = Field(default="", description="Its preview as a data address; empty when there is none.")
 
 
+class Reopened(Slim):
+    """That somebody opened a report again: the tracker itself forgets then that it had been done."""
+
+    done_at: AwareDatetime | None = None
+    outcome: str = Field(default="", description="What had been done, as whoever closed it wrote.")
+    at: AwareDatetime
+    is_by_you: bool = False
+
+
 class Refused(Slim):
     """A change the tracker did not take."""
 
@@ -100,6 +111,16 @@ class Refused(Slim):
     what: What
     problem: str
     text: str = Field(default="", description="The words of a note: they are nowhere else.")
+
+
+class Left(Slim):
+    """A change that is only on this computer, while the tracker it is for is not where it was."""
+
+    name: str = Field(description="What to name to put it away.")
+    what: What
+    item: str | None = Field(default=None, description="The report it changes; none for a new one.")
+    title: str = Field(default="", description="The title of a new report.")
+    text: str = Field(default="", description="The words of a new report beyond its title, or of a note.")
 
 
 class Item(Slim):
@@ -122,9 +143,15 @@ class Item(Slim):
     version: str | None = Field(default=None, description="The release or candidate that holds it.")
     is_here: Literal["yes", "no"] | None = Field(default=None, description="Whether the running Heinzel has it.")
     body: str = Field(default="", description="What was asked, beyond the title.")
+    along: dict[str, str] = Field(
+        default_factory=dict[str, str],
+        description="What Heinzel wrote down beside a suggestion: Page, Element, Version, Window and Look.",
+    )
     is_cut: bool = Field(default=False, description="Whether some of the text was left out here.")
     pictures: list[Picture] = Field(default_factory=list[Picture])
     files: list[str] = Field(default_factory=list[str], description="Other files sent with it, by name.")
+    outcome: str = Field(default="", description="What was done, or why not, as whoever closed it wrote.")
+    reopened: list[Reopened] = Field(default_factory=list[Reopened], description="Each time it was opened again.")
     trail: list[Step] = Field(default_factory=list[Step], description="Its way so far, oldest first.")
     notes: list[Note] = Field(default_factory=list[Note])
     status: str = Field(description="The tracker's own word.")
@@ -155,6 +182,8 @@ class Facts:
     running: str = ""
     laid: Mapping[str, Sequence[Laid]] = field(default_factory=dict[str, Sequence[Laid]])
     is_yours: Callable[[Mapping[str, Any]], bool] = lambda _row: False
+    is_you: Callable[[str], bool] = lambda _actor: False
+    """Whether that is the one who looks."""
     acts: Callable[[Mapping[str, Any]], frozenset[Act]] = lambda _row: frozenset()
     files: Callable[[Mapping[str, Any], bool], Files] = lambda _row, _yours: Files()
     release: Callable[[Mapping[str, Any]], str] = lambda _row: ""
@@ -208,6 +237,15 @@ def beyond(title: str, body: str) -> str:
     return rest.strip() if first.strip() == title.strip() else text
 
 
+def apart(body: str) -> tuple[str, dict[str, str]]:
+    """What the person wrote, and what core wrote below it: where they pointed, and how Heinzel looked there."""
+    found = _ALONG.search(body)
+    if found is None:
+        return body, {}
+    lines = (line.removeprefix("- ").partition(": ") for line in found["along"].splitlines())
+    return body[: found.start()], {name: said for name, _, said in lines}
+
+
 def _group(row: Mapping[str, Any], step: Mapping[str, Any]) -> Group:
     if row.get("status") == "closed":
         return "done"
@@ -231,6 +269,19 @@ def _said(row: Mapping[str, Any]) -> list[Note]:
     return found
 
 
+def _openings(row: Mapping[str, Any], is_you: Callable[[str], bool]) -> list[Reopened]:
+    return [
+        Reopened(
+            done_at=moment(entry.get("done_at")),
+            outcome=cut(text_of(entry, "outcome"), OUTCOME),
+            at=at,
+            is_by_you=is_you(text_of(entry, "by")),
+        )
+        for entry in openings_of(row)
+        if (at := moment(entry.get("at")))
+    ]
+
+
 def _item(row: Mapping[str, Any], facts: Facts, step: Mapping[str, Any], titles: Mapping[str, str]) -> Item | None:
     asked, key = moment(row.get("created_at")), text_of(row, "id")
     if asked is None or not key:
@@ -247,6 +298,9 @@ def _item(row: Mapping[str, Any], facts: Facts, step: Mapping[str, Any], titles:
         and row.get("status") != MISSING
         else frozenset[Act]()
     )
+    body, along = text_of(row, "description"), dict[str, str]()
+    if FROM_HZ in labels_of(row):
+        body, along = apart(body)
     item = Item(
         id=key,
         title=text_of(row, "title"),
@@ -257,9 +311,12 @@ def _item(row: Mapping[str, Any], facts: Facts, step: Mapping[str, Any], titles:
         began_at=moment(row.get("started_at")),
         station=station if station in STATIONS else None,
         waits_for=waits_for,
-        body=beyond(text_of(row, "title"), text_of(row, "description")),
+        body=beyond(text_of(row, "title"), body),
+        along=along,
         pictures=list(files.pictures),
         files=list(files.others),
+        outcome=outcome_of(text_of(row, "close_reason")) if group == "done" else "",
+        reopened=_openings(row, facts.is_you),
         trail=trail if len(trail) > 1 else [],
         notes=_said(row),
         status=text_of(row, "status"),
@@ -272,7 +329,7 @@ def _item(row: Mapping[str, Any], facts: Facts, step: Mapping[str, Any], titles:
     )
     if group == "now":
         item.since = moment(step.get("since")) if station in UNDER_WAY else item.began_at
-        item.stuck = text_of(step, "stuck") or None
+        item.stuck = text_of(step, "stuck") or ("the tracker calls it blocked" if item.status == "blocked" else None)
         person = facts.flow.workers.get(text_of(step, "worker")) if facts.flow else None
         if person:
             item.worker = Worker(title=text_of(person, "title") or "An agent", place=text_of(person, "place") or None)
@@ -283,8 +340,7 @@ def _item(row: Mapping[str, Any], facts: Facts, step: Mapping[str, Any], titles:
 
 
 def _refused(write: Laid) -> Refused:
-    said = "\n".join(said for _, said in notes_of(write.text))
-    return Refused(name=write.name, what=write.what, problem=write.problem or "", text=said)
+    return Refused(name=write.name, what=write.what, problem=write.problem or "", text=unstamped(write.text))
 
 
 def _read(row: Mapping[str, Any], facts: Facts, step: Mapping[str, Any], titles: Mapping[str, str]) -> Item | None:
@@ -317,28 +373,33 @@ def _place(item: Item, row: Mapping[str, Any], step: Mapping[str, Any], facts: F
 
 def _order(items: Iterable[Item], rows: Mapping[str, Mapping[str, Any]], facts: Facts) -> list[Item]:
     """Next in the order in which it will be taken: moved to the front, then what can begin, then what waits."""
-    rank = {key: index for index, key in enumerate(facts.ready or ())}
+    rank, found = {key: index for index, key in enumerate(facts.ready or ())}, list(items)
+    in_line = [item for item in found if item.id in rank and not _moved(rows[item.id])]
 
-    def place(item: Item) -> tuple[bool, float, int, float]:
+    def urgency(item: Item) -> tuple[int, float]:
+        """How the tracker itself orders what can begin."""
+        return 4 if item.priority is None else item.priority, item.asked_at.timestamp()
+
+    def turn(item: Item) -> float:
+        """Its place in the tracker's list; for one that is not in it yet, new or opened again, where it will be."""
+        if item.id in rank:
+            return rank[item.id]
+        return min((rank[other.id] for other in in_line if urgency(other) > urgency(item)), default=len(rank)) - 0.5
+
+    def place(item: Item) -> tuple[bool, float, float, tuple[int, float]]:
         is_fresh = item.id in facts.laid  # the export does not know yet that it can begin
         waits = bool(item.waits_for) or (facts.ready is not None and item.id not in rank and not is_fresh)
-        first = 4 if item.priority is None else item.priority
-        return (
-            waits,
-            -_moved(rows[item.id]),
-            rank.get(item.id, len(rank)) if facts.ready is not None else first,
-            item.asked_at.timestamp(),
-        )
+        return waits, -_moved(rows[item.id]), 0 if waits or facts.ready is None else turn(item), urgency(item)
 
-    ordered = sorted(items, key=place)
+    ordered = sorted(found, key=place)
     for index, item in enumerate(ordered, start=1):
         item.place = index
     return ordered
 
 
-def board(facts: Facts) -> list[Item]:
-    """Every report that is open or got done in the last two weeks: now, next, done, each in its order."""
-    since = facts.now - timedelta(days=DONE_DAYS)
+def items_of(facts: Facts, days: int) -> list[Item]:
+    """Every report that is open or got done in the last `days` days, in no order."""
+    since = facts.now - timedelta(days=days)
     rows = {
         text_of(row, "id"): row
         for row in facts.rows
@@ -348,7 +409,12 @@ def board(facts: Facts) -> list[Item]:
     }
     titles = {key: text_of(row, "title") for key, row in rows.items() if row.get("status") != "closed"}
     steps = {short(key): step for key, step in facts.flow.items.items()} if facts.flow else {}
-    items = [item for key, row in rows.items() if (item := _read(row, facts, steps.get(short(key), {}), titles))]
+    return [item for key, row in rows.items() if (item := _read(row, facts, steps.get(short(key), {}), titles))]
+
+
+def board(facts: Facts) -> list[Item]:
+    """Every report that is open or got done in the last two weeks: now, next, done, each in its order."""
+    items, rows = items_of(facts, DONE_DAYS), {text_of(row, "id"): row for row in facts.rows}
 
     def newest(item: Item) -> float:
         return -(item.since or item.asked_at).timestamp()
@@ -376,9 +442,9 @@ def _shorter(item: Item, most: int) -> Item:
             is_whole = len(note.text) <= left
             notes.insert(0, note if is_whole else note.model_copy(update={"text": note.text[:left].rstrip() + "…"}))
         left -= len(note.text)
-    is_long = len(item.body) > most
-    body = (item.body[:most].rstrip() + "…" if most else "") if is_long else item.body
-    return item.model_copy(update={"body": body, "notes": notes, "is_cut": item.is_cut or is_long or left < 0})
+    is_long = len(item.body) > most or len(item.outcome) > most
+    said = {"body": cut(item.body, most), "outcome": cut(item.outcome, most)} if most else {"body": "", "outcome": ""}
+    return item.model_copy(update={**said, "notes": notes, "is_cut": item.is_cut or is_long or left < 0})
 
 
 def _named(item: Item) -> Item:

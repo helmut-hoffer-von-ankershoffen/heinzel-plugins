@@ -261,7 +261,10 @@ def test_each_change_shows_at_once(outbox):
     assert [entry.what for entry in laid["demo-a"]] == ["note", "first", "drop"]
     outbox.add(write(what="reopen"))
     row = over(outbox)[0]["demo-a"]
-    assert (row["status"], row["closed_at"], row["labels"]) == ("open", None, ["core"])
+    # It stands where it stood: at the front, since it was moved there.
+    assert (row["status"], row["closed_at"], row["labels"]) == ("open", None, ["core", "next"])
+    (before,) = json.loads(row["metadata"]["reopened"])
+    assert (before["outcome"], before["at"], before["by"]) == ("Not needed any more", NOW.isoformat(), "human/ada")
 
 
 def test_a_new_report_shows_with_everything_it_will_have(outbox):

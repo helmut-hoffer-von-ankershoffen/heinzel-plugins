@@ -6,15 +6,15 @@ import string
 import threading
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from heinzel_issues._beads import UNNAMED, BeadsTracker, attachment_refs, is_id
+from heinzel_issues._beads import TIMEOUT, UNNAMED, BeadsTracker, attachment_refs, is_id
 from heinzel_issues._board import Files, Picture
 from heinzel_issues._contract import TrackerError
 from heinzel_issues._export import FLOW_FILE, OLD, Export, Flow, is_ahead, read_export, read_flow
-from heinzel_issues._outbox import Carrier, Laid, Outbox, Write, lay_over
+from heinzel_issues._outbox import PREFIX, Carrier, HeldError, Laid, Outbox, Turn, Write, lay_over
 from heinzel_issues._previews import is_picture, shown
 
 ASK_LIMIT = 20
@@ -27,8 +27,7 @@ PATIENCE = 2.5
 """Seconds a person waits for a write at most; then it goes on without them and the board says so."""
 SHIPPED = frozenset({"candidate", "released"})
 """Stations that stay true however old the flow is: what is in a version stays in it."""
-PREFIX_FILE = "prefix"
-"""The file beside the outbox that says how the ids of the tracker begin."""
+_EVER = datetime.min.replace(tzinfo=UTC)
 ENDED = frozenset({"done", "failed"})
 _LETTERS = string.ascii_lowercase + string.digits
 
@@ -40,7 +39,7 @@ class Copy:
         """Read and start nothing yet."""
         self.tracker, self._named, self._now = tracker, export, now
         self.outbox = Outbox(state, tracker.folder)
-        self.carrier = Carrier(self.outbox, tracker.carry, now)
+        self.carrier = Carrier(self.outbox, self._carry, now)
         self._guard = threading.Lock()
         self._read: tuple[tuple[object, ...], Export, Flow | None] | None = None
         self._asking: threading.Thread | None = None
@@ -48,6 +47,16 @@ class Copy:
         self._answer: Export | None = None
         self._silence = ""
         self._prefix = ""
+
+    def _carry(self, write: Write, turn: Turn) -> dict[str, Any]:
+        """Hand `write` over, but only to the tracker it is for.
+
+        Raises:
+            HeldError: If that is not in its folder now.
+        """
+        if self.outbox.place != "here":
+            raise HeldError("The tracker it is for is not in its folder at the moment.")
+        return self.tracker.carry(write, turn)
 
     def export(self) -> tuple[Export | None, Flow | None]:
         """What sm wrote, read again only when one of its files changed; what claims to be from later is left out.
@@ -110,7 +119,12 @@ class Copy:
             self.learn()
 
     def laid_over(self, export: Export) -> tuple[list[dict[str, Any]], dict[str, list[Laid]]]:
-        """The items with everything on them that the tracker is still to get, which goes on its way now."""
+        """The items with everything on them that the tracker is still to get, which goes on its way now.
+
+        What waits for another tracker that was in the same folder is not on them.
+        """
+        if self.outbox.place == "another":
+            return [dict(row) for row in export.rows], {}
         kept, _ = self.export()
         self.outbox.tidy(kept.taken_at if kept else None, self._now())
         if self.outbox.waits:
@@ -141,6 +155,11 @@ class Copy:
             raise silence
         return (item, laid.get(str(item.get("id")), ())) if item else None
 
+    def sent(self, key: str) -> Mapping[str, Any] | None:
+        """One item as the outbox alone knows it: what was asked for here lately, in the tracker already or not."""
+        rows, _ = lay_over([], self.outbox.all(), _EVER)
+        return _named(rows, self.names(key))
+
     def new_key(self) -> str:
         """An id for a new report, of the kind the tracker makes itself; it asks nobody.
 
@@ -159,7 +178,7 @@ class Copy:
         """How the tracker itself said that its ids begin, or showed by taking a new one."""
         if not self._prefix:
             with contextlib.suppress(OSError, ValueError):
-                kept = (self.outbox.folder / PREFIX_FILE).read_text(encoding="utf-8").strip()
+                kept = (self.outbox.folder / PREFIX).read_text(encoding="utf-8").strip()
                 self._prefix = kept if is_id(kept) else ""
         if not self._prefix:
             tried = [write for _, write in self.outbox.all() if write.what == "create" and write.state in ENDED]
@@ -167,17 +186,17 @@ class Copy:
             self.learn(_prefix_of([{"id": write.key} for write in taken]), asks=False)
         return self._prefix
 
-    def learn(self, prefix: str = "", *, asks: bool = True) -> None:
-        """Remember how the ids begin, across restarts; without `prefix` the tracker is asked."""
+    def learn(self, prefix: str = "", limit: float = TIMEOUT, *, asks: bool = True) -> None:
+        """Remember how the ids begin, across restarts; without `prefix` the tracker is asked for `limit` seconds."""
         if not prefix and asks:
             with contextlib.suppress(TrackerError):
-                prefix = self.tracker.prefix()
+                prefix = self.tracker.prefix(limit)
         if not prefix or prefix == self._prefix:
             return
         self._prefix = prefix
         with contextlib.suppress(OSError):  # it is asked again
             self.outbox.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-            (self.outbox.folder / PREFIX_FILE).write_text(prefix, encoding="utf-8")
+            (self.outbox.folder / PREFIX).write_text(prefix, encoding="utf-8")
 
     def names(self, key: str) -> tuple[str, ...]:
         """The id `key`, and the one the tracker gave the report since, if it had none here at first."""

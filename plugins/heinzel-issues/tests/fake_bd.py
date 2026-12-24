@@ -151,7 +151,9 @@ def main(args: list[str]) -> int:
             )
             return 1
         if command == "close":
-            row.update(status="closed", close_reason=option(rest, "--reason") or "", closed_at=now(), updated_at=now())
+            row.update(
+                status="closed", close_reason=option(rest, "--reason") or "Closed", closed_at=now(), updated_at=now()
+            )
         if command != "show" and not save(rows):
             return refuse("the database is locked")
         print(json.dumps([row]))

@@ -25,6 +25,9 @@ const React = {
 };
 globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 globalThis.requestAnimationFrame = (run) => run();
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.innerHeight = 800;
 globalThis.innerWidth = scenario.window ?? scenario.width ?? 1200;
 globalThis.document = {activeElement: null, body: {}};
 
@@ -41,7 +44,7 @@ const draw = (node, path) => {
     at = before;
     return draw(drawn, own);
   }
-  const element = {clientWidth: scenario.width ?? 1200, isConnected: true, focus: () => focused.push(node.props["aria-label"] || node.type), querySelectorAll: () => [], scrollTop: 0};
+  const element = {clientWidth: scenario.width ?? 1200, isConnected: true, focus: () => focused.push(node.props["aria-label"] || node.type), querySelectorAll: () => [], querySelector: (what) => ({isConnected: true, focus: () => focused.push(what), scrollIntoView() {}}), getBoundingClientRect: () => ({top: 0, bottom: 800}), parentElement: null, style: {}, scrollTop: 0};
   if (node.props.ref) node.props.ref.current = element;
   return {...node, children: node.children.map((child, index) => draw(child, `${path}/${child?.props?.key ?? index}`))};
 };
@@ -51,7 +54,7 @@ const all = (node, test, found = []) => {
   for (const child of node.children) all(child, test, found);
   return found;
 };
-const text = (node) => (typeof node === "string" || typeof node === "number" ? String(node) : !node || typeof node !== "object" ? "" : node.children.map(text).filter(Boolean).join(" "));
+const text = (node) => (typeof node === "string" || typeof node === "number" ? String(node) : !node || typeof node !== "object" || node.type === "title" ? "" : node.children.map(text).filter(Boolean).join(" "));
 const tidy = (words) => words.replaceAll("\u00a0", " ").replace(/\s+/g, " ").replace(/ (?=[,.])/g, "").trim();
 const name = (node) => node.props["aria-label"] || tidy(text(node));
 
@@ -88,6 +91,9 @@ const look = () => {
     rows: all(tree, (node) => (node.props.className || "").startsWith("hzi-card ")).length,
     ways: all(tree, (node) => node.props.className === "hzi-way").length,
     report: params.get("report"),
+    current: all(tree, (node) => node.props["aria-current"]).map((node) => tidy(text(node.children[1].children[0]))),
+    signs: all(tree, (node) => node.type === "title").map((node) => node.children.join("")),
+    last: all(tree, (node) => node.type === "aside").map((node) => tidy(text(node.children.flatMap((child) => child.type === "fragment" ? child.children : [child]).filter(Boolean).at(-1))))[0],
   };
 };
 const quiet = {preventDefault() {}, stopPropagation() {}};

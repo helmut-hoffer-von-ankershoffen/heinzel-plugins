@@ -20,7 +20,7 @@ export default function createAsk(sdk, Icon) {
         const values = sendValues(text, chosen, usable);
         const sent = await submit("send", file ? {...values, ...(await encodeFile(file))} : values);
         setText(""); setFile(null); setChosen(null); setUsable(null);
-        setState({busy: false, message: sent?.is_saved === false ? KEPT : "Received. It stands under Next.", failed: false});
+        setState({busy: false, message: sent?.is_saved === false ? KEPT : "Sent. It stands under Next.", failed: false});
       } catch (error) {
         const said = error?.message;
         setState({busy: false, message: said === "Cancelled" ? "Not sent; your text is still here." : said || "Not sent; your text is still here.", failed: said !== "Cancelled"});

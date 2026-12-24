@@ -1,13 +1,16 @@
 // The small drawings of the board. Shape before colour: a bug is a beetle, a wish a full dot, a chore a ring.
+import {KINDS} from "./words.js";
+
 const COLORS = {bug: "var(--color-series-1)", wish: "var(--color-series-5)", chore: "var(--color-series-3)"};
 const LEGS = "M-5.5 -4L-9 -6.2M-6.5 0H-10M-5.5 4L-9 6.2M5.5 -4L9 -6.2M6.5 0H10M5.5 4L9 6.2M-2.2 -6.4L-4 -9M2.2 -6.4L4 -9";
 
 export default function createMarks(React) {
   const h = React.createElement;
-  /** What kind of report it is; a ring around it says that it is yours. */
+  /** What kind of report it is; a ring around it says that it is yours. In words where the mouse rests on it. */
   function Mark({kind, isYours = false, isStuck = false, size = 24}) {
     const color = COLORS[kind] || "var(--color-muted-foreground)";
     return h("svg", {className: "hzi-mark", width: size, height: size, viewBox: "-12 -12 24 24", "aria-hidden": "true"},
+      h("title", null, [KINDS[kind] || "Neither a bug nor a wish", isYours && "yours", isStuck && "stuck"].filter(Boolean).join(", ")),
       isYours ? h("circle", {r: 10.6, fill: "none", stroke: "var(--color-foreground)", strokeWidth: 1.1, opacity: 0.8}) : null,
       kind === "bug" ? h("g", {stroke: color, strokeWidth: 1.5, strokeLinecap: "round"},
         h("path", {d: LEGS, fill: "none"}), h("ellipse", {rx: 5.6, ry: 6.8, fill: color, stroke: "none"}),

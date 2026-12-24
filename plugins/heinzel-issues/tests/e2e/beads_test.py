@@ -1,13 +1,14 @@
 """The same journey against a real temporary Beads database, when `bd` is installed."""
 
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from heinzel import HeinzelError
+from heinzel import Window
 from heinzel.heads.cli import build
 from typer.testing import CliRunner
 
-from heinzel_issues import BeadsBoard, BeadsSettings
+from heinzel_issues import IssuesService, Suggestions
 
 pytestmark = pytest.mark.e2e
 
@@ -44,21 +45,25 @@ def test_option_like_text_other_work_and_other_people_stay_out_with_real_beads(
     probes(issues_kernel(folder, real_bd), folder, real_bd)
 
 
-def test_the_tracker_contract_records_actors_and_refuses_a_held_claim_with_real_beads(real_bd, bd_run, tmp_path):
+def test_a_suggestion_with_its_picture_and_a_note_lands_in_real_beads(issues_kernel, real_bd, bd_run, tmp_path):
     folder = tmp_path / "board"
     folder.mkdir()
     bd_run(["git", "init", "-q"], folder)
     bd_run([real_bd, "init", "--prefix", "demo", "--stealth", "--skip-agents"], folder)
-    tracker = BeadsBoard(BeadsSettings(path=folder, bd=real_bd))
-    issue = tracker.create("heinzel-issues", "Crash on save", "It crashes.", "mira", [])
-    assert (issue.state, issue.reporter, issue.labels) == ("open", "mira", ["heinzel-issues"])
-    assert tracker.claim(issue.key, "builder").assignee == "builder"
-    with pytest.raises(HeinzelError):
-        tracker.claim(issue.key, "reviewer")
-    tracker.attach(issue.key, "screen.png", b"\x89PNG\r\n\x1a\n", "image/png", "builder")
-    closed = tracker.close(issue.key, "builder", "Fixed in #7")
-    assert (closed.state, [a.size for a in closed.attachments]) == ("closed", [8])
-    assert closed.assignee == "builder"
+    suggestions = Suggestions(issues_kernel(folder, real_bd).resolve(IssuesService))
+    issue = suggestions.create(
+        "heinzel", "Crash on save", "It crashes.", "mira", ["from-hz", "bug"], fields={"type": "bug"}
+    )
+    suggestions.attach(issue.key, "screen.png", b"\x89PNG\r\n\x1a\n", "image/png", "mira")
+    suggestions.note(issue.key, "Only on the phone.", "mira")
+    window = Window(since=datetime.now(UTC) - timedelta(hours=1), until=datetime.now(UTC) + timedelta(hours=1))
+    (found,) = suggestions.issues_updated("heinzel", window)
+    assert (found.key, found.state, found.reporter) == (issue.key, "open", "human/mira")
+    bd_run([real_bd, "close", issue.key, "--reason", "Not needed any more"], folder)
+    (row,) = json.loads(bd_run([real_bd, "list", "--all", "--json"], folder))
+    assert (row["issue_type"], row["title"]) == ("bug", "Crash on save")
+    assert f"Attachment: .beads/attachments/{issue.key}/screen.png" in row["notes"]
+    assert row["notes"].endswith("Only on the phone.")
 
 
 def test_a_report_lands_in_real_beads_with_its_schema_fields_in_one_create(issues_kernel, real_bd, bd_run, tmp_path):

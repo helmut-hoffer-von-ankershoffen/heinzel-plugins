@@ -97,7 +97,7 @@ def _journey(kernel, folder, bd, tmp_path):
     )
     assert sent.exit_code == 0, sent.output
     report = json.loads(sent.stdout)
-    assert report["status"] == "Received"
+    assert report["status"] == "Not started yet"
     assert report["title"] == "The footer clock jumps"
     task_id = report["details"]["id"]
     assert (folder / ".beads" / "attachments" / task_id / "shot.png").read_bytes().startswith(b"\x89PNG")
@@ -105,7 +105,7 @@ def _journey(kernel, folder, bd, tmp_path):
     listed = CliRunner().invoke(cli, ["issues", "list"])
     assert listed.exit_code == 0, listed.output
     assert "The footer clock jumps" in listed.stdout
-    assert "Received" in listed.stdout
+    assert "Not started yet" in listed.stdout
     assert task_id not in listed.stdout  # ids are for experts and --json only
 
     run([bd, "update", task_id, "--status", "in_progress"], folder)
@@ -159,12 +159,12 @@ def _probes(kernel, folder, bd):
     """What a reviewer tried against a real database: option-like text, other work, other people, no login."""
     from heinzel import CurrentUser  # noqa: PLC0415 - after the plugin is importable
 
-    from heinzel_issues import BeadsBoard, IssuesService  # noqa: PLC0415 - after the plugin is importable
+    from heinzel_issues import IssuesService, Suggestions  # noqa: PLC0415 - after the plugin is importable
     from heinzel_issues._identity import authenticated  # noqa: PLC0415 - after the plugin is importable
 
     cli = build(kernel)
     service = kernel.resolve(IssuesService)
-    board = BeadsBoard(service.settings.beads)
+    suggestions = Suggestions(service)
     current = kernel.resolve(CurrentUser)
     for text in HOSTILE:
         with current.local("cli"), authenticated(current):
@@ -173,12 +173,14 @@ def _probes(kernel, folder, bd):
             through_the_connector = service.tracker().submit(text.splitlines()[0], text)
         assert through_the_outbox.title == through_the_connector.title == text.splitlines()[0]
         assert through_the_outbox.body == f"{text}\n{text}"
-        board.note(through_the_outbox.details.id, text, "builder")
-        assert board.close(through_the_outbox.details.id, "builder", text).state == "closed"
+        suggested = suggestions.create("heinzel", text.splitlines()[0], text, "mira", ["from-hz"])
+        suggestions.note(suggested.key, text, "mira")
+        assert suggested.title == text.splitlines()[0]
     rows = json.loads(run([bd, "list", "--all", "--json"], folder))
-    assert len(rows) == 2 * len(HOSTILE)  # one item each, nothing else was created or read in
+    assert len(rows) == 3 * len(HOSTILE)  # one item each, nothing else was created or read in
     assert {row["title"] for row in rows} == {text.splitlines()[0] for text in HOSTILE}
     schema = {"heinzel-issues", "feature", "phase:idea", "core", "cli"}  # a person's report from the terminal
+    schema |= {"heinzel", "from-hz"}  # and what was suggested in Heinzel
     assert all("heinzel-issues" in row["labels"] and set(row["labels"]) <= schema for row in rows)
 
     def created(*args):
@@ -198,13 +200,10 @@ def _probes(kernel, folder, bd):
     assert "Their report" not in listed
     assert len(json.loads(listed)["reports"]) == 2 * len(HOSTILE)
     for write in (
-        lambda: board.note(private, "x", "builder"),
-        lambda: board.claim(private, "builder"),
-        lambda: board.transition(private, "in_progress", "builder"),
-        lambda: board.attach(private, "a.txt", b"a", "text/plain", "builder"),
-        lambda: board.close(private, "builder", "x"),
-        lambda: board.transition(theirs, "--claim", "builder"),
-        lambda: board.create("heinzel-issues", "x", "x", "mira", ["--db=x"]),
+        lambda: suggestions.note(private, "x", "mira"),
+        lambda: suggestions.note(theirs, "x", "someone-else"),
+        lambda: suggestions.attach(private, "a.png", b"\x89PNG\r\n\x1a\n", "image/png", "mira"),
+        lambda: suggestions.create("heinzel", "x", "x", "mira", ["--db=x"]),
     ):
         with pytest.raises(HeinzelError):
             write()
