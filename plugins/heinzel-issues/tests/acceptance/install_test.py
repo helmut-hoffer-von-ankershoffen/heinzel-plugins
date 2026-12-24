@@ -36,4 +36,6 @@ def test_installed_operation(tmp_path):
         "labels": ["heinzel-issues"],
         "extra_labels": [],
         "reports": [],
+        "as_of": None,
+        "is_old": False,
     }

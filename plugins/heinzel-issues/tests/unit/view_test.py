@@ -21,7 +21,8 @@ def item(key, group="next", **more):
 
 
 def data(*items, **more):
-    return {"ready": True, "now": NOW, "as_of": NOW, "items": list(items), "extra_labels": [], **more}
+    known = {"ready": True, "now": NOW, "as_of": NOW, "has_flow": True, "extra_labels": []}
+    return {**known, "items": list(items), **more}
 
 
 @pytest.fixture
@@ -101,6 +102,33 @@ def test_a_count_in_the_sentence_opens_what_it_counts_and_a_row_its_report(page)
     back = page(BOARD, ["click", "2 issues"], ["click", "Title k"], ["click", "Back"])
     assert (back["report"], "Back" in back["buttons"]) == (None, False)
     assert page(BOARD, ["click", "Title k"], ["click", "Close"])["report"] is None
+
+
+def test_that_nobody_works_is_only_said_when_sm_says_who_works(page):
+    waiting = [item("a", place=1), item("b", place=2)]
+    known = page(data(*waiting), report="demo-b")["text"]
+    assert "Nobody works on an issue right now, 2 wait." in known
+    assert "Nobody works on anything right now." in known
+    assert "Nobody has begun it; 1 other is taken before it." in known
+    blind = page(data(*waiting, has_flow=False), report="demo-b")["text"]
+    assert "hz cannot see here who is working." in blind
+    assert "Nobody" not in blind
+    assert "2 issues wait." in blind
+    assert "1 other is taken before it." in blind
+    assert "It is taken next." in page(data(*waiting, has_flow=False), report="demo-a")["text"]
+    assert "Nothing waits." in page(data(has_flow=False))["text"]
+    begun = item("c", "now", since="2026-12-24T12:00:00Z")  # the tracker itself says so
+    told = page(data(begun, *waiting, has_flow=False))
+    assert "1 issue is being worked on, 2 wait." in told["text"]
+    assert "hz cannot see here" not in told["text"]
+    assert told["ways"] == 0
+    assert page(BOARD)["ways"] == 2
+
+
+def test_a_version_that_nobody_named_is_not_denied(page):
+    found = page(data(item("d", "done", since="2026-12-23T12:00:00Z"), has_flow=False), report="demo-d")["text"]
+    assert "Done yesterday at" in found
+    assert "version" not in found
 
 
 def test_a_link_opens_one_report_and_one_that_is_gone_says_so(page):
@@ -205,21 +233,44 @@ def test_a_note_saved_on_the_click_is_sent_once_and_comes_back_when_it_is_refuse
     assert (refused["alerts"], ["Add a note", "Only on the phone"] in refused["fields"]) == (["No: full"], True)
 
 
+def test_only_who_can_open_it_again_is_told_so(page):
+    for acts, summary in ((ACTS, "“Title a” is closed. You can open it again."), (["drop"], "“Title a” is closed.")):
+        shown = data(item("a", place=1, acts=acts))
+        asked = page(shown, ["click", "Not needed any more"], report="demo-a")["calls"]
+        assert asked == [["drop", {"id": "demo-a"}, {"summary": summary}]]
+
+
 def test_a_change_on_its_way_and_a_refused_one_are_shown_where_they_belong(page):
     refused = {"name": "0017-ab", "what": "first", "problem": "The tracker refused: the disk is full"}
     shown = data(item("a", place=1, saving="note"), item("b", place=2, refused=refused, acts=ACTS), waiting=1)
     found = page(shown, ["click", "Try again"], report="demo-b")
-    assert "Saving 1 change: the tracker is in use, it gets there by itself." in found["text"]
+    assert "1 change kept on this Mac, goes to the tracker as soon as it answers." in found["text"]
     assert found["alerts"][0].startswith("▲ “Do this next” was not saved: The tracker refused: the disk is full.")
     assert found["calls"] == [["retry", {"name": "0017-ab"}]]
     assert "Do this next" not in found["buttons"]  # "Try again" is that very act; the others stay
     assert "Not needed any more" in found["buttons"]
     assert page(shown, ["click", "Put it away"], report="demo-b")["calls"] == [["dismiss", {"name": "0017-ab"}]]
-    assert "Saving: the tracker is in use" in page(shown, report="demo-a")["text"]
+    kept = page(shown, report="demo-a")["text"]
+    assert "Kept on this Mac, goes to the tracker as soon as it answers." in kept
     lost = data(item("n", refused={**refused, "what": "create"}))
     gone = page(lost, ["click", "Put it away"], report="demo-n")
     assert "This report is only on this Mac" in gone["alerts"][0]
     assert gone["calls"][0][2] == {"summary": "This report is only here; its words are gone then."}
+
+
+def test_what_was_refused_is_counted_at_the_top_and_opens(page):
+    refused = {"name": "0017-ab", "what": "note", "problem": "no room"}
+    shown = data(
+        item("a", place=1), item("b", place=2, refused=refused), item("c", group="done", refused=refused), refused=2
+    )
+    for width in (390, 1440):
+        found = page(shown, ["click", "2 changes"], width=width, window=width)
+        assert "▲ 2 changes were not saved." in found["text"]
+        assert found["rows"] == 3 + 2  # the board, and the list of the two it is about
+    assert "▲ 1 change was not saved." in page(data(item("b", refused=refused), refused=1))["text"]
+    assert "not saved" not in page(data(item("a", place=1)))["text"].lower()
+    held = page({**data(), "ready": False, "problem": "The tracker did not answer.", "refused": 1})["text"]
+    assert "1 change was not saved. You can try again once the tracker can be read." in held
 
 
 def test_the_filter_and_the_search_narrow_every_group(page):
@@ -289,6 +340,8 @@ def test_one_line_asks_and_everything_else_opens_only_after_typing(page):
     assert sent["calls"] == [["send", {"text": BUG, "kind": "bug"}]]  # and goes without one
     assert "Received. It stands under Next." in sent["text"]
     assert [ASK, ""] in sent["fields"]
+    kept = page(BOARD, ["type", ASK, BUG], ["send"], answer={"title": BUG, "is_saved": False})["text"]
+    assert "Kept on this Mac, goes to the tracker as soon as it answers." in kept and "Received" not in kept
     wish = page(BOARD, ["type", ASK, "I would like a dark theme"], ["send"])
     assert wish["calls"] == [["send", {"text": "I would like a dark theme", "kind": "feature"}]]
 

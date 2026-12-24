@@ -4,6 +4,10 @@ The tracker of a team can be held for a minute or two, while its copy is synced.
 first, as a file of its own, and a worker carries it to the tracker. The person who asked waits for a moment only and
 then goes on. A file is changed by one process at a time, so the app and the background service can both carry.
 
+Only a reason the tracker itself gives is a refusal. When it ends without one, nobody knows whether it has the write:
+the write stays, and the next try looks first. A write that cannot be carried at all is set aside with its reason, so
+the ones behind it go on; it is never thrown away before the person said so.
+
 A new report gets its id here. The tracker refuses a second one with the same id, so a write that was cut off in the
 middle can be tried again: either it is there already or it is made now. Every other write looks first.
 """
@@ -34,12 +38,19 @@ type State = Literal["waiting", "trying", "done", "failed"]
 PAUSES = (1.0, 2.0, 5.0, 10.0, 20.0)
 """Seconds between two tries while the tracker is held; the last one repeats."""
 KEPT = timedelta(days=1)
-"""How long a finished write is laid over the export at most, when that never gets newer."""
-FAILED_KEPT = timedelta(days=30)
+"""How long a finished write is kept at least: every copy of the tracker that is shown anywhere has it by then."""
+KEPT_MOST = timedelta(days=30)
+"""How long it is kept when sm's export does not get newer than it."""
+LOST = 5
+"""How often the tracker may end without an answer before a write is given up."""
 
 
 class HeldError(TrackerError):
     """The tracker is in use or did not answer: normal, the same write is tried again later."""
+
+
+class LostError(TrackerError):
+    """The tracker ended without an answer one can read: it may have the write, or not."""
 
 
 class Write(BaseModel):
@@ -58,6 +69,8 @@ class Write(BaseModel):
     fields: dict[str, str] = Field(default_factory=dict[str, str])
     state: State = "waiting"
     tries: int = 0
+    lost: int = Field(default=0, description="How often its outcome got lost; 0 again once the outcome is known.")
+    only_for: str = Field(default="", description="Only if this principal wrote the item; empty for the owner.")
     seen: int = Field(default=0, description="How often the note stood there before the first try.")
     problem: str | None = Field(default=None, description="Why the tracker refused it.")
     ended_at: AwareDatetime | None = None
@@ -96,8 +109,12 @@ class Outbox:
             self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
             self._write(name, write)
         except OSError as error:
-            msg = f"This could not be kept on this computer: {error.strerror}."
-            raise TrackerError(msg) from None
+            raise _not_kept(error) from None
+        if self.get(name) is None:
+            self.forget(name)
+            raise TrackerError(
+                "This could not be kept on this computer: it has characters that cannot be written down."
+            )
         return name
 
     def all(self) -> list[tuple[str, Write]]:
@@ -121,11 +138,20 @@ class Outbox:
             (self.folder / f"{name}.json").unlink()
 
     def again(self, name: str) -> bool:
-        """Put a refused write back in line; whether there was one."""
+        """Put a refused write back in line; whether there was one.
+
+        Raises:
+            TrackerError: If that cannot be written down here.
+        """
         write = self.get(name)
         if write is None or write.state != "failed":
             return False
-        self._write(name, write.model_copy(update={"state": "waiting", "problem": None, "ended_at": None}))
+        try:
+            self._write(
+                name, write.model_copy(update={"state": "waiting", "problem": None, "ended_at": None, "lost": 0})
+            )
+        except OSError as error:
+            raise _not_kept(error) from None
         return True
 
     @property
@@ -160,10 +186,23 @@ class Outbox:
             row = perform(write, Turn(remember, lock))
         except HeldError:
             return False
+        except LostError as error:
+            write.lost += 1
+            if write.lost <= LOST:
+                self._write(name, write)
+                return False
+            problem = str(error)
         except TrackerError as error:
-            self._end(name, write, now, problem=str(error))
+            write.lost, problem = 0, str(error)
+        except OSError:
+            raise  # this computer cannot write it down: everything waits
+        except Exception as error:  # noqa: BLE001 - one write must never keep the others from the tracker
+            write.lost, problem = max(write.lost, 1), f"It cannot be handed to the tracker: {str(error)[:200]}"
+        else:
+            write.lost = 0
+            self._end(name, write, now, row=row)
             return True
-        self._end(name, write, now, row=row)
+        self._end(name, write, now, problem=problem)
         return True
 
     def _end(
@@ -179,22 +218,29 @@ class Outbox:
         write.row, write.problem = row, problem
         self._write(name, write)
 
-    def tidy(self, taken_at: datetime, now: datetime) -> None:
-        """Forget what the export of `taken_at` already has, and what is too old to matter."""
+    def tidy(self, taken_at: datetime | None, now: datetime) -> None:
+        """Forget what the tracker has for long: a day at least, and as long as an export of `taken_at` lacks it.
+
+        What the tracker refused stays until the person tries it again or puts it away: its words are nowhere else.
+        """
         for name, write in self.all():
-            if write.ended_at is None:
+            if write.state != "done" or write.ended_at is None:
                 continue
-            limit = KEPT if write.state == "done" else FAILED_KEPT
-            if (write.state == "done" and write.ended_at < taken_at) or now - write.ended_at > limit:
+            age, is_lacking = now - write.ended_at, taken_at is not None and write.ended_at >= taken_at
+            if age > KEPT_MOST or (age > KEPT and not is_lacking):
                 self.forget(name)
 
     def _write(self, name: str, write: Write) -> None:
         descriptor, temporary = tempfile.mkstemp(dir=self.folder, prefix=".")
-        with os.fdopen(descriptor, "w", encoding="utf-8") as file:
-            json.dump(write.model_dump(mode="json"), file)
-            file.flush()
-            os.fsync(file.fileno())
-        Path(temporary).replace(self.folder / f"{name}.json")
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+                json.dump(write.model_dump(mode="json"), file)
+                file.flush()
+                os.fsync(file.fileno())
+            Path(temporary).replace(self.folder / f"{name}.json")
+        except OSError:
+            Path(temporary).unlink(missing_ok=True)
+            raise
 
     @contextlib.contextmanager
     def _alone(self) -> Generator[int | None]:
@@ -213,6 +259,10 @@ class Outbox:
             yield descriptor
         finally:
             os.close(descriptor)
+
+
+def _not_kept(error: OSError) -> TrackerError:
+    return TrackerError(f"This could not be kept on this computer: {error.strerror}.")
 
 
 class Carrier:
@@ -286,6 +336,11 @@ class Laid(NamedTuple):
     what: What
     state: State
     problem: str | None = None
+    actor: str = ""
+
+
+MISSING = "missing"
+"""The status an item is shown with that only a refused change names: the tracker has none like it."""
 
 
 def lay_over(
@@ -293,26 +348,38 @@ def lay_over(
 ) -> tuple[list[dict[str, Any]], dict[str, list[Laid]]]:
     """The items as they will be once everything that waits is written, and what the board says about these writes.
 
-    A refused write changes nothing, so the item is shown as it was, with the reason. Only a refused new report stays
-    visible, because its words exist nowhere else.
+    A refused write changes nothing, so the item is shown as it was, with the reason. What exists nowhere else stays
+    visible: a refused new report, and a note to an item that the tracker does not have.
     """
     found: dict[str, dict[str, Any]] = {str(row.get("id")): dict(row) for row in rows}
     laid: dict[str, list[Laid]] = {}
     written = [(name, write) for name, write in writes if write.state == "done" and write.ended_at is not None]
     for name, write in sorted(written, key=lambda pair: pair[1].ended_at or taken_at):
-        if write.ended_at is None or write.ended_at < taken_at or write.row is None:
+        if write.ended_at is None or write.ended_at < taken_at:
             continue
         known = found.get(write.key, {})
-        found[write.key] = {**{key: known[key] for key in _APART if key in known}, **write.row}
-        laid.setdefault(write.key, []).append(Laid(name, write.what, write.state))
+        after = changed(known, write) if write.row is None else write.row
+        found[write.key] = {**{key: known[key] for key in _APART if key in known}, **after}
+        laid.setdefault(write.key, []).append(Laid(name, write.what, write.state, actor=write.actor))
     for name, write in writes:
         if write.state == "done":
             continue
         before = found.get(write.key)
         if write.what == "create" or (before is not None and write.state != "failed"):
             found[write.key] = changed(before or {}, write)
+        elif before is None and write.state == "failed":
+            at = write.at.isoformat()
+            found[write.key] = {
+                "id": write.key,
+                "title": write.key,
+                "description": write.text,
+                "status": MISSING,
+                "created_at": at,
+                "updated_at": at,
+                "created_by": write.actor,
+            }
         if write.key in found:
-            laid.setdefault(write.key, []).append(Laid(name, write.what, write.state, write.problem))
+            laid.setdefault(write.key, []).append(Laid(name, write.what, write.state, write.problem, write.actor))
     return list(found.values()), laid
 
 

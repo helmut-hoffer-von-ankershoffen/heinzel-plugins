@@ -123,6 +123,8 @@ def _journey(kernel, folder, bd, tmp_path):
     assert done["release"]["version"] == "0.9.27"
     assert done["status"].startswith("Released in 0.9.27 on ")
     assert [step["label"] for step in done["history"]] == ["Sent", "Being worked on", "Done", "Released in 0.9.27"]
+    (on_board,) = client.get("/api/issues/board").json()["items"]
+    assert (on_board["group"], on_board["where"], on_board["version"]) == ("done", "released", "0.9.27")
 
     shown = CliRunner().invoke(cli, ["issues", "show", task_id, "--json"])
     assert json.loads(shown.stdout)["details"]["pull_requests"][0]["number"] == 7

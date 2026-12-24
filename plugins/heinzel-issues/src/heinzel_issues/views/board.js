@@ -1,7 +1,7 @@
 // The Issues page: one sentence, one line to ask for something, and three groups. A click opens one report beside them.
 import createMarks from "./marks.js";
 import createReport, {createWay} from "./report.js";
-import {clock, GROUPS, headline, line, listed, matches, mineFirst, onTheWay, span, tie, time, where, whole} from "./words.js";
+import {clock, GROUPS, headline, line, listed, matches, mineFirst, notSaved, onTheWay, span, tie, time, where, whole} from "./words.js";
 
 const NARROW = 640; // below it the groups stand one below the other and Done is folded
 const BESIDE = 1000; // from this width on an open report stands beside the groups, below it lies over them
@@ -44,14 +44,14 @@ export default function createBoard(sdk, Ask) {
   }
   const Report = createReport(sdk, {Mark, Icon, Row});
 
-  function Group({name, items, now, isFolded, isFiltered, chosen, onOpen}) {
-    const {title, line: about, empty} = GROUPS[name], ordered = mineFirst(items), shown = ordered.slice(0, SHOWN);
+  function Group({name, items, now, isKnown, isFolded, isFiltered, chosen, onOpen}) {
+    const {title, line: about, empty, unknown} = GROUPS[name], ordered = mineFirst(items), shown = ordered.slice(0, SHOWN);
     const mine = shown.filter((item) => item.is_yours), others = shown.filter((item) => !item.is_yours);
     const part = (label, rows) => (rows.length ? h(React.Fragment, null, mine.length && others.length ? h("h3", {className: "hzi-part"}, label) : null,
       h("ul", {className: "hzi-rows"}, rows.map((item) => h("li", {key: item.id}, h(Row, {item, now, isChosen: chosen?.id === item.id, onOpen: () => onOpen({id: item.id})}))))) : null);
     const head = h("span", {className: "hzi-group-head"}, h("h2", null, title), h("span", {className: "hzi-count"}, items.length), h("span", {className: "hzi-quiet"}, about));
     const body = h("div", {className: "hzi-group-body"}, part("Yours", mine), part("Everything else", others),
-      items.length ? null : h("p", {className: "hzi-quiet"}, isFiltered ? "Nothing here matches." : empty),
+      items.length ? null : h("p", {className: "hzi-quiet"}, isFiltered ? "Nothing here matches." : isKnown ? empty : unknown || empty),
       ordered.length > SHOWN ? h("button", {type: "button", className: "hzi-more-button", onClick: () => onOpen({list: name})}, `${ordered.length - SHOWN} more`, h(Icon, {name: "go", size: 16})) : null);
     if (isFolded) return h("details", {className: "hzi-group"}, h("summary", null, head), body);
     return h("section", {className: "hzi-group", "aria-label": title}, head, body);
@@ -83,17 +83,18 @@ export default function createBoard(sdk, Ask) {
     // The panel showed the report in place of the list: back on it, one stands where one was.
     useEffect(() => { if (!chosen && from.current?.isConnected) from.current.focus(); }, [isInside]);
     const found = useMemo(() => items.filter((item) => matches(item, filter, search)), [items, filter, search]);
-    const parts = headline(items);
+    const isKnown = Boolean(data.has_flow), parts = headline(items, isKnown), lost = notSaved(data.refused);
     return h("div", {className: `hzi hzi-board${isInside ? " has-inside" : ""}`, ref: box},
       h("p", {className: "hzi-sentence", role: "status"}, parts.map((part, index) => h(React.Fragment, {key: index}, index ? " " : null,
         part.opens ? h("button", {type: "button", onClick: () => open({list: part.opens})}, part.words) : part.words, part.rest, index < parts.length - 1 ? "," : "."))),
       h(Ask, {submit, isNarrow}),
       data.is_old ? h("p", {className: "hzi-text hzi-warn", role: "status"}, h("span", {"aria-hidden": "true"}, "▲ "), tie(`As of ${clock(time(data.as_of))}, ${span((now - time(data.as_of)) / 60_000)} ago: what changed since is not here.`)) : null,
       data.waiting ? h("p", {className: "hzi-text hzi-quiet", role: "status"}, h("span", {className: "hzi-dot", "aria-hidden": "true"}), onTheWay(data.waiting)) : null,
+      lost ? h("p", {className: "hzi-text hzi-warn hzi-lost", role: "status"}, h("span", {"aria-hidden": "true"}, "▲ "), h("button", {type: "button", onClick: () => open({list: "refused"})}, lost.words), lost.rest) : null,
       width ? h("div", {className: `hzi-stage${isBeside ? " has-report" : ""}`},
         h("div", {className: "hzi-main"},
           h(Tools, {isNarrow, filter, onFilter: setFilter, search, onSearch: setSearch}),
-          h("div", {className: `hzi-groups${isNarrow ? " is-narrow" : ""}`}, ["now", "next", "done"].map((name) => h(Group, {key: name, name, items: listed(found, name), now, isFiltered, chosen, onOpen: open, isFolded: isNarrow && name === "done" && !isFiltered})))),
-        chosen ? h(Report, {chosen, items, now, submit, isSheet: isNarrow && !isInside, isInside, canGoBack: Boolean(report && list), onGo: open, onBack: () => go(null), onClose: close}) : null) : null);
+          h("div", {className: `hzi-groups${isNarrow ? " is-narrow" : ""}`}, ["now", "next", "done"].map((name) => h(Group, {key: name, name, items: listed(found, name), now, isKnown, isFiltered, chosen, onOpen: open, isFolded: isNarrow && name === "done" && !isFiltered})))),
+        chosen ? h(Report, {chosen, items, now, isKnown, submit, isSheet: isNarrow && !isInside, isInside, canGoBack: Boolean(report && list), onGo: open, onBack: () => go(null), onClose: close}) : null) : null);
   };
 }

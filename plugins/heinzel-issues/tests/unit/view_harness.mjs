@@ -62,6 +62,7 @@ const submit = async (action, values, options) => {
   calls.push(options ? [action, values, options] : [action, values]);
   if (scenario.fail) throw new Error(scenario.fail);
   if (scenario.hangs) await new Promise(() => {}); // still on its way
+  return scenario.answer; // what the operation said
 };
 let tree;
 const settle = () => {
@@ -85,6 +86,7 @@ const look = () => {
     fields: all(tree, (node) => ["input", "textarea"].includes(node.type)).map((node) => [node.props["aria-label"] || node.props.placeholder || node.props.id, node.props.value ?? null]),
     folded: all(tree, (node) => node.type === "details" && node.props.className === "hzi-group").map((node) => tidy(text(node.children[0]))),
     rows: all(tree, (node) => (node.props.className || "").startsWith("hzi-card ")).length,
+    ways: all(tree, (node) => node.props.className === "hzi-way").length,
     report: params.get("report"),
   };
 };

@@ -24,14 +24,18 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from heinzel_issues._contract import Attachment, Task, TaskState, TrackerError
 from heinzel_issues._identity import access
-from heinzel_issues._outbox import HeldError, Turn, Write
+from heinzel_issues._outbox import LOST, HeldError, LostError, Turn, Write
 from heinzel_issues._rows import labels_of, objects, text_of
 from heinzel_issues._schema import Filing
 from heinzel_issues._words import ATTACHMENT_NOTE, NEXT, NEXT_AT, NOT_PLANNED
 
 REFUSED = "The tracker refused"
-HELD = ("locked", "workspace gate", "held by")
-"""Words in which `bd` says that another program has the database open."""
+HELD = re.compile(r"\b(locked|workspace gate|held by)\b")
+"""Words in which `bd` says that another program has the database open; "blocked" is another matter."""
+_ABSENT = re.compile(r"\bno issues? found\b")
+"""Words in which `bd` says that there is no such item."""
+UNNAMED = "unnamed."
+"""How the id of a new report begins while nobody here knows how the ids of its tracker do."""
 TIMEOUT = 30
 """Seconds one `bd` call may take."""
 CARRY_TIMEOUT = 120
@@ -70,6 +74,14 @@ AUTHORS = ("human", "heinzel")
 """Who files through Issues; Beads records the author as `<by>/<principal>` (bead schema, `created_by`)."""
 
 
+_PERSON = re.compile(rf"({'|'.join(AUTHORS)})/u-[0-9a-f]{{32}}")
+
+
+def is_of_a_heinzel(created_by: str) -> bool:
+    """Whether somebody with an identity of a Heinzel filed an item, or their Heinzel did: `human/u-...`."""
+    return bool(_PERSON.fullmatch(created_by))
+
+
 def author(by: str, actor: str) -> str:
     """The author Beads records for `actor` filing as `by`: `human/<principal>`."""
     return f"{by}/{actor}"
@@ -78,6 +90,11 @@ def author(by: str, actor: str) -> str:
 def authored(created_by: str | None, actor: str) -> bool:
     """Whether `actor` wrote an item: as recorded since the bead schema, or plainly before it."""
     return created_by == actor or created_by in {author(by, actor) for by in AUTHORS}
+
+
+def is_id(key: str) -> bool:
+    """Whether `key` can be the id of an item: nothing that `bd` could read as an option of its own."""
+    return bool(_ID.fullmatch(key))
 
 
 def flag(name: str, value: str) -> str:
@@ -207,6 +224,11 @@ class BeadsTracker:
         return folder
 
     @property
+    def attachments(self) -> Path:
+        """Where the files sent with reports lie, a folder for each."""
+        return self.folder / ".beads" / "attachments"
+
+    @property
     def label(self) -> str:
         """The label that marks an item as a report sent through Issues."""
         return self._settings.label
@@ -256,7 +278,7 @@ class BeadsTracker:
         return _task(row)
 
     def prefix(self) -> str:
-        """What every id of this tracker begins with, before the `-`; `bd` knows it even while the database is held.
+        """What every id of this tracker begins with, before the `-`; nobody may wait for it, a push holds it up too.
 
         Raises:
             TrackerError: If `bd` does not say it.
@@ -283,12 +305,18 @@ class BeadsTracker:
             HeldError: If the tracker is in use; the same write can be tried again.
             TrackerError: If the tracker refuses it.
         """
+        if write.key.startswith(UNNAMED):
+            first, write.key = write.key, f"{self.prefix()}-{write.key.removeprefix(UNNAMED)}"
+            write.notes = write.notes.replace(f"/{first}/", f"/{write.key}/")
         if write.what == "create":
             return self._carry_create(write, turn)
-        row = self.raw(["show", write.key, "--json"])
+        row = self.look(write.key)
+        if row is None or (write.only_for and not authored(text_of(row, "created_by"), write.only_for)):
+            msg = f"There is no item {write.key}."  # someone else's item and an unknown id read the same
+            raise TrackerError(msg)
 
         def change(*args: str) -> dict[str, Any]:
-            turn.remember()
+            _begin(write, turn)
             return self.raw([*args, "--json", flag("--actor", write.actor)], CARRY_TIMEOUT, keep=turn.lock)
 
         is_closed = row.get("status") == "closed"
@@ -317,18 +345,53 @@ class BeadsTracker:
         args += [flag("--labels", ",".join(write.labels)), *create_flags(write.fields)]
         args += [flag("--notes", write.notes)] if write.notes else []
         args += ["--json", flag("--actor", write.actor)]
-        turn.remember()
+        if write.tries and (row := self._filed(write)):  # the last try was cut off after the tracker had it
+            return row
+        _begin(write, turn)
+        first = self.attachments / f"{UNNAMED}{write.key.rpartition('-')[2]}"
+        if first.is_dir():  # its files were kept before its id was known
+            try:
+                first.rename(self.attachments / write.key)
+            except OSError as error:
+                msg = f"Its files could not be kept: {error.strerror}."
+                raise TrackerError(msg) from None
         try:
             return self.raw(args, CARRY_TIMEOUT, write.text or write.title, keep=turn.lock)
-        except HeldError:
+        except (HeldError, LostError):
             raise
         except TrackerError as error:
-            if "already exists" not in str(error):
+            if "already exists" not in str(error) or (row := self._filed(write)) is None:
                 raise
-        row = self.raw(["show", write.key, "--json"])  # it was cut off after the tracker had it
-        if row.get("title") != write.title or row.get("created_by") != write.actor:
+            return row
+
+    def _filed(self, write: Write) -> dict[str, Any] | None:
+        """The new report `write` as the tracker has it already; None when it does not.
+
+        Raises:
+            TrackerError: If something else has its id.
+        """
+        row = self.look(write.key)
+        if row and (row.get("title") != write.title or row.get("created_by") != write.actor):
             raise TrackerError("Another report has this id; send it again.")
         return row
+
+    def look(self, key: str, limit: float = TIMEOUT) -> dict[str, Any] | None:
+        """The item `key` as the tracker has it now; None when it has none.
+
+        Raises:
+            TrackerError: If `bd` does not say.
+        """
+        if not is_id(key):
+            return None  # it could read as an option of `bd`
+        try:
+            row = self.raw(["show", key, "--json"], limit)
+        except (HeldError, LostError):
+            raise
+        except TrackerError as error:
+            if _ABSENT.search(str(error)):
+                return None
+            raise
+        return row if row.get("id") == key else None  # `bd` also takes a part of an id
 
     @staticmethod
     def create_args(title: str, labels: Sequence[str], actor: str, filing: Filing | None = None) -> builtins.list[str]:
@@ -376,7 +439,7 @@ class BeadsTracker:
         Raises:
             TrackerError: If the id is malformed or unknown, it is not a report of this person, or `bd` fails.
         """
-        if not _ID.fullmatch(task_id):
+        if not is_id(task_id):
             msg = f"{task_id!r} is not an item id."
             raise TrackerError(msg)
         try:
@@ -484,7 +547,7 @@ class BeadsTracker:
         """
         found = _objects(self.run(args, stdin, timeout, keep=keep))
         if not found:
-            raise TrackerError("The tracker did not confirm the item.")
+            raise LostError("The tracker did not confirm the item.")
         return found[0]
 
     def _one(self, output: str) -> _Row:
@@ -504,6 +567,7 @@ class BeadsTracker:
 
         Raises:
             HeldError: If the database is in use or did not answer in time.
+            LostError: If it ended without saying why; a write may have reached the database.
             TrackerError: If it cannot start or refuses.
         """
         environment = {"GOGC": GOGC, **os.environ, **SETTLED}
@@ -515,7 +579,8 @@ class BeadsTracker:
                 cwd=folder,
                 input=stdin,
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=timeout,
                 env=environment,
                 check=False,
@@ -528,9 +593,11 @@ class BeadsTracker:
             msg = f"The tracker could not be started: {error.strerror}."
             raise TrackerError(msg) from None
         if done.returncode != 0:
-            reason = _reason(done.stdout, done.stderr)
-            if any(word in reason for word in HELD):
+            reason, last = _reason(done.stdout, done.stderr), (done.stderr.strip().splitlines() or [""])[-1]
+            if HELD.search(reason or last):
                 raise HeldError("The tracker is in use at the moment; try again in a minute or two.")
+            if reason is None or done.returncode < 0:
+                raise LostError("The tracker ended without an answer.")
             msg = f"{REFUSED}: {reason[:200]}"
             raise TrackerError(msg)
         return done.stdout
@@ -541,27 +608,45 @@ def _unmoved(row: Mapping[str, Any]) -> list[str]:
     return [flag("--remove-label", NEXT)] if NEXT in labels_of(row) else []
 
 
-def _reason(stdout: str, stderr: str) -> str:
-    """Why `bd` refused: from its JSON answer, else the last line it said."""
-    try:
-        table = cast("dict[str, Any]", json.loads(stdout))
-        failed = cast("list[dict[str, Any]]", table.get("failed") or [{}])
-        return str(failed[0].get("error") or table["error"])
-    except (ValueError, KeyError, TypeError, AttributeError, IndexError):
-        return (stderr.strip().splitlines() or ["no reason given"])[-1]
+def _reason(stdout: str, stderr: str) -> str | None:
+    """Why `bd` refused: from its JSON answer, which some commands write as an error, else its line "Error: ...".
+
+    None when it gave no reason itself: it was ended, or it broke off.
+    """
+    lines = stderr.strip().splitlines()
+    for answer in (stdout, *lines[-1:]):
+        try:
+            table = cast("dict[str, Any]", json.loads(answer))
+            failed = cast("list[dict[str, Any]]", table.get("failed") or [{}])
+            return str(failed[0].get("error") or table["error"])
+        except (ValueError, KeyError, TypeError, AttributeError, IndexError):
+            continue
+    return next((line.removeprefix("Error:").strip() for line in reversed(lines) if line.startswith("Error")), None)
+
+
+def _begin(write: Write, turn: Turn) -> None:
+    """Say that the tracker is changed from here on, unless that got lost too often.
+
+    Raises:
+        TrackerError: If it was; the tracker has just said that it does not have the write.
+    """
+    if write.lost >= LOST:
+        msg = f"The tracker ended {write.lost} times without an answer."
+        raise TrackerError(msg)
+    turn.remember()
 
 
 def _objects(output: str) -> list[dict[str, Any]]:
     """The JSON objects of an answer.
 
     Raises:
-        TrackerError: If it is no JSON.
+        LostError: If it is no JSON.
     """
     try:
         data = json.loads(output or "[]")
     except json.JSONDecodeError:
         msg = "The tracker answered in a way Issues cannot read; the Beads program may be out of date."
-        raise TrackerError(msg) from None
+        raise LostError(msg) from None
     return objects(data) or objects([data])
 
 

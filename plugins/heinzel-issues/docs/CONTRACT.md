@@ -68,10 +68,24 @@ export (`tracker.json`, `format` 1) while it is at most 15 minutes old, else fro
 from `flow.json` beside the export. A connector for another tracker has no board yet; the page says so and offers the
 form.
 
-`submit`, `note`, `first`, `reopen` and `drop` write a file into an outbox under Heinzel's state folder first; one
-thread carries them to `bd`, oldest first and one at a time, and waits while the tracker is in use. A new item gets its
-id before it is written, so carrying it twice makes one item. What the export does not hold yet is laid over it, and
-dropped once an export was taken after the write ended.
+`submit`, `note`, `first`, `reopen` and `drop` write a file into an outbox under Heinzel's state folder before the
+tracker is asked anything; one thread carries them to `bd`, oldest first and one at a time, and waits while the tracker
+is in use. Every reader (the board, Today, `list` and `show`) lays what the copy it shows does not have yet over it; a
+report says with `is_saved` whether the tracker has it like that.
+
+A new item gets its id before it is written, so carrying it twice makes one item. How the ids begin is known from the
+items or from an earlier answer; until then the report has a first name, `unnamed.` and five letters, and gets its id
+when it is carried. Whether somebody may change an item that is not known here is checked with the tracker's own words
+right before it is changed.
+
+Only a reason that `bd` itself gives is a refusal. When `bd` was ended, or answered something else, nobody knows
+whether the item was written: the write stays, the next try looks for the item first, and after five such tries it is
+set aside. What cannot be handed to `bd` at all is set aside at once. Set aside means: the others go on, and the page
+shows the reason until the person tries it again or puts it away. Files sent with a report are deleted only when the
+tracker refused it while the person waits.
+
+An export or a flow from the future (a clock was set back) counts as none, and of a flow older than 15 minutes only the
+version of finished work is used, also beside a fresh export.
 
 "Do this next" sets priority 1, the label `next` and `next_at` (when it was pressed); "Not needed any more" closes with
 exactly these words as the reason, and that reason is what tells "Not planned" from "Done".

@@ -18,10 +18,13 @@ Everything after that happens in the app; no step needs a terminal.
   show the three below each other, with Done folded. Filter by All, Yours, Bugs or Wishes, or search.
 - **Steer:** a click opens a report beside the list: what was asked, its pictures, what happened so far, and a field for
   a note. **Do this next** moves it to the front, **Not needed any more** closes it, and **Open again** takes that back.
-  Whoever owns this Heinzel may do this with every report, everybody else only with their own; a Heinzel in a chat
-  can do none of it.
-- **When the tracker is in use:** a change shows at once, marked as saving, and is written as soon as the tracker is
-  free. If it is refused, the page shows the old state again, says why, and offers to try again.
+  Whoever owns this Heinzel may do this with every report. Everybody else sees only their own and can only close
+  them. A Heinzel in a chat has none of these buttons: it can send a report, and close one sent in the same name.
+- **When the tracker does not answer:** what you ask for is kept on this computer before the tracker is asked
+  anything. It shows at once, marked as saving, and goes to the tracker as soon as that answers; the app, the page and
+  the command line say which of your reports are only here so far. If the tracker refuses something, the page shows
+  the old state again, says why, and offers to try again or to put it away. A line at the top counts what was refused
+  and opens it, until nothing of it is left.
 - **On Today:** your open reports.
 - **In a terminal:**
 
@@ -113,10 +116,13 @@ what (`flow.json`). The page reads these two files, so it never waits for the tr
 is older than 15 minutes, the page asks the tracker itself and says "As of 13:05" if all it has is old. Without
 `flow.json` it does not know who works on something or how far it is, and leaves that out.
 
-On a tracker that several people share, "Yours" shows whoever owns this Heinzel every report a person asked for, not
-only their own, because the tracker tells people from Heinzels but not the owner from other people.
+"Yours" is what you asked for yourself. Whoever owns this Heinzel also finds there what somebody wrote down for them
+and what a person sent from outside this Heinzel, because the tracker does not tell such a person from the owner. What
+another person of this Heinzel sent, or a Heinzel found by itself, is not "Yours".
 
-What you change waits in a small folder under Heinzel's state folder, readable by you only, until the tracker has it.
+What you change waits in a small folder under Heinzel's state folder, readable by you only, until the tracker has it,
+and is kept there for a day longer. What the tracker refused stays until you try it again or put it away. As long as
+something is only there, Issues does not let you pick another tracker folder, because nobody would see it any more.
 A picture you sent gets a small preview beside it (at most 900 pixels wide and 60 KB); the page loads only previews.
 
 ## How "Released in" is found
@@ -139,12 +145,14 @@ never unbinds or replaces the tracker other plugins (GitHub, Atlassian) use.
 ## Privacy
 
 What you send stays in the tracker you chose. New Beads reports carry the authenticated workspace identity and the
-configured labels. For Beads, Issues lists, reads or closes reports created by that identity. Reports created by older
-versions remain visible to the installation owner under the old local login, but cannot be closed from Issues; they
-are not reassigned. The current workspace sign-in identifies the installation owner, so devices sharing that sign-in
-share the same identity; it does not yet distinguish individual people. Tracker administrators with direct database
-access can modify the board independently of Issues. Reading and sending need your sign-in to the app. Issues stores
-only what it has already told you, under Heinzel's state folder, readable by you only. Notices are local.
+configured labels. The page shows whoever owns this Heinzel the whole tracker and lets them change it. Everybody else
+sees and closes only the reports created by their own identity, and `hz issues list`, `show` and `close` keep to one's
+own reports for the owner too. Reports created by older versions remain visible to the installation owner under the
+old local login; they are not reassigned. The current workspace sign-in identifies the installation owner, so devices
+sharing that sign-in share the same identity; it does not yet distinguish individual people. Tracker administrators
+with direct database access can modify the board independently of Issues. Reading and sending need your sign-in to the
+app. Issues stores what it has already told you and the changes that still have to reach the tracker, under Heinzel's
+state folder, readable by you only. Notices are local.
 
 ## Develop
 

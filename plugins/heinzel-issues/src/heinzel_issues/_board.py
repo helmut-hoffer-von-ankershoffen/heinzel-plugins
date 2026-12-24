@@ -1,9 +1,10 @@
 """The board: what is being worked on, what comes next, what got done, and where one can have it.
 
 It is made from the tracker's items and, when sm writes it, the flow. What neither of them says stays empty: a name, a
-station or a version is never guessed. The whole answer stays below a fixed size, whatever the tracker holds.
+station or a version is never guessed. Texts and previews are cut so that the answer stays light; every title travels.
 """
 
+import logging
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -13,7 +14,7 @@ from typing import Any, Literal, cast
 from pydantic import AwareDatetime, BaseModel, Field, SerializerFunctionWrapHandler, model_serializer
 
 from heinzel_issues._export import Flow, moment
-from heinzel_issues._outbox import Laid, What
+from heinzel_issues._outbox import MISSING, Laid, What
 from heinzel_issues._rows import details, labels_of, objects, text_of
 from heinzel_issues._words import NEXT, NEXT_AT, notes_of
 
@@ -25,6 +26,8 @@ PICTURES = 200_000
 """Bytes of these that previews may take."""
 WHOLE, SHORT = 8_000, 700
 """Characters of a text that travel: of one's own reports, and of all others."""
+
+logger = logging.getLogger("heinzel_issues")
 
 type Group = Literal["now", "next", "done"]
 type Kind = Literal["bug", "wish", "chore"]
@@ -153,6 +156,8 @@ class Facts:
     is_yours: Callable[[Mapping[str, Any]], bool] = lambda _row: False
     acts: Callable[[Mapping[str, Any]], frozenset[Act]] = lambda _row: frozenset()
     files: Callable[[Mapping[str, Any], bool], Files] = lambda _row, _yours: Files()
+    release: Callable[[Mapping[str, Any]], str] = lambda _row: ""
+    """The release a clone on this computer names for something that got done, asked when nobody else says it."""
 
 
 def version_key(version: str) -> tuple[int, int, int, int] | None:
@@ -236,7 +241,9 @@ def _item(row: Mapping[str, Any], facts: Facts, step: Mapping[str, Any], titles:
     refused = [write for write in laid if write.state == "failed"]
     allowed = (
         facts.acts(row)
-        if "create" not in coming and not any(write.what == "create" for write in refused)
+        if "create" not in coming
+        and not any(write.what == "create" for write in refused)
+        and row.get("status") != MISSING
         else frozenset[Act]()
     )
     item = Item(
@@ -276,8 +283,17 @@ def _item(row: Mapping[str, Any], facts: Facts, step: Mapping[str, Any], titles:
     return item
 
 
+def _read(row: Mapping[str, Any], facts: Facts, step: Mapping[str, Any], titles: Mapping[str, str]) -> Item | None:
+    """One item of the board; None for one that cannot be read, which costs only itself."""
+    try:
+        return _item(row, facts, step, titles)
+    except Exception:  # anybody may write into the tracker
+        logger.exception("issues.board.item", extra={"event": "issues.board.item", "id": text_of(row, "id")})
+        return None
+
+
 def _place(item: Item, row: Mapping[str, Any], step: Mapping[str, Any], facts: Facts) -> None:
-    """Where something that got done can be had: only what the flow or the tracker says."""
+    """Where something that got done can be had: only what the flow, the tracker or a clone says."""
     if is_dropped(row):
         item.where = "not_planned"
         return
@@ -291,6 +307,8 @@ def _place(item: Item, row: Mapping[str, Any], step: Mapping[str, Any], facts: F
         item.is_here = has(facts.running, item.version) if step.get("repo") == "core" else None
     elif item.station == "main":
         item.where = "main"
+    elif released := facts.release(row):
+        item.version, item.where = released, "released"
 
 
 def _order(items: Iterable[Item], rows: Mapping[str, Mapping[str, Any]], facts: Facts) -> list[Item]:
@@ -320,11 +338,13 @@ def board(facts: Facts) -> list[Item]:
     rows = {
         text_of(row, "id"): row
         for row in facts.rows
-        if row.get("status") != "closed" or (moment(row.get("closed_at")) or facts.now) >= since
+        if row.get("status") != "closed"
+        or (moment(row.get("closed_at")) or facts.now) >= since
+        or any(write.state == "failed" for write in facts.laid.get(text_of(row, "id"), ()))  # somebody has to hear it
     }
     titles = {key: text_of(row, "title") for key, row in rows.items() if row.get("status") != "closed"}
     steps = {short(key): step for key, step in facts.flow.items.items()} if facts.flow else {}
-    items = [item for key, row in rows.items() if (item := _item(row, facts, steps.get(short(key), {}), titles))]
+    items = [item for key, row in rows.items() if (item := _read(row, facts, steps.get(short(key), {}), titles))]
 
     def newest(item: Item) -> float:
         return -(item.since or item.asked_at).timestamp()

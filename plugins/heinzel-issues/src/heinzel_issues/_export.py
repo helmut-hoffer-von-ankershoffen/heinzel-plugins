@@ -16,6 +16,8 @@ FORMAT = 1
 """The only format of either file that Issues reads."""
 OLD = timedelta(minutes=15)
 """From this age on the export is no longer trusted alone."""
+AHEAD = timedelta(minutes=1)
+"""How far ahead of the clock a time may be; what claims to be from later says nothing about now."""
 MAX_BYTES = 64 * 1024 * 1024
 TRACKER_FILE = "tracker.json"
 FLOW_FILE = "flow.json"
@@ -43,6 +45,15 @@ class Flow:
     as_of: datetime
     items: dict[str, dict[str, Any]] = field(default_factory=dict[str, dict[str, Any]])
     workers: dict[str, dict[str, Any]] = field(default_factory=dict[str, dict[str, Any]])
+
+    def is_fresh(self, now: datetime) -> bool:
+        """Whether it still says what goes on."""
+        return now - self.as_of <= OLD and not is_ahead(self.as_of, now)
+
+
+def is_ahead(at: datetime, now: datetime) -> bool:
+    """Whether a time lies in the future, because a clock was set back."""
+    return at - now > AHEAD
 
 
 def state_folders() -> list[Path]:

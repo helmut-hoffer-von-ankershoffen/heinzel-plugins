@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+import contextlib
 import inspect
 import json
 import logging
@@ -23,11 +24,20 @@ from heinzel import (
     NoticeKind,
     Notifications,
     Settings,
-    clean_text,
 )
 from pydantic import AwareDatetime, BaseModel, Field, JsonValue, ValidationError
 
-from heinzel_issues._beads import BeadsSettings, BeadsTracker, author, authored, checked_label, reporter, task_of
+from heinzel_issues._beads import (
+    BeadsSettings,
+    BeadsTracker,
+    author,
+    authored,
+    checked_label,
+    is_id,
+    is_of_a_heinzel,
+    reporter,
+    task_of,
+)
 from heinzel_issues._board import DONE_DAYS, Act, Facts, Item, board
 from heinzel_issues._contract import (
     STATE_LABELS,
@@ -39,15 +49,15 @@ from heinzel_issues._contract import (
     TrackerError,
     connectors,
 )
-from heinzel_issues._copy import PATIENCE, Copy
+from heinzel_issues._copy import LOOK_LIMIT, PATIENCE, Copy
 from heinzel_issues._export import OLD, Export, Flow
 from heinzel_issues._identity import Access, access
-from heinzel_issues._outbox import Write, changed
+from heinzel_issues._outbox import Laid, Write, changed
 from heinzel_issues._previews import kind_of, lacks, make, preview_of
 from heinzel_issues._releases import PullRequest, Release, ReleaseResolver, ReleaseSource, released_text
-from heinzel_issues._rows import details, labels_of
+from heinzel_issues._rows import details, labels_of, text_of
 from heinzel_issues._schema import Filing, Kind, ReportFields, Usable, for_agent, for_person, vocabulary
-from heinzel_issues._words import ATTACHMENT_NOTE, FROM_HZ, stamped
+from heinzel_issues._words import ATTACHMENT_NOTE, FROM_HZ, plain, stamped
 
 NONE = "none"
 SECTION = "issues"
@@ -61,6 +71,9 @@ MAX_ATTACHMENTS = 4
 MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
 NOT_SET_UP = "Issue tracking is not set up."
 BUILTIN: Mapping[str, Factory] = {"beads": BeadsTracker.from_settings}
+KEPT_HERE = "Kept on this Mac"
+NOT_SENT = "Not sent"
+"""What stands for the state of a new report that the tracker does not have: on its way there, or refused."""
 CARRY_SECONDS = 45
 """How long the background check waits for writes that were left behind; the next one goes on."""
 PREVIEWS_AT_ONCE = 20
@@ -123,8 +136,16 @@ class Report(BaseModel):
     attachments: list[str] = Field(default_factory=list[str], description="The names of the files sent with it.")
     history: list[Step] = Field(default_factory=list[Step], description="What happened so far, oldest first.")
     state: TaskState = Field(description="received, working or done.")
+    is_saved: bool = Field(
+        default=True,
+        description="Whether the tracker has it as shown here; if not, it is kept on this computer and goes there.",
+    )
+    problem: str | None = Field(default=None, description="Why the tracker did not take this new report, if so.")
     can_close: bool = Field(default=False, description="Whether the authenticated creator can close this report.")
-    status: str = Field(description="Received, Being worked on, Done, or Released in 0.9.27 on 7 Nov 2026.")
+    status: str = Field(
+        description="Received, Being worked on, Done, or Released in 0.9.27 on 7 Nov 2026; Kept on this Mac or "
+        "Not sent for a new report that the tracker does not have."
+    )
     release: Release | None = Field(default=None, description="The release that shipped it; none until then.")
     submitted_at: AwareDatetime = Field(description="When it was sent.")
     updated_at: AwareDatetime | None = Field(default=None, description="When the tracker last changed it, if known.")
@@ -143,6 +164,8 @@ class Reports(BaseModel):
     labels: list[str] = Field(default_factory=list[str], description="Every label a new report gets.")
     extra_labels: list[str] = Field(default_factory=list[str], description="The further labels set up for reports.")
     reports: list[Report] = Field(default_factory=list[Report], description="Newest first.")
+    as_of: AwareDatetime | None = Field(default=None, description="When the tracker was read, where that is known.")
+    is_old: bool = Field(default=False, description="Whether that is more than a quarter of an hour ago.")
 
 
 class Board(BaseModel):
@@ -161,9 +184,10 @@ class Board(BaseModel):
     is_old: bool = Field(default=False, description="Whether that is more than a quarter of an hour ago.")
     running: str = Field(default="", description="The version of Heinzel that runs here.")
     waiting: int = Field(default=0, description="How many changes are still on their way to the tracker.")
+    refused: int = Field(default=0, description="How many it refused; each stays until it is tried again or put away.")
     has_flow: bool = Field(
         default=False,
-        description="Whether sm says who works on what, and where it stands.",
+        description="Whether sm says who works on what now; not without its file, nor when that is old.",
     )
     done_days: int = Field(default=DONE_DAYS, description="How many days back done reports are shown.")
     items: list[Item] = Field(default_factory=list[Item], description="Now, next and done, each in its order.")
@@ -276,6 +300,7 @@ class IssuesService:
                 raise TrackerError(msg)
         sources = [ReleaseSource(path=clone) for clone in clones] or self.settings.releases
         BeadsTracker(beads).list()  # the database and the bd program answer, before anything is saved
+        self.leave(folder)
         try:
             editor.write(f"{SECTION}.beads", beads.model_dump(mode="json", exclude_none=True))
             if clones:
@@ -284,8 +309,30 @@ class IssuesService:
         except HeinzelError as error:
             raise TrackerError(str(error)) from None
         self.use(self.settings.model_copy(update={"tracker": "beads", "beads": beads, "releases": sources}))
+        self.copy().learn()  # so the first report needs to ask nothing
         log_event("issues.connect.outcome", operation="connect", tracker="beads", outcome="ok")
         return self.overview()
+
+    def leave(self, folder: Path) -> None:
+        """Make sure that nothing for the folder used so far is still only here when another one, `folder`, is chosen.
+
+        Raises:
+            TrackerError: Saying how much is; from then on nobody would see it, nor carry it.
+        """
+        self.refresh()
+        try:
+            copy = self.copy()
+            before = copy.tracker.folder
+        except TrackerError:
+            return  # none was in use, or it is gone
+        if before.resolve() == folder.resolve():
+            return
+        copy.carrier.settle(PATIENCE)
+        if left := sum(write.state != "done" for _, write in copy.outbox.all()):
+            what = "1 change is" if left == 1 else f"{left} changes are"
+            msg = f"{what} only on this Mac, for the tracker in {before}. Wait until it has them, or put away on the "
+            msg += "Issues page what it refused; then pick another folder."
+            raise TrackerError(msg)
 
     def tracker(self) -> TaskTracker:
         """The configured connector.
@@ -321,10 +368,17 @@ class IssuesService:
         if not self.enabled:
             return Reports(ready=False, problem=NOT_SET_UP, fix=SETUP, **about)
         try:
-            tasks = self._tasks()
+            tracker = self.tracker()
+            if not isinstance(tracker, BeadsTracker):
+                return Reports(ready=True, reports=[self.report(task) for task in tracker.list()], **about)
+            copy = self.copy()
+            export, _ = copy.read(LOOK_LIMIT, again=True)
         except TrackerError as error:
             return Reports(ready=False, problem=str(error), fix=SETUP, **about)
-        return Reports(ready=True, reports=[self.report(task) for task in tasks], **about)
+        rows, laid = copy.laid_over(export)
+        reports = [self.report(task, laid.get(task.id, ())) for task in tracker.tasks(rows)]
+        is_old = export.age(self.clock()) > OLD
+        return Reports(ready=True, reports=reports, as_of=export.taken_at, is_old=is_old, **about)
 
     def copy(self) -> Copy:
         """The Beads tracker as this computer knows it.
@@ -339,17 +393,6 @@ class IssuesService:
             self._copy = Copy(tracker, self.settings.beads.export, self._state, lambda: self.clock())
         return self._copy
 
-    def _tasks(self) -> list[Task]:
-        """The caller's reports, from sm's export while it is fresh, with what is still on its way to the tracker."""
-        tracker = self.tracker()
-        if not isinstance(tracker, BeadsTracker):
-            return tracker.list()
-        copy, now = self.copy(), self.clock()
-        export, _ = copy.export()
-        if export is None or export.age(now) > OLD:
-            export = Export(path=None, taken_at=now, rows=tracker.labelled(), ready=None)
-        return tracker.tasks(copy.laid_over(export)[0])
-
     def board(self) -> Board:
         """Every open report and what got done lately; or the reason there is nothing to show.
 
@@ -363,64 +406,93 @@ class IssuesService:
         }
         if not self.enabled:
             return Board(ready=False, problem=NOT_SET_UP, fix=SETUP, **about)
+        only_here: dict[str, int] = {}
         try:
             copy = self.copy()
+            only_here = _only_here(copy)
             export, flow = copy.read()
         except TrackerError as error:
-            return Board(ready=False, problem=str(error), fix=SETUP, **about)
+            return Board(ready=False, problem=str(error), fix=SETUP, **only_here, **about)
         return self._board(copy, export, flow, about)
 
     def _board(self, copy: Copy, export: Export, flow: Flow | None, about: Mapping[str, Any]) -> Board:
         caller, now, running = access(), self.clock(), version("heinzel")
         rows, laid = copy.laid_over(export)
         facts = Facts(
-            rows=[row for row in rows if caller.legacy_owner or is_yours(row, caller)],
+            rows=[row for row in rows if is_theirs(row, caller)],
             now=now,
             ready=export.ready,
             flow=flow,
             running=running,
-            laid=laid,
+            laid={
+                key: [
+                    write
+                    for write in writes
+                    # Why a change was refused is for whoever asked for it.
+                    if write.state != "failed" or write.what == "create" or authored(write.actor, caller.actor)
+                ]
+                for key, writes in laid.items()
+            },
             is_yours=lambda row: is_yours(row, caller),
-            acts=lambda row: acts(row, caller),
+            acts=lambda _row: may(caller),
             files=lambda row, yours: copy.files(row, with_previews=yours),
+            release=self._released(copy, rows),
         )
-        waiting = sum(write.state in {"waiting", "trying"} for writes in laid.values() for write in writes)
         return Board(
             ready=True,
             now=now,
             as_of=export.taken_at,
             is_old=export.age(now) > OLD,
             running=running,
-            waiting=waiting,
-            has_flow=flow is not None,
+            has_flow=flow is not None and flow.is_fresh(now),
             items=board(facts),
+            **_only_here(copy),
             **about,
         )
+
+    def _released(self, copy: Copy, rows: Sequence[Mapping[str, Any]]) -> Callable[[Mapping[str, Any]], str]:
+        """Which release has one of the caller's reports, as a clone on this computer says; asked only when needed."""
+        named = {task.id: task.references for task in copy.tracker.tasks(rows)} if self.settings.releases else {}
+
+        def release(row: Mapping[str, Any]) -> str:
+            found = self.resolver.release(named.get(str(row.get("id")), ""))
+            return found.version if found else ""
+
+        return release
 
     def change(self, key: str, what: Act, text: str = "") -> Asked:
         """Change one report: a note, to the front, not needed any more, or open again.
 
-        The change is kept on this computer first. It answers when the tracker has it, or after a moment without it.
+        The change is kept on this computer before anybody asks the tracker anything. It answers when the tracker has
+        it, or after a moment without it. Whether the caller may do that is checked here as far as the item is known,
+        and again with the tracker's own words right before it is changed.
 
         Raises:
             TrackerError: If the caller may not do that, or the tracker refuses it at once; then nothing changed.
         """
         self.refresh()
         copy, caller, now = self.copy(), access(), self.clock()
-        row = copy.item(key)
-        if not (caller.legacy_owner or is_yours(row, caller)):
+        row = copy.item(key) if is_id(key) else None
+        if not is_id(key) or not (row is None or is_theirs(row, caller)):
             msg = f"There is no item {key}."  # someone else's item and an unknown id read the same
             raise TrackerError(msg)
-        if what not in acts(row, caller):
+        if what not in may(caller):
             raise TrackerError("Only the owner of this Heinzel can do that.")
-        said = clean_text(text).strip()
+        said = plain(text).strip()
         if what == "note" and not said:
             raise TrackerError("Write the note first.")
         if len(said) > MAX_TEXT:
             msg = f"That is {len(said)} characters; at most {MAX_TEXT} fit in one note."
             raise TrackerError(msg)
-        by = author("human", caller.actor)
-        return self._write(copy, Write(key=key, what=what, at=now, actor=by, text=stamped(said, now) if said else ""))
+        write = Write(
+            key=str(row["id"]) if row else key,
+            what=what,
+            at=now,
+            actor=author("human", caller.actor),
+            text=stamped(said, now) if said else "",
+            only_for="" if caller.legacy_owner else caller.actor,
+        )
+        return self._write(copy, write)
 
     def _write(self, copy: Copy, write: Write) -> Asked:
         started = time.monotonic()
@@ -461,30 +533,47 @@ class IssuesService:
         return Asked(id=write.key, is_saved=result is None or result.state == "done")
 
     def get(self, task_id: str) -> Report:
-        """One report by its tracker id.
+        """One report by its tracker id, with what is still on its way to the tracker.
 
         Raises:
             TrackerError: If it cannot be read.
         """
         self.refresh()
-        waiting = {task.id: task for task in self._waiting()}
-        return self.report(waiting.get(task_id) or self.tracker().get(task_id))
-
-    def _waiting(self) -> list[Task]:
-        """The caller's new reports that the tracker does not have yet."""
         tracker = self.tracker()
         if not isinstance(tracker, BeadsTracker):
-            return []
-        rows, _ = self.copy().laid_over(Export(path=None, taken_at=self.clock(), rows=[], ready=None))
-        return tracker.tasks(rows)
+            return self.report(tracker.get(task_id))
+        if not is_id(task_id):
+            msg = f"{task_id!r} is not an item id."
+            raise TrackerError(msg)
+        row, laid = self.copy().look(task_id) or ({}, ())
+        if not (tasks := tracker.tasks([row])):
+            msg = f"There is no item {task_id}."  # someone else's item and an unknown id read the same
+            raise TrackerError(msg)
+        return self.report(tasks[0], laid)
 
     def close(self, task_id: str) -> Report:
-        """Close the authenticated creator's own new Beads report."""
+        """Close the authenticated creator's own new Beads report; one the tracker does not have yet, once it does."""
         self.refresh()
-        tracker = self.tracker()
+        tracker, caller = self.tracker(), access()
         if self.settings.tracker != "beads" or not isinstance(tracker, BeadsTracker):
             raise TrackerError("Closing is not available for this tracker.")
-        return self.report(tracker.close_own(task_id))
+        copy = self.copy()
+        if any(
+            write.key == task_id
+            and write.what == "create"
+            and write.state in {"waiting", "trying"}
+            and authored(write.actor, caller.actor)
+            for _, write in copy.outbox.all()
+        ):
+            self.change(task_id, "drop")
+            return self.get(task_id)
+        closed = tracker.close_own(task_id)
+        # The copy the page reads does not have this yet, so it is remembered like every other change.
+        now = self.clock()
+        done = Write(key=task_id, what="drop", at=now, actor=caller.actor, state="done", ended_at=now)
+        with contextlib.suppress(TrackerError):
+            copy.outbox.add(done)
+        return self.report(closed)
 
     def submit(  # noqa: PLR0913 - the person's three answers, the agent's fields and where it came from
         self,
@@ -539,7 +628,7 @@ class IssuesService:
         return for_agent(words, body, fields) if fields else for_person(words, body, kind, usable, surface)
 
     def _submit(self, text: str, files: Sequence[Attachment], filed: Callable[[str], Filing]) -> Report:
-        body = clean_text(text).strip()
+        body = plain(text).strip()
         if not body:
             msg = "Say what happened or what you would like."
             raise TrackerError(msg)
@@ -560,7 +649,7 @@ class IssuesService:
     def _file(self, tracker: BeadsTracker, body: str, files: Sequence[Attachment], filing: Filing) -> Report:
         """Give a new report its id, keep its files and the report here, and let the outbox carry it."""
         copy = self.copy()
-        key = copy.new_key()  # it also finds a missing program before anything is kept
+        key = copy.new_key()
         saved = [tracker.folder / tracker.save_attachment(key, file) for file in files]
         for path in saved:
             make(path)
@@ -579,15 +668,21 @@ class IssuesService:
         try:
             result = copy.write(write)
         except TrackerError:
-            for path in saved:  # the person still has the text and the files
-                preview_of(path).unlink(missing_ok=True)
-                path.unlink(missing_ok=True)
+            for name in copy.names(key):  # the person still has the text and the files
+                for path in (tracker.attachments / name / path.name for path in saved):
+                    preview_of(path).unlink(missing_ok=True)
+                    path.unlink(missing_ok=True)
             raise
-        return self.report(task_of(result.row or changed({}, write)))
+        laid = [Laid(key, result.what, result.state, result.problem)]
+        return self.report(task_of(result.row or changed({}, result)), laid)
 
-    def report(self, task: Task) -> Report:
-        """A task in plain words, with its release once it shipped."""
+    def report(self, task: Task, laid: Sequence[Laid] = ()) -> Report:
+        """A task in plain words, with its release once it shipped, and whether the tracker has it like this."""
         release = self.resolver.release(task.references) if task.state == TaskState.DONE else None
+        status = released_text(release) if release else STATE_LABELS[task.state]
+        new = next((write for write in laid if write.what == "create" and write.state != "done"), None)
+        if new:
+            status = NOT_SENT if new.state == "failed" else KEPT_HERE
         return Report(
             title=task.title,
             body=task.body,
@@ -595,7 +690,9 @@ class IssuesService:
             history=history(task, release),
             state=task.state,
             can_close=task.can_close,
-            status=released_text(release) if release else STATE_LABELS[task.state],
+            is_saved=new is None and all(write.state in {"done", "failed"} for write in laid),
+            problem=new.problem if new else None,
+            status=status,
             release=release,
             submitted_at=task.created_at,
             updated_at=task.updated_at,
@@ -722,22 +819,45 @@ def history(task: Task, release: Release | None) -> list[Step]:
     return steps
 
 
+def _only_here(copy: Copy) -> dict[str, int]:
+    """How many changes the caller may know of are on their way to the tracker, and how many it refused."""
+    caller = access()
+    count = {"waiting": 0, "refused": 0}
+    for _, write in copy.outbox.all():
+        is_own = authored(write.actor, caller.actor)
+        if write.state in {"waiting", "trying"}:
+            count["waiting"] += is_own or caller.legacy_owner
+        elif write.state == "failed":  # as on the board: whoever asked, and the owner for a new report
+            count["refused"] += is_own or (caller.legacy_owner and write.what == "create")
+    return count
+
+
 def is_yours(row: Mapping[str, Any], caller: Access) -> bool:
-    """Whether the caller asked for an item: wrote it, or, as the owner, had it written or suggested it in Heinzel."""
-    if authored(row.get("created_by"), caller.actor):
+    """Whether the caller asked for an item: wrote it, or, as the owner, had it written or suggested it in Heinzel.
+
+    What their Heinzel found by itself is not, nor what another person of this Heinzel sent. Who filed an item outside
+    of a Heinzel is not told apart from the owner: the tracker says only that a person asked.
+    """
+    said, by = details(row), text_of(row, "created_by")
+    if by in {caller.actor, author("human", caller.actor)}:
         return True
-    said = details(row)
+    is_their_heinzel = by == author("heinzel", caller.actor)
+    if is_of_a_heinzel(by) and not is_their_heinzel:
+        return False
     asked = said.get("via") == "owner" or said.get("by") == "human" or FROM_HZ in labels_of(row)
-    return caller.legacy_owner and asked
+    return asked and (caller.legacy_owner or is_their_heinzel)
 
 
-def acts(row: Mapping[str, Any], caller: Access) -> frozenset[Act]:
-    """What the caller may do with an item: the owner everything, anybody else close what they wrote."""
+def is_theirs(row: Mapping[str, Any], caller: Access) -> bool:
+    """Whether the caller may see an item at all: the owner every one, anybody else what they or a Heinzel sent."""
+    return caller.legacy_owner or authored(text_of(row, "created_by"), caller.actor)
+
+
+def may(caller: Access) -> frozenset[Act]:
+    """What the caller may do with an item they see: the owner everything, anybody else only close it."""
     if not caller.can_write:
         return frozenset()
-    if caller.legacy_owner:
-        return frozenset({"note", "first", "drop", "reopen"})
-    return frozenset({"drop"}) if authored(row.get("created_by"), caller.actor) else frozenset()
+    return frozenset({"note", "first", "drop", "reopen"}) if caller.legacy_owner else frozenset({"drop"})
 
 
 def _words(text: str) -> list[str]:
@@ -745,7 +865,7 @@ def _words(text: str) -> list[str]:
 
 
 def _folder(text: str, what: str) -> Path:
-    folder = Path(clean_text(text).strip()).expanduser()
+    folder = Path(plain(text).strip()).expanduser()
     if not folder.is_absolute():
         msg = f"{what} must be a full path, e.g. ~/Code/team-board."
         raise TrackerError(msg)
@@ -758,7 +878,7 @@ def upload(name: str, data: str) -> Attachment:
     Raises:
         TrackerError: If the text is not base64, or the file is too large or of another kind.
     """
-    label = Path(clean_text(name).strip()).name or "attachment"
+    label = Path(plain(name).strip()).name or "attachment"
     try:
         content = base64.b64decode(data, validate=True)
     except (binascii.Error, ValueError):

@@ -1,4 +1,6 @@
 // Setting Issues up in the app: the folder of the tracker, and under "More options" labels and release clones.
+import {notSaved, onTheWay} from "./words.js";
+
 export default function createSetup(sdk) {
   const h = sdk.React.createElement;
   const { useState, useId } = sdk.React;
@@ -9,7 +11,7 @@ export default function createSetup(sdk) {
     return h("p", { role: state.failed ? "alert" : "status", className: state.failed ? "hzi-bad" : "hzi-muted" }, state.message);
   }
 
-  return function Setup({ submit, problem, folder, labels }) {
+  return function Setup({ submit, problem, waiting, refused, folder, labels }) {
     const id = useId();
     const [values, setValues] = useState({ path: folder || "", labels: (labels || []).join(", "), releases: "" });
     const [state, setState] = useState(idle);
@@ -38,6 +40,8 @@ export default function createSetup(sdk) {
     };
     return h("form", { className: "hzi-form", onSubmit: connect, "aria-label": "Set up issue tracking" },
       h("p", { role: "status" }, problem || "Issue tracking is not set up."),
+      waiting ? h("p", { role: "status", className: "hzi-muted" }, onTheWay(waiting)) : null,
+      refused ? h("p", { role: "status", className: "hzi-warn" }, `${notSaved(refused).words}${notSaved(refused).rest} You can try again once the tracker can be read.`) : null,
       field("path", "Tracker folder", "The folder on this computer that holds the Beads database, e.g. ~/Code/team-board.", true),
       h("details", { className: "hzi-more" },
         h("summary", null, "More options"),

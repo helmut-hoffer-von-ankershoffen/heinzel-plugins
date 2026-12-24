@@ -122,6 +122,25 @@ def test_where_something_that_got_done_can_be_had(item, extra, where):
     assert (found.where, found.version, found.is_here) == where
 
 
+def test_a_clone_is_only_asked_for_a_release_that_nobody_else_names():
+    asked = []
+
+    def release(item):
+        asked.append(item["id"])
+        return "0.9.27"
+
+    closed = {"closed_at": ago(days=1)}
+    rows = [
+        row("a", "closed", **closed),
+        row("b", "closed", **closed),
+        row("c", "closed", close_reason="Not needed any more", **closed),
+        row("d"),
+    ]
+    found = show(rows, step("b", "released", version="0.9.98"), release=release)
+    assert {key: item.version for key, item in found.items()} == {"a": "0.9.27", "b": "0.9.98", "c": None, "d": None}
+    assert (found["a"].where, asked) == ("released", ["demo-a"])
+
+
 def test_versions_compare_as_numbers_and_a_candidate_comes_before_its_release():
     assert has("0.9.100", "0.9.99") == "yes"
     assert has("0.9.99rc9", "0.9.99rc10") == "no"
@@ -145,6 +164,22 @@ def test_what_one_may_do_follows_the_group_and_the_rights():
         "done": ["note", "reopen"],
     }
     assert show(rows)["next"].acts == []
+
+
+def test_what_was_refused_is_shown_however_old_the_item_is():
+    laid = {"demo-old": [Laid("0017-ab", "note", "failed", "no room")]}
+    found = show([row(key, "closed", closed_at=ago(days=40)) for key in ("old", "older")], laid=laid)
+    assert {key: item.refused.problem for key, item in found.items()} == {"old": "no room"}
+
+
+def test_an_item_that_cannot_be_read_costs_only_itself(caplog):
+    def files(item, _yours):
+        if item["id"] == "demo-odd":
+            raise ValueError("embedded null character in path")
+        return Files()
+
+    assert set(show([row("a"), row("odd"), row("b")], files=files)) == {"a", "b"}
+    assert [(record.event, record.id) for record in caplog.records] == [("issues.board.item", "demo-odd")]
 
 
 def test_a_change_on_its_way_and_a_refused_one_are_told_apart():

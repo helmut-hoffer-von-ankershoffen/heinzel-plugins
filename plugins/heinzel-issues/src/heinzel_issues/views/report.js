@@ -1,5 +1,5 @@
 // One report beside the list: what was asked, the pictures sent with it, its way in plain words, a note, what one can do.
-import {history, KINDS, listed, notTaken, quote, story, tie, time, TITLES, WAY, when} from "./words.js";
+import {history, KEPT, KINDS, listed, notTaken, quote, story, tie, time, TITLES, WAY, when} from "./words.js";
 
 const STATIONS = {asked: "Asked", building: "Being built", review: "In review", checks: "In the checks", queue: "In the merge queue", main: "On main", candidate: "In a release candidate", released: "Released"};
 
@@ -55,10 +55,11 @@ export default function createReport(sdk, {Mark, Icon, Row}) {
       catch (error) { setState({busy: null, problem: isCancelled(error) ? null : error?.message || "That was not saved; nothing changed."}); }
     };
     const button = (action, words, variant, values, options) => h(sdk.Button, {key: action, type: "button", variant, disabled: holdsStill && Boolean(state.busy), onClick: () => ask(action, values, options)}, words);
+    // Whoever may write a note is the owner, who alone may open it again.
     const own = {id: item.id}, can = (act) => item.acts.includes(act), refused = item.refused;
     const acts = [
       can("first") && item.place > 1 && refused?.what !== "first" ? button("first", "Do this next", "default", own) : null,
-      can("drop") && refused?.what !== "drop" ? button("drop", "Not needed any more", "outline", own, {summary: `${quote(item.title)} is closed. You can open it again.`}) : null,
+      can("drop") && refused?.what !== "drop" ? button("drop", "Not needed any more", "outline", own, {summary: `${quote(item.title)} is closed.${can("note") ? " You can open it again." : ""}`}) : null,
       can("reopen") && refused?.what !== "reopen" ? button("reopen", "Open again", "outline", own) : null,
     ].filter(Boolean);
     return h(React.Fragment, null,
@@ -68,12 +69,12 @@ export default function createReport(sdk, {Mark, Icon, Row}) {
       acts.length ? h("div", {className: "hzi-acts"}, acts) : null);
   }
 
-  function Body({item, now, submit}) {
+  function Body({item, now, isKnown, submit}) {
     const facts = [["Id", item.id], ["Status", item.status], ["Priority", Number.isFinite(item.priority) ? `P${item.priority}` : null], ["Pull request", item.pull_request ? `#${item.pull_request}` : null], ["Labels", item.labels.join(", ")]].filter(([, value]) => value);
     const shown = item.pictures.filter((picture) => picture.data), named = [...item.pictures.filter((picture) => !picture.data).map((picture) => picture.name), ...item.files];
     return h(React.Fragment, null,
-      item.saving ? h("p", {role: "status", className: "hzi-text hzi-quiet"}, h("span", {className: "hzi-dot", "aria-hidden": "true"}), "Saving: the tracker is in use, it gets this by itself.") : null,
-      h("p", {className: "hzi-text"}, tie(story(item, now))),
+      item.saving ? h("p", {role: "status", className: "hzi-text hzi-quiet"}, h("span", {className: "hzi-dot", "aria-hidden": "true"}), KEPT) : null,
+      h("p", {className: "hzi-text"}, tie(story(item, now, isKnown))),
       item.stuck ? h("p", {className: "hzi-text hzi-warn"}, h("span", {"aria-hidden": "true"}, "▲ "), `Stuck: ${item.stuck}.`) : null,
       item.body ? h("blockquote", {className: "hzi-asked"}, item.body) : null,
       item.is_cut ? h("p", {className: "hzi-text hzi-quiet"}, "Some of the text is left out here; the tracker has all of it.") : null,
@@ -87,7 +88,7 @@ export default function createReport(sdk, {Mark, Icon, Row}) {
   }
 
   /** `chosen` is `{list}` or `{id}`. */
-  return function Report({chosen, items, now, isSheet, isInside, canGoBack, onGo, onBack, onClose, submit}) {
+  return function Report({chosen, items, now, isKnown, isSheet, isInside, canGoBack, onGo, onBack, onClose, submit}) {
     const box = useRef(null), title = useRef(null);
     const item = chosen.id ? items.find((entry) => entry.id === chosen.id) : null;
     const list = chosen.list ? listed(items, chosen.list) : null;
@@ -105,7 +106,7 @@ export default function createReport(sdk, {Mark, Icon, Row}) {
     const panel = h("aside", {ref: box, role: "dialog", "aria-modal": isSheet || undefined, "aria-label": name, onKeyDown, className: `hzi hzi-panel ${isSheet ? "is-sheet" : isInside ? "is-inside" : "is-beside"}`},
       h("div", {className: "hzi-panel-head"}, canGoBack || isInside ? button("Back", "back", canGoBack ? onBack : onClose) : null, h("span", {className: "hzi-quiet"}, over), isInside ? null : button("Close", "close", onClose)),
       h("div", {className: "hzi-panel-title"}, item ? h(Mark, {kind: item.kind, isYours: item.is_yours, isStuck: Boolean(item.stuck), size: 26}) : null, h("h2", {ref: title, tabIndex: -1}, name)),
-      item ? h(Body, {item, now, submit}) : list ? h("ul", {className: "hzi-rows"}, list.map((entry) => h("li", {key: entry.id}, h(Row, {item: entry, now, onOpen: () => onGo({id: entry.id})})))) : h("p", {className: "hzi-quiet"}, "It is not on the board any more."));
+      item ? h(Body, {item, now, isKnown, submit}) : list ? h("ul", {className: "hzi-rows"}, list.map((entry) => h("li", {key: entry.id}, h(Row, {item: entry, now, onOpen: () => onGo({id: entry.id})})))) : h("p", {className: "hzi-quiet"}, "It is not on the board any more."));
     if (!isSheet) return panel;
     const sheet = h("div", {className: "hzi-over"}, h("div", {className: "hzi-shade", "aria-hidden": "true", onClick: onClose}), panel);
     return sdk.ReactDOM?.createPortal ? sdk.ReactDOM.createPortal(sheet, document.body) : sheet;

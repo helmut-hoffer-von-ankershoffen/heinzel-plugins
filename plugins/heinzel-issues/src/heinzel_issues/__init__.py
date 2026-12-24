@@ -120,14 +120,21 @@ def _render(result: Reports) -> Table | Text:
         return Text(f"{problem} Run {result.fix}." if result.fix and result.fix not in problem else problem)
     if not result.reports:
         return Text('Nothing reported yet. Send something with hz issues submit "what happened".')
-    table = Table("Report or request", "Status", "Sent")
+    at = result.as_of if result.is_old else None
+    old = f"As of {at.astimezone():%d %b %Y %H:%M}: the tracker does not answer." if at else None
+    table = Table("Report or request", "Status", "Sent", caption=old)
     for report in result.reports:
         table.add_row(Text(report.title), Text(report.status), f"{report.submitted_at:%d %b %Y}")
     return table
 
 
+KEPT = "Kept on this Mac, goes to the tracker as soon as it answers."
+
+
 def _render_one(report: Report) -> Text:
-    return Text(f"{report.title}\n{report.status}")
+    if report.problem:
+        return Text(f"{report.title}\n{report.status}: {report.problem}")
+    return Text(f"{report.title}\n{report.status if report.is_saved else KEPT}")
 
 
 def _render_board(result: Board) -> Table | Text:
@@ -199,8 +206,9 @@ def submit(
         raise _fail(error) from None
 
 
-def _render_asked(result: Asked) -> Text:
-    return Text("Saved." if result.is_saved else "The tracker is in use; it gets this as soon as it is free.")
+def _render_asked(result: Asked | dict[str, Any]) -> Text:
+    asked = Asked.model_validate(result)  # a core from 0.9.99 on hands over plain data (ADR 0186)
+    return Text("Saved." if asked.is_saved else KEPT)
 
 
 def _changed(service: IssuesService, current: CurrentUser, key: str, what: Act, text: str = "") -> Asked:
@@ -350,7 +358,7 @@ def tracking(service: IssuesService, current: CurrentUser) -> list[Check]:
 
 
 @module.setup(required=False)
-def setup(settings: IssuesSettings, prompter: Prompter, editor: ConfigEditor) -> None:
+def setup(settings: IssuesSettings, prompter: Prompter, editor: ConfigEditor, service: IssuesService) -> None:
     """Choose where reports and requests go, and where releases are found."""
     choice = prompter.choice("Where should reports and requests go?", [NONE, "beads"], default=settings.tracker)
     if choice == NONE:
@@ -364,6 +372,11 @@ def setup(settings: IssuesSettings, prompter: Prompter, editor: ConfigEditor) ->
         if (folder / ".beads").is_dir():
             break
         prompter.say(f"{folder} has no .beads database; run bd init there first, or pick another folder.")
+    try:
+        service.leave(folder)
+    except TrackerError as error:
+        prompter.say(f"{error} Nothing was saved.")
+        return
     clones = [str(source.path) for source in settings.releases]
     clone = prompter.text("A git clone whose tags are releases, empty to skip", default=clones[0] if clones else "")
     if not prompter.confirm(f"Send reports and requests to the Beads database in {folder}?"):

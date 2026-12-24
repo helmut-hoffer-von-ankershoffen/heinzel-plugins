@@ -1,4 +1,5 @@
 // "What should be different?": one line; everything else about a report opens below it only once something is typed.
+import {KEPT} from "./words.js";
 import {encodeFile, guessKind, sendValues, takesFiles, USABLE} from "./sending.js";
 
 const FILES = "image/png,image/jpeg,text/plain,.png,.jpg,.jpeg,.txt,.log,.md";
@@ -17,9 +18,9 @@ export default function createAsk(sdk, Icon) {
       setState({busy: true, message: null, failed: false});
       try {
         const values = sendValues(text, chosen, usable);
-        await submit("send", file ? {...values, ...(await encodeFile(file))} : values);
+        const sent = await submit("send", file ? {...values, ...(await encodeFile(file))} : values);
         setText(""); setFile(null); setChosen(null); setUsable(null);
-        setState({busy: false, message: "Received. It stands under Next.", failed: false});
+        setState({busy: false, message: sent?.is_saved === false ? KEPT : "Received. It stands under Next.", failed: false});
       } catch (error) {
         const said = error?.message;
         setState({busy: false, message: said === "Cancelled" ? "Not sent; your text is still here." : said || "Not sent; your text is still here.", failed: said !== "Cancelled"});

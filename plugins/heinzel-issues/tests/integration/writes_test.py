@@ -15,38 +15,12 @@ from mcp import Client
 from typer.testing import CliRunner
 
 import heinzel_issues._copy as copy_module
-from heinzel_issues import IssuesService, TrackerError, watch
+from heinzel_issues import TrackerError, watch
 from heinzel_issues._identity import authenticated
 
 pytestmark = pytest.mark.integration
 
 TOKEN = "t" * 43
-
-
-@pytest.fixture
-def board(tmp_path):
-    folder = tmp_path / "board"
-    (folder / ".beads").mkdir(parents=True)
-    return folder
-
-
-@pytest.fixture
-def kernel(issues_kernel, board, fake_bd, monkeypatch):
-    monkeypatch.setattr("heinzel_issues._outbox.PAUSES", (0.05,))
-    monkeypatch.setattr(copy_module, "ASKED_AGAIN", timedelta())
-    return issues_kernel(board, fake_bd)
-
-
-@pytest.fixture
-def service(kernel):
-    return kernel.resolve(IssuesService)
-
-
-@pytest.fixture
-def owner(kernel):
-    current = kernel.resolve(CurrentUser)
-    with current.local("cli"), authenticated(current):
-        yield current
 
 
 def rows(board):
@@ -134,7 +108,7 @@ def test_a_report_sent_while_the_tracker_is_held_is_filed_once_with_its_id(servi
     hold(board)
     report = service.submit("The door bell rings twice", kind="bug")
     key = report.details.id
-    assert (report.status, key.startswith("demo-")) == ("Received", True)
+    assert (report.status, report.is_saved, key.startswith("demo-")) == ("Kept on this Mac", False, True)
     assert service.get(key).title == "The door bell rings twice"  # its words are here already
     hold(board, is_held=False)
     (board / ".beads" / "cut-off").touch()  # and the first answer of the tracker gets lost
@@ -212,6 +186,26 @@ def test_what_a_closed_app_left_behind_is_carried_by_the_background_check(servic
     assert rows(board)["demo-a"]["labels"] == ["next"]
 
 
+@pytest.mark.parametrize("is_fresh", [True, False])
+def test_looking_at_one_report_loses_nothing_the_copy_does_not_have(
+    service, owner, board, tmp_path, monkeypatch, is_fresh
+):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "sm"))
+    now, age = datetime.now(UTC), timedelta(seconds=30) if is_fresh else timedelta(hours=1)
+    stamps = {"created_at": (now - timedelta(days=2)).isoformat(), "updated_at": now.isoformat(), "status": "open"}
+    row = {"id": "demo-a", "title": "Title a", **stamps}
+    add(board, row)
+    export(board, tmp_path / "sm" / "steuermaschine" / "harbor", now - age, row)
+    new = service.submit("Clock").details.id
+    assert service.change("demo-a", "first").is_saved
+    service.get(new)
+    service.overview()
+    hold(board)  # so an old copy is all there is
+    found = {item.id: item for item in service.board().items}
+    assert set(found) == {"demo-a", new}
+    assert "next" in found["demo-a"].labels
+
+
 def test_everybody_else_sees_and_closes_only_their_own(service, kernel, board):
     current = kernel.resolve(CurrentUser)
     add(board, {"id": "demo-a", "metadata": {"via": "owner"}}, {"id": "demo-b"})
@@ -232,8 +226,8 @@ def test_everybody_else_sees_and_closes_only_their_own(service, kernel, board):
         assert service.change(own, "drop").is_saved
     with current.using(signed_in(current.owner(), "private:read")), authenticated(current):
         found = {item.id: item for item in service.board().items}
-        assert set(found) == {"demo-a", "demo-b", own}  # the owner sees the whole tracker
-        assert (found["demo-a"].is_yours, found["demo-b"].is_yours, found[own].is_yours) == (True, False, True)
+        assert set(found) == {"demo-a", "demo-b", own}  # the owner sees the whole tracker; "yours" is their own
+        assert (found["demo-a"].is_yours, found["demo-b"].is_yours, found[own].is_yours) == (True, False, False)
         assert all(item.acts == [] for item in found.values())
         with pytest.raises(TrackerError, match="Only the owner"):
             service.change("demo-a", "drop")
@@ -313,6 +307,32 @@ def test_a_fresh_export_is_read_an_old_one_only_when_the_tracker_is_silent(
     assert (found.ready, found.problem) == (False, "The tracker is in use at the moment; try again in a minute or two.")
 
 
+@pytest.mark.parametrize("sm_says", ["nothing", "something old"])
+def test_without_a_fresh_flow_only_the_tracker_says_what_is_worked_on(
+    service, owner, board, tmp_path, monkeypatch, sm_says
+):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "sm"))
+    folder, now = tmp_path / "sm" / "steuermaschine" / "harbor", datetime.now(UTC)
+    stamps = {"created_at": now.isoformat(), "updated_at": now.isoformat()}
+    begun = {"id": "demo-a", "title": "Begun", "status": "in_progress", "started_at": now.isoformat(), **stamps}
+    waiting = {"id": "demo-b", "title": "Waiting", "status": "open", **stamps}
+    export(board, folder, now, begun, waiting)
+    step = {"bead": "b", "station": "review", "since": now.isoformat(), "worker": "w"}
+    flow = {"format": 1, "items": [step], "workers": [{"key": "w", "title": "Builder"}]}
+    if sm_says == "something old":
+        (folder / "flow.json").write_text(json.dumps({**flow, "as_of": (now - timedelta(minutes=16)).isoformat()}))
+    found = service.board()
+    assert (found.has_flow, found.is_old) == (False, False)
+    assert {item.title: (item.group, item.station, item.worker) for item in found.items} == {
+        "Begun": ("now", None, None),
+        "Waiting": ("next", None, None),
+    }
+    (folder / "flow.json").write_text(json.dumps({**flow, "as_of": now.isoformat()}))
+    found = service.board()
+    assert found.has_flow
+    assert {item.title: item.group for item in found.items} == {"Begun": "now", "Waiting": "now"}
+
+
 def test_an_old_flow_says_only_what_cannot_have_changed(service, owner, board, tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "sm"))
     folder, now = tmp_path / "sm" / "steuermaschine" / "harbor", datetime.now(UTC)
@@ -320,18 +340,21 @@ def test_an_old_flow_says_only_what_cannot_have_changed(service, owner, board, t
         board,
         {"id": "demo-a", "status": "in_progress"},
         {"id": "demo-b", "status": "closed", "closed_at": now.isoformat()},
+        {"id": "demo-c", "status": "closed", "closed_at": now.isoformat()},
     )
     old = (now - timedelta(hours=1)).isoformat()
     export(board, folder, now - timedelta(hours=1))
     items = [
         {"bead": "a", "station": "review", "since": old, "worker": "w"},
         {"bead": "b", "station": "released", "version": "0.9.98"},
+        {"bead": "c", "station": "main"},
     ]
     flow = {"format": 1, "as_of": old, "items": items, "workers": [{"key": "w", "title": "Builder"}]}
     (folder / "flow.json").write_text(json.dumps(flow))
     found = {item.id: item for item in service.board().items}
     assert (found["demo-a"].station, found["demo-a"].worker) == (None, None)
     assert (found["demo-b"].where, found["demo-b"].version) == ("released", "0.9.98")
+    assert found["demo-c"].where is None  # it may be in a version by now
 
 
 def test_a_picture_travels_as_a_preview_and_only_with_ones_own_report(service, owner, board):

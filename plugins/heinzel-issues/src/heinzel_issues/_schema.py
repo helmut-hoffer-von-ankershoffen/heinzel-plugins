@@ -12,13 +12,15 @@ import json
 import re
 import tomllib
 from collections.abc import Mapping, Sequence
+from contextlib import suppress
 from importlib.resources import files
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from heinzel_issues._contract import TrackerError
+from heinzel_issues._words import plain
 
 SCHEMA_FILE = "bead-schema.toml"
 INCOMPLETE = "incomplete"
@@ -141,6 +143,8 @@ def report_fields(text: str) -> ReportFields:
     Raises:
         TrackerError: If it is not JSON or not the shape of `ReportFields`, naming the first problem.
     """
+    with suppress(ValueError, RecursionError):  # what is no JSON is refused below, with the place
+        text = json.dumps(_plain(json.loads(text)))
     try:
         return ReportFields.model_validate_json(text)
     except ValidationError as error:
@@ -148,6 +152,17 @@ def report_fields(text: str) -> ReportFields:
         where = ".".join(str(part) for part in first["loc"]) or "fields"
         msg = f"The fields are not valid: {where}: {first['msg']}."
         raise TrackerError(msg) from None
+
+
+def _plain(value: object) -> object:
+    """A JSON value with every text in it as every program can take it."""
+    if isinstance(value, str):
+        return plain(value)
+    if isinstance(value, list):
+        return [_plain(entry) for entry in cast("list[object]", value)]
+    if isinstance(value, dict):
+        return {plain(key): _plain(entry) for key, entry in cast("dict[str, object]", value).items()}
+    return value
 
 
 AGENT_KINDS = ("bug", "feature", "documentation", "test", "refactor", "chore")

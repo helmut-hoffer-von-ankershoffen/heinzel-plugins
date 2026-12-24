@@ -2,15 +2,22 @@
 
 A file `.beads/held` makes it answer as `bd` does while another program has the database, `.beads/refuses` holds a
 reason to refuse every write with, and `.beads/cut-off` makes the next write reach the database but not its caller.
+While `.beads/hangs` is there every call waits, `where` too, as during a push. `.beads/killed` holds how many of the
+next writes end the program right after they reached the database, `.beads/garbled` makes the next one answer no
+JSON, and `.beads/dies` ends the program before every write.
 """
 
 import json
+import os
+import signal
 import sys
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
 STORE = Path(".beads/fake.json")
 HELD, REFUSES, CUT_OFF, CALLS = (Path(".beads") / name for name in ("held", "refuses", "cut-off", "calls"))
+HANGS, KILLED, GARBLED, DIES = (Path(".beads") / name for name in ("hangs", "killed", "garbled", "dies"))
 WRITES = {"create", "update", "close"}
 
 
@@ -39,6 +46,13 @@ def refuse(reason: str) -> int:
 def save(rows: list[dict]) -> bool:
     """Write the rows; False when the caller is not to hear of it."""
     STORE.write_text(json.dumps(rows))
+    if KILLED.exists() and (left := int(KILLED.read_text())):
+        KILLED.write_text(str(left - 1))
+        os.kill(os.getpid(), signal.SIGKILL)
+    if GARBLED.exists():
+        GARBLED.unlink()
+        print("warning: this is no JSON")
+        sys.exit(0)
     if CUT_OFF.exists():
         CUT_OFF.unlink()
         return False
@@ -50,6 +64,8 @@ def main(args: list[str]) -> int:
     command, rest = args[0], args[1:]
     with CALLS.open("a") as calls:
         calls.write(command + "\n")
+    while HANGS.exists():
+        time.sleep(0.05)
     if command == "where":
         print(json.dumps({"path": str(STORE.parent), "prefix": "demo", "schema_version": 1}))
         return 0
@@ -59,6 +75,8 @@ def main(args: list[str]) -> int:
         )
     if REFUSES.exists() and command in WRITES:
         return refuse(REFUSES.read_text())
+    if DIES.exists() and command in WRITES:
+        os.kill(os.getpid(), signal.SIGKILL)
     if command == "ready":
         waits = {link["issue_id"] for row in rows for link in row.get("dependencies", ())}
         begin = [row for row in rows if row["status"] == "open" and row["id"] not in waits]
@@ -123,6 +141,9 @@ def main(args: list[str]) -> int:
                     row.pop("closed_at", None)
                     row.pop("close_reason", None)
             row["updated_at"] = now()
+        waits = [link for link in row.get("dependencies", ()) if link.get("type") == "blocks"]
+        if command == "close" and waits and "--force" not in rest:
+            return refuse(f"cannot close blocked issue {rest[0]}: it is blocked by {waits[0]['depends_on_id']}")
         if command == "close":
             row.update(status="closed", close_reason=option(rest, "--reason") or "", closed_at=now(), updated_at=now())
         if command != "show" and not save(rows):

@@ -15,7 +15,7 @@ export default function createView(sdk) {
   return function Issues({data, loading, submit}) {
     if (loading && !data) return say("Reading what is being worked on.");
     if (!data) return say("Issues cannot be shown here.");
-    if (!data.ready) return h("section", {"aria-label": "Issues", className: "hzi"}, h(Setup, {submit, problem: data.problem, folder: data.folder, labels: data.extra_labels}));
+    if (!data.ready) return h("section", {"aria-label": "Issues", className: "hzi"}, h(Setup, {submit, problem: data.problem, waiting: data.waiting, refused: data.refused, folder: data.folder, labels: data.extra_labels}));
     return h("section", {"aria-label": "Issues"}, h(Board, {data, submit}));
   };
 }

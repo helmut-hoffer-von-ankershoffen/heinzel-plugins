@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from heinzel_issues._contract import TrackerError
-from heinzel_issues._outbox import KEPT, Carrier, HeldError, Outbox, Write, lay_over
+from heinzel_issues._outbox import KEPT, KEPT_MOST, LOST, Carrier, HeldError, LostError, Outbox, Write, lay_over
 
 pytestmark = pytest.mark.unit
 
@@ -99,17 +99,82 @@ def test_only_one_carries_at_a_time(outbox):
     assert carry(outbox, nested)
 
 
-def test_what_the_export_has_and_what_is_too_old_is_forgotten(outbox):
+def test_a_finished_write_is_kept_until_every_copy_has_it_and_a_refused_one_until_it_is_put_away(outbox):
+    def refuse(*_):
+        raise TrackerError("no")
+
     outbox.add(write(text="done"))
     carry(outbox, taken)
+    outbox.add(write(text="refused"))
+    carry(outbox, refuse)
     outbox.add(write(text="waits"))
-    outbox.tidy(LATER, LATER)  # taken at the same moment: it may lack it
-    assert len(outbox.all()) == 2
-    outbox.tidy(LATER + timedelta(seconds=1), LATER)
-    assert [entry.text for _, entry in outbox.all()] == ["waits"]
+    after, long_after = LATER + KEPT + timedelta(minutes=1), LATER + KEPT_MOST + timedelta(minutes=1)
+    outbox.tidy(LATER + timedelta(seconds=1), LATER + timedelta(minutes=5))  # somebody may still show an older copy
+    outbox.tidy(NOW, after)  # sm's export does not have it yet
+    assert [entry.text for _, entry in outbox.all()] == ["done", "refused", "waits"]
+    outbox.tidy(after, after)
+    assert [entry.text for _, entry in outbox.all()] == ["refused", "waits"]
+    outbox.add(write(text="done"))
     carry(outbox, taken)
-    outbox.tidy(NOW, LATER + KEPT + timedelta(minutes=1))
+    outbox.tidy(NOW, long_after)
+    assert [(entry.text, entry.state) for _, entry in outbox.all()] == [("refused", "failed")]
+
+
+def test_only_the_trackers_own_reason_is_a_refusal_and_nothing_stops_the_others(outbox):
+    outbox.add(write(text="lost"))
+    outbox.add(write("demo-b", text="next"))
+
+    def lose(entry, turn):
+        turn.remember()
+        if entry.text == "lost":
+            raise LostError("no answer")
+        return taken(entry, turn)
+
+    for lost in range(1, LOST + 1):
+        assert not carry(outbox, lose)
+        first, second = (entry for _, entry in outbox.all())
+        assert (first.state, first.lost, first.tries, second.state) == ("trying", lost, lost, "waiting")
+    assert carry(outbox, lose)
+    (name, first), (_, second) = outbox.all()
+    assert (first.state, first.problem, first.lost > 0, second.state) == ("failed", "no answer", True, "done")
+    assert outbox.again(name)
+    assert (outbox.get(name).lost, outbox.get(name).tries) == (0, LOST + 1)  # it still has to look first
+
+    def broken(entry, turn):
+        raise ValueError("embedded null byte")
+
+    assert carry(outbox, broken)
+    assert outbox.get(name).problem == "It cannot be handed to the tracker: embedded null byte"
+
+
+def test_a_full_disk_leaves_nothing_behind_and_is_said(outbox, monkeypatch):
+    name = outbox.add(write())
+
+    def refuse(*_):
+        raise TrackerError("no")
+
+    carry(outbox, refuse)
+    synced = []
+    monkeypatch.setattr("os.fsync", synced.append)
+    outbox.add(write())
+    assert len(synced) == 1  # it is on the disk before anybody hears that it is kept
+    before = sorted(outbox.folder.iterdir())
+
+    def full(_descriptor):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr("os.fsync", full)
+    for ask in (lambda: outbox.add(write()), lambda: outbox.again(name)):
+        with pytest.raises(TrackerError, match="could not be kept on this computer: No space left on device"):
+            ask()
+    assert sorted(outbox.folder.iterdir()) == before
+
+
+def test_what_cannot_be_read_back_is_refused_and_not_kept(outbox):
+    with pytest.raises(TrackerError, match="characters that cannot be written down"):
+        outbox.add(write(text="half \ud83d emoji"))
     assert outbox.all() == []
+    assert list(outbox.folder.glob("*.json")) == []
 
 
 def test_a_file_that_cannot_be_read_is_left_alone_and_a_full_disk_is_said(outbox, monkeypatch, tmp_path):
@@ -221,7 +286,10 @@ def test_a_refused_change_leaves_the_item_as_it_was_and_a_refused_report_stays(o
     assert rows["demo-a"] == ROW
     assert laid["demo-a"][0].problem == "no"
     assert rows["demo-new"]["title"] == "New"
-    assert "demo-gone" not in rows and "demo-gone" not in laid
+    assert (rows["demo-gone"]["status"], laid["demo-gone"][0].problem) == (
+        "missing",
+        "no",
+    )  # its words are nowhere else
 
 
 def test_a_written_change_stays_until_the_export_has_it(outbox):

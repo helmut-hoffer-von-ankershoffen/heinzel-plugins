@@ -3,6 +3,8 @@
 import re
 from datetime import datetime
 
+from heinzel import clean_text
+
 NEXT = "next"
 """The label of an item that was moved to the front; the metadata `next_at` says when."""
 NEXT_AT = "next_at"
@@ -14,6 +16,11 @@ ATTACHMENT_NOTE = "Attachment: "
 """How a note names a file saved next to the database."""
 _STAMP = re.compile(r"(\d{2}:\d{2}) (?:(\d{4}-\d{2}-\d{2}) )?(.*)")
 """How sm begins a note: the time of day, sometimes the day."""
+
+
+def plain(text: str) -> str:
+    """Text a person or an agent gave, as every program can take it: no control characters, no half characters."""
+    return clean_text(text.encode("utf-16", "surrogatepass").decode("utf-16", "ignore"))
 
 
 def stamped(text: str, at: datetime) -> str:
@@ -40,5 +47,5 @@ def notes_of(text: str) -> list[tuple[datetime | None, str]]:
 def _local(day: str, hour: str) -> datetime | None:
     try:
         return datetime.fromisoformat(f"{day}T{hour}").astimezone()
-    except ValueError:
+    except (ValueError, OverflowError, OSError):
         return None
