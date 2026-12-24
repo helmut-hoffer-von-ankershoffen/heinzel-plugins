@@ -57,6 +57,15 @@ def stale(root: Path, version: str, wanted: set[str] | None = None) -> list[str]
     return names
 
 
+def unfinished(root: Path, event: str, requested: str, wanted: set[str]) -> dict[str, str]:
+    """The plan on a scratch branch: capture the one named plugin, open nothing."""
+    known = {project.name for project in projects(root)}
+    if event != "workflow_dispatch" or requested != "check" or len(wanted) != 1 or not wanted <= known:
+        raise ValueError(f"{CHANGE} belongs to one plugin's capture: dispatch with its full name and mode check")
+    # No Core named: the one in the plugin's lock, as with `make screenshots` at the author's desk.
+    return NOTHING | {"matrix": json.dumps({"name": sorted(wanted)})}
+
+
 def plan(root: Path, environ: dict[str, str]) -> dict[str, str]:
     mode = (environ.get("GALLERY_REFRESH") or "pr").strip()
     if mode not in MODES:
@@ -67,11 +76,7 @@ def plan(root: Path, environ: dict[str, str]) -> dict[str, str]:
         raise ValueError(f"mode must be check or pr, not {requested!r}")
     wanted = {item.strip() for item in (environ.get("PLUGINS") or "all").split(",") if item.strip()}
     if (root / CHANGE).is_file():
-        known = {project.name for project in projects(root)}
-        if event != "workflow_dispatch" or requested != "check" or len(wanted) != 1 or not wanted <= known:
-            raise ValueError(f"{CHANGE} belongs to one plugin's capture: dispatch with its full name and mode check")
-        # No Core named: the one in the plugin's lock, as with `make screenshots` at the author's desk.
-        return NOTHING | {"matrix": json.dumps({"name": sorted(wanted)})}
+        return unfinished(root, event, requested, wanted)
     version = (environ.get("CORE_VERSION") or "").strip() or newest_final_core()
     if version is None:
         return NOTHING

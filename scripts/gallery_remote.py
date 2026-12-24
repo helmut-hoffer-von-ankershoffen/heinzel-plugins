@@ -12,7 +12,6 @@ it like any commit.
 
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -29,6 +28,12 @@ def run(*command: str, cwd: Path | None = None, env: dict[str, str] | None = Non
     if done.returncode:
         raise SystemExit(f"{' '.join(command[:4])} failed ({done.returncode}):\n{(done.stderr or done.stdout)[-1500:]}")
     return done.stdout
+
+
+def named(root: Path, wanted: str) -> str | None:
+    """The plugin with a gallery that `wanted` names, as its folder is called; the argument itself is never a path."""
+    galleries = (path.parents[1].name for path in root.glob("plugins/*/docs/screenshot-definition.json"))
+    return next((name for name in galleries if wanted in {name, name.removeprefix("heinzel-")}), None)
 
 
 def start(root: Path) -> str:
@@ -80,12 +85,9 @@ def capture(root: Path, plugin: str, branch: str) -> str:
 
 def main(argv: list[str]) -> int:
     root = Path.cwd()
-    if len(argv) != 1 or not re.fullmatch(r"[a-z][a-z0-9-]*", argv[0]):
+    plugin = named(root, argv[0]) if len(argv) == 1 else None
+    if plugin is None:
         print(__doc__, file=sys.stderr)
-        return 2
-    plugin = argv[0] if argv[0].startswith("heinzel-") else f"heinzel-{argv[0]}"
-    if not (root / "plugins" / plugin / "docs/screenshot-definition.json").is_file():
-        print(f"{plugin} has no docs/screenshot-definition.json", file=sys.stderr)
         return 2
     patch = change_of(root, plugin)
     if not patch:
