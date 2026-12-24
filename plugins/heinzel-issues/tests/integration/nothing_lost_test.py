@@ -14,9 +14,9 @@ from heinzel.heads.cli import build
 from typer.testing import CliRunner
 
 import heinzel_issues._copy as copy_module
-from heinzel_issues import Asked, Attachment, TrackerError, _render_asked, report_fields, setup
+from heinzel_issues import TOASTS, Asked, Attachment, TrackerError, _render_asked, report_fields, setup
 from heinzel_issues._identity import authenticated
-from heinzel_issues._outbox import Write
+from heinzel_issues._outbox import LostError, Write
 
 pytestmark = pytest.mark.integration
 
@@ -99,6 +99,23 @@ def test_a_report_whose_answer_got_lost_is_there_once_with_its_picture(service, 
     assert row["id"] == sent.details.id
     assert (made_up.folder / row["notes"].removeprefix("Attachment: ")).read_bytes().startswith(b"\x89PNG")
     assert shown(service)[row["id"]].refused is None
+
+
+def test_moving_to_the_front_is_done_once_also_when_its_answer_got_lost(service, owner, made_up, hasty, until):
+    made_up.add({"id": "demo-a"})
+    made_up.switch("killed", says="9")
+    service.change("demo-a", "first")
+    until(lambda: not service.copy().outbox.waits)
+    assert (shown(service)["demo-a"].refused, made_up.rows["demo-a"]["priority"]) == (None, 1)
+    assert (made_up.folder / ".beads" / "calls").read_text().split().count("update") == 1
+
+
+def test_a_report_sent_before_its_id_was_known_is_closed_under_its_first_name(service, owner, made_up, hasty, until):
+    first = service.submit("The bell rings twice").details.id
+    until(lambda: not service.copy().outbox.waits)
+    assert first.startswith("unnamed.")
+    service.close(first)
+    assert [row["status"] for row in made_up.rows.values()] == ["closed"]
 
 
 def test_a_tracker_that_always_ends_early_gets_no_report_and_the_person_keeps_it(service, owner, made_up, hasty, until):
@@ -198,7 +215,7 @@ def test_a_note_to_an_item_that_does_not_exist_is_not_lost_in_silence(service, o
     until(lambda: not service.copy().outbox.waits)
     item = shown(service)["demo-typo"]
     assert (item.refused.problem, item.acts) == ("There is no item demo-typo.", [])
-    assert "Three long paragraphs" in item.body
+    assert item.refused.text == "Three long paragraphs"
 
 
 def test_what_the_tracker_refused_is_counted_for_whom_it_concerns_until_it_is_put_away(
@@ -225,6 +242,48 @@ def test_what_the_tracker_refused_is_counted_for_whom_it_concerns_until_it_is_pu
             assert service.board().refused == left
     with current.using(signed_in), authenticated(current):
         assert service.board().refused == 0
+
+
+def test_the_words_of_what_was_refused_can_be_read_before_they_are_put_away(service, owner, made_up, hasty, until):
+    made_up.add({"id": "demo-a"})
+    made_up.switch("refuses", says="the disk is full")
+    long = "The bell rings twice. " + "Every word counts. " * 1000
+    service.submit(long)
+    for text in ("First note\nwith two lines", "Second note"):
+        service.change("demo-a", "note", text)
+    service.change("demo-typo", "note", "To nobody")
+    service.change("demo-typo", "note", "To nobody again")
+    until(lambda: not service.copy().outbox.waits)
+    items = shown(service)
+    ((sent, report),) = ((key, item) for key, item in items.items() if item.refused and item.refused.what == "create")
+    assert (report.is_cut, report.body.split()) == (False, long.split())  # it is nowhere else
+    read = []
+    while said := [item.refused for key, item in shown(service).items() if item.refused and key != sent]:
+        read += [refused.text for refused in said]
+        service.again(said[0].name, is_wanted=False)
+    assert set(read) == {"First note\nwith two lines", "Second note", "To nobody", "To nobody again"}
+
+
+def test_a_toast_says_only_what_is_true_before_the_tracker_has_it(service, owner, made_up, hasty, until):
+    made_up.add({"id": "demo-a"})
+    made_up.switch("refuses", says="the disk is full")
+    service.change("demo-a", "note", "Hello")
+    until(lambda: not service.copy().outbox.waits)
+    refused = shown(service)["demo-a"].refused.name
+    made_up.switch("refuses", is_on=False)
+    made_up.switch("hangs")
+    clicked = {
+        "note": lambda: service.change("demo-a", "note", "Again"),
+        "first": lambda: service.change("demo-a", "first"),
+        "reopen": lambda: service.change("demo-a", "reopen"),
+        "retry": lambda: service.again(refused, is_wanted=True),
+    }
+    assert set(clicked) == set(TOASTS)
+    for name, click in clicked.items():
+        assert not click().is_saved
+        # Core says these words whatever the answer was; it takes 40 characters.
+        assert TOASTS[name][1] == "Kept, goes to the tracker by itself"
+        assert all(len(words) <= 40 for words in TOASTS[name])
 
 
 # M4: every reader shows the tracker and what is on its way there
@@ -354,8 +413,27 @@ def test_blocked_is_not_locked(service, kernel, owner, made_up):
     mine = {"labels": ["heinzel-issues"], "created_by": owner.owner().id}
     made_up.add({"id": "demo-a"}, {"id": "demo-b", "dependencies": needs, **mine})
     said = CliRunner().invoke(build(kernel), ["issues", "close", "demo-b"])
+    words = " ".join(said.output.split())
     assert said.exit_code != 0
-    assert "it is blocked by demo-a" in said.output and "in use" not in said.output
+    assert "The tracker says: cannot close blocked issue: demo-b is blocked by [demo-a]" in words
+    assert not any(wrong in words for wrong in ("in use", "without an answer", "--force"))
+
+
+@pytest.mark.parametrize(
+    ("code", "last", "said"),
+    [
+        (1, "cannot do this: it is odd (use --odd to do it)", "The tracker says: cannot do this: it is odd"),
+        (1, "", "The tracker ended without an answer."),
+        (2, "goroutine 1 [running]:", "The tracker ended without an answer."),
+        (-9, "half a line", "The tracker ended without an answer."),
+    ],
+)
+def test_what_the_tracker_says_last_is_passed_on_but_is_no_refusal(service, owner, monkeypatch, code, last, said):
+    ended = subprocess.CompletedProcess([], code, stdout="", stderr=f"Warning: old\n{last}" if last else "")
+    monkeypatch.setattr("heinzel_issues._beads.subprocess.run", lambda *_, **__: ended)
+    with pytest.raises(LostError) as error:
+        service.copy().tracker.run(["close", "demo-a"])
+    assert str(error.value) == said
 
 
 def test_another_folder_waits_until_nothing_is_only_here(service, owner, made_up, hasty, until, tmp_path):
@@ -379,6 +457,76 @@ def test_another_folder_waits_until_nothing_is_only_here(service, owner, made_up
     until(lambda: not service.copy().outbox.waits)
     assert service.connect(editor, str(other)).folder == str(other)
     assert service.connect(editor, str(made_up.folder)).ready
+
+
+def moved(made_up, tmp_path, project):
+    """The tracker folder at another place; `project` is what the one there says it is."""
+    there = tmp_path / "elsewhere"
+    made_up.folder.rename(there)
+    (there / ".beads" / "metadata.json").write_text(json.dumps({"project_id": project}))
+    made_up.folder = there
+    return there
+
+
+def test_what_waits_moves_along_with_the_folder(service, owner, made_up, hasty, until, tmp_path):
+    made_up.add({"id": "demo-a"})
+    (made_up.folder / ".beads" / "metadata.json").write_text('{"project_id": "p-1"}')
+    assert shown(service)
+    made_up.switch("held")
+    sent = service.submit("The bell rings twice", uploads=[picture()])
+    there = moved(made_up, tmp_path, "p-1")
+    time.sleep(0.5)  # it is tried again meanwhile; that the folder is gone is no refusal
+    assert (service.board().waiting, service.board().refused) == (1, 0)
+    made_up.switch("held", is_on=False)
+    assert service.connect(SimpleNamespace(write=lambda *_: None), str(there)).ready
+    assert sent.details.id in shown(service)
+    until(lambda: not service.copy().outbox.waits)
+    assert made_up.rows[sent.details.id]["title"] == "The bell rings twice"
+    assert shown(service)[sent.details.id].pictures[0].name == "shot.png"
+
+
+def test_another_tracker_does_not_get_what_waits_for_one_that_is_gone(service, owner, made_up, hasty, tmp_path):
+    made_up.add({"id": "demo-a"})
+    (made_up.folder / ".beads" / "metadata.json").write_text('{"project_id": "p-1"}')
+    made_up.switch("held")
+    service.submit("The bell rings twice")
+    before, outbox = made_up.folder, service.copy().outbox
+    there = moved(made_up, tmp_path, "p-2")
+    made_up.switch("held", is_on=False)
+    with pytest.raises(TrackerError) as said:
+        service.connect(SimpleNamespace(write=lambda *_: None), str(there))
+    assert str(said.value).startswith(f"1 change is only on this Mac, for the tracker that was in {before}.")
+    assert str(outbox.folder) in str(said.value)
+    assert (len(outbox.all()), list(made_up.rows)) == (1, ["demo-a"])
+
+
+def test_switching_it_off_says_what_still_waits(service, owner, made_up, hasty):
+    made_up.add({"id": "demo-a"})
+    made_up.switch("held")
+    service.submit("The bell rings twice")
+    said = []
+    prompter = SimpleNamespace(choice=lambda *_, **__: "none", say=said.append)
+    setup(service.settings, prompter, SimpleNamespace(write=lambda *_: None), service)
+    service.use(service.settings.model_copy(update={"tracker": "none"}))
+    with pytest.raises(TrackerError, match="Pick that folder again first"):
+        service.leave(made_up.folder.parent)
+    assert said == [
+        "Issue tracking is off. 1 change is kept on this Mac; it goes to the tracker once that is switched on again."
+    ]
+
+
+def test_a_new_id_begins_as_the_tracker_says_not_as_most_items_do(service, owner, made_up):
+    made_up.add(*({"id": f"old-{letter}"} for letter in "abc"))
+    assert len(service.board().items) == 3
+    assert service.submit("The bell rings twice").details.id.startswith("demo-")
+
+
+def test_a_refused_beginning_is_asked_for_and_the_next_report_goes_through(service, owner, made_up):
+    made_up.add(*({"id": f"old-{letter}"} for letter in "abc"))
+    made_up.export(datetime.now(UTC))  # it is all that is known, so the tracker was never asked
+    with pytest.raises(TrackerError, match="prefix mismatch"):
+        service.submit("The bell rings twice")
+    assert service.submit("The bell rings twice").details.id.startswith("demo-")
 
 
 def test_an_id_that_reads_as_an_option_never_reaches_the_tracker(service, owner, made_up):

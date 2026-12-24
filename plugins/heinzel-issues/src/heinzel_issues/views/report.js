@@ -3,6 +3,9 @@ import {history, KEPT, KINDS, listed, notTaken, quote, story, tie, time, TITLES,
 
 const STATIONS = {asked: "Asked", building: "Being built", review: "In review", checks: "In the checks", queue: "In the merge queue", main: "On main", candidate: "In a release candidate", released: "Released"};
 
+/** What has words that are nowhere else once the tracker refused it. */
+const GONE = {create: "This report", note: "This note"};
+
 /** Whether the person closed the question themselves: nothing to say about it. */
 const isCancelled = (error) => error?.message === "Cancelled";
 
@@ -64,7 +67,8 @@ export default function createReport(sdk, {Mark, Icon, Row}) {
     ].filter(Boolean);
     return h(React.Fragment, null,
       refused ? h("div", {role: "alert", className: "hzi-refused"}, h("p", {className: "hzi-text"}, h("span", {"aria-hidden": "true"}, "▲ "), notTaken(refused)),
-        h("div", {className: "hzi-buttons"}, button("retry", "Try again", "default", {name: refused.name}), button("dismiss", "Put it away", "outline", {name: refused.name}, refused.what === "create" ? {summary: "This report is only here; its words are gone then."} : undefined))) : null,
+        refused.text ? h("blockquote", {className: "hzi-asked"}, refused.text) : null,
+        h("div", {className: "hzi-buttons"}, button("retry", "Try again", "default", {name: refused.name}), button("dismiss", "Put it away", "outline", {name: refused.name}, GONE[refused.what] ? {summary: `${GONE[refused.what]} is only here; its words are gone then.`} : undefined))) : null,
       state.problem ? h("p", {role: "alert", className: "hzi-text hzi-bad"}, state.problem) : null,
       acts.length ? h("div", {className: "hzi-acts"}, acts) : null);
   }

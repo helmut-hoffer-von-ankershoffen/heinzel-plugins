@@ -99,6 +99,7 @@ class Refused(Slim):
     name: str = Field(description="What to name to try it again or to put it away.")
     what: What
     problem: str
+    text: str = Field(default="", description="The words of a note: they are nowhere else.")
 
 
 class Item(Slim):
@@ -267,9 +268,7 @@ def _item(row: Mapping[str, Any], facts: Facts, step: Mapping[str, Any], titles:
         pull_request=step.get("pr") if isinstance(step.get("pr"), int) else None,
         acts=[act for act in FITTING[group] if act in allowed and not (act == "first" and waits_for)],
         saving=coming[-1] if coming else None,
-        refused=Refused(name=refused[-1].name, what=refused[-1].what, problem=refused[-1].problem or "")
-        if refused
-        else None,
+        refused=_refused(refused[-1]) if refused else None,
     )
     if group == "now":
         item.since = moment(step.get("since")) if station in UNDER_WAY else item.began_at
@@ -281,6 +280,11 @@ def _item(row: Mapping[str, Any], facts: Facts, step: Mapping[str, Any], titles:
         item.since = moment(row.get("closed_at")) or moment(row.get("updated_at"))
         _place(item, row, step, facts)
     return item
+
+
+def _refused(write: Laid) -> Refused:
+    said = "\n".join(said for _, said in notes_of(write.text))
+    return Refused(name=write.name, what=write.what, problem=write.problem or "", text=said)
 
 
 def _read(row: Mapping[str, Any], facts: Facts, step: Mapping[str, Any], titles: Mapping[str, str]) -> Item | None:
@@ -360,7 +364,12 @@ def _size(value: BaseModel) -> int:
 
 
 def _shorter(item: Item, most: int) -> Item:
-    """`item` with at most `most` characters of text and of notes each, the newest notes first."""
+    """`item` with at most `most` characters of text and of notes each, the newest notes first.
+
+    A report the tracker refused stays whole: its words are nowhere else, and only who has read them can put it away.
+    """
+    if item.refused and item.refused.what == "create":
+        return item
     notes, left = list[Note](), most
     for note in reversed(item.notes):
         if left > 0:

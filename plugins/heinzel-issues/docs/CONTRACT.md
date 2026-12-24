@@ -73,16 +73,21 @@ tracker is asked anything; one thread carries them to `bd`, oldest first and one
 is in use. Every reader (the board, Today, `list` and `show`) lays what the copy it shows does not have yet over it; a
 report says with `is_saved` whether the tracker has it like that.
 
-A new item gets its id before it is written, so carrying it twice makes one item. How the ids begin is known from the
-items or from an earlier answer; until then the report has a first name, `unnamed.` and five letters, and gets its id
-when it is carried. Whether somebody may change an item that is not known here is checked with the tracker's own words
-right before it is changed.
+Each tracker folder has an outbox of its own. The file `tracker` in it holds the `project_id` that Beads gave the
+database (`.beads/metadata.json`) and the folder. When that folder is gone and the same project is set at another place,
+its writes go along.
 
-Only a reason that `bd` itself gives is a refusal. When `bd` was ended, or answered something else, nobody knows
-whether the item was written: the write stays, the next try looks for the item first, and after five such tries it is
-set aside. What cannot be handed to `bd` at all is set aside at once. Set aside means: the others go on, and the page
-shows the reason until the person tries it again or puts it away. Files sent with a report are deleted only when the
-tracker refused it while the person waits.
+A new item gets its id before it is written, so carrying it twice makes one item. How the ids begin is what the tracker
+said itself (`bd where`); until it was asked, it is how most items begin. While neither is known, the report has a first
+name, `unnamed.` and five letters, and gets its id when it is carried. When the tracker refuses an id because its own
+begin otherwise, it is asked, and the next report is right. Whether somebody may change an item that is not known here
+is checked with the tracker's own words right before it is changed.
+
+Only a reason that `bd` itself gives is a refusal. When `bd` was ended, or answered something else, nobody knows whether
+the item was written, also when it ended with a plain line, which is passed on: the write stays, the next try looks for
+the item first, and after five such tries it is set aside. What cannot be handed to `bd` at all is set aside at once.
+Set aside means: the others go on, and the page shows the reason until the person tries it again or puts it away. Files
+sent with a report are deleted only when the tracker refused it while the person waits.
 
 An export or a flow from the future (a clock was set back) counts as none, and of a flow older than 15 minutes only the
 version of finished work is used, also beside a fresh export.

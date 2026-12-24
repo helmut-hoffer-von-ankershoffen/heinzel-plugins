@@ -71,9 +71,20 @@ def _on_click() -> dict[str, Any]:
     return {"reversible": True, "consent": "click"} if "consent" in known else {}
 
 
-def _run(operation: str, *inputs: str, confirm: str, toast: tuple[str, str, str] | None = None) -> RunOperation:
+KEPT_WORDS = "Kept, goes to the tracker by itself"
+"""What a toast says after the click. Core says it whatever the answer was, so it is true either way."""
+TOASTS = {
+    "note": ("Adding the note", KEPT_WORDS, "Not added"),
+    "first": ("Moving it to the front", KEPT_WORDS, "Not moved"),
+    "reopen": ("Opening it", KEPT_WORDS, "Not opened"),
+    "retry": ("Trying again", KEPT_WORDS, "Not saved"),
+}
+"""For each change that saves on the click: what is said meanwhile, after it, and when it failed."""
+
+
+def _run(operation: str, *inputs: str, confirm: str) -> RunOperation:
     """An action of the page in plain words: its question and, where it saves on the click, its toast."""
-    said = zip(("saving", "saved", "not_saved"), toast or (), strict=False)
+    said = zip(("saving", "saved", "not_saved"), TOASTS.get(operation, ()), strict=False)
     known: dict[str, Any] = {name: words for name, words in said if name in RunOperation.model_fields}
     return RunOperation(operation=operation, inputs=inputs, confirm=confirm, show_command=False, **known)
 
@@ -81,11 +92,11 @@ def _run(operation: str, *inputs: str, confirm: str, toast: tuple[str, str, str]
 ACTIONS = {
     "connect": RunOperation(operation="connect", inputs=("path", "labels", "releases")),
     "send": _run("submit", "text", "file_name", "file_data", "kind", "usable", confirm="Send it"),
-    "note": _run("note", "id", "text", confirm="Add the note", toast=("Adding the note", "Added", "Not added")),
-    "first": _run("first", "id", confirm="Do this next", toast=("Moving it to the front", "It is next", "Not moved")),
-    "reopen": _run("reopen", "id", confirm="Open again", toast=("Opening it", "Open again", "Not opened")),
+    "note": _run("note", "id", "text", confirm="Add the note"),
+    "first": _run("first", "id", confirm="Do this next"),
+    "reopen": _run("reopen", "id", confirm="Open again"),
     "drop": _run("drop", "id", confirm="Not needed any more"),
-    "retry": _run("retry", "name", confirm="Try again", toast=("Trying again", "Saved", "Not saved")),
+    "retry": _run("retry", "name", confirm="Try again"),
     "dismiss": _run("dismiss", "name", confirm="Put it away"),
 }
 FALLBACK = "Issues cannot be shown here."
@@ -363,7 +374,8 @@ def setup(settings: IssuesSettings, prompter: Prompter, editor: ConfigEditor, se
     choice = prompter.choice("Where should reports and requests go?", [NONE, "beads"], default=settings.tracker)
     if choice == NONE:
         editor.write("issues.tracker", NONE)
-        prompter.say("Issue tracking is off.")
+        left = service.only_here()
+        prompter.say(f"Issue tracking is off.{f' {left}' if left else ''}")
         return
     folder = settings.beads.path or Path.cwd()
     while True:

@@ -2,13 +2,13 @@
   "format": 2,
   "plugin": "heinzel-issues",
   "core_version": "0.9.98",
-  "inputs_sha256": "cf2467399dbd93aceec87e2c537551da70dcbdd6c954e47be1a0b8b1fa36b005",
+  "inputs_sha256": "174e3d568154a187180865505c76d54d9780e824b828928ea52a2ea32c3e297a",
   "images": {
     "docs/assets/screenshots/issues-board.png": "ab324374c8363394dad8b3821c87babc4c379c225176d1fa79e423a4ea1276e8",
     "docs/assets/screenshots/issues-report.png": "819ec2e6d99eb7ece6f6bc108a0839c8975994fce9e6098a89b66d4b63a2f59e",
-    "docs/assets/screenshots/issues-ask.png": "e80114aa85f6522814cb69653bf7c6d9e84e07a2bfc893825817015c069c300d",
+    "docs/assets/screenshots/issues-ask.png": "5d7926c5f24f13d47a4b5a13d8ddf4bf3d6cf2d020bf4c9c1e47b98848020018",
     "docs/assets/screenshots/phone-issues.png": "dba520a6731b6f3106d833c82bc8cb1fee21f96fd9b35abee1294bab8c28ce30",
-    "docs/assets/screenshots/today-open-reports.png": "aadffb94dd438653271f53c3d79ee95ca191bf30bd285d4e36bd41ffc58dd0e1",
+    "docs/assets/screenshots/today-open-reports.png": "a7cfa1ebdb733717c0dc2a7a7043d58c98d0174e723540238f91cf0b2d42525f",
     "docs/assets/screenshots/cli-board.png": "3d2febd146bb6b22f8d7243b2d4150068890378e6a3d1580c33f9835e079864f"
   },
   "transcripts": {

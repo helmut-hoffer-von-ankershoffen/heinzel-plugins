@@ -84,6 +84,8 @@ def main(args: list[str]) -> int:
         return 0
     if command == "create":
         key = option(rest, "--id") or f"demo-{len(rows) + 1}"
+        if not key.startswith("demo-"):
+            return refuse(f"prefix mismatch: database uses 'demo-' but ID '{key}' doesn't match")
         if any(row["id"] == key for row in rows):
             return refuse(f"{key} already exists; use bd update, or bd import for upsert semantics")
         row = {
@@ -143,7 +145,11 @@ def main(args: list[str]) -> int:
             row["updated_at"] = now()
         waits = [link for link in row.get("dependencies", ()) if link.get("type") == "blocks"]
         if command == "close" and waits and "--force" not in rest:
-            return refuse(f"cannot close blocked issue {rest[0]}: it is blocked by {waits[0]['depends_on_id']}")
+            by = waits[0]["depends_on_id"]  # the real one says this as plain text, with no "Error:" before it
+            print(
+                f"cannot close blocked issue: {rest[0]} is blocked by [{by}] (use --force to override)", file=sys.stderr
+            )
+            return 1
         if command == "close":
             row.update(status="closed", close_reason=option(rest, "--reason") or "", closed_at=now(), updated_at=now())
         if command != "show" and not save(rows):

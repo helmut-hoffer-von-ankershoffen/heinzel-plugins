@@ -45,6 +45,10 @@ LOST = 5
 """How often the tracker may end without an answer before a write is given up."""
 
 
+WHOSE = "tracker"
+"""The file beside the writes that says which tracker they are for: the project's id, and the folder it lay in."""
+
+
 class HeldError(TrackerError):
     """The tracker is in use or did not answer: normal, the same write is tried again later."""
 
@@ -96,7 +100,7 @@ class Outbox:
     def __init__(self, state: Path, tracker: Path) -> None:
         """Below `state`, apart for every tracker folder, so none is ever written into another one."""
         name = hashlib.sha256(str(tracker.expanduser().resolve()).encode()).hexdigest()[:16]
-        self.folder = state / "issues" / "outbox" / name
+        self.folder, self._tracker = state / "issues" / "outbox" / name, tracker.expanduser()
 
     def add(self, write: Write) -> str:
         """Keep `write`; its name. It is on the disk when this returns.
@@ -107,6 +111,9 @@ class Outbox:
         name = f"{time.time_ns():020d}-{secrets.token_hex(3)}"
         try:
             self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+            whose, said = self.folder / WHOSE, json.dumps([project_of(self._tracker), str(self._tracker)])
+            if not whose.is_file() or whose.read_text(encoding="utf-8") != said:
+                whose.write_text(said, encoding="utf-8")
             self._write(name, write)
         except OSError as error:
             raise _not_kept(error) from None
@@ -116,6 +123,19 @@ class Outbox:
                 "This could not be kept on this computer: it has characters that cannot be written down."
             )
         return name
+
+    def moves_to(self, tracker: Path) -> bool:
+        """Whether these writes are for `tracker`, whose folder was moved since."""
+        return _is_moved(self.folder, tracker)
+
+    def take_along(self) -> None:
+        """Take over what was kept for this tracker before its folder was moved here."""
+        for whose in self.folder.parent.glob(f"*/{WHOSE}"):
+            if _is_moved(whose.parent, self._tracker):
+                self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+                for path in whose.parent.glob("*.json"):
+                    with contextlib.suppress(OSError):  # another process was faster
+                        path.rename(self.folder / path.name)
 
     def all(self) -> list[tuple[str, Write]]:
         """Every write with its name, oldest first; a file that cannot be read is left alone."""
@@ -261,6 +281,24 @@ class Outbox:
             os.close(descriptor)
 
 
+def project_of(tracker: Path) -> str:
+    """The id Beads gave the database in the folder `tracker`; it stays when that is moved. Empty without one."""
+    try:
+        said = json.loads((tracker.expanduser() / ".beads" / "metadata.json").read_text(encoding="utf-8"))
+        return str(said.get("project_id") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def _is_moved(kept: Path, tracker: Path) -> bool:
+    """Whether the writes in the folder `kept` are for `tracker`, and the place they were kept for is gone."""
+    try:
+        project, folder = json.loads((kept / WHOSE).read_text(encoding="utf-8"))
+        return project != "" and project == project_of(tracker) and not (Path(folder) / ".beads").is_dir()
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def _not_kept(error: OSError) -> TrackerError:
     return TrackerError(f"This could not be kept on this computer: {error.strerror}.")
 
@@ -337,6 +375,8 @@ class Laid(NamedTuple):
     state: State
     problem: str | None = None
     actor: str = ""
+    text: str = ""
+    """The words of a refused note."""
 
 
 MISSING = "missing"
@@ -372,14 +412,14 @@ def lay_over(
             found[write.key] = {
                 "id": write.key,
                 "title": write.key,
-                "description": write.text,
                 "status": MISSING,
                 "created_at": at,
                 "updated_at": at,
                 "created_by": write.actor,
             }
         if write.key in found:
-            laid.setdefault(write.key, []).append(Laid(name, write.what, write.state, write.problem, write.actor))
+            text = write.text if write.what == "note" and write.state == "failed" else ""
+            laid.setdefault(write.key, []).append(Laid(name, write.what, write.state, write.problem, write.actor, text))
     return list(found.values()), laid
 
 

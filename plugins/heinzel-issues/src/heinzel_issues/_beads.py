@@ -25,13 +25,16 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from heinzel_issues._contract import Attachment, Task, TaskState, TrackerError
 from heinzel_issues._identity import access
 from heinzel_issues._outbox import LOST, HeldError, LostError, Turn, Write
-from heinzel_issues._rows import labels_of, objects, text_of
+from heinzel_issues._rows import details, labels_of, objects, text_of
 from heinzel_issues._schema import Filing
 from heinzel_issues._words import ATTACHMENT_NOTE, NEXT, NEXT_AT, NOT_PLANNED
 
 REFUSED = "The tracker refused"
 HELD = re.compile(r"\b(locked|workspace gate|held by)\b")
 """Words in which `bd` says that another program has the database open; "blocked" is another matter."""
+UNANSWERED = "The tracker ended without an answer."
+_HINT = re.compile(r"\s*\(use --[^)]*\)\s*$")
+"""How `bd` tells its own users what to type; here nobody can."""
 _ABSENT = re.compile(r"\bno issues? found\b")
 """Words in which `bd` says that there is no such item."""
 UNNAMED = "unnamed."
@@ -281,11 +284,12 @@ class BeadsTracker:
         """What every id of this tracker begins with, before the `-`; nobody may wait for it, a push holds it up too.
 
         Raises:
-            TrackerError: If `bd` does not say it.
+            LostError: If `bd` does not say it this time.
+            TrackerError: If it refuses to.
         """
         found = self.raw(["where", "--json"]).get("prefix")
         if not isinstance(found, str) or not _ID.fullmatch(found):
-            raise TrackerError("The tracker does not say how its ids begin.")
+            raise LostError("The tracker does not say how its ids begin.")
         return found
 
     def everything(self, limit: float = TIMEOUT) -> tuple[builtins.list[dict[str, Any]], builtins.list[str]]:
@@ -302,9 +306,18 @@ class BeadsTracker:
         """Bring one write of the outbox into the tracker, or find that it is there already; the item afterwards.
 
         Raises:
-            HeldError: If the tracker is in use; the same write can be tried again.
+            HeldError: If the tracker is in use or its folder is not there now; the same write can be tried again.
             TrackerError: If the tracker refuses it.
         """
+        try:
+            return self._carry(write, turn)
+        except TrackerError:
+            path = self._settings.path
+            if path and (path.expanduser() / ".beads").is_dir():
+                raise
+            raise HeldError("The tracker folder is not there at the moment.") from None
+
+    def _carry(self, write: Write, turn: Turn) -> dict[str, Any]:
         if write.key.startswith(UNNAMED):
             first, write.key = write.key, f"{self.prefix()}-{write.key.removeprefix(UNNAMED)}"
             write.notes = write.notes.replace(f"/{first}/", f"/{write.key}/")
@@ -331,6 +344,8 @@ class BeadsTracker:
                 if is_closed:
                     raise TrackerError("It is closed by now; open it again first.")
                 wake = ["--status=open", "--defer="] if row.get("status") == "deferred" else []
+                if write.tries and details(row).get(NEXT_AT) == write.at.isoformat():
+                    return row
                 moved = flag("--set-metadata", f"{NEXT_AT}={write.at.isoformat()}")
                 return change("update", write.key, "--priority=1", flag("--add-label", NEXT), moved, *wake)
             case "drop":
@@ -597,7 +612,9 @@ class BeadsTracker:
             if HELD.search(reason or last):
                 raise HeldError("The tracker is in use at the moment; try again in a minute or two.")
             if reason is None or done.returncode < 0:
-                raise LostError("The tracker ended without an answer.")
+                # A plain line may be why it refused, or the last one before it broke off: it is only passed on.
+                is_said = done.returncode == 1 and last
+                raise LostError(f"The tracker says: {_HINT.sub('', last)[:200]}" if is_said else UNANSWERED)
             msg = f"{REFUSED}: {reason[:200]}"
             raise TrackerError(msg)
         return done.stdout

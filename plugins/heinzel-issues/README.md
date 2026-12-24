@@ -122,7 +122,9 @@ another person of this Heinzel sent, or a Heinzel found by itself, is not "Yours
 
 What you change waits in a small folder under Heinzel's state folder, readable by you only, until the tracker has it,
 and is kept there for a day longer. What the tracker refused stays until you try it again or put it away. As long as
-something is only there, Issues does not let you pick another tracker folder, because nobody would see it any more.
+something is only there, Issues does not let you pick another tracker, because nobody would see it any more. When you
+moved the folder, pick its new place: what waits goes along. When you switch Issues off, `hz setup issues` says how much
+waits; it goes to the tracker once you switch it on again.
 A picture you sent gets a small preview beside it (at most 900 pixels wide and 60 KB); the page loads only previews.
 
 ## How "Released in" is found

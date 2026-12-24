@@ -52,7 +52,7 @@ from heinzel_issues._contract import (
 from heinzel_issues._copy import LOOK_LIMIT, PATIENCE, Copy
 from heinzel_issues._export import OLD, Export, Flow
 from heinzel_issues._identity import Access, access
-from heinzel_issues._outbox import Laid, Write, changed
+from heinzel_issues._outbox import Laid, Outbox, Write, changed
 from heinzel_issues._previews import kind_of, lacks, make, preview_of
 from heinzel_issues._releases import PullRequest, Release, ReleaseResolver, ReleaseSource, released_text
 from heinzel_issues._rows import details, labels_of, text_of
@@ -320,19 +320,34 @@ class IssuesService:
             TrackerError: Saying how much is; from then on nobody would see it, nor carry it.
         """
         self.refresh()
-        try:
-            copy = self.copy()
-            before = copy.tracker.folder
-        except TrackerError:
-            return  # none was in use, or it is gone
-        if before.resolve() == folder.resolve():
+        before = self.settings.beads.path
+        if before is None or before.expanduser().resolve() == folder.resolve():
             return
-        copy.carrier.settle(PATIENCE)
-        if left := sum(write.state != "done" for _, write in copy.outbox.all()):
-            what = "1 change is" if left == 1 else f"{left} changes are"
-            msg = f"{what} only on this Mac, for the tracker in {before}. Wait until it has them, or put away on the "
-            msg += "Issues page what it refused; then pick another folder."
-            raise TrackerError(msg)
+        outbox, is_gone = self._outbox(), not (before.expanduser() / ".beads").is_dir()
+        if not is_gone and self.enabled:
+            self.copy().carrier.settle(PATIENCE)
+        left = _left(outbox)
+        if not left or outbox.moves_to(folder):
+            return
+        is_or_was = "that was in" if is_gone else "in"
+        msg = f"{left} only on this Mac, for the tracker {is_or_was} {before}. "
+        if is_gone:
+            msg += f"{folder} holds another one. Pick the place it was moved to, or put it back first. "
+            msg += f"Until then it lies in {outbox.folder}."
+        else:
+            msg += "" if self.enabled else "Pick that folder again first. "
+            msg += "Wait until it has them, or put away on the Issues page what it refused; then pick another folder."
+        raise TrackerError(msg)
+
+    def only_here(self) -> str:
+        """In one sentence what the tracker does not have yet, for whoever switches Issues off; empty for nothing."""
+        left = _left(self._outbox()) if self.settings.beads.path else ""
+        it = "it goes" if left.startswith("1 ") else "they go"
+        return f"{left} kept on this Mac; {it} to the tracker once that is switched on again." if left else ""
+
+    def _outbox(self) -> Outbox:
+        """What waits for the folder that is set, whether that is there or not."""
+        return Outbox(self._state, self.settings.beads.path or Path())
 
     def tracker(self) -> TaskTracker:
         """The configured connector.
@@ -391,6 +406,7 @@ class IssuesService:
             raise TrackerError("This tracker has no board.")
         if self._copy is None:
             self._copy = Copy(tracker, self.settings.beads.export, self._state, lambda: self.clock())
+            self._copy.outbox.take_along()
         return self._copy
 
     def board(self) -> Board:
@@ -406,12 +422,11 @@ class IssuesService:
         }
         if not self.enabled:
             return Board(ready=False, problem=NOT_SET_UP, fix=SETUP, **about)
-        only_here: dict[str, int] = {}
         try:
             copy = self.copy()
-            only_here = _only_here(copy)
             export, flow = copy.read()
         except TrackerError as error:
+            only_here = _only_here(self._outbox()) if beads.path else {}
             return Board(ready=False, problem=str(error), fix=SETUP, **only_here, **about)
         return self._board(copy, export, flow, about)
 
@@ -446,7 +461,7 @@ class IssuesService:
             running=running,
             has_flow=flow is not None and flow.is_fresh(now),
             items=board(facts),
-            **_only_here(copy),
+            **_only_here(copy.outbox),
             **about,
         )
 
@@ -558,6 +573,7 @@ class IssuesService:
         if self.settings.tracker != "beads" or not isinstance(tracker, BeadsTracker):
             raise TrackerError("Closing is not available for this tracker.")
         copy = self.copy()
+        task_id = copy.names(task_id)[-1]
         if any(
             write.key == task_id
             and write.what == "create"
@@ -819,11 +835,17 @@ def history(task: Task, release: Release | None) -> list[Step]:
     return steps
 
 
-def _only_here(copy: Copy) -> dict[str, int]:
+def _left(outbox: Outbox) -> str:
+    """How many changes the tracker does not have, as the beginning of a sentence; empty for none."""
+    left = sum(write.state != "done" for _, write in outbox.all())
+    return f"{left} {'change is' if left == 1 else 'changes are'}" if left else ""
+
+
+def _only_here(outbox: Outbox) -> dict[str, int]:
     """How many changes the caller may know of are on their way to the tracker, and how many it refused."""
     caller = access()
     count = {"waiting": 0, "refused": 0}
-    for _, write in copy.outbox.all():
+    for _, write in outbox.all():
         is_own = authored(write.actor, caller.actor)
         if write.state in {"waiting", "trying"}:
             count["waiting"] += is_own or caller.legacy_owner

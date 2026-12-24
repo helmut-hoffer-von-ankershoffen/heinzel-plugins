@@ -29,6 +29,7 @@ SHIPPED = frozenset({"candidate", "released"})
 """Stations that stay true however old the flow is: what is in a version stays in it."""
 PREFIX_FILE = "prefix"
 """The file beside the outbox that says how the ids of the tracker begin."""
+ENDED = frozenset({"done", "failed"})
 _LETTERS = string.ascii_lowercase + string.digits
 
 
@@ -105,7 +106,8 @@ class Copy:
             self._silence = str(error)
             return
         self._answer, self._silence = Export(path=None, taken_at=now, rows=rows, ready=ready), ""
-        self.learn(_prefix_of(rows))
+        if not self._told():
+            self.learn()
 
     def laid_over(self, export: Export) -> tuple[list[dict[str, Any]], dict[str, list[Laid]]]:
         """The items with everything on them that the tracker is still to get, which goes on its way now."""
@@ -149,21 +151,25 @@ class Copy:
         return f"{begins}-{letters}" if begins else f"{UNNAMED}{letters}"
 
     def _begins(self) -> str:
-        """How the ids of this tracker begin, as its items, a write or an earlier answer say; empty if unknown."""
-        if not self._prefix:
-            known = self.known()
-            written = [{"id": write.key} for _, write in self.outbox.all() if not write.key.startswith(UNNAMED)]
-            if found := (_prefix_of(known.rows) if known else "") or _prefix_of(written):
-                self.learn(found)
+        """How the ids of this tracker begin: as it said itself, else as most of its items do; empty if unknown."""
+        known = self.known()
+        return self._told() or (_prefix_of(known.rows) if known else "")
+
+    def _told(self) -> str:
+        """How the tracker itself said that its ids begin, or showed by taking a new one."""
         if not self._prefix:
             with contextlib.suppress(OSError, ValueError):
                 kept = (self.outbox.folder / PREFIX_FILE).read_text(encoding="utf-8").strip()
                 self._prefix = kept if is_id(kept) else ""
+        if not self._prefix:
+            tried = [write for _, write in self.outbox.all() if write.what == "create" and write.state in ENDED]
+            taken = [write for write in tried if not write.key.startswith(UNNAMED) and not _is_mismatch(write)]
+            self.learn(_prefix_of([{"id": write.key} for write in taken]), asks=False)
         return self._prefix
 
-    def learn(self, prefix: str = "") -> None:
+    def learn(self, prefix: str = "", *, asks: bool = True) -> None:
         """Remember how the ids begin, across restarts; without `prefix` the tracker is asked."""
-        if not prefix:
+        if not prefix and asks:
             with contextlib.suppress(TrackerError):
                 prefix = self.tracker.prefix()
         if not prefix or prefix == self._prefix:
@@ -184,9 +190,12 @@ class Copy:
         Raises:
             TrackerError: If the tracker refused it within that moment; then nothing of it is kept.
         """
+        first = write.key
         name, result = self.carrier.ask(write, patience)
-        if not self._prefix and not result.key.startswith(UNNAMED):
+        if first.startswith(UNNAMED) and not result.key.startswith(UNNAMED):
             self.learn(_prefix_of([{"id": result.key}]))
+        if _is_mismatch(result):
+            self.learn()  # most items begin otherwise than new ones do: the next one is right
         if result.state == "failed" and not result.lost:
             self.outbox.forget(name)
             raise TrackerError(result.problem or "The tracker did not take it.")
@@ -222,6 +231,11 @@ def _resolved(path: Path) -> Path | None:
 
 def _named(rows: Sequence[Mapping[str, Any]], names: Sequence[str]) -> Mapping[str, Any] | None:
     return next((row for row in rows if row.get("id") in names), None)
+
+
+def _is_mismatch(write: Write) -> bool:
+    """Whether the tracker refused a new report because its ids begin otherwise."""
+    return "prefix mismatch" in (write.problem or "")
 
 
 def _prefix_of(rows: Sequence[Mapping[str, Any]]) -> str:

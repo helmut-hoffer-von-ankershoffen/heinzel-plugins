@@ -11,6 +11,7 @@
 - What you ask for is kept on your computer first and shows at once, even while the tracker does not answer; it goes
   there by itself. One that the tracker refuses goes back, says why, and offers to try again.
   The page counts these at the top, and a click on the number shows them, until you try again or put them away.
+  When you move the tracker folder, pick its new place: what waits goes along.
 - The command line says so too: `hz issues submit` answers "Kept on this Mac, goes to the tracker as soon as it
   answers" when the tracker does not have the report yet, and `--json` has `is_saved`. `hz issues list` says when it
   shows an old copy of the tracker; `--json` has `as_of` and `is_old`.

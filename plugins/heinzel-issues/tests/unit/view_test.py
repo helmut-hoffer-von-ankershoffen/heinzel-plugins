@@ -258,6 +258,17 @@ def test_a_change_on_its_way_and_a_refused_one_are_shown_where_they_belong(page)
     assert gone["calls"][0][2] == {"summary": "This report is only here; its words are gone then."}
 
 
+def test_the_words_of_a_refused_note_stand_above_what_can_be_done_with_it(page):
+    refused = {"name": "0017-ab", "what": "note", "problem": "no room", "text": "The third digit\nis wrong."}
+    shown = data(item("a", place=1, refused=refused))
+    found = page(shown, report="demo-a")["text"]
+    assert "The note was not saved: no room. The third digit is wrong. Try again Put it away" in found
+    put_away = page(shown, ["click", "Put it away"], report="demo-a")["calls"]
+    assert put_away == [
+        ["dismiss", {"name": "0017-ab"}, {"summary": "This note is only here; its words are gone then."}]
+    ]
+
+
 def test_what_was_refused_is_counted_at_the_top_and_opens(page):
     refused = {"name": "0017-ab", "what": "note", "problem": "no room"}
     shown = data(
