@@ -8,6 +8,7 @@ import argparse
 import base64
 import collections
 import contextlib
+import difflib
 import hashlib
 import html
 import io
@@ -48,6 +49,7 @@ from heinzel_plugin_tools.capture_scene import ENTRYPOINT, REQUEST_FD, valid_com
 from heinzel_plugin_tools.planning import DEFINITION, load_definition, write_definition
 from heinzel_plugin_tools.privacy import (
     DRAFT,
+    MOST_LINES,
     RENDER_MISMATCH_EXIT,
     CaptureError,
     RenderComparison,
@@ -782,6 +784,34 @@ def core_version_positions(page, body: str, version: str) -> list[int]:
     return [index for index, line in enumerate(canonical_text(marked).split("\n")) if line == marker]
 
 
+def unanswered(page) -> set:
+    """The page's requests that have no answer yet, kept up to date; a stream has its answer once it began."""
+    waiting: set = set()
+    # Playwright marks its listeners, which a set's own method does not allow.
+    page.on("request", lambda request: waiting.add(request))
+    page.on("response", lambda response: waiting.discard(response.request))
+    page.on("requestfailed", lambda request: waiting.discard(request))
+    return waiting
+
+
+def comes_to_rest(page, waiting: set, *, still: float = 0.5, limit: float = 10) -> bool:
+    """Wait until every request has its answer and the text stood `still` seconds, at most `limit`.
+
+    A scene's steps wait for what they name. The rest of the page (a status in the footer, a card) comes when the
+    backend has it, so on a slow runner a picture taken right after the last step lacked now one line, now another.
+    """
+    end = time.monotonic() + limit
+    text, since = None, time.monotonic()
+    while (now := time.monotonic()) < end:
+        shown = CLOCK_READING.sub("hh:mm", page.locator("body").inner_text())
+        if waiting or shown != text:
+            text, since = shown, now
+        elif now - since >= still:
+            return True
+        page.wait_for_timeout(100)
+    return False
+
+
 def safe_screenshot(
     page,
     path: Path,
@@ -1271,6 +1301,7 @@ def capture(
                             reduced_motion=scene.get("reduced_motion", "reduce"),
                         )
                         page.set_default_timeout(scene.get("timeout_ms", 15000))
+                        waiting = unanswered(page)
                         if fixed_time := scene.get("browser_time", plan.get("browser_time")):
                             page.clock.set_fixed_time(datetime.fromisoformat(fixed_time))
                         phase = "scene preparation"
@@ -1367,6 +1398,9 @@ def capture(
                                                 const pixels = context.getImageData(0, 0, c.width, c.height).data;
                                                 return pixels.some((value, index) => index % 4 === 3 && value > 0);
                                             })""")
+                                phase = "coming to rest"
+                                if not comes_to_rest(page, waiting):
+                                    print(f"Scene {scene['name']}: its text never rests", file=sys.stderr, flush=True)
                                 page.evaluate(
                                     "async()=>{await document.fonts.ready;"
                                     "await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));}"
@@ -1511,6 +1545,14 @@ def equal_transcripts(
     return before == after
 
 
+def differing_lines(committed: str, fresh: str) -> list[int]:
+    """The first lines of the committed text that a fresh one lacks or has something else before; numbers only."""
+    before = CLOCK_READING.sub("hh:mm", committed).split("\n")
+    after = CLOCK_READING.sub("hh:mm", fresh).split("\n")
+    changes = difflib.SequenceMatcher(None, before, after, autojunk=False).get_opcodes()
+    return [min(start + 1, len(before)) for kind, start, *_ in changes if kind != "equal"][:MOST_LINES]
+
+
 HEALTH_FOOTER_LINES = frozenset(f"System health, {state}" for state in ("off", "warning", "error", "OK"))
 
 
@@ -1576,6 +1618,7 @@ def verify(
     draft = json.loads(safe_path(folder, DRAFT_MANIFEST).read_text())
     texts, images = [], []
     comparisons: set[RenderComparison] = set()
+    lines: dict[str, list[int]] = {}
     for scene in plan["scenes"]:
         name = scene["name"]
         fresh = safe_path(folder, f"{name}.txt").read_text()
@@ -1584,6 +1627,8 @@ def verify(
         if not equal_transcripts(committed, fresh, *versions):
             texts.append(f"{name}.txt")
             comparisons.add(transcript_comparison(scene["surface"], committed, fresh, *versions))
+            if found := differing_lines(committed, fresh):
+                lines[name] = found
         if safe_path(folder, f"{name}.png").read_bytes() != safe_path(root, OUTPUT / f"{name}.png").read_bytes():
             images.append(f"{name}.png")
     report = {
@@ -1604,6 +1649,7 @@ def verify(
             f"gallery ({differ}). Run {command} and commit the regenerated gallery",
             command,
             comparison=render_comparison(comparisons, strict_image_mismatch=bool(strict_images and images)),
+            lines=lines,
         )
     return report
 
@@ -1713,9 +1759,11 @@ def main() -> int:
     except Exception as error:  # The subprocess boundary must preserve the JSON result even if a browser adapter fails.
         if args.render_check_worker:
             if isinstance(error, RenderedGalleryMismatch):
-                mismatch: dict[str, bool | str] = {"ok": False, "comparison_mismatch": True}
+                mismatch: dict[str, object] = {"ok": False, "comparison_mismatch": True}
                 if isinstance(error.comparison, RenderComparison):
                     mismatch["comparison"] = error.comparison.value
+                if error.lines:
+                    mismatch["lines"] = error.lines
                 print(json.dumps(mismatch))
                 return RENDER_MISMATCH_EXIT
             print(json.dumps({"ok": False, "comparison_mismatch": False}))
@@ -1723,9 +1771,9 @@ def main() -> int:
         if args.render_check:
             from heinzel_plugin_tools.capture_linux import RenderCheckFailure, RenderStage
 
-            stage = error.stage if isinstance(error, RenderCheckFailure) else RenderStage.UNKNOWN
-            comparison = error.comparison if isinstance(error, RenderCheckFailure) else None
-            message = str(RenderCheckFailure(stage, comparison))
+            known = error if isinstance(error, RenderCheckFailure) else RenderCheckFailure(RenderStage.UNKNOWN)
+            stage = known.stage
+            message = str(RenderCheckFailure(stage, known.comparison, known.places))
         else:
             message = safe_failure_message(error)
         if args.json:

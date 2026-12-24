@@ -16,6 +16,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from heinzel_plugin_tools.privacy import (
+    MOST_LINES,
     RENDER_INTEGRITY_EXIT,
     RENDER_MISMATCH_EXIT,
     CaptureError,
@@ -50,14 +51,16 @@ class RenderStage(StrEnum):
 
 
 class RenderCheckFailure(CaptureError):
-    """A public failure with a host-defined stage and no worker data."""
+    """A public failure with a host-defined stage; of the worker's data only scene names of the plan and numbers."""
 
-    def __init__(self, stage: RenderStage, comparison: RenderComparison | None = None) -> None:
+    def __init__(self, stage: RenderStage, comparison: RenderComparison | None = None, places: str = "") -> None:
         self.stage = stage
         self.comparison = (
             comparison if stage is RenderStage.COMPARISON and isinstance(comparison, RenderComparison) else None
         )
         diagnostic = f" [{self.comparison.value}]" if self.comparison is not None else ""
+        self.places = places
+        diagnostic += f" at {places}" if places else ""
         super().__init__(
             f"Zero-secret rendering comparison failed ({stage.value}){diagnostic}; "
             "no private-policy approval or publication"
@@ -72,8 +75,22 @@ def unique_render_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return fields
 
 
-def require_render_match(returncode: int, report: object) -> None:
-    """Classify the worker protocol after checking both source snapshots."""
+def differing_places(found: object, committed: dict[str, int]) -> str:
+    """`scene.txt:12,31` for each scene of `committed` (its number of lines); anything else breaks the protocol."""
+    if not isinstance(found, dict) or not found or not found.keys() <= committed.keys():
+        raise RenderCheckFailure(RenderStage.PROTOCOL)
+    for scene, numbers in found.items():
+        if (
+            not isinstance(numbers, list)
+            or not 0 < len(numbers) <= MOST_LINES
+            or any(type(number) is not int or not 0 < number <= committed[scene] for number in numbers)
+        ):
+            raise RenderCheckFailure(RenderStage.PROTOCOL)
+    return "; ".join(f"{scene}.txt:{','.join(map(str, found[scene]))}" for scene in committed if scene in found)
+
+
+def require_render_match(returncode: int, report: object, committed: dict[str, int] | None = None) -> None:
+    """Classify the worker protocol after checking both source snapshots; `committed`: lines of each scene's text."""
     if not isinstance(report, dict):
         raise RenderCheckFailure(RenderStage.PROTOCOL)
     if (
@@ -87,14 +104,15 @@ def require_render_match(returncode: int, report: object) -> None:
     base_fields = {"ok", "comparison_mismatch"}
     if report.get("ok") is False:
         if returncode == RENDER_MISMATCH_EXIT and report.get("comparison_mismatch") is True:
+            places = differing_places(report.pop("lines"), committed or {}) if "lines" in report else ""
             if set(report) == base_fields:
-                raise RenderCheckFailure(RenderStage.COMPARISON)
+                raise RenderCheckFailure(RenderStage.COMPARISON, places=places)
             if set(report) == base_fields | {"comparison"} and isinstance(report["comparison"], str):
                 try:
                     comparison = RenderComparison(report["comparison"])
                 except ValueError:
                     raise RenderCheckFailure(RenderStage.PROTOCOL) from None
-                raise RenderCheckFailure(RenderStage.COMPARISON, comparison)
+                raise RenderCheckFailure(RenderStage.COMPARISON, comparison, places)
         if returncode == 1 and set(report) == base_fields and report["comparison_mismatch"] is False:
             raise RenderCheckFailure(RenderStage.CAPTURE)
     raise RenderCheckFailure(RenderStage.PROTOCOL)
@@ -506,7 +524,13 @@ def run(args) -> dict:
                 raise RenderCheckFailure(stage) from error
             raise CaptureError("Canonical Linux capture returned no result; no gallery was changed") from error
         if render_check:
-            require_render_match(result.returncode, report)
+            texts = {scene["name"]: root / capture.OUTPUT / f"{scene['name']}.txt" for scene in plan["scenes"]}
+            committed = {
+                name: len(path.read_text(encoding="utf-8").split("\n"))
+                for name, path in texts.items()
+                if path.is_file()
+            }
+            require_render_match(result.returncode, report, committed)
             # No unscanned transcript, caption, image or stderr is published by the zero-secret CI mode.
             return {
                 "ok": True,

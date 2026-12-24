@@ -63,11 +63,21 @@ class RenderComparison(StrEnum):
 class RenderedGalleryMismatch(StaleGallery):
     """A completed render differs from the committed gallery."""
 
-    def __init__(self, message: str, command: str, *, comparison: RenderComparison | None = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        command: str,
+        *,
+        comparison: RenderComparison | None = None,
+        lines: dict[str, list[int]] | None = None,
+    ) -> None:
         super().__init__(message, command)
         self.comparison = comparison
+        self.lines = lines or {}
 
 
+MOST_LINES = 5
+"""So many differing lines of one scene are named; the first ones say where to look."""
 RENDER_MISMATCH_EXIT = 42
 RENDER_INTEGRITY_EXIT = 43
 

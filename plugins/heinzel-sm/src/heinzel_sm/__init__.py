@@ -46,6 +46,7 @@ from heinzel_sm import (
     _pace,
     _performance,
     _present,
+    _pulls,
     _rc_eta,
     _rc_status,
     _read,
@@ -71,6 +72,7 @@ from heinzel_sm._models import (
     Tone,
 )
 from heinzel_sm._performance import Performance
+from heinzel_sm._pulls import PullsPage
 from heinzel_sm._routes import RENAMED, ROUTES, TABS, TITLES
 from heinzel_sm._sm import (
     Answer,
@@ -621,10 +623,10 @@ def releases_page(service: SmService) -> ReleasesPage:
 
 
 @module.operation(audience="expert")
-def queue_page(service: SmService) -> Page:
-    """The Pull requests tab as data."""
+def queue_page(service: SmService) -> PullsPage:
+    """The Pull requests tab as data: what waits to merge and why, how main is, and the merges of a day."""
     page = _present.queue_page(value := service.queue())
-    return _aged_page(page, value.stale_minutes)
+    return _pulls.build(value, page, service.runners(), service.flow_now(), now())
 
 
 @module.operation(audience="expert")

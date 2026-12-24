@@ -191,6 +191,24 @@ class FlowDocument(_Row):
     gaps: list[Line]
 
 
+type RepoKey = Literal["core", "plugins", "sm", "management"]
+REPOS: dict[str, RepoKey] = {
+    "heinzel": "core",
+    "heinzel-plugins": "plugins",
+    "steuermaschine": "sm",
+    "heinzel-management": "management",
+}
+"""The repositories by their name on GitHub, as the flow calls them."""
+
+
+def change_of(flow: FlowDocument | None, repo: RepoKey | None, pr: int | None) -> str | None:
+    """The key of the only change with this pull request; None when there is none, or more than one."""
+    if flow is None or pr is None:
+        return None
+    found = [item.key for item in flow.items if item.pr == pr and repo in {None, item.repo}]
+    return found[0] if len(found) == 1 else None
+
+
 class FlowPage(BaseModel):
     """The Flow tab as data: the flow, or why there is none and what to do."""
 
