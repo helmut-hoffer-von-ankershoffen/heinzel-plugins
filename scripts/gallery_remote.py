@@ -83,6 +83,15 @@ def capture(root: Path, plugin: str, branch: str) -> str:
         return (Path(scratch) / f"{plugin}.patch").read_text()
 
 
+def old_pictures(root: Path, plugin: str) -> None:
+    """Main's pictures again: the answer was made on top of them, not on top of those of an earlier capture here."""
+    folder = f"plugins/{plugin}/docs/assets/screenshots"
+    run("git", "rm", "-r", "-q", "-f", "--ignore-unmatch", "--", folder, cwd=root)
+    base = start(root)
+    if run("git", "ls-tree", base, "--", folder, cwd=root):
+        run("git", "checkout", "-q", base, "--", folder, cwd=root)
+
+
 def main(argv: list[str]) -> int:
     root = Path.cwd()
     plugin = named(root, argv[0]) if len(argv) == 1 else None
@@ -104,6 +113,7 @@ def main(argv: list[str]) -> int:
         file.flush()
         # The pictures come with the README block and catalog data, in files the author may have changed and not staged.
         run("git", "add", "-A", f"plugins/{plugin}", cwd=root)
+        old_pictures(root, plugin)
         run("git", "apply", "--index", "--3way", file.name, cwd=root)
     print(run("git", "diff", "--cached", "--stat", "--", f"plugins/{plugin}/docs", cwd=root))
     return 0

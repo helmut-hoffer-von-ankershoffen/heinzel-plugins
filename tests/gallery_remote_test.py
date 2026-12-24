@@ -60,7 +60,7 @@ def clone(tmp_path, monkeypatch):
 set -e
 echo "$*" >> {tmp_path}/calls
 case "$2" in
-  run) git clone -q --branch "$5" {server} {tmp_path}/runner; cd {tmp_path}/runner
+  run) rm -rf {tmp_path}/runner; git clone -q --branch "$5" {server} {tmp_path}/runner; cd {tmp_path}/runner
        git apply --index "--include=plugins/{PLUGIN}/*" {REMOTE["CHANGE"]}; before=$(git write-tree)
        echo "picture of $(cat plugins/{PLUGIN}/view.js)" > {PICTURE}
        sed -i.bak 's/of old/of new/' plugins/{PLUGIN}/README.md
@@ -91,6 +91,14 @@ def test_the_pictures_of_an_uncommitted_change_come_back_and_the_branch_goes(clo
     assert git(clone, "ls-remote", "--heads", "origin").split()[1::2] == ["refs/heads/main"]
     assert len(git(clone, "worktree", "list").splitlines()) == 1
     assert git(clone, "log", "--oneline").count("\n") == 1  # nothing was committed on the author's branch
+
+
+def test_a_second_capture_replaces_the_pictures_of_the_first(clone):
+    for view in ("new", "newer"):
+        (clone / f"plugins/{PLUGIN}/view.js").write_text(f"{view}\n")
+        assert REMOTE["main"]([PLUGIN]) == 0
+        assert (clone / PICTURE).read_text() == f"picture of {view}\n"
+    assert git(clone, "diff", "--name-only", "--diff-filter=U") == ""
 
 
 def test_the_scratch_branch_can_start_at_a_change_of_the_capture_itself(clone, tmp_path, monkeypatch):
