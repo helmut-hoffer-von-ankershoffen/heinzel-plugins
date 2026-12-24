@@ -602,7 +602,7 @@ def test_detail_tabs_share_relevant_tiles_and_machines_holds_the_four_former_tab
     assert (releases.delivery, releases.next) == (over.delivery, over.next)
     assert releases.delivery
     assert releases.next
-    queue = heinzel_sm.queue_page(service)
+    queue = heinzel_sm.queue_page(service).more
     assert queue.delivery == queue.next == []
     assert [t.key for t in heinzel_sm.activity_page(service).tiles] == ["quality"]
 

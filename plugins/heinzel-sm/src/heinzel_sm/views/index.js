@@ -8,6 +8,7 @@
 // No bundler: plain ES module over the host's versioned SDK; styles use the host theme's CSS variables only.
 import createFlow from "./flow/flow.js";
 import createMachines from "./machines/machines.js";
+import createPulls from "./pulls/pulls.js";
 import createReleases from "./releases/releases.js";
 
 const TONES = {
@@ -35,7 +36,7 @@ export default function createView(sdk) {
   const React = sdk.React;
   const h = React.createElement;
   const {useLocation, useNavigate} = sdk.router;
-  const Flow = createFlow(sdk), Machines = createMachines(sdk), Releases = createReleases(sdk);
+  const Flow = createFlow(sdk), Machines = createMachines(sdk), Pulls = createPulls(sdk), Releases = createReleases(sdk);
 
   function Tone({tone, label}) {
     const t = TONES[tone] || TONES.neutral;
@@ -1040,6 +1041,10 @@ export default function createView(sdk) {
   }
 
   // The parts of Releases behind its folds; the title and the sentence stand on the fold.
+  function PullsBody({page, part}) {
+    const rows = (title) => () => page.more.sections.filter((section) => section.title === title).map((section) => h(Section, {key: section.title, section}));
+    return h(Pulls, {page, part, bodies: {pace: rows("Queue history and estimates"), main: rows("main"), advice: rows("Main-red advice"), rows: rows("Pull requests")}});
+  }
   function ReleasesBody({page, part}) {
     const {measures: m, sections, next, delivery, tiles, chart} = page.more;
     return h(Releases, {page, part, bodies: {
@@ -1092,6 +1097,7 @@ export default function createView(sdk) {
     let body;
     if (!data) body = h("p", {role: "status", style: MUTED}, loading ? "Asking sm…" : "No answer from sm yet.");
     else if (tab === "flow") body = data.flow ? h(Flow, {page: data, visible}) : h(NoFlow, {page: data});
+    else if (tab === "pull-requests") body = data.pulls ? h(PullsBody, {page: data, part}) : null;
     else if (tab === "releases") body = data.more ? h(ReleasesBody, {page: data, part}) : null;
     else if (tab === "machines") body = data.macs ? h(MachinesBody, {page: data, part}) : null;
     else body = h(PageBody, {page: data});

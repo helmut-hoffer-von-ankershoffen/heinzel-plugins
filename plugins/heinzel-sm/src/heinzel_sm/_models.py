@@ -308,6 +308,9 @@ class Runners(_Frozen):
     jobs_now: list[Job] = Field(
         default_factory=list[Job], description="Observed jobs on the base, CI and release labels."
     )
+    jobs_waiting: list[Job] | None = Field(
+        default=None, description="Jobs that wait for one of these runners, the oldest first; None: sm does not say."
+    )
     jobs_total: int = 0
     jobs_succeeded: int = 0
     jobs_failed: int = 0

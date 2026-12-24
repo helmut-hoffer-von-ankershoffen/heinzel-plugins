@@ -87,6 +87,10 @@ The definition does not accept browser source, raw selectors or `evaluate` actio
 - `terminal`: `"command": ["harbor", "hello"]`, showing actual output in the app's terminal.
 - `wait-webgl`: wait for a painted canvas rather than capturing an empty globe.
 
+After the last step the capture waits until every request of the page has its answer and the text stood still for half
+a second, so a step names only what the picture is about. A failed comparison in CI names the scene and the lines of its
+committed text.
+
 A `click`, `hover` or `wait` can set `"optional": true` for an unrelated dismissible card; optional waits are bounded
 to one second. Required feature waits still fail. A `focus` with accessible `role` and `name` or `name_regex` crops a
 useful detail view without replacing or inventing UI. Optional focus `padding` (16–160 pixels, default 40)

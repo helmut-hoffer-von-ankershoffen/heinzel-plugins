@@ -64,7 +64,7 @@ export default function createPanel(sdk, extend = null) {
         ids.map(([name, value]) => h(React.Fragment, {key: name}, h("dt", {style: {color: MUTED}}, name), h("dd", {style: {margin: 0, overflowWrap: "anywhere"}}, value))))) : null);
   }
 
-  const own = extend?.({h, text, quiet, Row, Links, Changes, Icon, Person});
+  const own = extend?.({h, text, quiet, Row, Links, Changes, Icon, Person, Story: Item});
   /** Title and body for what was chosen; null when it is no longer there. */
   function content(chosen, flow, onGo) {
     const found = own?.(chosen, flow, onGo);
