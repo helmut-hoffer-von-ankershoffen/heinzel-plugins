@@ -466,6 +466,7 @@ def runners(client: SmClient, label: str) -> Runners:
     try:
         machines = [Runner.model_validate(runner) for runner in _list(data.get("runners"))]
         now = [Job.model_validate(job) for job in _list(data.get("jobs_now"))]
+        waiting = [Job.model_validate(job) for job in _list(data.get("jobs_waiting"))]
         day = _dict(data.get("jobs_24h"))
         recent = [Job.model_validate(job) for job in _list(day.get("jobs"))]
         vm_hosts = [Host.model_validate(host) for host in _list(data.get("hosts"))]
@@ -487,6 +488,7 @@ def runners(client: SmClient, label: str) -> Runners:
         now = []
         machines = []
     queued = _number(hosted.get("queued"))
+    labels = (label, f"{label}-ci", f"{label}-release")
     return Runners(
         read_at=answer.read_at,
         label=label,
@@ -500,7 +502,10 @@ def runners(client: SmClient, label: str) -> Runners:
         jobs_complete=not jobs_gap and isinstance(data.get("jobs_now"), list) and all(j.label for j in now),
         history_complete=not jobs_gap
         and all(_number(day.get(key)) is not None for key in ("total", "failed", "cancelled", "succeeded")),
-        jobs_now=[job for job in now if job.label in (label, f"{label}-ci", f"{label}-release")],
+        jobs_now=[job for job in now if job.label in labels],
+        jobs_waiting=[job for job in waiting if job.label in labels]
+        if isinstance(data.get("jobs_waiting"), list) and not jobs_gap
+        else None,
         this_host=_this_host(data) or _this_host(client.read("queue", "list").data or {}),
         jobs_total=int(total) if total is not None else len(recent),
         jobs_succeeded=int(_number(day.get("succeeded")) or 0),

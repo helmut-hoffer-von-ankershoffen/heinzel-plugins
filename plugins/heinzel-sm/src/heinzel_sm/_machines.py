@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from heinzel_sm._flow_page import FlowDocument, one_line
+from heinzel_sm._flow_page import REPOS, FlowDocument, RepoKey, change_of, one_line
 from heinzel_sm._models import (
     ControlPlane,
     Event,
@@ -36,13 +36,6 @@ from heinzel_sm._performance import Performance
 type MacState = Literal["works", "free", "waits", "off", "silent"]
 type SlotState = Literal["busy", "ready", "free", "waits"]
 type HoldKind = Literal["memory", "power", "user", "restart", "other"]
-type RepoKey = Literal["core", "plugins", "sm", "management"]
-REPOS: dict[str, RepoKey] = {
-    "heinzel": "core",
-    "heinzel-plugins": "plugins",
-    "steuermaschine": "sm",
-    "heinzel-management": "management",
-}
 ROLES = {"runner-ci": "checks", "runner-release": "releases"}
 JOBS = {
     "e2e": "End-to-end tests",
@@ -219,11 +212,10 @@ def _change(flow: FlowDocument | None, vm: str, repo: RepoKey | None, pr: int | 
         if worker.kind == "vm" and worker.key.removeprefix("vm:") == vm:
             return worker.doing if worker.doing in known else None
     if pr is not None:
-        found = [item.key for item in flow.items if item.pr == pr and repo in {None, item.repo}]
-    elif branch and branch not in MAIN:
-        found = [item.key for item in flow.items if item.branch == branch and repo in {None, item.repo}]
-    else:
+        return change_of(flow, repo, pr)
+    if not branch or branch in MAIN:
         return None
+    found = [item.key for item in flow.items if item.branch == branch and repo in {None, item.repo}]
     return found[0] if len(found) == 1 else None
 
 
