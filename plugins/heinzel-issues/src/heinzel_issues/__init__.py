@@ -1,10 +1,10 @@
-"""Issues: report a problem or request something, and see whether it is received, being worked on or done.
+"""Issues: what is being worked on, what comes next, what got done and where one can have it; and what should differ.
 
 Behind it is any tracker with a connector for the task-tracking contract (`heinzel_issues._contract`); a local Beads
-database is built in, written through the methods of Heinzel's `Tracker` contract (ADR 0141). It registers no
-capability adapter, so installing it never changes which tracker other plugins use. The tracker's statuses, ids and
-workflow stay behind the three plain states; the release that shipped a fix is read from local git clones. Off until
-a tracker the person can reach, such as the team's management repository, is set up.
+database is built in. What the page shows of it comes from the export sm keeps, else from the tracker itself; every
+change goes through an outbox on this computer, so nobody waits for a tracker that is in use. It registers no
+capability adapter, so installing it never changes which tracker other plugins use. Off until a tracker the person can
+reach, such as the team's management repository, is set up.
 """
 
 import inspect
@@ -31,6 +31,7 @@ from rich.table import Table
 from rich.text import Text
 
 from heinzel_issues._beads import BeadsBoard, BeadsSettings, BeadsTracker, state_of
+from heinzel_issues._board import Act
 from heinzel_issues._contract import ENTRY_POINTS, STATE_LABELS, Attachment, Task, TaskState, TaskTracker, TrackerError
 from heinzel_issues._identity import authenticated
 from heinzel_issues._releases import Release, ReleaseResolver, ReleaseSource, released_text
@@ -38,8 +39,11 @@ from heinzel_issues._schema import ReportFields, Vocabulary, report_fields, voca
 from heinzel_issues._service import (
     NONE,
     NOT_SET_UP,
+    PAGE,
     ROUTE,
     SETUP,
+    Asked,
+    Board,
     IssuesService,
     IssuesSettings,
     Report,
@@ -52,22 +56,72 @@ from heinzel_issues._service import (
 module = Module("issues", "Report a problem or request something, and see when it is done and released.")
 module.settings(IssuesSettings)
 module.service(IssuesService)
-module.nav(title="Issues", icon="inbox", sidebar=Navigate(path=ROUTE), order=650)
-module.action("requests", label="Issues", icon="inbox", effect=Navigate(path=ROUTE), order=650)
+module.nav(title="Issues", icon="inbox", sidebar=Navigate(path=PAGE), order=650)
+module.action("requests", label="Issues", icon="inbox", effect=Navigate(path=PAGE), order=650)
+VIEWS = Path(__file__).parent / "views"
+
+
+PERSON = ("web", "cli")
+"""Where a person acts: the board and its changes are no tool of an agent, so a Heinzel in a chat gets no new right."""
+
+
+def _on_click() -> dict[str, Any]:
+    """A small change that can be taken back is saved on the click; a core before 0.9.99 asks first (ADR 0186)."""
+    known = inspect.signature(Module.operation).parameters
+    return {"reversible": True, "consent": "click"} if "consent" in known else {}
+
+
+KEPT_WORDS = "Kept, goes to the tracker by itself"
+"""What a toast says after the click. Core says it whatever the answer was, so it is true either way."""
+TOASTS = {
+    "note": ("Adding the note", KEPT_WORDS, "Not added"),
+    "first": ("Moving it to the front", KEPT_WORDS, "Not moved"),
+    "reopen": ("Opening it", KEPT_WORDS, "Not opened"),
+    "retry": ("Trying again", KEPT_WORDS, "Not saved"),
+}
+"""For each change that saves on the click: what is said meanwhile, after it, and when it failed."""
+
+
+def _run(operation: str, *inputs: str, confirm: str) -> RunOperation:
+    """An action of the page in plain words: its question and, where it saves on the click, its toast."""
+    said = zip(("saving", "saved", "not_saved"), TOASTS.get(operation, ()), strict=False)
+    known: dict[str, Any] = {name: words for name, words in said if name in RunOperation.model_fields}
+    return RunOperation(operation=operation, inputs=inputs, confirm=confirm, show_command=False, **known)
+
+
+ACTIONS = {
+    "connect": RunOperation(operation="connect", inputs=("path", "labels", "releases")),
+    "send": _run("submit", "text", "file_name", "file_data", "kind", "usable", confirm="Send it"),
+    "note": _run("note", "id", "text", confirm="Add the note"),
+    "first": _run("first", "id", confirm="Do this next"),
+    "reopen": _run("reopen", "id", confirm="Open again"),
+    "drop": _run("drop", "id", confirm="Not needed any more"),
+    "retry": _run("retry", "name", confirm="Try again"),
+    "dismiss": _run("dismiss", "name", confirm="Put it away"),
+}
+FALLBACK = "Issues cannot be shown here."
 module.view(
-    Path(__file__).parent / "views",
+    VIEWS,
+    abi=1,
+    name="board",
+    source="board",
+    slot="page",
+    route=PAGE,
+    title="Issues",
+    fallback=FALLBACK,
+    refresh=30,
+    actions=ACTIONS,
+)
+module.view(
+    VIEWS,
     abi=1,
     name="requests",
-    source="list",
+    source="board",
     title="Issues",
-    fallback="Issues cannot be shown here.",
+    fallback=FALLBACK,
     order=650,
-    refresh=60,
-    actions={
-        "connect": RunOperation(operation="connect", inputs=("path", "labels", "releases")),
-        "send": RunOperation(operation="submit", inputs=("text", "file_name", "file_data", "kind", "usable")),
-        "close": RunOperation(operation="close", inputs=("id",)),
-    },
+    refresh=30,
+    actions=ACTIONS,
 )
 
 
@@ -77,14 +131,30 @@ def _render(result: Reports) -> Table | Text:
         return Text(f"{problem} Run {result.fix}." if result.fix and result.fix not in problem else problem)
     if not result.reports:
         return Text('Nothing reported yet. Send something with hz issues submit "what happened".')
-    table = Table("Report or request", "Status", "Sent")
+    at = result.as_of if result.is_old else None
+    old = f"As of {at.astimezone():%d %b %Y %H:%M}: the tracker does not answer." if at else None
+    table = Table("Report or request", "Status", "Sent", caption=old)
     for report in result.reports:
         table.add_row(Text(report.title), Text(report.status), f"{report.submitted_at:%d %b %Y}")
     return table
 
 
+KEPT = "Kept on this Mac, goes to the tracker as soon as it answers."
+
+
 def _render_one(report: Report) -> Text:
-    return Text(f"{report.title}\n{report.status}")
+    if report.problem:
+        return Text(f"{report.title}\n{report.status}: {report.problem}")
+    return Text(f"{report.title}\n{report.status if report.is_saved else KEPT}")
+
+
+def _render_board(result: Board) -> Table | Text:
+    if not result.ready:
+        return Text(str(result.problem))
+    table = Table("", "Issue", "Kind", "Id")
+    for item in result.items:
+        table.add_row(item.group.capitalize(), Text(item.title), item.kind or "", item.id)
+    return table
 
 
 def _fail(error: TrackerError) -> HeinzelError:
@@ -96,6 +166,13 @@ def list_(service: IssuesService, current: CurrentUser) -> Reports:
     """Show what you reported or requested: received, being worked on, or done and in which release."""
     with authenticated(current):
         return service.overview()
+
+
+@module.operation(name="board", private=True, render=_render_board, heads=PERSON, audience="everyday")
+def board_(service: IssuesService, current: CurrentUser) -> Board:
+    """Show what is being worked on, what comes next, and what got done and where you can have it."""
+    with authenticated(current):
+        return service.board()
 
 
 @module.operation(read_only=False, private=True, render=_render_one, audience="everyday")
@@ -124,14 +201,12 @@ def submit(
     try:
         service.refresh()
         uploads = [upload(file_name, file_data)] if file_data else []
-        board = BeadsBoard(service.settings.beads) if service.settings.tracker == "beads" else None
         given = report_fields(fields) if fields else None
         with authenticated(current):
             surface = current.context().authentication
             return service.submit(
                 text,
                 attachment or [],
-                board=board,
                 uploads=uploads,
                 kind=kind or None,
                 usable=usable or None,
@@ -140,6 +215,63 @@ def submit(
             )
     except TrackerError as error:
         raise _fail(error) from None
+
+
+def _render_asked(result: Asked | dict[str, Any]) -> Text:
+    asked = Asked.model_validate(result)  # a core from 0.9.99 on hands over plain data (ADR 0186)
+    return Text("Saved." if asked.is_saved else KEPT)
+
+
+def _changed(service: IssuesService, current: CurrentUser, key: str, what: Act, text: str = "") -> Asked:
+    try:
+        with authenticated(current):
+            return service.change(key, what, text)
+    except TrackerError as error:
+        raise _fail(error) from None
+
+
+@module.operation(read_only=False, private=True, render=_render_asked, heads=PERSON, agents="never", **_on_click())
+def note(service: IssuesService, current: CurrentUser, id: str, text: str) -> Asked:  # noqa: A002 - the tracker's word
+    """Add a note to a report, for whoever works on it."""
+    return _changed(service, current, id, "note", text)
+
+
+@module.operation(read_only=False, private=True, render=_render_asked, heads=PERSON, agents="never", **_on_click())
+def first(service: IssuesService, current: CurrentUser, id: str) -> Asked:  # noqa: A002 - the tracker's word
+    """Do this next: move a report to the front of what waits."""
+    return _changed(service, current, id, "first")
+
+
+@module.operation(read_only=False, private=True, render=_render_asked, heads=PERSON, agents="never", **_on_click())
+def reopen(service: IssuesService, current: CurrentUser, id: str) -> Asked:  # noqa: A002 - the tracker's word
+    """Open a report again that was closed."""
+    return _changed(service, current, id, "reopen")
+
+
+@module.operation(read_only=False, private=True, render=_render_asked, heads=PERSON, agents="never")
+def drop(service: IssuesService, current: CurrentUser, id: str) -> Asked:  # noqa: A002 - the tracker's word
+    """Close a report because it is not needed any more; it can be opened again."""
+    return _changed(service, current, id, "drop")
+
+
+def _again(service: IssuesService, current: CurrentUser, name: str, *, is_wanted: bool) -> Asked:
+    try:
+        with authenticated(current):
+            return service.again(name, is_wanted=is_wanted)
+    except TrackerError as error:
+        raise _fail(error) from None
+
+
+@module.operation(read_only=False, private=True, render=_render_asked, heads=PERSON, agents="never", **_on_click())
+def retry(service: IssuesService, current: CurrentUser, name: str) -> Asked:
+    """Try a change again that the tracker did not take."""
+    return _again(service, current, name, is_wanted=True)
+
+
+@module.operation(read_only=False, private=True, render=_render_asked, heads=PERSON, agents="never")
+def dismiss(service: IssuesService, current: CurrentUser, name: str) -> Asked:
+    """Put away a change that the tracker did not take."""
+    return _again(service, current, name, is_wanted=False)
 
 
 @module.operation(read_only=False, private=True, render=_render)
@@ -237,12 +369,13 @@ def tracking(service: IssuesService, current: CurrentUser) -> list[Check]:
 
 
 @module.setup(required=False)
-def setup(settings: IssuesSettings, prompter: Prompter, editor: ConfigEditor) -> None:
+def setup(settings: IssuesSettings, prompter: Prompter, editor: ConfigEditor, service: IssuesService) -> None:
     """Choose where reports and requests go, and where releases are found."""
     choice = prompter.choice("Where should reports and requests go?", [NONE, "beads"], default=settings.tracker)
     if choice == NONE:
         editor.write("issues.tracker", NONE)
-        prompter.say("Issue tracking is off.")
+        left = service.only_here()
+        prompter.say(f"Issue tracking is off.{f' {left}' if left else ''}")
         return
     folder = settings.beads.path or Path.cwd()
     while True:
@@ -251,6 +384,11 @@ def setup(settings: IssuesSettings, prompter: Prompter, editor: ConfigEditor) ->
         if (folder / ".beads").is_dir():
             break
         prompter.say(f"{folder} has no .beads database; run bd init there first, or pick another folder.")
+    try:
+        service.leave(folder)
+    except TrackerError as error:
+        prompter.say(f"{error} Nothing was saved.")
+        return
     clones = [str(source.path) for source in settings.releases]
     clone = prompter.text("A git clone whose tags are releases, empty to skip", default=clones[0] if clones else "")
     if not prompter.confirm(f"Send reports and requests to the Beads database in {folder}?"):
@@ -267,10 +405,12 @@ __all__ = [
     "ENTRY_POINTS",
     "NOT_SET_UP",
     "STATE_LABELS",
+    "Asked",
     "Attachment",
     "BeadsBoard",
     "BeadsSettings",
     "BeadsTracker",
+    "Board",
     "IssuesService",
     "IssuesSettings",
     "Release",

@@ -4,16 +4,30 @@
   "browser_time": "2026-11-08T10:00:00Z",
   "scenes": [
     {
-      "name": "issues-page",
+      "name": "issues-board",
       "surface": "ui",
-      "route": "/?panel=issues:requests",
+      "route": "/plugins/issues/board",
       "appearance": "light",
-      "caption": "Three fictional reports: received, being worked on, and released in 0.9.27 — with a form to send another",
+      "viewport": {
+        "width": 1440,
+        "height": 960
+      },
+      "caption": "The Issues page with a made-up tracker: what is being worked on, what comes next, what got done and where one can have it",
       "steps": [
         {
           "action": "wait",
-          "role": "list",
-          "name": "Your reports and requests"
+          "role": "region",
+          "name": "Now"
+        },
+        {
+          "action": "wait",
+          "role": "region",
+          "name": "Next"
+        },
+        {
+          "action": "wait",
+          "role": "region",
+          "name": "Done"
         },
         {
           "action": "click",
@@ -24,16 +38,54 @@
       ]
     },
     {
-      "name": "report-history",
+      "name": "issues-report",
       "surface": "ui",
-      "route": "/?panel=issues:requests",
-      "appearance": "light",
-      "caption": "A fictional report opened: what was sent, the file sent with it, and its history up to the release",
+      "route": "/plugins/issues/board?report=demo-clock",
+      "appearance": "dark",
+      "viewport": {
+        "width": 1440,
+        "height": 960
+      },
+      "caption": "One made-up report beside the list, in dark mode: what was asked, the picture sent with it, its way so far, a note and what one can do",
       "steps": [
         {
           "action": "wait",
+          "role": "dialog",
+          "name": "The footer clock jumps by a pixel every minute"
+        },
+        {
+          "action": "wait",
           "role": "list",
-          "name": "Your reports and requests"
+          "name": "What happened"
+        },
+        {
+          "action": "wait",
+          "role": "img",
+          "name": "Sent with it: footer-clock.png"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "issues-ask",
+      "surface": "ui",
+      "route": "/plugins/issues/board",
+      "appearance": "light",
+      "viewport": {
+        "width": 1440,
+        "height": 560
+      },
+      "caption": "Asking for something takes one line; what kind it is and whether one can still use it open below once something is typed",
+      "steps": [
+        {
+          "action": "wait",
+          "role": "region",
+          "name": "Now"
         },
         {
           "action": "click",
@@ -42,14 +94,43 @@
           "optional": true
         },
         {
-          "action": "click",
-          "role": "button",
-          "name_regex": "^Weather shows yesterday's rain"
+          "action": "fill",
+          "label": "What should be different?",
+          "value": "The door bell rings twice and does not stop when I open the app"
         },
         {
           "action": "wait",
-          "role": "list",
-          "name": "History"
+          "role": "radiogroup",
+          "name": "Can you still use it?"
+        }
+      ]
+    },
+    {
+      "name": "phone-issues",
+      "surface": "ui",
+      "route": "/plugins/issues/board",
+      "appearance": "light",
+      "viewport": {
+        "width": 390,
+        "height": 1100
+      },
+      "caption": "The same made-up reports on a phone, one group below the other and Done folded",
+      "steps": [
+        {
+          "action": "wait",
+          "role": "region",
+          "name": "Now"
+        },
+        {
+          "action": "wait",
+          "role": "region",
+          "name": "Next"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
         }
       ]
     },
@@ -58,7 +139,7 @@
       "surface": "ui",
       "route": "/",
       "appearance": "dark",
-      "caption": "Your open fictional reports and requests on Today, in dark mode; done ones leave the list",
+      "caption": "Your open made-up reports on Today, in dark mode; done ones leave the list",
       "steps": [
         {
           "action": "wait",
@@ -73,12 +154,12 @@
       ]
     },
     {
-      "name": "cli-list",
+      "name": "cli-board",
       "surface": "cli",
-      "caption": "The same fictional reports and their plain states through the real CLI",
+      "caption": "The same made-up board through the real command line",
       "command": [
         "issues",
-        "list"
+        "board"
       ]
     }
   ]

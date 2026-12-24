@@ -166,42 +166,6 @@ def test_an_agents_incomplete_finding_is_refused_and_nothing_is_written(issues_k
     assert not (board / ".beads" / "fake.json").exists()
 
 
-class OlderBoard(BeadsBoard):
-    """A tracker written before `create` took `fields`: Issues creates first, then writes the rest."""
-
-    def create(self, project: str, title: str, body: str, reporter: str, labels: list[str]) -> Issue:  # type: ignore[override]
-        return super().create(project, title, body, reporter, labels)
-
-
-def test_a_board_without_fields_gets_them_in_an_update_right_after_the_create(issues_kernel, board, fake_bd):
-    kernel = issues_kernel(board, fake_bd)
-    service, current = kernel.resolve(IssuesService), kernel.resolve(CurrentUser)
-    with current.local("cli"), authenticated(current):
-        report = service.submit("It crashes", board=OlderBoard(service.settings.beads), kind="bug", usable="no")
-    (row,) = rows(board)
-    assert report.details.id == row["id"]
-    assert row["labels"] == ["heinzel-issues", "bug", "phase:idea", "core", "sev:critical"]
-    assert (row["issue_type"], row["priority"]) == ("bug", 1)
-    assert row["metadata"]["inferred"] == "incomplete"
-
-
-def test_a_failed_update_leaves_the_report_filed_and_marked_incomplete(issues_kernel, board, fake_bd, monkeypatch):
-    kernel = issues_kernel(board, fake_bd)
-    service, current = kernel.resolve(IssuesService), kernel.resolve(CurrentUser)
-    real = heinzel_issues.BeadsTracker.run
-
-    def refuse_the_fields(self, args, stdin=None):
-        if args[0] == "update" and any(arg.startswith("--type=") for arg in args):
-            raise heinzel_issues.TrackerError("The tracker refused: unknown flag")
-        return real(self, args, stdin)
-
-    monkeypatch.setattr(heinzel_issues.BeadsTracker, "run", refuse_the_fields)
-    with current.local("cli"), authenticated(current):
-        report = service.submit("I would like a dark theme", board=OlderBoard(service.settings.beads))
-    (row,) = rows(board)
-    assert (report.state.value, row["issue_type"], row["metadata"]) == ("received", "task", {"inferred": "incomplete"})
-
-
 def test_the_board_takes_only_the_fields_beads_has_flags_for(tracker, board):
     with pytest.raises(HeinzelError, match="Beads takes no field color; it takes type, priority, metadata, acceptance"):
         tracker.create("heinzel-issues", "Crash on save", "It crashes.", "mira", [], fields={"color": "red"})

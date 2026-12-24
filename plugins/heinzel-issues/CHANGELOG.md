@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0
+
+- The Issues page shows the work itself: **Now** (who is on it, since when and how far it is), **Next** in the order
+  it is taken, and **Done** in the last 14 days with the version you can have it in. Your own come first.
+- Asking is one line at the top, "What should be different?". What kind it is, whether you can still use it, and a
+  picture open only once you have typed something; the last two are up to you.
+- A click opens a report beside the list: what was asked, its pictures, what happened so far and a field for a note.
+  **Do this next** moves it to the front, **Not needed any more** closes it, **Open again** takes that back.
+- What you ask for is kept on your computer first and shows at once, even while the tracker does not answer; it goes
+  there by itself. One that the tracker refuses goes back, says why, and offers to try again.
+  The page counts these at the top, and a click on the number shows them, until you try again or put them away.
+  When you move the tracker folder, pick its new place: what waits goes along.
+- The command line says so too: `hz issues submit` answers "Kept on this Mac, goes to the tracker as soon as it
+  answers" when the tracker does not have the report yet, and `--json` has `is_saved`. `hz issues list` says when it
+  shows an old copy of the tracker; `--json` has `as_of` and `is_old`.
+- "Yours" and "You asked for this" now mean the person who looks, not another person of the same Heinzel.
+- The page reads the copy sm keeps of the tracker, when there is one, and says how old it is when it is old.
+- With Heinzel 0.9.99 a note, "Do this next" and "Open again" save on the click, once you allow it.
+- Needs Heinzel 0.9.94 or newer.
+
 ## 0.3.4
 
 A project's `hz.toml` and a chat can no longer change where your reports go, nor the `bd` program and folders they are

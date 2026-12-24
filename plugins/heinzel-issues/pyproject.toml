@@ -1,12 +1,12 @@
 [project]
 name = "heinzel-issues"
-version = "0.3.4"
-description = "Report a problem or request something, and see when it is done and released; needs a Beads database you can write to."
+version = "0.4.0"
+description = "See what is being worked on, ask for what should be different, and see when it is done and released; needs a Beads database you can write to."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.15"
-dependencies = ["heinzel>=0.9.31,<0.10"]
+dependencies = ["heinzel>=0.9.94,<0.10"]
 
 [project.urls]
 Source = "https://github.com/helmut-hoffer-von-ankershoffen/heinzel-plugins/tree/main/plugins/heinzel-issues"
@@ -63,28 +63,38 @@ exclude = [".venv", ".acceptance", ".preview", "dist", "**/__pycache__", ".pytes
 title = "Issues"
 category = "utilities"
 highlights = [
-    "Report a problem or request something in plain words",
-    "See Received, Being worked on or Done, and the release that shipped it",
+    "See what is being worked on, what comes next, and what got done and where you can have it",
+    "Ask for something in one line, add a note, or move a report to the front",
     "A notice when something changes; any tracker behind one contract, Beads built in",
     "For maintainers: needs a Beads database you can write to (today the private management repository); until then it only says how to set it up",
 ]
 
 [[tool.heinzel.catalog.screenshots]]
-path = "docs/assets/screenshots/issues-page.png"
+path = "docs/assets/screenshots/issues-board.png"
 surface = "ui"
-caption = "Three fictional reports: received, being worked on, and released in 0.9.27 — with a form to send another"
+caption = "The Issues page with a made-up tracker: what is being worked on, what comes next, what got done and where one can have it"
 
 [[tool.heinzel.catalog.screenshots]]
-path = "docs/assets/screenshots/report-history.png"
+path = "docs/assets/screenshots/issues-report.png"
 surface = "ui"
-caption = "A fictional report opened: what was sent, the file sent with it, and its history up to the release"
+caption = "One made-up report beside the list, in dark mode: what was asked, the picture sent with it, its way so far, a note and what one can do"
+
+[[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/issues-ask.png"
+surface = "ui"
+caption = "Asking for something takes one line; what kind it is and whether one can still use it open below once something is typed"
+
+[[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/phone-issues.png"
+surface = "ui"
+caption = "The same made-up reports on a phone, one group below the other and Done folded"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/today-open-reports.png"
 surface = "ui"
-caption = "Your open fictional reports and requests on Today, in dark mode; done ones leave the list"
+caption = "Your open made-up reports on Today, in dark mode; done ones leave the list"
 
 [[tool.heinzel.catalog.screenshots]]
-path = "docs/assets/screenshots/cli-list.png"
+path = "docs/assets/screenshots/cli-board.png"
 surface = "cli"
-caption = "The same fictional reports and their plain states through the real CLI"
+caption = "The same made-up board through the real command line"

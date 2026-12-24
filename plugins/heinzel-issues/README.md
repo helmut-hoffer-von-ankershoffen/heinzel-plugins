@@ -1,26 +1,35 @@
 # Issues
 
-Report a problem or request something, then see where it stands: **Received**, **Being worked on** or **Done**, and
-once it ships, **Released in 0.9.27 on 7 Nov 2026**. You never see the tracker behind it: no statuses of its own,
-no ids, no pull requests, unless you ask for the details.
+What is being worked on, what comes next, what got done, and where can you have it: one page, and you steer from it.
+You never see the tracker behind it: no statuses of its own, no ids, no pull requests, unless you open the details.
 
 It is not installed, bundled or recommended by default: it needs a Beads database you can write to (today the
-private management repository). Add it with `hz system plugin add issues --confirm`.
+private management repository). Add it with `hz system plugin add issues --confirm`. It needs Heinzel 0.9.94 or newer.
 Until a tracker is set up the Issues page shows **Issue tracking is not set up** with a short form, never an error.
 Everything after that happens in the app; no step needs a terminal.
 
 ## Use it
 
-- **In the app:** open **Issues** in the sidebar. The list shows each report with its state as a word and a mark
-  (○ Received, ◐ Being worked on, ✓ Done), never colour alone. Type what happened or what you would like and
-  press **Send**; the app shows what it will send and asks first. It also asks whether something is wrong or you
-  would like something (preselected from what you typed) and, for something wrong, whether you can still use it. With Heinzel 0.9.45 or newer you can add a
-  screenshot or a text file (PNG, JPEG or text, up to 2 MiB). Filter by status or sort by date or title. Select a
-  report to read what you sent, its dates and history: Sent, Being worked on, Done, Released in. You can close a new
-  Beads report you created. Your open reports also appear on Today.
+- **Ask:** the line at the top, **What should be different?**, and **Send**. Once you type, the page also asks whether
+  something is wrong or you would like something (chosen from what you typed), whether you can still use it, and
+  offers a picture or a text file (PNG, JPEG or text, up to 2 MiB). An answer is never needed to send.
+- **See:** **Now** says who is on it, since when and how far it is; **Next** stands in the order it is taken; **Done**
+  holds the last 14 days with the version you can have it in. Your own come first in each. A side panel and a phone
+  show the three below each other, with Done folded. Filter by All, Yours, Bugs or Wishes, or search.
+- **Steer:** a click opens a report beside the list: what was asked, its pictures, what happened so far, and a field for
+  a note. **Do this next** moves it to the front, **Not needed any more** closes it, and **Open again** takes that back.
+  Whoever owns this Heinzel may do this with every report. Everybody else sees only their own and can only close
+  them. A Heinzel in a chat has none of these buttons: it can send a report, and close one sent in the same name.
+- **When the tracker does not answer:** what you ask for is kept on this computer before the tracker is asked
+  anything. It shows at once, marked as saving, and goes to the tracker as soon as that answers; the app, the page and
+  the command line say which of your reports are only here so far. If the tracker refuses something, the page shows
+  the old state again, says why, and offers to try again or to put it away. A line at the top counts what was refused
+  and opens it, until nothing of it is left.
+- **On Today:** your open reports.
 - **In a terminal:**
 
   ```sh
+  hz issues board
   hz issues submit "The footer clock jumps by a pixel every minute"
   hz issues submit "Here is what I saw" --attachment shot.png
   hz issues submit "Saving crashes" --kind bug --usable workaround
@@ -38,24 +47,32 @@ When nothing is set up, the app says **Issue tracking is not set up** and asks f
 <!-- screenshots:start -->
 ## Screenshots
 
-<img src="docs/assets/screenshots/issues-page.png" alt="Three fictional reports: received, being worked on, and released in 0.9.27 — with a form to send another" width="960">
+<img src="docs/assets/screenshots/issues-board.png" alt="The Issues page with a made-up tracker: what is being worked on, what comes next, what got done and where one can have it" width="960">
 
-Three fictional reports: received, being worked on, and released in 0.9.27 — with a form to send another
+The Issues page with a made-up tracker: what is being worked on, what comes next, what got done and where one can have it
 
-<img src="docs/assets/screenshots/report-history.png" alt="A fictional report opened: what was sent, the file sent with it, and its history up to the release" width="960">
+<img src="docs/assets/screenshots/issues-report.png" alt="One made-up report beside the list, in dark mode: what was asked, the picture sent with it, its way so far, a note and what one can do" width="960">
 
-A fictional report opened: what was sent, the file sent with it, and its history up to the release
+One made-up report beside the list, in dark mode: what was asked, the picture sent with it, its way so far, a note and what one can do
 
-<img src="docs/assets/screenshots/today-open-reports.png" alt="Your open fictional reports and requests on Today, in dark mode; done ones leave the list" width="960">
+<img src="docs/assets/screenshots/issues-ask.png" alt="Asking for something takes one line; what kind it is and whether one can still use it open below once something is typed" width="960">
 
-Your open fictional reports and requests on Today, in dark mode; done ones leave the list
+Asking for something takes one line; what kind it is and whether one can still use it open below once something is typed
+
+<img src="docs/assets/screenshots/phone-issues.png" alt="The same made-up reports on a phone, one group below the other and Done folded" width="960">
+
+The same made-up reports on a phone, one group below the other and Done folded
+
+<img src="docs/assets/screenshots/today-open-reports.png" alt="Your open made-up reports on Today, in dark mode; done ones leave the list" width="960">
+
+Your open made-up reports on Today, in dark mode; done ones leave the list
 
 <details>
 <summary>Command line</summary>
 
-<img src="docs/assets/screenshots/cli-list.png" alt="The same fictional reports and their plain states through the real CLI" width="960">
+<img src="docs/assets/screenshots/cli-board.png" alt="The same made-up board through the real command line" width="960">
 
-The same fictional reports and their plain states through the real CLI
+The same made-up board through the real command line
 
 </details>
 
@@ -80,6 +97,8 @@ path = "~/Code/team-board"   # the folder with the .beads database
 label = "heinzel-issues"      # what Issues gives each report, and the items it shows
 extra_labels = ["intake"]     # optional: more labels for every new report, e.g. the one your team's queue reads
 
+# export = "~/.local/state/steuermaschine/harbor/tracker.json"  # optional: sm's copy; empty finds it by itself
+
 [[issues.releases]]
 path = "~/Code/harbor"        # a clone on this computer; read, never fetched
 names = ["core"]              # how notes name it: "core #12"
@@ -89,6 +108,24 @@ tags = "v*"
 
 `hz system doctor` reports Issues as up while it is off, and as down with the reason when a chosen tracker does
 not answer.
+
+## Where the page gets it from
+
+If sm looks after the tracker, it keeps a copy of it on this computer (`tracker.json`) and says beside it who works on
+what (`flow.json`). The page reads these two files, so it never waits for the tracker. When there is no such copy, or it
+is older than 15 minutes, the page asks the tracker itself and says "As of 13:05" if all it has is old. Without
+`flow.json` it does not know who works on something or how far it is, and leaves that out.
+
+"Yours" is what you asked for yourself. Whoever owns this Heinzel also finds there what somebody wrote down for them
+and what a person sent from outside this Heinzel, because the tracker does not tell such a person from the owner. What
+another person of this Heinzel sent, or a Heinzel found by itself, is not "Yours".
+
+What you change waits in a small folder under Heinzel's state folder, readable by you only, until the tracker has it,
+and is kept there for a day longer. What the tracker refused stays until you try it again or put it away. As long as
+something is only there, Issues does not let you pick another tracker, because nobody would see it any more. When you
+moved the folder, pick its new place: what waits goes along. When you switch Issues off, `hz setup issues` says how much
+waits; it goes to the tracker once you switch it on again.
+A picture you sent gets a small preview beside it (at most 900 pixels wide and 60 KB); the page loads only previews.
 
 ## How "Released in" is found
 
@@ -110,12 +147,14 @@ never unbinds or replaces the tracker other plugins (GitHub, Atlassian) use.
 ## Privacy
 
 What you send stays in the tracker you chose. New Beads reports carry the authenticated workspace identity and the
-configured labels. For Beads, Issues lists, reads or closes reports created by that identity. Reports created by older
-versions remain visible to the installation owner under the old local login, but cannot be closed from Issues; they
-are not reassigned. The current workspace sign-in identifies the installation owner, so devices sharing that sign-in
-share the same identity; it does not yet distinguish individual people. Tracker administrators with direct database
-access can modify the board independently of Issues. Reading and sending need your sign-in to the app. Issues stores
-only what it has already told you, under Heinzel's state folder, readable by you only. Notices are local.
+configured labels. The page shows whoever owns this Heinzel the whole tracker and lets them change it. Everybody else
+sees and closes only the reports created by their own identity, and `hz issues list`, `show` and `close` keep to one's
+own reports for the owner too. Reports created by older versions remain visible to the installation owner under the
+old local login; they are not reassigned. The current workspace sign-in identifies the installation owner, so devices
+sharing that sign-in share the same identity; it does not yet distinguish individual people. Tracker administrators
+with direct database access can modify the board independently of Issues. Reading and sending need your sign-in to the
+app. Issues stores what it has already told you and the changes that still have to reach the tracker, under Heinzel's
+state folder, readable by you only. Notices are local.
 
 ## Develop
 
