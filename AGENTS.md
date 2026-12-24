@@ -12,7 +12,8 @@ Each directory in `plugins/` is an independent project. Read README.md for ownin
 - Release: `make release NAME=<owner>` previews. Merging a version bump publishes it by itself (`auto-release.yml`,
   once CI is green for that plugin); `make publish NAME=<owner>` dispatches the same protected workflow by hand, only
   when that run did not.
-- After an interface change: `make screenshots NAME=<owner> OPEN=1`. The plan is the hand-edited
+- After an interface change: `make screenshots NAME=<owner> OPEN=1`, or `make screenshots-remote NAME=<owner>` when
+  Docker does not run here. The plan is the hand-edited
   `docs/screenshot-definition.json`; capture is deterministic (Playwright, fixture scenes, fictional data, text
   guards) and never calls an agent. Offline freshness: `make screenshots-check NAME=<owner>`; CI re-captures
   each changed plugin (`make screenshots-verify NAME=<owner>`) and fails on changed scene text

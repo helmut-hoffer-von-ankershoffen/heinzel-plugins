@@ -862,7 +862,7 @@ def test_a_backend_that_never_prints_its_address_is_reported_and_reaped(harness)
         '  [ "$a" = "ui" ] && { echo "starting..."; exit 1; }\n'
         "done\n"
     )
-    with pytest.raises(privacy.CaptureError, match="did not become ready"):
+    with pytest.raises(privacy.CaptureError, match=r"did not become ready.*\nstarting..."):
         record(harness, draft_only=True)
     deadline = time.monotonic() + 5
     while backend_is_running(harness) and time.monotonic() < deadline:

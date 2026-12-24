@@ -6,6 +6,7 @@
 
 import argparse
 import base64
+import collections
 import contextlib
 import hashlib
 import html
@@ -347,14 +348,24 @@ def candidate_files(root: Path) -> list[str]:
     return sorted({name for name in source_inventory(root).decode().split("\0") if name})
 
 
+def fixture_files(plan: dict, names: list[str]) -> set[str]:
+    """The plan's bootstrap and the `*_fixture.py` files beside it that it may load."""
+    if not plan.get("bootstrap"):
+        return set()
+    bootstrap = Path(plan["bootstrap"])
+    beside = (Path(name) for name in names)
+    return {bootstrap.as_posix()} | {
+        path.as_posix() for path in beside if path.parent == bootstrap.parent and path.name.endswith("_fixture.py")
+    }
+
+
 def ui_inputs(root: Path, plan: dict, *, source_files: list[str] | None = None) -> list[str]:
-    """What a capture renders (ADR 0003, as narrowed for deterministic capture): the definition, its fixture
-    bootstrap, the plugin's theme declarations and its web, static and view assets. Python logic, metadata, locks,
+    """What a capture renders (ADR 0003, as narrowed for deterministic capture): the definition, its
+    fixtures, the plugin's theme declarations and its web, static and view assets. Python logic, metadata, locks,
     tests and documentation are no capture input, so editing them never makes the gallery stale."""
-    selected = set()  # the definition itself enters the digest as its parsed scenes, in `input_digest`
-    if plan.get("bootstrap"):
-        selected.add(Path(plan["bootstrap"]).as_posix())
-    for name in source_files if source_files is not None else candidate_files(root):
+    names = source_files if source_files is not None else candidate_files(root)
+    selected = fixture_files(plan, names)  # the definition enters the digest as its parsed scenes, in `input_digest`
+    for name in names:
         parts = Path(name).parts
         if len(parts) < 2 or parts[0] not in UI_FOLDERS or set(parts) & (IGNORED | NOT_RENDERED):
             continue
@@ -580,6 +591,7 @@ def backend(interpreter: Path, env: dict, home: Path) -> tuple[subprocess.Popen,
         start_new_session=True,
     )
     lines = queue.Queue()
+    said = collections.deque(maxlen=12)
 
     def read() -> None:
         for line in process.stdout:
@@ -601,7 +613,11 @@ def backend(interpreter: Path, env: dict, home: Path) -> tuple[subprocess.Popen,
             found = re.search(r"https?://127\.0\.0\.1:\d+/[^\s]*#token=[A-Za-z0-9_-]+", line)
             if found:
                 return process, found.group()
-        raise CaptureError("The app did not become ready. Run make preview to inspect it, then retry make screenshots")
+            said.append(line.rstrip()[:300])
+        raise CaptureError(
+            "The app did not become ready. Run make preview to inspect it, then retry make screenshots. It said last:\n"
+            + "\n".join(said)
+        )
     except BaseException:
         stop_backend(process)
         raise

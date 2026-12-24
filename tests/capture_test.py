@@ -1748,6 +1748,28 @@ def test_standalone_snapshot_uses_nonignored_inventory_without_changing_project(
     assert before == {path.relative_to(owner): path.read_bytes() for path in owner.rglob("*") if path.is_file()}
 
 
+def test_fixtures_beside_the_bootstrap_travel_and_make_the_gallery_stale(owner):
+    from heinzel_plugin_tools import capture_linux
+
+    capture.write_default_plan(owner)
+    definition = owner / capture.PLAN
+    (owner / "docs/screenshot_fixture.py").write_text("# starts the app")
+    (owner / "docs/day_fixture.py").write_text("# a busy day")
+    (owner / "docs/notes.py").write_text("# not a fixture")
+    (owner / "day_fixture.py").write_text("# elsewhere")
+    alone = capture_linux.snapshot_files(owner, capture.read_plan(owner))
+    assert not [name for name in alone if name.endswith(".py") and name.startswith("docs/")]
+    definition.write_text(json.dumps(json.loads(definition.read_text()) | {"bootstrap": "docs/screenshot_fixture.py"}))
+    plan = capture.read_plan(owner)
+    added = set(capture_linux.snapshot_files(owner, plan)) - set(alone)
+    assert added == {"docs/screenshot_fixture.py", "docs/day_fixture.py"}
+    before = capture.input_digest(owner, plan)
+    (owner / "docs/notes.py").write_text("# still not a fixture")
+    assert capture.input_digest(owner, plan) == before
+    (owner / "docs/day_fixture.py").write_text("# a quiet day")
+    assert capture.input_digest(owner, plan) != before
+
+
 @pytest.mark.parametrize("failure", ["exit", "missing-tool", "timeout"])
 @pytest.mark.parametrize("normal", [False, True])
 def test_existing_repository_inventory_errors_never_use_standalone_fallback(owner, monkeypatch, failure, normal):

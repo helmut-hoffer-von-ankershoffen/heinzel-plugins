@@ -25,6 +25,8 @@ CORE_REPOSITORY = "helmut-hoffer-von-ankershoffen/heinzel"
 MAX_METADATA = 2 * 1024 * 1024
 EXPLICIT_METADATA_ATTEMPTS = 4
 EXPLICIT_METADATA_WAIT = 10
+RELEASES_PER_PAGE = 30
+RELEASE_PAGES = 20
 PUBLIC_CORE_ATTEMPTS = 31  # five minutes: the core uploads a release candidate while its app is composed
 PLUGINS_REPOSITORY = f"{CORE_REPOSITORY}-plugins"
 MARKER = "acceptance.json"
@@ -91,9 +93,20 @@ def newest_final_core():
 
     GitHub releases are the source (the tail writes the manifest at publication and the acceptance marker at the
     verdict); an absent marker means acceptance is still running, a marker that does not accept skips the release.
+    Any number of candidates can stand before the last final, so the listing is read page by page until one is found.
     """
+    for page in range(1, RELEASE_PAGES + 1):
+        listed = api(f"repos/{CORE_REPOSITORY}/releases?per_page={RELEASES_PER_PAGE}&page={page}")
+        if version := _newest_accepted(listed):
+            return version
+        if len(listed) < RELEASES_PER_PAGE:
+            break
+    return None
+
+
+def _newest_accepted(releases):
     candidates = []
-    for release in api(f"repos/{CORE_REPOSITORY}/releases?per_page=20"):
+    for release in releases:
         tag = release.get("tag_name", "")
         version = tag.removeprefix("v")
         if (

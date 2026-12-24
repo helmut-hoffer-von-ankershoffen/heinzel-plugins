@@ -143,3 +143,33 @@ def test_the_pr_gallery_job_no_longer_claims_the_newest_core():
 def test_the_script_runs_as_a_file(monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["gallery_refresh.py"])
     assert REFRESH["main"]([]) == 2
+
+
+def unfinished(collection, **environ):
+    (collection / ".github").mkdir()
+    (collection / REFRESH["CHANGE"]).write_text("diff")
+    inputs = {"GITHUB_EVENT_NAME": "workflow_dispatch", "REQUESTED_MODE": "check", "PLUGINS": "heinzel-weather"}
+    return run_plan(collection, **(inputs | environ))
+
+
+def test_an_unfinished_change_captures_its_plugin_although_the_core_is_current_and_opens_nothing(collection):
+    result = unfinished(collection)
+    assert json.loads(result["matrix"]) == {"name": ["heinzel-weather"]}
+    assert (result["publish"], result["automerge"]) == ("false", "false")
+    assert result["core_wheel"] == ""  # the Core of the plugin's lock, as at the author's desk
+
+
+@pytest.mark.parametrize(
+    "environ",
+    [
+        {"REQUESTED_MODE": "pr"},
+        {"PLUGINS": "all"},
+        {"PLUGINS": "heinzel-weather, heinzel-clock"},
+        {"PLUGINS": "heinzel-unknown"},
+        {"GITHUB_EVENT_NAME": "schedule"},
+        {"GITHUB_EVENT_NAME": "repository_dispatch"},
+    ],
+)
+def test_an_unfinished_change_is_captured_only_alone_and_never_proposed(collection, environ):
+    with pytest.raises(ValueError, match="belongs to one plugin's capture"):
+        unfinished(collection, **environ)

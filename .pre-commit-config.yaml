@@ -14,7 +14,9 @@ repos:
       - id: check-yaml
         args: [--allow-multiple-documents] # pnpm-lock.yaml is several documents
       - id: end-of-file-fixer
+        exclude: ^\.github/gallery-change\.patch$ # spaces and empty lines at an end belong to a patch
       - id: trailing-whitespace
+        exclude: ^\.github/gallery-change\.patch$
   - repo: local
     hooks:
       - id: gitleaks # credentials: API keys, tokens, private keys (confidential terms: scripts/check_confidentiality.py)
