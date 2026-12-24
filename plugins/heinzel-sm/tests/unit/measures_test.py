@@ -9,7 +9,7 @@ from sm_fakes import FIXTURES, FakeRun
 from view_harness import TREE_HELPERS, VIEW, run_view_script
 
 import heinzel_sm
-from heinzel_sm import SmService, render
+from heinzel_sm import SmService, _trains, render
 from heinzel_sm._facts import Reading
 from heinzel_sm._measures import COMMAND, build, shown
 from heinzel_sm._models import Page, Problem, Releases, SmSettings
@@ -120,6 +120,8 @@ def test_a_channel_that_could_not_be_read_is_unknown_not_empty():
         {**DATA, "channels": [{"name": "Dev", "note": "could not be read"}, {"name": "Beta", "note": "no"}]}
     )
     assert [(c.name, c.version) for c in value.channels] == [("Dev", "unknown"), ("Beta", "")]
+    empty = {"name": "Beta", "note": "no release candidate under a plain number yet"}
+    assert measures({**DATA, "channels": [empty]}).channels[0].note == "The first Beta has not been published yet."
     assert [row.value for row in releases_widget(Releases(measures=value)).rows[:2]] == ["unknown", "none yet"]
 
 
@@ -229,13 +231,14 @@ def service(fake_sm, monkeypatch):
 
 def test_the_page_has_one_definition_of_each_number(service):
     assert allowed(("status", "--releases"))
-    page = heinzel_sm.releases_page(service)
+    service.flow_now = lambda: None
+    page = heinzel_sm.releases_page(service).more
     assert page.measures is not None
     assert (page.tiles, page.summary) == ([], None)
     assert "sm status --releases" in page.commands
     service.client._run.overrides[("status", "--releases")] = (2, "", "No such option: --releases")
     service.client._answers.clear()
-    older = heinzel_sm.releases_page(service)
+    older = heinzel_sm.releases_page(service).more
     assert older.measures is None
     assert older.tiles
 
@@ -251,15 +254,18 @@ def test_the_terminal_lists_every_measure():
 
 
 def drawn(tmp_path, page: Page) -> dict:
+    """The tab with every part behind a fold opened in turn, as its address would open it."""
+    data = _trains.build(Releases(measures=page.measures), page, [], None, NOW).model_dump_json()
     source = (
         TREE_HELPERS
         + f"""
 import createView from {json.dumps(VIEW.as_uri())};
-let hooks = 0;
-const React = {{createElement: element, Fragment: "fragment", useState: (v) => [v, () => hooks++],
+let hooks = 0, part = "";
+const React = {{createElement: element, Fragment: "fragment", useMemo: (make) => make(),
+  useState: (v) => [typeof v === "function" ? v() : v, () => hooks++],
   useRef: () => ({{current: null}}), useEffect: () => {{}}, useLayoutEffect: () => {{}}}};
 const sdk = {{abi: 1, React, PaneTitle: "title", router: {{
-  useLocation: () => ({{pathname: "/plugins/sm/releases", search: ""}}),
+  useLocation: () => ({{pathname: "/plugins/sm/releases", search: `?part=${{part}}`}}),
   useNavigate: () => () => {{}}, Navigate: "navigate"}}}};
 const expand = (node) => {{
   if (Array.isArray(node)) return node.map(expand);
@@ -267,7 +273,11 @@ const expand = (node) => {{
   if (typeof node.type === "function") return expand(node.type({{...node.props, children: node.children}}));
   return {{...node, children: node.children.flat(9).map(expand)}};
 }};
-const tree = expand(element(createView(sdk), {{data: {page.model_dump_json()}, loading: false}}));
+const view = createView(sdk), data = {data};
+const tree = element("all", {{}}, ["targets", "time", "levers", "tokens"].map((name) => {{
+  part = name;
+  return expand(element(view, {{data, loading: false}}));
+}}));
 const text = (node) => typeof node === "object" && node ? (node.children || []).map(text).join("") : node ?? "";
 const say = (test) => all(tree, test);
 console.log(JSON.stringify({{
@@ -296,8 +306,7 @@ def test_the_page_draws_channels_tiles_one_bar_and_the_levers(tmp_path):
     assert seen["gaps"] > 0
     assert seen["cut"] == 1
     for word in (
-        "Builds in the last hour3 of 4",
-        "1 of 5 targets met, 1 not measured yet.",
+        "1 of 5 targets met, 1 not measured yet. 3 of 4 builds in the last hour.",
         "1.5.0-dev.12",
         "Target at most 15 min · better than in the 7 days before",
         "not measured",

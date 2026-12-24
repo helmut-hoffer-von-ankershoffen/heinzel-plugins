@@ -41,6 +41,8 @@ export function links(item) {
   if (item.version && repo === "heinzel") found.push(...release(item.version));
   return found;
 }
+/** The run of a job, only for a repository whose address is known. */
+export const runLinks = (repo, run) => (REPOS[repo] && Number.isInteger(run) && run > 0 ? [{label: "The job on GitHub", href: `${GITHUB}${REPOS[repo]}/actions/runs/${run}`}] : []);
 export function release(version) {
   return /^\d{1,6}\.\d{1,6}\.\d{1,6}(rc\d{1,6})?$/.test(version || "")
     ? [{label: `Release ${version}`, href: `${GITHUB}heinzel/releases/tag/v${version}`}] : [];
@@ -260,6 +262,8 @@ export const windowWords = (flow) => {
   return Number.isFinite(hours) && hours > 0 ? `last ${hours} hours` : "window";
 };
 
+/** Where a release candidate is published: one with an rc number on Dev, one with a plain number on Beta. */
+export const channelOf = (version) => (/rc\d+$/.test(version || "") ? "Dev" : "Beta");
 const TESTED = {accepted: "passed its tests", rejected: "did not pass its tests"};
 /** What a release candidate is, since when, and what it holds. */
 export function trainStory(train, flow) {
@@ -267,7 +271,7 @@ export function trainStory(train, flow) {
   const cut = isDated ? `It was cut ${when(began, flow.now)}` : "", soFar = span(minutesBetween(reached, flow.now));
   const lines = [];
   if (TESTED[train.state]) lines.push(isDated ? `${cut} and ${TESTED[train.state]} ${span(minutesBetween(began, reached))} later.` : `It ${TESTED[train.state]} ${when(reached, flow.now)}.`);
-  else if (train.state === "published") lines.push(isDated ? `${cut}.` : "", `It is published on Beta and has been tested for ${soFar}.`);
+  else if (train.state === "published") lines.push(isDated ? `${cut}.` : "", `It is published on ${channelOf(train.version)} and has been tested for ${soFar}.`);
   else if (train.state === "open") lines.push(`It was cut ${when(reached, flow.now)} and has been under way for ${soFar}.`);
   else lines.push(isDated ? `${cut} and is being built, for ${soFar} so far.` : `It is being built, for ${soFar} so far.`);
   const holds = (train.holds || []).length;

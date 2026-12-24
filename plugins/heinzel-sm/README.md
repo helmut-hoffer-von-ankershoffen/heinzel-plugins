@@ -35,8 +35,8 @@ One page with five tabs, each its own route under `/plugins/sm/`; each card's Op
 | `flow` | The living picture: every change from asked for to released, who works on it, what is stuck, the last 24 hours to play back | the footer item: active problems, queue, release and Core pace |
 | `issues` | Per repository, a 14-day chart of merges and closed issues, open pull requests to tap through | Activity: open pull requests by state, merges today and open bugs |
 | `pull-requests` | Full titles, reasons and the verdict | Merge queue: main's CI, linked numbers and the next action |
-| `releases` | Channels, results against their targets, the stages of the newest version | Heinzel releases: phase, last-hour publications, stable and the latest accepted candidate |
-| `machines` | Hosts and their VMs, job history and waits; what coordinates them; how fast hz answers per host; what went live | CI runners: online and busy, jobs now, the last 24 hours |
+| `releases` | What is on its way, the version on Dev, Beta and Stable, the release candidates of the last 24 hours; behind one sentence each: targets, where the time goes, levers, tokens, steps, products | Heinzel releases: phase, last-hour publications, stable and the latest accepted candidate |
+| `machines` | How many cores work and which Mac waits, and for what; the job in each VM slot; the last 24 hours of every Mac; behind one sentence each: jobs, coordination, how fast hz answers, what went live | CI runners: online and busy, jobs now, the last 24 hours |
 
 The former addresses `overview`, `deployments`, `runners`, `fleet` and `performance` lead to the tab, and the part of
 it, that took their place.
@@ -66,13 +66,13 @@ too old for a command ("Needs sm ≥ the version with --activity") or no snapsho
 ## Every Mac runs its own sm
 
 The plugin calls the local `sm --format json ...` on every Mac; nothing goes over ssh. Which Mac writes is not the
-plugin's business: `driver` in `config/hosts.toml` says, and the header of the Pull requests and Machines tabs shows this Mac's
+plugin's business: `driver` in `config/hosts.toml` says, and the header of the Pull requests tab shows this Mac's
 role ("This host: Air · CI runner · controller: Mini"). The Merge queue card and the Pull requests tab show the ETA (the whole queue and each pull
-request) and the stats; the Machines tab lists every Mac of `hosts.toml` with its availability (online, idle, busy 2/2,
-gated with the reason, offline) and the jobs on both labels `heinzel-mac` and `heinzel-mac-ci`.
-Once sm reports them, it also shows each Mac's golden VM image and flags the ones behind the newest.
-Cores are squares and memory is a bar in GB, in the sizes each Mac reports; the Machines tab adds both VM slots per Mac
-and a chart of slots open, VMs up and VMs in a job over the last 24 hours.
+request) and the stats. The Machines tab has one row per Mac of `hosts.toml` with the job in each of its VM slots. A job is
+named after the change it belongs to, where `sm flow` ties the VM to one (a worker with the key `vm:<VM name>`) or exactly
+one change has its pull request or branch. An empty slot says why it is empty, a Mac that did not answer says so, and a Mac
+whose VMs start from an older image than the newest is marked. The chart shows VM slots open, VMs up and VMs at work, the
+processor and short memory of every Mac over the last 24 hours.
 
 ## The flow
 
@@ -248,17 +248,17 @@ On a tablet, by keyboard alone: arrows go along the line and into a station, Ent
 
 On a phone the line runs down, and a tap opens the story from below — a made-up day
 
-<img src="docs/assets/screenshots/releases-tab.png" alt="The Releases tab: channels, results against their targets, where the time goes and the levers — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/releases-tab.png" alt="The Releases tab: what is on its way, the version on each channel, and the release candidates of a day — fictional sm answers" width="960">
 
-The Releases tab: channels, results against their targets, where the time goes and the levers — fictional sm answers
+The Releases tab: what is on its way, the version on each channel, and the release candidates of a day — fictional sm answers
 
 <img src="docs/assets/screenshots/today-sm.png" alt="Releases, merge queue, CI runners and issues on Today — fictional sm answers" width="960">
 
 Releases, merge queue, CI runners and issues on Today — fictional sm answers
 
-<img src="docs/assets/screenshots/machines-tab.png" alt="The Machines tab: each host&#x27;s cores, memory, VMs and last 24 hours of slots — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/machines-tab.png" alt="The Machines tab: how many cores work, the job in each VM slot, why one waits, and the last 24 hours — fictional sm answers" width="960">
 
-The Machines tab: each host&#x27;s cores, memory, VMs and last 24 hours of slots — fictional sm answers
+The Machines tab: how many cores work, the job in each VM slot, why one waits, and the last 24 hours — fictional sm answers
 
 <details>
 <summary>Command line</summary>

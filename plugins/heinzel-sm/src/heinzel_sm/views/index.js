@@ -7,6 +7,8 @@
 // Phone first: one column, values wrap instead of being cut, the page owns its scroll.
 // No bundler: plain ES module over the host's versioned SDK; styles use the host theme's CSS variables only.
 import createFlow from "./flow/flow.js";
+import createMachines from "./machines/machines.js";
+import createReleases from "./releases/releases.js";
 
 const TONES = {
   ok: {word: "OK", mark: "●", color: "var(--color-ok)"},
@@ -33,7 +35,7 @@ export default function createView(sdk) {
   const React = sdk.React;
   const h = React.createElement;
   const {useLocation, useNavigate} = sdk.router;
-  const Flow = createFlow(sdk);
+  const Flow = createFlow(sdk), Machines = createMachines(sdk), Releases = createReleases(sdk);
 
   function Tone({tone, label}) {
     const t = TONES[tone] || TONES.neutral;
@@ -136,20 +138,11 @@ export default function createView(sdk) {
   // The Overview: verdict, three numbers, delivery matrix, runner squares, next and events. Read only: nothing here acts.
   const FACT = {known: "inherit", unknown: "var(--color-warn)", placeholder: "var(--color-muted-foreground)"};
   const FRESH = {fresh: ["ok", "fresh"], stale: ["warn", "stale"], missing: ["bad", "not read"]};
-  const SQUARE = {
-    busy: {background: "var(--color-foreground)", border: "1px solid var(--color-foreground)"},
-    idle: {background: "color-mix(in srgb, var(--color-foreground) 28%, transparent)", border: "1px solid var(--color-foreground)"},
-    free: {background: "transparent", border: "1px solid var(--color-muted-foreground)"},
-    held: {background: "repeating-linear-gradient(45deg, var(--color-warn) 0 2px, transparent 2px 4px)", border: "1px solid var(--color-warn)"},
-    unknown: {background: "transparent", border: "1px dashed var(--color-muted-foreground)"},
-    host: {background: "color-mix(in srgb, var(--color-muted-foreground) 45%, transparent)", border: "1px solid var(--color-muted-foreground)"},
-  };
-  const STATE_WORD = {busy: "in a job", idle: "VM idle", free: "free", held: "held", unknown: "not known", host: "host"};
-
   // Unchanging text (definitions, legends) sits behind a button, never in front.
   function Info({title, children}) {
     return h("details", {style: {position: "relative", fontWeight: 400}},
-      h("summary", {"aria-label": `What is behind ${title}`, style: {cursor: "pointer", listStyle: "none", ...MUTED, minWidth: "1.75rem", textAlign: "center"}}, "ⓘ"),
+      h("summary", {"aria-label": `What is behind ${title}`, // a finger wide without moving what stands beside it
+        style: {cursor: "pointer", listStyle: "none", ...MUTED, width: "2.75rem", height: "2.75rem", margin: "-0.75rem -0.5rem", display: "grid", placeItems: "center"}}, "ⓘ"),
       h("div", {style: {...MUTED, position: "absolute", right: 0, zIndex: 2, width: "min(18rem, 70vw)", margin: "0.25rem 0 0", padding: "0.5rem 0.75rem",
         background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: "0.5rem"}}, children));
   }
@@ -173,9 +166,9 @@ export default function createView(sdk) {
       .sort((a, b) => Date.parse(a.read_at) - Date.parse(b.read_at))[0]?.age;
     const summary = worst === "fresh" ? (oldest ? `Oldest sample ${oldest}` : "Sample times unknown") : `${sources.filter((x) => x.state !== "fresh").length} of ${sources.length} sources not fresh`;
     return h("details", {style: MUTED},
-      h("summary", {style: {cursor: "pointer", listStyle: "none", display: "inline-block", border: "1px solid var(--color-border)",
-        borderRadius: "999px", padding: "0.125rem 0.625rem", minHeight: "1.5rem"}},
-        h("span", {style: {color: TONES[tone].color}, "aria-hidden": "true"}, TONES[tone].mark), ` ${summary}`),
+      h("summary", {style: {cursor: "pointer", listStyle: "none", display: "inline-flex", alignItems: "center", minHeight: "2.75rem"}},
+        h("span", {style: {border: "1px solid var(--color-border)", borderRadius: "999px", padding: "0.125rem 0.625rem"}},
+          h("span", {style: {color: TONES[tone].color}, "aria-hidden": "true"}, TONES[tone].mark), ` ${summary}`)),
       h("div", {role: "list", style: {marginTop: "0.25rem"}}, sources.map((source) => h("div", {key: source.command, role: "listitem", style: WRAP},
         h("span", {style: {color: TONES[FRESH[source.state][0]].color}, "aria-hidden": "true"}, TONES[FRESH[source.state][0]].mark),
         ` ${source.name} (${source.command}): ${FRESH[source.state][1]}, ${source.age}${source.problem ? ", " + source.problem : ""}`))));
@@ -323,136 +316,6 @@ export default function createView(sdk) {
                 : h("span", {style: WRAP}, pull.label))),
             row.more ? h("li", null, `+${row.more} more`) : null) : null);
       }));
-  }
-
-  function Squares({boxes, size}) {
-    return h("div", {style: {display: "flex", flexWrap: "wrap", gap: "0.5rem"}},
-      boxes.map((box) => h("div", {key: box.name, title: `${box.name}: ${STATE_WORD[box.state]}${box.caption ? ", " + box.caption : ""}`,
-        style: {border: "1px solid var(--color-border)", borderRadius: "0.375rem", padding: "0.25rem", minWidth: 0}},
-        h("div", {style: {display: "grid", gridTemplateColumns: `repeat(${Math.min(4, box.squares)}, ${size}px)`, gap: "2px"}},
-          Array.from({length: box.squares}, (_, i) => h("span", {key: i, "aria-hidden": "true", style: {width: size, height: size, borderRadius: 2, ...SQUARE[box.state]}}))),
-        h("div", {style: {...MUTED, fontSize: "0.7rem", marginTop: "0.125rem"}}, box.name))));
-  }
-
-  // Memory is a bar in GB, never squares: a square means one core.
-  function Memory({host}) {
-    if (!host.memory.length) return h("span", {style: MUTED}, "size not reported");
-    return h("div", {style: {minWidth: 0}},
-      h("div", {role: "img", "aria-label": `Memory: ${host.memory_total}; ` + host.memory.map((m) => `${m.name} ${m.gb} GB ${STATE_WORD[m.state]}`).join(", "),
-        style: {display: "flex", gap: 2, height: "1.5rem", maxWidth: "32rem"}},
-        host.memory.map((m) => h("div", {key: m.name, title: `${m.name}: ${m.gb} GB, ${STATE_WORD[m.state]}`,
-          style: {flex: `${m.gb} 1 0`, minWidth: 0, borderRadius: 3, overflow: "hidden", boxSizing: "border-box", display: "flex", alignItems: "center",
-            justifyContent: "center", ...SQUARE[m.state]}},
-          h("span", {style: {fontSize: "0.7rem", whiteSpace: "nowrap", background: "var(--color-card)", borderRadius: 3, padding: "0 0.25rem"}},
-            `${Math.round(m.gb * 10) / 10} GB`)))),
-      h("div", {style: {...MUTED, fontSize: "0.75rem", marginTop: "0.125rem"}}, host.memory_total));
-  }
-
-  const SERIES = [["available", "var(--color-muted-foreground)", 0.18, "VM slots open"],
-    ["used", "var(--color-ok)", 0.45, "VMs up"], ["busy", "var(--color-ok)", 1, "VMs in a job"]];
-  const PRESSURE = [["pressure_warn", "var(--color-warn)", 0.6, "memory pressure warn"],
-    ["pressure_critical", "var(--color-bad)", 1, "critical"]];
-  const share = (value) => `${Math.round((value || 0) * 100)} %`;
-
-  // The Mac's CPU busy as a line through the middle of each quarter hour: 0 at the bottom, 100 % at the top.
-  // It breaks where no sample has it: a point without CPU, or a quarter hour sm has no point for (Mac asleep, sampler down).
-  const known = (value) => value !== null && value !== undefined;
-  function cpuPath(bars, top) {
-    let path = "", last = null;
-    for (const b of bars) {
-      if (!known(b.p.cpu_busy)) { last = null; continue; }
-      const y = (top - (Math.min(100, Math.max(0, b.p.cpu_busy)) / 100) * top).toFixed(3);
-      path += last !== null && b.x === last + 1 ? `L${b.x + 0.45} ${y}` : `M${b.x + 0.1} ${y}L${b.x + 0.45} ${y}`;
-      last = b.x;
-    }
-    return path;
-  }
-  // Where the CPU figures come from: measured idle, load per core (older samples) or both.
-  function cpuSource(bars) {
-    const from = new Set(bars.filter((b) => known(b.p.cpu_busy)).map((b) => b.p.cpu_from));
-    if (from.size === 1 && from.has("load")) return " (from load)";
-    return from.has("load") || from.has("mixed") ? " (partly from load)" : "";
-  }
-
-  // VM slots over the last 24 h: the frame is what was open for a job, the light area VMs up, the dark one VMs in a job.
-  // Over them the Mac's CPU busy line, under them a strip of its memory pressure (height: share of the quarter hour).
-  function History({host, end}) {
-    const points = host.history;
-    if (!points.length) return h("p", {style: {...MUTED, margin: "0.25rem 0 0"}}, "No history yet: this host or this sm does not report it.");
-    const span = 96, top = Math.max(1, ...points.map((p) => p.slots));
-    const first = end - span * 900e3;
-    const bars = points.map((p) => ({x: Math.floor((Date.parse(p.at) - first) / 900e3), p})).filter((b) => b.x >= 0 && b.x <= span);
-    const mean = (key) => bars.length ? (bars.reduce((a, b) => a + b.p[key], 0) / bars.length).toFixed(1) : "0";
-    const summary = `Average of ${mean("available")} slots open: ${mean("used")} VMs up, ${mean("busy")} in a job.`;
-    const load = bars.length ? host.load : "";  // sm's 24 h figures only beside a chart that shows that window
-    const cpu = bars.some((b) => b.p.cpu_busy !== null && b.p.cpu_busy !== undefined);
-    const pressure = bars.some((b) => b.p.pressure_warn !== null && b.p.pressure_warn !== undefined);
-    const tip = (p) => `${clock(p.at)}: ${p.available} open, ${p.used} up, ${p.busy} busy`
-      + (p.cpu_busy !== null && p.cpu_busy !== undefined ? `; CPU ${Math.round(p.cpu_busy)} %${{load: " (load)", mixed: " (partly load)"}[p.cpu_from] || ""}` : "")
-      + (p.pressure_warn !== null && p.pressure_warn !== undefined ? `; pressure warn ${share(p.pressure_warn)}, critical ${share(p.pressure_critical)}` : "");
-    const rect = (key, fill, opacity) => bars.map((b) => h("rect", {key: key + b.x, x: b.x, width: 0.9, y: top - b.p[key], height: b.p[key], fill, opacity},
-      h("title", null, tip(b.p))));
-    const line = cpu ? cpuPath(bars, top) : "";
-    const cpuLine = line ? [
-      h("path", {key: "halo", d: line, fill: "none", stroke: "var(--color-card)", strokeWidth: 4, vectorEffect: "non-scaling-stroke", strokeLinejoin: "round"}),
-      h("path", {key: "cpu", d: line, fill: "none", stroke: "var(--color-foreground)", strokeWidth: 1.5, vectorEffect: "non-scaling-stroke",
-        strokeLinejoin: "round"})] : null;
-    const strip = pressure ? h("svg", {viewBox: `0 0 ${span + 1} 1`, preserveAspectRatio: "none", "aria-hidden": "true",
-      style: {width: "100%", height: "0.625rem", display: "block", marginTop: 2}},
-      bars.filter((b) => b.p.pressure_warn !== null && b.p.pressure_warn !== undefined).map((b) => {
-        const warn = b.p.pressure_warn || 0, critical = b.p.pressure_critical || 0;
-        return h("g", {key: b.x}, h("title", null, tip(b.p)),
-          h("rect", {x: b.x, width: 0.9, y: 0, height: 1, fill: "var(--color-muted-foreground)", opacity: 0.12}),
-          warn ? h("rect", {x: b.x, width: 0.9, y: 1 - warn - critical, height: warn, fill: PRESSURE[0][1], opacity: PRESSURE[0][2]}) : null,
-          critical ? h("rect", {x: b.x, width: 0.9, y: 1 - critical, height: critical, fill: PRESSURE[1][1], opacity: PRESSURE[1][2]}) : null);
-      })) : null;
-    const swatch = (key, label, style) => h("span", {key, style: {display: "inline-flex", alignItems: "center", gap: "0.25rem"}},
-      h("span", {"aria-hidden": "true", style: {display: "inline-block", ...style}}), label);
-    return h("figure", {style: {margin: "0.5rem 0 0"}},
-      h(Axis, {top, height: "4rem"},
-        h("svg", {viewBox: `0 0 ${span + 1} ${top}`, preserveAspectRatio: "none", role: "img",
-          "aria-label": `${host.name}, last 24 h. ${summary}${load ? " " + load : ""}`,
-          style: {width: "100%", height: "4rem", display: "block", borderBottom: "1px solid var(--color-border)"}},
-          SERIES.map(([key, fill, opacity]) => rect(key, fill, opacity)), cpuLine),
-        strip),
-      h("div", {"aria-hidden": "true", style: {display: "flex", justifyContent: "space-between", ...MUTED}},
-        h("span", null, clock(first)), h("span", null, clock(first + 43200e3)), h("span", null, clock(end))),
-      h("div", {style: {display: "flex", flexWrap: "wrap", gap: "0.25rem 0.75rem", ...MUTED}},
-        SERIES.map(([key, fill, opacity, label]) => swatch(key, label, {width: 10, height: 10, borderRadius: 2, background: fill, opacity})),
-        cpu ? swatch("cpu", `Host CPU busy, 0 to 100 %${cpuSource(bars)}`,
-          {width: 14, height: 0, borderTop: "2px solid var(--color-foreground)"}) : null,
-        pressure ? PRESSURE.map(([key, fill, opacity, label]) => swatch(key, label, {width: 10, height: 10, borderRadius: 2, background: fill, opacity})) : null),
-      h("figcaption", {style: {...WRAP, ...MUTED}}, summary, load ? " " + load : null,
-        host.hint ? h(More, {label: "How to read this chart"}, host.hint) : null));
-  }
-
-  function Runners({glance, detail, end}) {
-    const size = 12;
-    return h("div", null,
-      glance.line ? h("p", {style: {...WRAP, margin: "0 0 0.5rem"}}, glance.line) : null,
-      glance.hosts.map((host) => h("div", {key: host.name, role: "group", "aria-label": host.summary,
-        style: {borderTop: "1px solid var(--color-border)", padding: "0.5rem 0"}},
-        h("div", {style: {display: "flex", flexWrap: "wrap", gap: "0 0.5rem", alignItems: "baseline"}},
-          h("strong", null, host.name), h("span", {style: {color: TONES[host.tone].color}}, `${TONES[host.tone].mark} ${host.word}`),
-          h("span", {style: MUTED}, host.role),
-          host.image ? h("span", {style: host.behind ? {...WRAP, color: TONES.warn.color} : {...WRAP, ...MUTED}}, host.behind ? `${TONES.warn.mark} ${host.image}` : host.image) : null,
-          host.reason ? h("span", {style: {...WRAP, ...MUTED}}, host.reason) : null),
-        host.cores.length || host.memory.length ? h("div", {style: {display: "grid", gridTemplateColumns: "4.5rem minmax(0, 1fr)", gap: "0.375rem 0.5rem", marginTop: "0.25rem", alignItems: "start"}},
-          h("span", {style: MUTED}, "cores"), host.cores.length ? h(Squares, {boxes: host.cores, size}) : h("span", {style: MUTED}, "size not reported"),
-          h("span", {style: MUTED}, "memory"), h(Memory, {host})) : null,
-        detail ? h("div", {role: "list", "aria-label": `${host.name} VMs`}, host.vms.map((vm) => h("div", {key: vm.name, role: "listitem",
-          style: {display: "flex", flexWrap: "wrap", gap: "0 0.5rem", paddingTop: "0.25rem"}},
-          h("strong", {style: {flex: "0 0 3.5rem"}}, vm.name), h("span", {style: {...WRAP, flex: "1 1 10rem"}}, `${STATE_WORD[vm.state]}: ${vm.text}`),
-          vm.detail ? h("span", {style: {...WRAP, ...MUTED, flexBasis: "100%", paddingLeft: "4rem"}}, vm.detail) : null))) : null,
-        detail && (host.history?.length || host.cores.length) ? h(History, {host, end}) : null)));
-  }
-
-  function Legend({caption}) {
-    return h(React.Fragment, null,
-      h("div", {style: {display: "flex", flexWrap: "wrap", gap: "0.25rem 0.75rem"}},
-        Object.keys(SQUARE).map((state) => h("span", {key: state, style: {display: "inline-flex", alignItems: "center", gap: "0.25rem"}},
-          h("span", {"aria-hidden": "true", style: {width: 10, height: 10, borderRadius: 2, display: "inline-block", ...SQUARE[state]}}), STATE_WORD[state]))),
-      h("p", {style: {...WRAP, margin: "0.25rem 0 0"}}, caption));
   }
 
   function EventList({events}) {
@@ -877,39 +740,18 @@ export default function createView(sdk) {
         h(EventList, {events: page.events.slice(0, 3)})));
   }
 
-  function EventsBody({page}) {
-    const events = page.events;
-    return h("section", {"aria-label": "Deployments", style: CARD},
-      h(Head, {title: "Deployments"}, h("span", {style: MUTED}, events.length + " most recent")),
-      h(Chips, {sources: page.sources}),
-      h(EventList, {events: events.slice(0, 8)}),
-      events.length > 8 ? h(More, {label: (events.length - 8) + " earlier deployments"}, h(EventList, {events: events.slice(8)})) : null);
+  // The parts of Machines behind its folds; the heading and the sentence stand on the fold.
+  function EventsBody({events, sources}) {
+    return h(React.Fragment, null, h(EventList, {events: events.slice(0, 8)}),
+      events.length > 8 ? h(More, {label: `${events.length - 8} earlier`}, h(EventList, {events: events.slice(8)})) : null, h(Chips, {sources}));
   }
 
   function ControlBody({page}) {
-    const hostPart = (offer) => page.parts.find((part) => part.label === "Runner " + offer.host);
-    const parts = page.parts.filter((part) => part.label !== "Readings" && !page.offers.some((offer) => hostPart(offer) === part));
-    return h(React.Fragment, null,
-      h("section", {"aria-label": "VMs offered", style: CARD},
-        h(Head, {title: "VMs offered", to: BASE + "machines"},
-          h(Info, {title: "VMs offered"}, "Offered slots include running jobs. A gate can prevent starting new VMs.")),
-        h("p", {role: "status", style: {...WRAP, margin: "0.25rem 0 0.5rem", fontWeight: 600}}, page.consequence),
-        page.offers.map((offer) => {
-          const part = hostPart(offer);
-          const note = [offer.note, part?.detail].filter(Boolean).join(" · ");
-          const counts = [known(offer.free) ? offer.free + " free" : "Free unknown",
-            known(offer.busy) ? offer.busy + " busy" : "", known(offer.offered) ? offer.offered + " offered" : ""];
-          return h("div", {key: offer.host, style: {display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.25rem 0.75rem",
-            padding: "0.5rem 0", borderTop: border}},
-            h("strong", {style: {flex: "1 1 4rem"}}, offer.host),
-            h("span", {style: {...WRAP, ...small, color: offer.tone === "neutral" ? ink : TONES[offer.tone].color}},
-              counts.filter(Boolean).join(" · ")),
-            note ? h("span", {style: {...WRAP, ...MUTED, flexBasis: "100%", color: part?.tone === "warn" ? TONES.warn.color : MUTED.color}}, note) : null);
-        })),
-      h(Section, {section: {title: "Coordination", rows: parts}}),
-      h(Chips, {sources: page.sources}));
+    const parts = page.parts.filter((part) => part.label !== "Readings" && !part.label.startsWith("Runner "));
+    return h(React.Fragment, null, h("div", {role: "list"}, parts.map((row) => h(Row, {key: row.label, row}))), h(Chips, {sources: page.sources}));
   }
 
+  const known = (value) => value !== null && value !== undefined;
   // One line per host: a colour and a dash pattern, so no line depends on colour alone.
   const LINES = [["var(--color-series-2, #2a78a8)", ""], ["var(--color-series-3, #b07c10)", "7 3"],
     ["var(--color-series-4, #6a4fa3)", "2 3"], ["var(--color-series-1, #a64028)", "9 3 2 3"], ["var(--color-series-5, #1f9a5c)", "1 4"]];
@@ -1050,7 +892,6 @@ export default function createView(sdk) {
     const shown = page.releases.filter((r) => Date.parse(r.at) > Date.parse(page.until) - hours * 3600e3);
     return h(React.Fragment, null,
       h("div", {style: {...CARD, display: "flex", flexDirection: "column", gap: "0.375rem"}},
-        h("p", {role: "status", style: {...WRAP, fontSize: "1.125rem", fontWeight: 600, margin: 0}}, h(Tone, {tone: v.tone}), " ", v.sentence),
         page.problem?.fix ? h("p", {style: {...WRAP, margin: 0}}, page.problem.fix) : null,
         v.details.map((line, i) => h("p", {key: i, style: {...WRAP, ...MUTED, margin: 0}}, line)),
         h(Chips, {sources: page.sources})),
@@ -1192,65 +1033,40 @@ export default function createView(sdk) {
   }
 
   const TILES = {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(17rem, 100%), 1fr))", gap: "0.75rem"};
-  function Measures({page}) {
-    const go = useGo(), m = page.measures;
-    const title = (text, more) => h("div", {style: {display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "0 0.75rem", marginTop: "0.25rem"}},
-      h("h3", {style: {fontWeight: 600, fontSize: "1.125rem", margin: 0}}, text), more ? h("span", {style: {...WRAP, ...MUTED}}, more) : null);
-    return h(React.Fragment, null,
-      h("section", {"aria-label": "Channels", style: {...CARD, display: "grid", gap: "0.625rem"}},
-        h("p", {role: "status", style: {...WRAP, fontWeight: 600, margin: 0}}, h(Tone, {tone: page.tone}), " ", page.headline),
-        m.channels.length ? h("div", {role: "list", style: {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(7rem, 100%), 1fr))", gap: "0.625rem 1rem"}},
-          h("div", {role: "listitem"}, h("div", {style: MUTED}, "Builds in the last hour"), h("strong", {style: {fontSize: "1.25rem"}}, m.builds_text)),
-          m.channels.map((channel) => h("div", {key: channel.name, role: "listitem", style: WRAP},
-            h("div", {style: MUTED}, channel.name),
-            channel.href ? h("a", {href: channel.href, onClick: (e) => { e.preventDefault(); go(channel.href); }, style: {fontSize: "1.25rem", fontWeight: 650, color: "inherit"}}, channel.version)
-              : h("span", {style: {fontSize: "1.25rem", color: channel.version ? undefined : MUTED.color}}, channel.version || "none yet"),
-            channel.age || channel.note ? h("div", {style: MUTED}, [channel.age ? `${channel.age} old` : "", channel.note].filter(Boolean).join(" · ")) : null))) : null,
-        m.problem?.fix ? h("p", {style: {...WRAP, margin: 0}}, m.problem.fix) : null,
-        m.channels.length ? null : h("p", {style: {...WRAP, ...MUTED, margin: 0}}, m.verdict.sentence),
-        h(Chips, {sources: [m.source]})),
-      m.results.length ? title("Results", m.verdict.sentence) : null,
-      m.verdict.details.map((line, i) => h("p", {key: i, style: {...WRAP, color: TONES.warn.color, margin: 0}}, line)),
-      m.results.length ? h("div", {style: TILES}, m.results.map((measure) => h(MeasureTile, {key: measure.key, measure, marks: m.marks}))) : null,
-      h(TimeBar, {parts: m.parts}),
-      m.levers.length ? title("Levers", "what moves the results") : null,
-      m.levers.length ? h("div", {style: TILES}, m.levers.map((measure) => h(MeasureTile, {key: measure.key, measure, marks: m.marks}))) : null,
-      m.tokens ? title("Tokens", "approximate") : null,
-      m.tokens ? h(TokenUse, {tokens: m.tokens, marks: m.marks}) : null,
-      m.results.length ? h("p", {style: {...WRAP, ...MUTED, margin: 0}}, "Bars: one per day (Europe/Berlin). Dashed: the target. A dot instead of a bar: no data. "
-        + "A pointed bar goes beyond the scale. Dotted: a change of the process.") : null,
-      m.results.length ? title("Release now") : null);
+  /** Figures against their targets, and how to read their bars. */
+  function MeasureTiles({measures, marks}) {
+    return h(React.Fragment, null, h("div", {style: TILES}, measures.map((measure) => h(MeasureTile, {key: measure.key, measure, marks}))),
+      h("p", {style: {...WRAP, ...MUTED, margin: 0}}, "Bars: one per day (Europe/Berlin). Dashed: the target. A dot instead of a bar: no data. A pointed bar goes beyond the scale. Dotted: a change of the process."));
+  }
+
+  // The parts of Releases behind its folds; the title and the sentence stand on the fold.
+  function ReleasesBody({page, part}) {
+    const {measures: m, sections, next, delivery, tiles, chart} = page.more;
+    return h(Releases, {page, part, bodies: {
+      targets: () => h(React.Fragment, null, m.verdict.details.map((line, i) => h("p", {key: i, style: {...WRAP, color: TONES.warn.color, margin: 0}}, line)),
+        m.problem?.fix ? h("p", {style: {...WRAP, margin: 0}}, m.problem.fix) : null, m.results.length ? h(MeasureTiles, {measures: m.results, marks: m.marks}) : null, h("div", null, h(Chips, {sources: [m.source]}))),
+      time: () => h(TimeBar, {parts: m.parts}), levers: () => h(MeasureTiles, {measures: m.levers, marks: m.marks}), tokens: () => h(TokenUse, {tokens: m.tokens, marks: m.marks}),
+      steps: () => h(React.Fragment, null, next.length ? h(Upcoming, {rows: next}) : null, sections.map((section) => h(Section, {key: section.title, section}))),
+      products: () => h(Delivery, {rows: delivery}), older: () => h(React.Fragment, null, chart ? h(Chart, {chart}) : null, h(Galleries, {tiles}))}});
   }
 
   function PageBody({page}) {
     return h(React.Fragment, null,
-      page.measures ? h(Measures, {page}) : h("div", {style: {...CARD, display: "flex", flexDirection: "column", gap: "0.25rem"}},
+      h("div", {style: {...CARD, display: "flex", flexDirection: "column", gap: "0.25rem"}},
         h("p", {role: "status", style: {...WRAP, fontSize: "1.125rem", fontWeight: 600, margin: 0}},
           h(Tone, {tone: page.tone}), " ", page.headline),
         page.summary ? h("p", {style: {...WRAP, ...MUTED, margin: 0}}, page.summary) : null,
         page.problem?.fix ? h("p", {style: {...WRAP, margin: 0}}, page.problem.fix) : null),
-      page.next?.length ? h(Upcoming, {rows: page.next}) : null,
-      page.runners ? h("section", {"aria-label": "Hosts", style: CARD},
-        h(Head, {title: "Hosts, VMs and the last 24 h"}, h(Info, {title: "Hosts"}, h(Legend, {caption: page.runners.caption}),
-          "Chart, per quarter hour: grey is the slots open for a job, light green VMs up, dark green VMs in a job; "
-          + "the line is the host's CPU busy (0 to 100 %), the strip under it its memory pressure (amber warn, red critical; height: share of the quarter hour).")),
-        h(Runners, {glance: page.runners, detail: true, end: Date.parse(page.read_at) || Date.now()})) : null,
       page.chart ? h(Chart, {chart: page.chart}) : null,
-      page.sections.filter((section) => !(page.runners?.hosts.length && section.title === "VMs"))
-        .map((section) => h(Section, {key: section.title, section})),
-      page.delivery?.length ? h("section", {"aria-label": "Delivery", style: CARD}, h(More, {label: "Delivery by product"}, h(Delivery, {rows: page.delivery}))) : null,
+      page.sections.map((section) => h(Section, {key: section.title, section})),
       page.tiles?.length ? h(Galleries, {tiles: page.tiles}) : null);
   }
 
-  // Four former tabs on one page; an old address opens at its part.
+  // Four former tabs on one page; an old address opens the fold that took its place.
   function MachinesBody({page, part}) {
-    const parts = React.useRef({});
-    React.useEffect(() => { if (part) parts.current[part]?.scrollIntoView?.({block: "start"}); }, [part]);
-    const heading = (name, text) => h("h3", {ref: (node) => { parts.current[name] = node; }, style: {fontWeight: 600, fontSize: "1.125rem", margin: "0.5rem 0 0", scrollMarginTop: "0.5rem"}}, text);
-    return h(React.Fragment, null, h(PageBody, {page: page.runners}),
-      heading("coordination", "Coordination"), h(ControlBody, {page: page.fleet}),
-      heading("performance", "How fast hz answers"), h(PerformanceBody, {page: page.performance}),
-      heading("deployments", "What went live"), h(EventsBody, {page: {events: page.events, sources: page.event_sources}}));
+    const {services, events, event_sources: sources, performance} = page.around;
+    return h(Machines, {page, part, bodies: {jobs: () => page.jobs.map((section) => h(Section, {key: section.title, section})), coordination: () => h(ControlBody, {page: services}),
+      performance: () => h(PerformanceBody, {page: performance}), deployments: () => h(EventsBody, {events, sources})}});
   }
 
   // No flow: say why and what to do; an sm that cannot tell it yet still gets the older Overview below.
@@ -1276,7 +1092,8 @@ export default function createView(sdk) {
     let body;
     if (!data) body = h("p", {role: "status", style: MUTED}, loading ? "Asking sm…" : "No answer from sm yet.");
     else if (tab === "flow") body = data.flow ? h(Flow, {page: data, visible}) : h(NoFlow, {page: data});
-    else if (tab === "machines") body = data.runners ? h(MachinesBody, {page: data, part}) : null;
+    else if (tab === "releases") body = data.more ? h(ReleasesBody, {page: data, part}) : null;
+    else if (tab === "machines") body = data.macs ? h(MachinesBody, {page: data, part}) : null;
     else body = h(PageBody, {page: data});
     return h("section", {ref: top, "aria-label": `Steuermaschine: ${title}`,
       style: flowing ? {} : {display: "flex", flexDirection: "column", height: "100%", minHeight: 0}},

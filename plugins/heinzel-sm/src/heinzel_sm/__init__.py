@@ -39,6 +39,7 @@ from heinzel_sm import (
     _control,
     _flow_page,
     _flow_wire,
+    _machines,
     _measures,
     _notices,
     _overview,
@@ -50,10 +51,11 @@ from heinzel_sm import (
     _read,
     _snapshot,
     _stage,
+    _trains,
 )
 from heinzel_sm._facts import MINUTE, Reading, words
-from heinzel_sm._flow_page import FlowPage
-from heinzel_sm._machines import MachinesPage
+from heinzel_sm._flow_page import FlowDocument, FlowPage
+from heinzel_sm._machines import Around, MachinesPage
 from heinzel_sm._metrics import samples_words
 from heinzel_sm._models import (
     Activity,
@@ -77,6 +79,7 @@ from heinzel_sm._sm import (
     executable,
     missing,
 )
+from heinzel_sm._trains import ReleasesPage
 
 module = Module("sm", "Watch Heinzel releases, merge queue, activity and CI runners through sm.")
 module.settings(SmSettings)
@@ -183,6 +186,11 @@ class SmService:
         if page.problem is not None and page.problem.kind == "outdated":
             return page.model_copy(update={"overview": self.overview()})
         return page
+
+    def flow_now(self) -> FlowDocument | None:
+        """The flow while it is fresh, for a page that only ties its own facts to a change; None without one."""
+        page = _flow_page.build(self.client.read(*_flow_page.ARGS), now(), self.settings.stale_minutes)
+        return None if page.is_stale else page.flow
 
     def control(self) -> ControlPlane:
         """The Fleet: the VM slots per host and whether each part answers."""
@@ -602,14 +610,14 @@ def producer_remove() -> bool:
 
 
 @module.operation(audience="expert")
-def releases_page(service: SmService) -> Page:
-    """The Releases detail page as data."""
+def releases_page(service: SmService) -> ReleasesPage:
+    """The Releases tab as data: the channels, what is on its way, the candidates of a day, and the figures behind."""
     page = _present.releases_page(value := service.releases())
     over = service.overview()
     # The measures replace the older galleries: two definitions of one number never stand on the same page.
     tiles = [] if page.measures else [tile for tile in over.tiles if tile.key != "quality"]
     shown = {"tiles": tiles, "next": over.next, "delivery": over.delivery}
-    return _aged_page(page.model_copy(update=shown), value.stale_minutes)
+    return _trains.build(value, page.model_copy(update=shown), over.next, service.flow_now(), now())
 
 
 @module.operation(audience="expert")
@@ -629,15 +637,15 @@ def runners_page(service: SmService) -> Page:
 
 @module.operation(name="machines-page", audience="expert")
 def machines_page(service: SmService) -> MachinesPage:
-    """The Machines tab as data: hosts and VMs, coordination, what went live where, and how fast hz answers."""
-    over = service.overview()
-    return MachinesPage(
-        runners=runners_page(service),
-        fleet=service.control(),
+    """The Machines tab as data: Macs, VM slots and jobs, coordination, what went live, and how fast hz answers."""
+    over, value = service.overview(), service.runners()
+    around = Around(
+        services=service.control(),
         events=over.events,
         event_sources=over.sources,
         performance=service.performance(),
     )
+    return _machines.build(value, _present.runners_page(value).sections, service.flow_now(), now(), around)
 
 
 @module.widget(

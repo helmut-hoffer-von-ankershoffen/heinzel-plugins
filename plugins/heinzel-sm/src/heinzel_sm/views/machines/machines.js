@@ -1,0 +1,88 @@
+// The Machines tab: one row per Mac with its VM slots and the job in each, then the last 24 hours of all of them, then
+// what stands around the Macs, folded behind one sentence each. The words come from model.js, the chart from day.js.
+import {at, runLinks, time, when} from "../flow/model.js";
+import createFrame from "../flow/frame.js";
+import createMarks, {MUTED, SMALL} from "../flow/marks.js";
+import {tie} from "../flow/panel.js";
+import createShell, {NOTHING} from "../flow/shell.js";
+import createDay from "./day.js";
+import {brief, count, dayWords, headline, imageWords, isOn, listed, macStory, nameOf, says, servicesWords, slotStory, STATES, status} from "./model.js";
+
+const COLUMN = "11.5rem";
+
+export default function createMachines(sdk) {
+  const React = sdk.React, h = React.createElement;
+  const {useMemo} = React;
+  const {Tile} = createFrame(React);
+  const {Icon, Person} = createMarks(React);
+  const Day = createDay(React);
+  const itemOf = (slot, flow) => flow.items.find((item) => item.key === slot.item);
+  const opens = (slot, flow) => (itemOf(slot, flow) ? {type: "item", key: slot.item} : {type: "slot", key: slot.key});
+
+  // The stories only this tab tells; a job with a known change opens the change, like on the Flow tab.
+  const Shell = createShell(sdk, ({text, quiet, Row, Links}) => (chosen, {macs, ...flow}, onGo) => {
+    const lines = (found) => h("p", {style: text}, tie(found.join(" ")));
+    const box = (children) => h("div", {style: {margin: "0 -0.5rem"}}, children);
+    const slotRow = (slot, mac, isNamed) => {
+      const {title, note} = says(slot, mac, itemOf(slot, flow));
+      return h(Row, {key: slot.key, icon: h(Sign, {slot, flow, size: 24}), title, note: [isNamed ? nameOf(mac) : `VM slot ${slot.number}`, note].filter(Boolean).join(", "), onClick: () => onGo(opens(slot, flow))});
+    };
+    const macRow = (mac) => h(Row, {key: mac.name, icon: h(Person, {kind: "vm", size: 24}), title: nameOf(mac), note: status(mac), onClick: () => onGo({type: "mac", key: mac.name})});
+    if (chosen.type === "jobs") {
+      const rows = macs.flatMap((mac) => (mac.slots || []).filter((slot) => slot.state === "busy").map((slot) => slotRow(slot, mac, true)));
+      return {over: "VMs", title: "At work now", body: rows.length ? box(rows) : h("p", {style: quiet}, "No VM has a job now.")};
+    }
+    if (chosen.type === "macs") return {over: "Macs", title: `Macs ${STATES[chosen.key]}`, body: box(listed(macs, chosen.key).map(macRow))};
+    if (chosen.type === "slot") {
+      const mac = macs.find((entry) => (entry.slots || []).some((slot) => slot.key === chosen.key)), slot = mac?.slots.find((entry) => entry.key === chosen.key);
+      return slot ? {over: `${nameOf(mac)}, VM slot ${slot.number}`, icon: h(Sign, {slot, flow, size: 26}), title: says(slot, mac).title, body: h(React.Fragment, null, lines(slotStory(slot, mac)), box(macRow(mac)), h(Links, {found: runLinks(slot.repo, slot.run)}))} : null;
+    }
+    if (chosen.type !== "mac") return undefined;
+    const mac = macs.find((entry) => entry.name === chosen.key);
+    if (!mac) return null;
+    const facts = [["Runs", mac.roles.join(" and ")], ["Disk", mac.disk_gb === null ? "" : `${Math.round(mac.disk_gb)} GB free`], ["VM image", mac.image], ["sm says", mac.notes.join("; ")]].filter(([, value]) => value);
+    return {over: "Mac", title: nameOf(mac), body: h(React.Fragment, null, lines(macStory(mac)), mac.slots?.length ? box(mac.slots.map((slot) => slotRow(slot, mac, false))) : null,
+      facts.length ? h("dl", {style: {display: "grid", gridTemplateColumns: "auto 1fr", gap: "0.25rem 0.75rem", margin: 0, fontSize: SMALL}}, facts.map(([name, value]) => h(React.Fragment, {key: name}, h("dt", {style: {color: MUTED}}, name), h("dd", {style: {margin: 0, overflowWrap: "anywhere"}}, value)))) : null)};
+  });
+
+  /** What stands in a slot: the mark of the change, a VM, or nothing. */
+  function Sign({slot, flow, size}) {
+    const item = itemOf(slot, flow);
+    if (item) return h(Icon, {kind: item.kind, isMine: item.asked_by === "owner", isStuck: Boolean(item.stuck), size});
+    return slot.state === "busy" || slot.state === "ready" ? h(Person, {kind: "vm", size}) : h("span", {"aria-hidden": "true", style: {width: size - 6, height: size - 8, margin: "0 3px", flex: "none", boxSizing: "border-box", borderRadius: 4, border: `1.5px dashed ${slot.state === "waits" ? "var(--color-warn)" : MUTED}`}});
+  }
+
+  const LOOK = {busy: "busy", ready: "solid", waits: "warn"};
+  function Slot({slot, mac, flow, isChosen, onOpen}) {
+    const item = itemOf(slot, flow), {title, note} = says(slot, mac, item);
+    return h(Tile, {name: slot.key, icon: h(Sign, {slot, flow, size: 26}), title, note, look: LOOK[slot.state], isChosen, label: brief(slot, mac, item), onClick: () => onOpen(opens(slot, flow))});
+  }
+
+  function MacRow({mac, flow, chosen, isNarrow, onOpen}) {
+    const isHeld = mac.holds.length > 0 || mac.state === "silent", busy = count(mac, "busy");
+    const jobs = mac.jobs === null ? "" : `${mac.jobs} ${mac.jobs === 1 ? "job" : "jobs"} in 24 h${mac.failed ? `, ${mac.failed} failed` : ""}`;
+    return h("li", {style: {display: "grid", gridTemplateColumns: isNarrow ? "minmax(0, 1fr)" : `${COLUMN} minmax(0, 1fr)`, gap: isNarrow ? "0.25rem" : "0 1rem", alignItems: "center", padding: "0.75rem 0", borderTop: "1px solid var(--color-border)"}},
+      h("button", {type: "button", className: "sm-flow-name", onClick: () => onOpen({type: "mac", key: mac.name}), style: isNarrow ? {display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "0 0.5rem"} : undefined},
+        h("strong", {style: {display: "block", fontSize: "1.125rem", fontWeight: 620}}, nameOf(mac)),
+        h("span", {style: {display: "block", fontSize: SMALL, color: isHeld && !busy ? "var(--color-warn)" : MUTED}}, status(mac)),
+        jobs ? h("span", {style: {display: "block", fontSize: SMALL, color: MUTED}}, jobs) : null),
+      h("div", {style: {minWidth: 0, display: "grid", gap: "0.375rem"}},
+        isOn(mac) && mac.slots ? h("ul", {role: "list", "aria-label": `VM slots of ${nameOf(mac)}`, style: {listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: isNarrow ? "minmax(0, 1fr)" : `repeat(${Math.min(3, Math.max(2, mac.slots.length))}, minmax(0, 1fr))`, gap: "0.5rem"}},
+          mac.slots.map((slot) => h("li", {key: slot.key, style: {display: "grid", minWidth: 0}}, h(Slot, {slot, mac, flow, onOpen, isChosen: chosen?.key === slot.key || (slot.item && chosen?.key === slot.item)}))))
+          : h("p", {style: {margin: 0, color: MUTED}}, macStory(mac)[0]),
+        mac.newest ? h("p", {style: {margin: 0, color: "var(--color-warn)", fontSize: SMALL}}, h("span", {"aria-hidden": "true"}, "▲ "), imageWords(mac)) : null));
+  }
+
+  /** `bodies` draws what is behind each fold: jobs, coordination, performance, deployments. */
+  return function Machines({page, part, bodies}) {
+    const flow = useMemo(() => (page.flow ? at(page.flow, null) : {...NOTHING, now: time(page.read_at)}), [page.flow, page.read_at]);
+    const {macs, around} = page, end = time(page.read_at), newest = around.events[0];
+    const folds = [["jobs", "Jobs", page.problem ? "Unknown while sm does not answer." : dayWords(page.day), bodies.jobs], ["coordination", "Coordination", servicesWords(around.services), bodies.coordination],
+      ["performance", "How fast hz answers", around.performance.verdict.sentence, bodies.performance],
+      ["deployments", "What went live", newest ? `${newest.text.replace(/\.$/, "")}, ${when(time(newest.at), end)}.` : "Nothing yet.", bodies.deployments]];
+    return h(Shell, {label: "The Macs", parts: headline(macs), unknown: "Nobody can say what the Macs do now.", page, end, flow: {...flow, macs}, folds, part,
+      draw: ({open, chosen, isNarrow}) => (macs.length ? h(React.Fragment, null,
+        h("ul", {role: "list", "aria-label": "Macs", style: {listStyle: "none", margin: 0, padding: 0, borderBottom: macs.some((mac) => mac.history.length) ? "1px solid var(--color-border)" : undefined}}, macs.map((mac) => h(MacRow, {key: mac.name, mac, flow, chosen, isNarrow, onOpen: open}))),
+        h(Day, {macs, end, isNarrow, column: COLUMN})) : null)});
+  };
+}

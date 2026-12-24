@@ -189,15 +189,15 @@
       "name": "releases-tab",
       "surface": "ui",
       "route": "/plugins/sm/releases",
-      "caption": "The Releases tab: channels, results against their targets, where the time goes and the levers \u2014 fictional sm answers",
+      "caption": "The Releases tab: what is on its way, the version on each channel, and the release candidates of a day \u2014 fictional sm answers",
       "viewport": {
         "width": 1280,
-        "height": 1920
+        "height": 1120
       },
       "steps": [
         {
           "action": "wait",
-          "text": "Where the time of a build goes"
+          "text": "light: being built"
         },
         {
           "action": "wait",
@@ -251,11 +251,11 @@
       "surface": "ui",
       "route": "/plugins/sm/machines",
       "appearance": "dark",
-      "caption": "The Machines tab: each host's cores, memory, VMs and last 24 hours of slots \u2014 fictional sm answers",
+      "caption": "The Machines tab: how many cores work, the job in each VM slot, why one waits, and the last 24 hours \u2014 fictional sm answers",
       "steps": [
         {
           "action": "wait",
-          "text": "Speed gain, last 7 days"
+          "text": "The last 24 hours"
         },
         {
           "action": "wait",
@@ -276,7 +276,7 @@
       ],
       "viewport": {
         "width": 1280,
-        "height": 1290
+        "height": 1120
       }
     },
     {

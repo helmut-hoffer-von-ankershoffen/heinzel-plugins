@@ -1,4 +1,4 @@
-"""The Flow tab in the real app and a real browser: mouse, keyboard, a phone, and a reader who wants no motion.
+"""Flow, Releases and Machines in the real app and a real browser: mouse, keyboard, a phone, a reader without motion.
 
 Run with `make acceptance NAME=heinzel-sm`: hz and this plugin's wheel are installed, sm is a fake with made-up answers.
 """
@@ -7,9 +7,12 @@ import json
 import os
 import re
 import select
+import shutil
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime
+from functools import partial
 
 import pytest
 from playwright.sync_api import Error, Page, expect, sync_playwright
@@ -47,12 +50,22 @@ def announced(backend):
     return pytest.fail("hz did not say its address: " + "".join(said))
 
 
+def as_of_now(text):
+    """The recorded day moved to today: Releases and Machines leave out a flow that is old."""
+    moved = datetime.now(UTC) - datetime.fromisoformat(json.loads(text)["as_of"])
+    times = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z"
+    return re.sub(times, lambda found: (datetime.fromisoformat(found[0]) + moved).strftime("%Y-%m-%dT%H:%M:%SZ"), text)
+
+
 @pytest.fixture(scope="module")
 def address(tmp_path_factory):
     root = tmp_path_factory.mktemp("hz")
-    sm = root / "sm"
+    sm, made_up = root / "sm", root / "made-up"
+    shutil.copytree(FIXTURES, made_up)
+    flow = made_up / "flow.json"
+    flow.write_text(as_of_now(flow.read_text()))
     answers = json.dumps({" ".join(key): value for key, value in ANSWERS.items()})
-    sm.write_text(FAKE_SM.format(python=sys.executable, answers=answers, fixtures=str(FIXTURES)))
+    sm.write_text(FAKE_SM.format(python=sys.executable, answers=answers, fixtures=str(made_up)))
     sm.chmod(0o755)
     env = {key: value for key, value in os.environ.items() if key in {"PATH", "LANG", "LC_ALL", "TMPDIR"}}
     folders = ("CONFIG_HOME", "DATA_DIR", "CACHE_DIR", "STATE_DIR", "LOG_DIR")
@@ -87,25 +100,40 @@ def browser():
 
 
 @pytest.fixture
-def open_flow(browser, address):
-    """Open the Flow tab in a window of its own; at the end nothing may have gone wrong in it."""
+def open_tab(browser, address):
+    """Open a tab in a window of its own and wait for what it shows; at the end nothing may have gone wrong in it."""
     opened, wrong = [], []
 
-    def start(width=1440, height=900, **options) -> Page:
+    def start(tab, sign, width=1440, height=900, **options) -> Page:
         context = browser.new_context(viewport={"width": width, "height": height}, **options)
         opened.append(context)
         page = context.new_page()
         page.on("pageerror", lambda error: wrong.append(str(error)))
         page.add_init_script(WATCH)
-        page.goto(address.replace("/#", "/plugins/sm/flow#"))
+        page.goto(address.replace("/#", f"/plugins/sm/{tab}#"))
         expect(page.locator("#splash")).to_be_hidden(timeout=30_000)
-        expect(page.locator("[data-flow-picture]")).to_be_visible(timeout=30_000)
+        expect(page.locator(sign).first).to_be_visible(timeout=30_000)
         return page
 
     yield start
     for context in opened:
         context.close()
     assert not wrong
+
+
+@pytest.fixture
+def open_flow(open_tab):
+    return partial(open_tab, "flow", "[data-flow-picture]")
+
+
+@pytest.fixture
+def open_machines(open_tab):
+    return partial(open_tab, "machines", "[data-tile]")
+
+
+@pytest.fixture
+def open_releases(open_tab):
+    return partial(open_tab, "releases", "[data-tile]")
 
 
 def until(page, condition):
@@ -205,3 +233,69 @@ def test_nothing_wakes_while_nobody_can_see_the_page(open_flow):
     until(page, f"{clocks} === {before}")
     page.evaluate(hide, "visible")
     until(page, f"{clocks} === {before + 1}")
+
+
+def test_a_slot_and_a_mac_open_their_story_and_escape_gives_the_focus_back(open_machines):
+    page = open_machines()
+    expect(page.locator(".sm-flow").get_by_role("status").first).to_contain_text("work")
+    slot = page.locator("[data-tile='pro/1']")
+    slot.click()
+    panel = page.get_by_role("dialog")
+    expect(panel).to_contain_text("VM slot 1")
+    panel.get_by_role("button", name=re.compile("^Pro")).click()  # from the job to its Mac
+    expect(panel).to_have_attribute("data-flow-panel", "mac")
+    page.keyboard.press("Escape")
+    expect(panel).to_have_count(0)
+    assert page.evaluate("document.activeElement.dataset.tile") == "pro/1"
+
+
+def test_the_parts_below_the_macs_open_and_an_old_address_opens_its_part(open_machines, open_tab):
+    page = open_machines()
+    jobs = page.locator("#sm-jobs")
+    expect(jobs.get_by_text("Active GitHub jobs")).to_have_count(0)  # made only once somebody opens it
+    jobs.locator("summary").first.click()
+    expect(jobs.get_by_text("Active GitHub jobs")).to_be_visible()
+    old = open_tab("performance", "#sm-performance")
+    expect(old.locator("#sm-performance")).to_have_attribute("open", "")
+    expect(old.locator("#sm-jobs")).not_to_have_attribute("open", "")
+
+
+def test_on_a_phone_a_job_opens_as_a_sheet(open_machines):
+    page = open_machines(390, 844, has_touch=True, is_mobile=True)
+    page.locator("[data-tile='pro/1']").tap()
+    expect(page.get_by_role("dialog")).to_have_attribute("aria-modal", "true")
+
+
+def test_releases_open_a_channel_and_walk_the_trains_of_the_day(open_releases):
+    page = open_releases()
+    expect(page.locator(".sm-flow").get_by_role("status").first).to_contain_text("Stable has")
+    page.locator("[data-tile='Dev']").click()
+    panel = page.get_by_role("dialog")
+    expect(panel).to_have_attribute("data-flow-panel", "channel")
+    page.keyboard.press("Escape")
+    expect(panel).to_have_count(0)
+    page.locator("[data-tile='Stable']").click()
+    page.locator("[data-tile='Dev']").focus()  # Escape works from the line too, not only inside the story
+    page.keyboard.press("Escape")
+    expect(panel).to_have_count(0)
+    trains = page.locator("[data-train]")
+    assert trains.count() > 1
+    trains.last.focus()
+    page.keyboard.press("ArrowLeft")
+    before = trains.nth(trains.count() - 2).get_attribute("data-train")
+    assert page.evaluate("document.activeElement.dataset.train") == before
+    page.keyboard.press("Enter")
+    expect(panel).to_have_attribute("data-flow-panel", "train")
+    expect(panel.get_by_role("heading")).to_have_text(str(before))
+
+
+@pytest.mark.parametrize("tab", ["releases", "machines"])
+def test_on_a_phone_every_fold_and_tile_is_a_finger_high(open_tab, tab):
+    page = open_tab(tab, "[data-tile]", 390, 844, has_touch=True, is_mobile=True)
+    assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+    for fold in page.locator(".sm-flow-fold > summary").all():
+        fold.click()
+    small = page.evaluate("""[...document.querySelectorAll(":is(.sm-flow) :is(summary, [data-tile], [data-train])")]
+      .filter((node) => node.checkVisibility() && node.getBoundingClientRect().height < 44)
+      .map((node) => `${node.textContent} ${node.getBoundingClientRect().height}`)""")
+    assert small == []
