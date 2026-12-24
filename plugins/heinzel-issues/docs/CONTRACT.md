@@ -34,7 +34,7 @@ with `issues.tracker = "linear"`. A connector that fails to load is skipped; a b
 
 | Beads status | State |
 |---|---|
-| `open`, `deferred`, `pinned`, any custom status | Received |
+| `open`, `deferred`, `pinned`, any custom status | Not started yet |
 | `in_progress`, `blocked`, `hooked` | Being worked on |
 | `closed` | Done |
 
@@ -54,12 +54,36 @@ finding, every problem in one message. Beads records the author as `human/<ident
 
 ## Heinzel's Tracker contract
 
-`BeadsBoard` implements core's `Tracker` protocol (ADR 0141) over the same database: `issues_updated`, `create`,
-`claim`, `transition`, `note`, `attach` and `close`. A project is a Beads label. Every write runs
-`bd ... --actor <actor>`; `claim` is Beads' atomic `--claim` and refuses an item another actor holds. `create` takes
-the optional keyword `fields` (`type`, `priority`, `metadata`, `acceptance`; core ADR 0178) and refuses a field
-Beads has no flag for. Issues registers no capability adapter, so it never changes which tracker other plugins are
-bound to.
+`Suggestions` implements core's `Tracker` protocol (ADR 0141) for what is suggested in Heinzel itself, over the same
+database, copy and outbox as the page. It is registered with `automatic=False`, so it serves only once a person chose
+it; a core without that argument gets no adapter.
+
+| Method | What it does |
+|---|---|
+| `create` | A report as `submit` files one, by `human/<reporter>`, with the project and the given labels first. `fields` takes `type` (`feature` or `bug`) and refuses the rest. |
+| `attach` | A PNG or JPEG of at most 3 MB, by its own bytes, beside the database and named in the notes. |
+| `note` | One stamped note. |
+| `issues_updated` | The items with the project's label and `from-hz` that changed in the window. |
+| `claim`, `transition`, `close` | Not supported: that is for the page and for whoever does the work. |
+
+`attach` and `note` take only an item labelled `from-hz` that the same actor sent. A write that the tracker cannot take
+within 2.5 seconds stays in the outbox, and the key given out is the one it will have. While nothing here says how the
+ids begin, `create` asks the tracker for up to 8 seconds; without an answer it takes nothing and says so.
+
+`state` is one of these. `updated_at` also moves when the item got into a version, and when this computer first saw a
+state that is older, because it came from another one:
+
+| `state` | When | `closed_at` |
+|---|---|---|
+| `open`, `deferred` | nobody has begun it; `deferred` when it is set aside | empty |
+| `in_progress`, `in_review` | somebody is on it; `in_review` from the review to the merge queue, as far as sm says so | empty |
+| `blocked` | it does not move: sm says why, or the tracker calls it blocked | empty |
+| `closed` | done; `released_in` says the version once there is one | when it was closed |
+| `not planned` | closed as "Not needed any more", or in other words for it | when it was closed |
+| `not saved` | the tracker refused it after the answer; it waits on the page to be sent again | when it was refused |
+
+`outcome` is the close reason on one line, or why the tracker refused it. It is empty for an open item and for a reason
+that says nothing ("Closed", "Done"), and left out where the running Heinzel has no such field.
 
 ## The page and its changes
 
@@ -74,8 +98,11 @@ is in use. Every reader (the board, Today, `list` and `show`) lays what the copy
 report says with `is_saved` whether the tracker has it like that.
 
 Each tracker folder has an outbox of its own. The file `tracker` in it holds the `project_id` that Beads gave the
-database (`.beads/metadata.json`) and the folder. When that folder is gone and the same project is set at another place,
-its writes go along.
+database (`.beads/metadata.json`) and the folder. A write is carried only while that project lies in the folder. When it
+does not (the folder is gone, another tracker is in it, or a link leads to where it is) and the same project is set at
+another place, its writes go along. Until then `board` lists them as `left`, with their words, and `dismiss` puts one
+away. While something waits for the tracker before, nothing is taken for another one in the same folder; once nothing
+does, that one starts with an empty outbox.
 
 A new item gets its id before it is written, so carrying it twice makes one item. How the ids begin is what the tracker
 said itself (`bd where`); until it was asked, it is how most items begin. While neither is known, the report has a first
@@ -86,7 +113,8 @@ is checked with the tracker's own words right before it is changed.
 Only a reason that `bd` itself gives is a refusal. When `bd` was ended, or answered something else, nobody knows whether
 the item was written, also when it ended with a plain line, which is passed on: the write stays, the next try looks for
 the item first, and after five such tries it is set aside. What cannot be handed to `bd` at all is set aside at once.
-Set aside means: the others go on, and the page shows the reason until the person tries it again or puts it away. Files
+Set aside means: the others go on, and the page shows the reason until the person tries it again or puts it away. What
+was added to a new report that is set aside, such as the picture of a suggestion, goes with it both ways. Files
 sent with a report are deleted only when the tracker refused it while the person waits.
 
 An export or a flow from the future (a clock was set back) counts as none, and of a flow older than 15 minutes only the
@@ -94,3 +122,7 @@ version of finished work is used, also beside a fresh export.
 
 "Do this next" sets priority 1, the label `next` and `next_at` (when it was pressed); "Not needed any more" closes with
 exactly these words as the reason, and that reason is what tells "Not planned" from "Done".
+
+"Open again" changes nothing about the priority, the age or `next`, so an item stands where it stood. `bd` forgets when
+and why an item was closed once it is open again, so the metadata `reopened` keeps it: a JSON list with `done_at`,
+`outcome`, `at` and `by`, the last five times.

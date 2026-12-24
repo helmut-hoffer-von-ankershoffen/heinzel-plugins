@@ -29,8 +29,8 @@ from typing import Any, Literal, NamedTuple
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 
 from heinzel_issues._contract import TrackerError
-from heinzel_issues._rows import details, labels_of, text_of
-from heinzel_issues._words import NEXT, NEXT_AT, NOT_PLANNED
+from heinzel_issues._rows import details, labels_of, opened_again, text_of
+from heinzel_issues._words import NEXT, NEXT_AT, NOT_PLANNED, REOPENED
 
 type What = Literal["create", "note", "first", "drop", "reopen"]
 type State = Literal["waiting", "trying", "done", "failed"]
@@ -43,10 +43,15 @@ KEPT_MOST = timedelta(days=30)
 """How long it is kept when sm's export does not get newer than it."""
 LOST = 5
 """How often the tracker may end without an answer before a write is given up."""
-
+UNSAVED = "the report itself could not be saved"
+"""Why something added to a new report was not tried: the tracker had refused the report."""
 
 WHOSE = "tracker"
 """The file beside the writes that says which tracker they are for: the project's id, and the folder it lay in."""
+PREFIX = "prefix"
+"""The file beside the writes that says how the ids of that tracker begin."""
+type Place = Literal["here", "gone", "another"]
+"""Whether the tracker the writes are for lies in its folder now, nothing does, or another one."""
 
 
 class HeldError(TrackerError):
@@ -106,14 +111,11 @@ class Outbox:
         """Keep `write`; its name. It is on the disk when this returns.
 
         Raises:
-            TrackerError: If it cannot be kept here either.
+            TrackerError: If it cannot be kept here either, or would wait among those for another tracker.
         """
         name = f"{time.time_ns():020d}-{secrets.token_hex(3)}"
         try:
-            self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-            whose, said = self.folder / WHOSE, json.dumps([project_of(self._tracker), str(self._tracker)])
-            if not whose.is_file() or whose.read_text(encoding="utf-8") != said:
-                whose.write_text(said, encoding="utf-8")
+            self.own()
             self._write(name, write)
         except OSError as error:
             raise _not_kept(error) from None
@@ -124,16 +126,63 @@ class Outbox:
             )
         return name
 
+    @property
+    def place(self) -> Place:
+        """What lies now in the folder of the tracker these writes are for."""
+        now = project_of(self._tracker)
+        if (project := self._project()) and project != now:
+            return "another" if now else "gone"
+        return "here" if (self._tracker / ".beads").is_dir() else "gone"
+
+    @property
+    def left(self) -> list[tuple[str, Write]]:
+        """What the tracker does not have, by name: it waits, or was refused."""
+        return [(name, write) for name, write in self.all() if write.state != "done"]
+
+    def _project(self) -> str:
+        """The id of the project these writes are for; empty while nobody said it."""
+        try:
+            return str(json.loads((self.folder / WHOSE).read_text(encoding="utf-8"))[0] or "")
+        except (OSError, ValueError, TypeError, LookupError):
+            return ""
+
+    def own(self) -> None:
+        """Write down which tracker the writes here are for: the one in the folder, once nothing waits for another.
+
+        Raises:
+            TrackerError: If something does.
+            OSError: If it cannot be written down.
+        """
+        project, place = project_of(self._tracker), self.place
+        if place == "another":
+            if left := len(self.left):
+                msg = f"{left} {'change is' if left == 1 else 'changes are'} still kept for the tracker that was in "
+                msg += f"{self._tracker}; another tracker lies there now. "
+                msg += "The Issues page shows what waits, and what you can do."
+                raise TrackerError(msg)
+            for name, write in self.all():
+                if write.state == "done":  # never one that somebody else adds in this moment
+                    self.forget(name)
+            (self.folder / PREFIX).unlink(missing_ok=True)
+        self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        whose, said = self.folder / WHOSE, json.dumps([project, str(self._tracker)])
+        # A folder that is gone says no id: the one it had stays, or nobody could tell later where it was moved to.
+        if not whose.is_file() or (project and whose.read_text(encoding="utf-8") != said):
+            whose.write_text(said, encoding="utf-8")
+
     def moves_to(self, tracker: Path) -> bool:
         """Whether these writes are for `tracker`, whose folder was moved since."""
         return _is_moved(self.folder, tracker)
 
     def take_along(self) -> None:
         """Take over what was kept for this tracker before its folder was moved here."""
+        try:
+            self.own()
+        except (OSError, TrackerError):
+            return  # what waits here for another tracker must not get mixed with it
         for whose in self.folder.parent.glob(f"*/{WHOSE}"):
-            if _is_moved(whose.parent, self._tracker):
-                self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-                for path in whose.parent.glob("*.json"):
+            if whose.parent != self.folder and _is_moved(whose.parent, self._tracker):
+                for path in sorted(whose.parent.glob("*.json")):  # a report before the notes to it
                     with contextlib.suppress(OSError):  # another process was faster
                         path.rename(self.folder / path.name)
 
@@ -156,6 +205,13 @@ class Outbox:
         """Remove a write that is done with."""
         with contextlib.suppress(OSError):
             (self.folder / f"{name}.json").unlink()
+
+    def with_it(self, name: str) -> list[str]:
+        """The write `name` and, for a new report that was refused, what was refused only because of that."""
+        found = self.all()
+        key = next((write.key for each, write in found if each == name and write.what == "create"), None)
+        along = _with_their_report(found)
+        return [name, *(each for each, write in found if each in along and write.key == key)]
 
     def again(self, name: str) -> bool:
         """Put a refused write back in line; whether there was one.
@@ -200,7 +256,7 @@ class Outbox:
         if any(
             other.key == write.key and other.what == "create" and other.state == "failed" for _, other in self.all()
         ):
-            self._end(name, write, now, problem="the report itself could not be saved")
+            self._end(name, write, now, problem=UNSAVED)
             return True
         try:
             row = perform(write, Turn(remember, lock))
@@ -291,10 +347,15 @@ def project_of(tracker: Path) -> str:
 
 
 def _is_moved(kept: Path, tracker: Path) -> bool:
-    """Whether the writes in the folder `kept` are for `tracker`, and the place they were kept for is gone."""
+    """Whether the writes in the folder `kept` are for `tracker`, which does not lie any more where it did.
+
+    There may be nothing now, another tracker, or a link to where it is.
+    """
     try:
         project, folder = json.loads((kept / WHOSE).read_text(encoding="utf-8"))
-        return project != "" and project == project_of(tracker) and not (Path(folder) / ".beads").is_dir()
+        if not project or project != project_of(tracker):
+            return False
+        return project_of(Path(folder)) != project or Path(folder).resolve() == tracker.expanduser().resolve()
     except (OSError, ValueError, TypeError):
         return False
 
@@ -379,6 +440,18 @@ class Laid(NamedTuple):
     """The words of a refused note."""
 
 
+def _with_their_report(writes: Sequence[tuple[str, Write]]) -> frozenset[str]:
+    """The names of what was refused only because the new report it belongs to was: it goes wherever that goes."""
+    refused = {write.key for _, write in writes if write.what == "create" and write.state == "failed"}
+    return frozenset(name for name, write in writes if write.problem == UNSAVED and write.key in refused)
+
+
+def on_their_own(writes: Sequence[tuple[str, Write]]) -> list[Write]:
+    """The writes without those that only wait for a refused report; for a person these are one with it."""
+    along = _with_their_report(writes)
+    return [write for name, write in writes if name not in along]
+
+
 MISSING = "missing"
 """The status an item is shown with that only a refused change names: the tracker has none like it."""
 
@@ -389,8 +462,9 @@ def lay_over(
     """The items as they will be once everything that waits is written, and what the board says about these writes.
 
     A refused write changes nothing, so the item is shown as it was, with the reason. What exists nowhere else stays
-    visible: a refused new report, and a note to an item that the tracker does not have.
+    visible: a refused new report with everything added to it, and a note to an item that the tracker does not have.
     """
+    along = _with_their_report(writes)
     found: dict[str, dict[str, Any]] = {str(row.get("id")): dict(row) for row in rows}
     laid: dict[str, list[Laid]] = {}
     written = [(name, write) for name, write in writes if write.state == "done" and write.ended_at is not None]
@@ -405,7 +479,7 @@ def lay_over(
         if write.state == "done":
             continue
         before = found.get(write.key)
-        if write.what == "create" or (before is not None and write.state != "failed"):
+        if write.what == "create" or (before is not None and (write.state != "failed" or name in along)):
             found[write.key] = changed(before or {}, write)
         elif before is None and write.state == "failed":
             at = write.at.isoformat()
@@ -417,7 +491,7 @@ def lay_over(
                 "updated_at": at,
                 "created_by": write.actor,
             }
-        if write.key in found:
+        if write.key in found and name not in along:
             text = write.text if write.what == "note" and write.state == "failed" else ""
             laid.setdefault(write.key, []).append(Laid(name, write.what, write.state, write.problem, write.actor, text))
     return list(found.values()), laid
@@ -457,5 +531,6 @@ def changed(row: Mapping[str, Any], write: Write) -> dict[str, Any]:
         case "drop":
             after |= {"status": "closed", "closed_at": at, "close_reason": NOT_PLANNED}
         case "reopen":
-            after |= {"status": "open", "closed_at": None, "close_reason": "", "labels": labels}
+            metadata = {**metadata, REOPENED: opened_again(row, write.at, write.actor)}
+            after |= {"status": "open", "closed_at": None, "close_reason": "", "metadata": metadata}
     return after

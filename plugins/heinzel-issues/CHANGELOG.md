@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.5.0
+
+- You hear of what you asked for, once each: work on it began, it is done, a version has it, and it is on your Mac.
+  Several at once are one notice, and a click opens the report.
+- "Suggest a change" in Heinzel can file here, with its picture, once you choose Issues as your tracker. It answers at
+  once, also while the tracker is in use, and says "Not planned" where that is so, never "Done". Choosing it is up to
+  you: installing Issues changes no tracker you use. It needs a Heinzel that can offer a tracker without using it.
+- A finished report says first **what was done**, or why it was closed, in the words of whoever closed it. The notice
+  says it too, and so does Heinzel where it shows how your suggestions stand.
+- After **Open again** a report still says when and as what it had been done, and it stands where it stood before.
+- A suggestion shows your words once, and below them, apart, where you pointed.
+- A place in the line says what it is: "4th in line" instead of a number, and "3 others come first" on the report. What
+  is set aside says so.
+- An open report never covers the column with its row, and what you can do with it stays in sight while you read.
+- The small signs say in words what they mean when the mouse rests on them.
+- An open report reads "Not started yet" everywhere, on Today and in the command line too, where it said "Received".
+  Today shows first what is being worked on.
+- What waits for a tracker that you moved goes along also when you asked for more after the move, or left a link at the
+  old place. A new tracker at the old place never gets it. When the old one is gone for good, the Issues page and
+  `hz setup issues` show the words of what waits, and you can put it away and pick another tracker.
+- Two pictures of the same name are kept as two.
+
 ## 0.4.0
 
 - The Issues page shows the work itself: **Now** (who is on it, since when and how far it is), **Next** in the order

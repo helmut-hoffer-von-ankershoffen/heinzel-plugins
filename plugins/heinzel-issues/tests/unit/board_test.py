@@ -82,6 +82,21 @@ def test_without_an_order_the_priority_and_then_the_age_decide():
     assert list(show(rows)) == ["old", "new", "low", "none"]
 
 
+def test_what_the_export_does_not_list_yet_stands_where_its_priority_and_its_age_put_it():
+    rows = [
+        row("first", priority=1),
+        row("old", created_at=ago(days=5)),
+        row("again", created_at=ago(days=3)),  # it was done a moment ago, and somebody opened it again
+        row("young", created_at=ago(days=1)),
+        row("low", priority=3, created_at=ago(days=9)),
+        row("new", created_at=ago(minutes=1)),
+        row("waits", priority=0),
+    ]
+    laid = {"demo-again": [Laid("1", "reopen", "done")], "demo-new": [Laid("2", "create", "waiting")]}
+    known = [f"demo-{key}" for key in ("first", "old", "young", "low")]
+    assert list(show(rows, ready=known, laid=laid)) == ["first", "old", "again", "young", "new", "low", "waits"]
+
+
 def test_a_report_the_export_does_not_know_yet_can_begin():
     rows = [row("known"), row("fresh", created_at=ago(minutes=1)), row("waits")]
     laid = {"demo-fresh": [Laid("1", "create", "done")]}
@@ -147,6 +162,44 @@ def test_versions_compare_as_numbers_and_a_candidate_comes_before_its_release():
     assert has("0.9.99", "0.9.99rc10") == "yes"
     assert has("0.0.0+local", "0.9.1") is None
     assert version_key("nightly") is None
+
+
+def test_what_core_wrote_below_a_suggestion_stands_apart_from_the_words_of_the_person():
+    said = "Show the week number.\n\n- Bug: none"
+    along = "\n\n- Page: Today\n- Element: Today: 3 checks: ai, login\n- Version: 0.9.99\n- Look: dark"
+    found = show(
+        [
+            row("a", labels=["from-hz"], description=said + along),
+            row("b", description=said + along),  # nobody suggested this one in Heinzel: these are its own words
+            row("c", labels=["from-hz"], description=said),
+            row("d", labels=["from-hz"], description=along),
+        ]
+    )
+    where = {"Page": "Today", "Element": "Today: 3 checks: ai, login", "Version": "0.9.99", "Look": "dark"}
+    assert (found["a"].body, found["a"].along) == (said, where)
+    assert (found["b"].body, found["b"].along) == (said + along, {})
+    assert (found["c"].body, found["c"].along) == (said, {})
+    assert (found["d"].body, found["d"].along) == ("", where)
+
+
+@pytest.mark.parametrize(
+    ("along", "where"),
+    [
+        ("- Version: 0.9.99", {"Version": "0.9.99"}),  # sent from a terminal, where nobody points at anything
+        ("- Element: Save\n- Version: 1\n- Look: dark", {"Element": "Save", "Version": "1", "Look": "dark"}),
+        ("- Look: a darker one", {}),
+        ("- Tea: green\n- Version: 2", {}),
+    ],
+)
+def test_only_what_core_writes_is_taken_for_it(along, where):
+    said = "Two things, please."
+    found = show([row("a", labels=["from-hz"], description=f"{said}\n\n{along}")])["a"]
+    assert (found.body, found.along) == (said if where else f"{said}\n\n{along}", where)
+
+
+def test_one_the_tracker_calls_blocked_is_stuck_also_when_nobody_says_why():
+    found = show([row("a", "blocked"), row("b", "blocked")], step("b", "building", stuck="a test failed"))
+    assert [found[key].stuck for key in "ab"] == ["the tracker calls it blocked", "a test failed"]
 
 
 def test_what_one_may_do_follows_the_group_and_the_rights():
@@ -257,3 +310,39 @@ def test_titles_stay_when_nothing_else_fits_and_the_newest_note_wins():
     notes = "\n".join(f"10:00 2026-12-{day} {'x' * 400}{day}" for day in (20, 21, 22))
     kept = show([row("a", notes=notes)])["a"]
     assert [note.text[-2:] for note in kept.notes] == ["x…", "22"]
+
+
+@pytest.mark.parametrize(
+    ("reason", "outcome"),
+    [
+        ("The week view shows\n the numbers. ", "The week view shows the numbers."),
+        ("Closed", ""),  # what bd writes when nobody gave a reason says nothing
+        ("done.", ""),
+        ("", ""),
+        ("Not needed any more", "Not needed any more"),
+    ],
+)
+def test_what_was_done_is_what_whoever_closed_it_wrote(reason, outcome):
+    assert show([row("a", "closed", closed_at=ago(hours=1), close_reason=reason)])["a"].outcome == outcome
+    assert show([row("a", close_reason=reason)])["a"].outcome == ""  # an open one has none
+
+
+def test_one_that_was_opened_again_still_says_that_it_had_been_done():
+    before = {"done_at": ago(minutes=30), "outcome": "It has numbers", "at": ago(minutes=20), "by": "human/mira"}
+    odd = [before, "no table", {"at": ago(minutes=1)}, {"done_at": "never", "at": "today"}]
+    mine = {"is_you": lambda by: by == "human/mira"}
+    for kept in (json.dumps(odd), odd):  # as `bd` keeps it, and as a tracker that reads it itself hands it over
+        (first, second) = show([row("a", metadata={"reopened": kept})], **mine)["a"].reopened
+        assert (first.done_at, first.outcome, first.at) == (
+            NOW - timedelta(minutes=30),
+            "It has numbers",
+            NOW - timedelta(minutes=20),
+        )
+        assert (first.is_by_you, second.done_at, second.is_by_you) == (True, None, False)
+        assert not first.is_dropped
+    never = [{**before, "outcome": "Not needed any more"}]
+    assert show([row("a", metadata={"reopened": never})])["a"].reopened[0].is_dropped
+    assert show([row("a", metadata={"reopened": "{"})])["a"].reopened == []
+    many = json.dumps([{**before, "outcome": "x" * 5000}] * 50)
+    found = show([row("a", metadata={"reopened": many})])["a"].reopened
+    assert len(found) == 5 and all(len(entry.outcome) <= 301 for entry in found)

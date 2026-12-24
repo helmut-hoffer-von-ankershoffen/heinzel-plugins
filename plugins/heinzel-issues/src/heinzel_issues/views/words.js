@@ -3,7 +3,7 @@
 export const KINDS = {bug: "Bug", wish: "Wish", chore: "Chore"};
 export const GROUPS = {
   now: {title: "Now", line: "Being worked on", empty: "Nobody works on anything right now.", unknown: "hz cannot see here who is working."},
-  next: {title: "Next", line: "In the order it is taken", empty: "Nothing waits."},
+  next: {title: "Next", line: "Waiting in line", empty: "Nothing waits."},
   done: {title: "Done", line: "The last 14 days", empty: "Nothing got done in the last 14 days."},
 };
 /** The stations sm knows on the way to a release, in their order. */
@@ -11,12 +11,31 @@ export const WAY = ["asked", "building", "review", "checks", "queue", "main", "c
 const HERE = {building: "being built", review: "in review", checks: "in the checks", queue: "in the merge queue"};
 const MINUTE = 60_000;
 
-const EMPTY = {body: "", waits_for: [], pictures: [], files: [], trail: [], notes: [], labels: [], acts: []};
+const EMPTY = {body: "", along: {}, waits_for: [], pictures: [], files: [], trail: [], notes: [], labels: [], acts: [], outcome: "", reopened: []};
 /** A report as the page uses it: the server leaves out what is empty, so hundreds of them stay light. */
 export const whole = (item) => ({...EMPTY, ...item});
 
 export const time = (stamp) => (stamp ? Date.parse(stamp) : NaN);
 export const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+/** A place in the line: "1st", "12th", "23rd". */
+export function ordinal(place) {
+  const last = place % 100 > 10 && place % 100 < 14 ? 0 : place % 10;
+  return `${place}${(["0th", "1st", "2nd", "3rd"][last] || "4th").slice(1)}`;
+}
+
+const HEADING = 200;
+/** What was asked, each word once: a title often is the beginning of the text, whole or cut. The sentence it comes from
+ * is the heading then, and the text goes on after it. */
+export function once({title, body}) {
+  const stem = title.replace(/[.…\s]+$/, "");
+  if (!stem || !body.startsWith(stem) || /^[\p{L}\p{N}]/u.test(body.slice(stem.length)) && !title.endsWith("…")) return {heading: title, text: body};
+  const stop = /(?<=[.!?])\s|\n|$/g;
+  stop.lastIndex = stem.length;
+  const end = stop.exec(body).index, sentence = body.slice(0, end);
+  if (sentence.length > HEADING) return {heading: title, text: `… ${body.slice(stem.length).trim()}`};
+  return {heading: sentence.replace(/\.$/, ""), text: body.slice(end).trim()};
+}
 
 /** Minutes as a person says them: "41 min", "2 h 10 min", "3 days". */
 export function span(minutes) {
@@ -76,11 +95,14 @@ export function line(item, now) {
   }
   if (item.group === "next") {
     if (item.waits_for.length) return `Waits for ${quote(item.waits_for[0])}${item.waits_for.length > 1 ? ` and ${item.waits_for.length - 1} more` : ""}`;
-    return `${item.is_yours ? "You asked" : "Asked for"} ${when(time(item.asked_at), now)}`;
+    if (item.status === "deferred") return "Set aside for now";
+    return `${ordinal(item.place)} in line, ${item.is_yours ? (isFromHere(item) ? "you suggested it" : "you asked") : "asked for"} ${when(time(item.asked_at), now)}`;
   }
   return where(item) ? "" : `Done ${when(time(item.since), now)}`;
 }
 
+/** Whether it was suggested in Heinzel itself: the label core gives it. */
+const isFromHere = (item) => item.labels.includes("from-hz");
 const HOLDS = {yours: (item) => item.is_yours, bugs: (item) => item.kind === "bug", wishes: (item) => item.kind === "wish"};
 /** Whether a report passes the filter and every word of the search: title, text, id or version. */
 export function matches(item, filter = "all", search = "") {
@@ -94,38 +116,43 @@ export function matches(item, filter = "all", search = "") {
 /** His own first, then the rest, each in the order it came. */
 export const mineFirst = (items) => [...items.filter((item) => item.is_yours), ...items.filter((item) => !item.is_yours)];
 
+const WEEK = 7 * 24 * 60 * MINUTE;
 const LISTS = {
   now: (item) => item.group === "now",
   next: (item) => item.group === "next",
   done: (item) => item.group === "done",
   stuck: (item) => item.group === "now" && Boolean(item.stuck),
-  yours: (item) => item.group === "done" && item.is_yours && item.where !== "not_planned",
+  yours: (item, now) => item.group === "done" && item.is_yours && item.where !== "not_planned" && now - time(item.since) < WEEK,
   refused: (item) => Boolean(item.refused),
 };
 export const TITLES = {now: "Now", next: "Next", done: "Done", stuck: "Stuck", yours: "Yours, done", refused: "Not saved"};
-export const listed = (items, key) => (LISTS[key] ? items.filter(LISTS[key]) : []);
+export const listed = (items, key, now) => (LISTS[key] ? items.filter((item) => LISTS[key](item, now)) : []);
+/** The group in which the row stands that an open report or list belongs to; what is not known yet comes in under Next. */
+export const groupOf = ({id, list}, items) => (id ? items.find((item) => item.id === id)?.group : {stuck: "now", yours: "done"}[list] || (GROUPS[list] && list)) || "next";
 
 /** How it goes in one sentence: parts `{words, opens, rest}`, some of which open what they count. That nobody works is
- * only said when it is known (`isKnown`: sm says who works on what). */
-export function headline(items, isKnown) {
-  const count = (key) => listed(items, key).length, parts = [];
+ * only said when it is known (`isKnown`: sm says who works on what). What got done for the reader stands after it: it is
+ * no news, and a notice has told it. */
+export function headline(items, isKnown, moment) {
+  const count = (key) => listed(items, key, moment).length, parts = [];
   const now = count("now"), stuck = count("stuck"), next = count("next"), yours = count("yours"), done = count("done");
   if (now) parts.push({words: plural(now, "issue"), opens: "now", rest: ` ${now === 1 ? "is" : "are"} being worked on`});
   else if (isKnown) parts.push({words: "Nobody works on an issue right now", rest: ""});
   if (stuck) parts.push({words: String(stuck), opens: "stuck", rest: ` of them ${stuck === 1 ? "is" : "are"} stuck`});
   const counted = (number) => (parts.length ? String(number) : plural(number, "issue"));
   if (next) parts.push({words: counted(next), opens: "next", rest: ` ${next === 1 ? "waits" : "wait"}`});
-  if (yours) parts.push({words: `${yours} of yours`, opens: "yours", rest: ` ${yours === 1 ? "is" : "are"} done`});
-  else if (done) parts.push({words: counted(done), opens: "done", rest: ` ${done === 1 ? "is" : "are"} done`});
+  if (done && !yours) parts.push({words: counted(done), opens: "done", rest: ` ${done === 1 ? "is" : "are"} done`});
   return parts.length ? parts : [{words: "Nothing waits", rest: ""}];
 }
 
 /** What happened to a report, told: who asked and when, how long the work took, where it is now. */
 export function story(item, now, isKnown) {
-  const asked = `${item.is_yours ? "You asked for this" : "Asked for"} ${when(time(item.asked_at), now)}.`;
+  const how = isFromHere(item) ? ["You suggested this in Heinzel", "Suggested in Heinzel"] : ["You asked for this", "Asked for"];
+  const asked = `${how[item.is_yours ? 0 : 1]} ${when(time(item.asked_at), now)}.`;
   if (item.group === "next") {
     if (item.waits_for.length) return `${asked} It waits for ${item.waits_for.map(quote).join(" and ")}.`;
-    const turn = item.place === 1 ? "it is taken next" : `${plural(item.place - 1, "other")} ${item.place === 2 ? "is" : "are"} taken before it`;
+    if (item.status === "deferred") return `${asked} It is set aside for now.`;
+    const turn = item.place === 1 ? "it is taken next" : `${plural(item.place - 1, "other")} ${item.place === 2 ? "comes" : "come"} first`;
     return `${asked} ${isKnown ? `Nobody has begun it; ${turn}` : turn[0].toUpperCase() + turn.slice(1)}.`;
   }
   if (item.group === "now") {
@@ -135,29 +162,47 @@ export function story(item, now, isKnown) {
     return `${asked} ${person ? `${person} works on it${spot ? `, now ${spot}` : ""}` : `Now ${spot}`}.`;
   }
   const place = where(item);
-  if (item.where === "not_planned") return `${asked} It was closed ${when(time(item.since), now)} because it is not needed any more.`;
+  if (item.where === "not_planned") return `${asked} It was closed ${when(time(item.since), now)}.`;
   return `${asked} Done ${when(time(item.since), now)}.${place ? ` ${place.words}${place.more ? `, ${place.more}` : ""}.` : ""}`;
 }
 
-const PASSED = {asked: "Asked", building: "Work began", review: "Review began", checks: "Went into the checks", queue: "Went into the merge queue", main: "On main"};
-/** Its way in plain words, oldest first: what sm wrote down, else what the tracker knows. */
+const PASSED = {building: "Work began", review: "Review began", checks: "Went into the checks", queue: "Went into the merge queue", main: "On main"};
+/** What was done, or why not, under its heading: the sentence of whoever closed it; null while nobody said. */
+export const outcome = (item) => (item.outcome ? {heading: item.where === "not_planned" ? "Why it was closed" : "What was done", words: item.outcome.replace(/(?<![.!?…])$/, ".")} : null);
+
+/** Its way in plain words, oldest first: what sm wrote down, else what the tracker knows. That it was done once stays
+ * after somebody opened it again. */
 export function history(item) {
-  const place = where(item), steps = [];
-  if (item.trail.length) for (const {station, at} of item.trail) steps.push({words: PASSED[station] || (station === "candidate" ? `In ${item.version || "a release candidate"}` : `Released${item.version ? ` in ${item.version}` : ""}`), at});
+  const place = where(item), steps = [], sent = item.is_yours || isFromHere(item) ? "Sent" : "Asked";
+  if (item.trail.length) for (const {station, at} of item.trail) steps.push({words: PASSED[station] || (station === "asked" ? sent : station === "candidate" ? `In ${item.version || "a release candidate"}` : `Released${item.version ? ` in ${item.version}` : ""}`), at});
   else {
-    steps.push({words: "Asked", at: item.asked_at});
+    steps.push({words: sent, at: item.asked_at});
     if (item.began_at) steps.push({words: "Work began", at: item.began_at});
     if (item.group === "done") steps.push({words: item.where === "not_planned" ? "Not needed any more" : "Done", at: item.since});
   }
+  for (const again of item.reopened) {
+    steps.push({words: `${again.is_dropped ? "Closed" : "Done"}${again.outcome ? `: ${again.outcome}` : ""}`, at: again.done_at, before: again.at});
+    steps.push({words: `Opened again${again.is_by_you ? " by you" : ""}`, at: again.at});
+  }
+  steps.sort((one, other) => time(one.at || one.before) - time(other.at || other.before));
   if (item.group === "done" && item.version && !item.trail.some(({station}) => station === "candidate" || station === "released")) steps.push({words: place.words, at: null});
   return steps;
 }
 
+/** What has words that are nowhere else once it is put away. */
+export const GONE = {create: "This report", note: "This note"};
 const ASKED_FOR = {create: "This report", note: "The note", first: "“Do this next”", drop: "“Not needed any more”", reopen: "“Open again”"};
 /** A change the tracker did not take, said: what it was, that nothing changed, and why. */
 export function notTaken(refused) {
   const why = (refused.problem || "").replace(/[.\s]+$/, "");
   return `${ASKED_FOR[refused.what] || "The change"} ${refused.what === "create" ? "is only on this Mac" : "was not saved"}${why ? `: ${why}` : ""}.`;
+}
+
+/** A change that waits for a tracker that is not there: what it is, for which report, and its words. */
+export function leftWords({what, item, title = "", text = ""}) {
+  if (what !== "create") return {heading: what === "note" ? `Note to ${item}` : `${ASKED_FOR[what]} for ${item}`, text};
+  const said = once({title, body: text});
+  return {heading: `New report: ${quote(said.heading)}`, text: said.text};
 }
 
 /** What is still on its way to the tracker, in one sentence; empty when nothing is. */

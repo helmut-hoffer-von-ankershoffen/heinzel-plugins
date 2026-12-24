@@ -12,6 +12,10 @@ FROM_HZ = "from-hz"
 """The label of what was suggested in Heinzel itself."""
 NOT_PLANNED = "Not needed any more"
 """How a report is closed that nobody will do; what begins like this never reads as done."""
+REOPENED = "reopened"
+"""The metadata of an item that was opened again: when it was done, with which words, and who opened it when."""
+_BARE = frozenset({"closed", "done", "fixed", "completed", "resolved", "finished"})
+"""Words that say no more than that it is closed; `bd` writes the first where nobody gave a reason."""
 ATTACHMENT_NOTE = "Attachment: "
 """How a note names a file saved next to the database."""
 _STAMP = re.compile(r"(\d{2}:\d{2}) (?:(\d{4}-\d{2}-\d{2}) )?(.*)")
@@ -23,9 +27,25 @@ def plain(text: str) -> str:
     return clean_text(text.encode("utf-16", "surrogatepass").decode("utf-16", "ignore"))
 
 
+def outcome_of(reason: str) -> str:
+    """What was done, or why not, on one line, as whoever closed it wrote; empty when that says nothing."""
+    said = " ".join(reason.split())
+    return "" if said.casefold().rstrip(".! ") in _BARE else said
+
+
+def cut(text: str, most: int) -> str:
+    """`text` with at most `most` characters, and a sign where some are missing."""
+    return text if len(text) <= most else f"{text[:most].rstrip()}…"
+
+
 def stamped(text: str, at: datetime) -> str:
     """A note as sm writes and reads them, with the day, so it can be told when it was."""
     return f"{at.astimezone():%H:%M %Y-%m-%d} {text}"
+
+
+def unstamped(text: str) -> str:
+    """The words of a note that `stamped` wrote, whole: also a line that `notes_of` leaves out or reads as a time."""
+    return re.sub(r"^\d{2}:\d{2} \d{4}-\d{2}-\d{2} ", "", text)
 
 
 def notes_of(text: str) -> list[tuple[datetime | None, str]]:

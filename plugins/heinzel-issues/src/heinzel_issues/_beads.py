@@ -8,26 +8,24 @@ shared database can hold other work that Issues does not show.
 import builtins
 import getpass
 import json
-import mimetypes
 import os
 import re
+import secrets
 import shutil
 import subprocess
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
-from heinzel import Attachment as FileRef
-from heinzel import HeinzelError, Issue, Window
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from heinzel_issues._contract import Attachment, Task, TaskState, TrackerError
 from heinzel_issues._identity import access
 from heinzel_issues._outbox import LOST, HeldError, LostError, Turn, Write
-from heinzel_issues._rows import details, labels_of, objects, text_of
+from heinzel_issues._rows import details, labels_of, objects, opened_again, references_of, text_of
 from heinzel_issues._schema import Filing
-from heinzel_issues._words import ATTACHMENT_NOTE, NEXT, NEXT_AT, NOT_PLANNED
+from heinzel_issues._words import ATTACHMENT_NOTE, NEXT, NEXT_AT, NOT_PLANNED, REOPENED
 
 REFUSED = "The tracker refused"
 HELD = re.compile(r"\b(locked|workspace gate|held by)\b")
@@ -280,14 +278,14 @@ class BeadsTracker:
                 raise TrackerError("The tracker did not confirm the report owner.")
         return _task(row)
 
-    def prefix(self) -> str:
+    def prefix(self, limit: float = TIMEOUT) -> str:
         """What every id of this tracker begins with, before the `-`; nobody may wait for it, a push holds it up too.
 
         Raises:
             LostError: If `bd` does not say it this time.
             TrackerError: If it refuses to.
         """
-        found = self.raw(["where", "--json"]).get("prefix")
+        found = self.raw(["where", "--json"], limit).get("prefix")
         if not isinstance(found, str) or not _ID.fullmatch(found):
             raise LostError("The tracker does not say how its ids begin.")
         return found
@@ -353,7 +351,8 @@ class BeadsTracker:
                 reason = flag("--reason", NOT_PLANNED)
                 return row if is_closed else change("close", write.key, "--force", reason)
             case _:
-                return change("update", write.key, "--status=open", *_unmoved(row)) if is_closed else row
+                before = flag("--set-metadata", f"{REOPENED}={opened_again(row, write.at, write.actor)}")
+                return change("update", write.key, "--status=open", before) if is_closed else row
 
     def _carry_create(self, write: Write, turn: Turn) -> dict[str, Any]:
         args = ["create", flag("--id", write.key), flag("--title", write.title), "--body-file", "-"]
@@ -431,6 +430,10 @@ class BeadsTracker:
         """This person's reports among items as the export has them, newest first."""
         found = [row for item in rows if self._settings.label in labels_of(item) and (row := _known(item))]
         return sorted((_task(row) for row in found if self.mine(row)), key=lambda task: task.created_at, reverse=True)
+
+    def sent_here(self, row: Mapping[str, Any]) -> bool:
+        """Whether an item is one of this person's reports."""
+        return bool(self.tasks([row]))
 
     def labelled(self) -> builtins.list[dict[str, Any]]:
         """Every item with the Issues label, done ones included.
@@ -521,8 +524,10 @@ class BeadsTracker:
         Raises:
             TrackerError: If it cannot be saved.
         """
-        name = _NAME.sub("-", Path(attachment.name).name).strip(".-") or "attachment"
+        name = Path(_NAME.sub("-", Path(attachment.name).name).strip(".-") or "attachment")
         relative = Path(".beads") / "attachments" / task_id / name
+        if (self.folder / relative).exists():  # two pictures of one name are two pictures
+            relative = relative.with_name(f"{name.stem}-{secrets.token_hex(3)}{name.suffix}")
         target = self.folder / relative
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -620,11 +625,6 @@ class BeadsTracker:
         return done.stdout
 
 
-def _unmoved(row: Mapping[str, Any]) -> list[str]:
-    """The flag that takes back that an item was moved to the front, where it was."""
-    return [flag("--remove-label", NEXT)] if NEXT in labels_of(row) else []
-
-
 def _reason(stdout: str, stderr: str) -> str | None:
     """Why `bd` refused: from its JSON answer, which some commands write as an error, else its line "Error: ...".
 
@@ -702,7 +702,6 @@ def task_of(item: Mapping[str, Any]) -> Task:
 
 
 def _task(row: _Row) -> Task:
-    references = "\n".join(part for part in (row.notes, row.external_ref, row.close_reason) if part)
     return Task(
         id=row.id,
         title=row.title,
@@ -715,7 +714,7 @@ def _task(row: _Row) -> Task:
         closed_at=row.closed_at,
         started_at=row.started_at,
         attachments=tuple(Path(ref).name for ref in attachment_refs(row.notes)),
-        references=references,
+        references=references_of(row.model_dump()),
     )
 
 
@@ -733,143 +732,3 @@ def attachment_refs(notes: str) -> builtins.list[str]:
     """The paths, relative to the tracker folder, of the files the notes name."""
     lines = (line.strip() for line in notes.splitlines())
     return [line.removeprefix(ATTACHMENT_NOTE).strip() for line in lines if line.startswith(ATTACHMENT_NOTE)]
-
-
-class BeadsBoard:
-    """Heinzel's `Tracker` contract (read and write, ADR 0141) over the same local Beads database.
-
-    Issues uses it directly and registers no capability adapter, so installing Issues never changes the tracker other
-    plugins are bound to.
-
-    Every write runs `bd` with `--actor`, so Beads records who it was done for. A project is a label: `create` gives
-    it to the new item and `issues_updated` lists the items that carry it. A claim is Beads' own atomic `--claim`,
-    which refuses an item another actor holds.
-    """
-
-    def __init__(self, settings: BeadsSettings) -> None:
-        """Run nothing yet, like the connector."""
-        self._beads = BeadsTracker(settings)
-
-    @property
-    def beads(self) -> BeadsTracker:
-        """The connector it writes through."""
-        return self._beads
-
-    def issues_updated(self, project: str, window: Window) -> builtins.list[Issue]:
-        """Items labelled `project` updated within `window`, oldest first."""
-        rows = self._call(
-            self._beads.rows,
-            ["list", "--all", "--label", project, "--updated-after", window.since.isoformat(), "--json"],
-        )
-        inside = [row for row in rows if window.since <= row.updated_at < window.until]
-        return [self._issue(row) for row in sorted(inside, key=lambda row: row.updated_at)]
-
-    def create(
-        self,
-        project: str,
-        title: str,
-        body: str,
-        reporter: str,
-        labels: builtins.list[str],
-        *,
-        fields: Mapping[str, str] | None = None,
-    ) -> Issue:
-        """Open an item labelled `project` and `labels`, created by `reporter`, with Beads `fields` in the same call.
-
-        `fields` are `type`, `priority`, `metadata` (a JSON object of text values) and `acceptance` (ADR 0178); a
-        field Beads has no flag for is refused, never dropped.
-
-        Raises:
-            HeinzelError: For a label or field Beads cannot take.
-        """
-        tags = list(dict.fromkeys([project, *labels]))
-        for label in tags:
-            if not _LABEL.fullmatch(label):
-                msg = f"{label!r} cannot be a label."
-                raise HeinzelError(msg)
-        if unknown := sorted(set(fields or {}) - set(FIELDS)):
-            msg = f"Beads takes no field {', '.join(unknown)}; it takes {', '.join(FIELDS)}."
-            raise HeinzelError(msg)
-        head = ["create", flag("--title", title), "--body-file", "-", flag("--labels", ",".join(tags))]
-        args = [*head, *create_flags(fields or {}), "--json", flag("--actor", reporter)]
-        return self._issue(self._call(self._beads.row, args, body or title))
-
-    def claim(self, key: str, actor: str) -> Issue:
-        """Beads' atomic claim: assigned to `actor` and in progress, or refused if another actor holds it."""
-        return self._write(key, actor, ["update", key, "--claim"])
-
-    def transition(self, key: str, state: str, actor: str, note: str | None = None) -> Issue:
-        """Set the Beads status `state`, appending `note` to the item's notes if given."""
-        if not _LABEL.fullmatch(state):
-            msg = f"{state!r} is not a Beads status."
-            raise HeinzelError(msg)
-        notes = [flag("--append-notes", note)] if note else []
-        return self._write(key, actor, ["update", key, "--status", state, *notes])
-
-    def note(self, key: str, text: str, actor: str) -> Issue:
-        """Append `text` to the item's notes."""
-        return self._write(key, actor, ["update", key, flag("--append-notes", text)])
-
-    def attach(self, key: str, name: str, data: bytes, media_type: str, actor: str) -> FileRef:
-        """Save the file next to the database, privately, and name it in the item's notes."""
-        self._known(key)
-        try:
-            path = self._beads.save_attachment(key, Attachment(name=name, content=data))
-        except (TrackerError, ValidationError) as error:
-            raise HeinzelError(str(error)) from None
-        self._write(key, actor, ["update", key, flag("--append-notes", f"{ATTACHMENT_NOTE}{path}")])
-        return FileRef(name=Path(path).name, media_type=media_type, size=len(data), ref=path)
-
-    def close(self, key: str, actor: str, reason: str) -> Issue:
-        """Close the item, saying why."""
-        return self._write(key, actor, ["close", key, flag("--reason", reason)])
-
-    def _known(self, key: str) -> None:
-        """Only an item with the Issues label is ever changed; other work in the same database is never touched.
-
-        Raises:
-            HeinzelError: If the id is malformed, unknown or names other work in the same database.
-        """
-        if not _ID.fullmatch(key):
-            msg = f"{key!r} is not a Beads item id."
-            raise HeinzelError(msg)
-        rows = self._call(self._beads.rows, ["show", key, "--json"])
-        if not any(self._beads.label in row.labels for row in rows):
-            msg = f"There is no item {key}."
-            raise HeinzelError(msg)
-
-    def _write(self, key: str, actor: str, args: builtins.list[str]) -> Issue:
-        self._known(key)
-        return self._issue(self._call(self._beads.row, [*args, "--json", flag("--actor", actor)]))
-
-    def _call[T](self, run: Callable[..., T], *args: object) -> T:
-        try:
-            return run(*args)
-        except TrackerError as error:
-            raise HeinzelError(str(error)) from None
-
-    def _issue(self, row: _Row) -> Issue:
-        return Issue(
-            key=row.id,
-            title=row.title,
-            url=f"beads:{row.id}",
-            state=row.status,
-            updated_at=row.updated_at,
-            assignee=row.assignee or None,
-            labels=row.labels,
-            created_at=row.created_at,
-            closed_at=row.closed_at,
-            reporter=row.created_by or None,
-            attachments=self._files(row.notes),
-        )
-
-    def _files(self, notes: str) -> builtins.list[FileRef]:
-        files: builtins.list[FileRef] = []
-        for ref in attachment_refs(notes):
-            media_type = mimetypes.guess_type(ref)[0] or "application/octet-stream"
-            try:
-                size = (self._beads.folder / ref).stat().st_size
-            except (OSError, TrackerError):
-                size = 0
-            files.append(FileRef(name=Path(ref).name, media_type=media_type, size=size, ref=ref))
-        return files

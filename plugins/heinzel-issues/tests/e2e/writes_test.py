@@ -2,6 +2,7 @@
 
 import json
 import time
+from types import SimpleNamespace
 
 import pytest
 from heinzel import CurrentUser
@@ -14,12 +15,19 @@ pytestmark = pytest.mark.e2e
 
 
 @pytest.fixture
-def board(real_bd, bd_run, tmp_path):
-    folder = tmp_path / "board"
-    folder.mkdir()
-    bd_run(["git", "init", "-q"], folder)
-    bd_run([real_bd, "init", "--prefix", "demo", "--stealth", "--skip-agents"], folder)
-    return folder
+def new_board(real_bd, bd_run):
+    def create(folder):
+        folder.mkdir()
+        bd_run(["git", "init", "-q"], folder)
+        bd_run([real_bd, "init", "--prefix", "demo", "--stealth", "--skip-agents"], folder)
+        return folder
+
+    return create
+
+
+@pytest.fixture
+def board(new_board, tmp_path):
+    return new_board(tmp_path / "board")
 
 
 def until_saved(service):
@@ -54,7 +62,9 @@ def test_every_change_reaches_real_beads_and_the_board_follows(issues_kernel, re
         service.change(keys[1], "reopen")
         until_saved(service)
         found = row(keys[1])
-        assert (found["status"], found.get("closed_at"), "next" in found["labels"]) == ("open", None, False)
+        assert (found["status"], found.get("closed_at"), "next" in found["labels"]) == ("open", None, True)
+        again = service.board().items[0]
+        assert (again.id, [before.outcome for before in again.reopened]) == (keys[1], ["Not needed any more"])
 
 
 def test_a_write_that_real_beads_has_already_is_found_and_not_repeated(issues_kernel, real_bd, bd_run, board):
@@ -76,3 +86,30 @@ def test_a_write_that_real_beads_has_already_is_found_and_not_repeated(issues_ke
             copy.tracker.carry(other, tried)
     rows = json.loads(bd_run([real_bd, "list", "--all", "--json"], board))
     assert [(row["title"], row["notes"]) for row in rows] == [("Once", "15:20 2026-12-24 Once")]
+
+
+def test_what_waits_follows_a_real_tracker_and_never_reaches_a_new_one_at_its_place(
+    issues_kernel, real_bd, bd_run, board, new_board, tmp_path
+):
+    kernel = issues_kernel(board, real_bd)
+    service, current = kernel.resolve(IssuesService), kernel.resolve(CurrentUser)
+
+    def titles(folder):
+        return [row["title"] for row in json.loads(bd_run([real_bd, "list", "--all", "--json"], folder))]
+
+    with current.local("cli"), authenticated(current):
+        copy = service.copy()
+        copy.learn()
+        waits = Write(key=copy.new_key(), what="create", at=service.clock(), actor="human/ada", title="It waits")
+        copy.outbox.add(waits)
+        there = board.rename(tmp_path / "elsewhere")
+        new_board(board)
+        settings = service.settings
+        service.use(settings.model_copy(update={"tracker": "none"}))
+        service.use(settings)  # as after a restart
+        assert [left.title for left in service.board().left] == ["It waits"]
+        service.copy().carrier.settle(1)
+        assert (titles(board), titles(there)) == ([], [])
+        assert service.connect(SimpleNamespace(write=lambda *_: None), str(there)).ready
+        until_saved(service)
+        assert (titles(board), titles(there)) == ([], ["It waits"])

@@ -2,9 +2,9 @@
 
 Behind it is any tracker with a connector for the task-tracking contract (`heinzel_issues._contract`); a local Beads
 database is built in. What the page shows of it comes from the export sm keeps, else from the tracker itself; every
-change goes through an outbox on this computer, so nobody waits for a tracker that is in use. It registers no
-capability adapter, so installing it never changes which tracker other plugins use. Off until a tracker the person can
-reach, such as the team's management repository, is set up.
+change goes through an outbox on this computer, so nobody waits for a tracker that is in use. It is also core's tracker
+for what is suggested in Heinzel itself, once a person chose it: installing it never changes which tracker other plugins
+use. Off until a tracker the person can reach, such as the team's management repository, is set up.
 """
 
 import inspect
@@ -30,8 +30,9 @@ from pydantic import JsonValue
 from rich.table import Table
 from rich.text import Text
 
-from heinzel_issues._beads import BeadsBoard, BeadsSettings, BeadsTracker, state_of
-from heinzel_issues._board import Act
+from heinzel_issues._adapter import Suggestions
+from heinzel_issues._beads import BeadsSettings, BeadsTracker, state_of
+from heinzel_issues._board import Act, Left
 from heinzel_issues._contract import ENTRY_POINTS, STATE_LABELS, Attachment, Task, TaskState, TaskTracker, TrackerError
 from heinzel_issues._identity import authenticated
 from heinzel_issues._releases import Release, ReleaseResolver, ReleaseSource, released_text
@@ -58,6 +59,10 @@ module.settings(IssuesSettings)
 module.service(IssuesService)
 module.nav(title="Issues", icon="inbox", sidebar=Navigate(path=PAGE), order=650)
 module.action("requests", label="Issues", icon="inbox", effect=Navigate(path=PAGE), order=650)
+WAITS: dict[str, Any] = {"automatic": False}
+"""The tracker here serves only once a person chose it, so installing Issues takes away no other one."""
+if inspect.signature(Module.provides).parameters.keys() >= WAITS.keys():  # a core that cannot say so gets no tracker
+    module.provides("tracker", modes={"read", "write"}, **WAITS)(Suggestions)
 VIEWS = Path(__file__).parent / "views"
 
 
@@ -163,7 +168,7 @@ def _fail(error: TrackerError) -> HeinzelError:
 
 @module.operation(name="list", private=True, render=_render, audience="everyday")
 def list_(service: IssuesService, current: CurrentUser) -> Reports:
-    """Show what you reported or requested: received, being worked on, or done and in which release."""
+    """Show what you reported or requested: not started yet, being worked on, or done and in which release."""
     with authenticated(current):
         return service.overview()
 
@@ -335,14 +340,15 @@ def _detail_options() -> dict[str, Any]:
 
 @module.widget(source="list", order=650, **_detail_options())
 def today(result: Reports) -> ListWidget | None:
-    """Your open reports and requests on Today; nothing while issue tracking is off or all is done."""
+    """Your open reports on Today, first what is being worked on; nothing while tracking is off or all is done."""
     if not result.ready:
         return None
-    open_ = [report for report in result.reports if report.state != TaskState.DONE]
+    found = [report for report in result.reports if report.state != TaskState.DONE]
+    open_ = sorted(found, key=lambda report: report.state != TaskState.WORKING)
     if not open_:
         return None
     return ListWidget(
-        title="Your reports and requests",
+        title="Your issues",
         items=[
             ListEntry(
                 text=report.title,
@@ -384,15 +390,32 @@ def setup(settings: IssuesSettings, prompter: Prompter, editor: ConfigEditor, se
         if (folder / ".beads").is_dir():
             break
         prompter.say(f"{folder} has no .beads database; run bd init there first, or pick another folder.")
+    lost: list[Left] = []
     try:
         service.leave(folder)
     except TrackerError as error:
-        prompter.say(f"{error} Nothing was saved.")
-        return
+        lost = service.stranded()
+        prompter.say(f"{error}{'' if lost else ' Nothing was saved.'}")
+        if not lost:
+            return
+        for one in lost:
+            words = "\n".join(part for part in (one.title, one.text) if part) or ACTIONS[one.what].confirm
+            prompter.say(f"“{words}”{f' for {one.item}' if one.item else ''}")
+        it, its = ("it", "Its") if len(lost) == 1 else ("them", "Their")
+        if not prompter.confirm(f"Put {it} away? {its} words are lost then.", default=False):
+            prompter.say("Nothing was saved.")
+            return
     clones = [str(source.path) for source in settings.releases]
     clone = prompter.text("A git clone whose tags are releases, empty to skip", default=clones[0] if clones else "")
     if not prompter.confirm(f"Send reports and requests to the Beads database in {folder}?"):
         prompter.say("Nothing was saved.")
+        return
+    try:
+        if lost:
+            service.give_up(lost)
+        service.leave(folder)  # something may have come while the person was asked
+    except TrackerError as error:
+        prompter.say(f"{error} Nothing was saved.")
         return
     editor.write("issues.beads", {**settings.beads.model_dump(mode="json"), "path": str(folder)})
     if clone:
@@ -407,7 +430,6 @@ __all__ = [
     "STATE_LABELS",
     "Asked",
     "Attachment",
-    "BeadsBoard",
     "BeadsSettings",
     "BeadsTracker",
     "Board",
@@ -420,6 +442,7 @@ __all__ = [
     "ReportFields",
     "Reports",
     "Step",
+    "Suggestions",
     "Task",
     "TaskState",
     "TaskTracker",

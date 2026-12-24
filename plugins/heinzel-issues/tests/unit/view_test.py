@@ -1,6 +1,7 @@
 """The page: how it goes in one sentence, three groups, one report beside them, and what a person can do there."""
 
 import json
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,11 @@ LONG = {"features": ["form-long-values"]}
 def item(key, group="next", **more):
     asked = {"asked_at": "2026-12-24T08:00:00Z", "status": "open"}
     return {"id": f"demo-{key}", "title": f"Title {key}", "group": group, **asked, **more}
+
+
+def clock(stamp):
+    """As the page says a time of day: in the time zone of whoever reads it."""
+    return f"{datetime.fromisoformat(stamp).astimezone():%H:%M}"
 
 
 def data(*items, **more):
@@ -78,7 +84,7 @@ BOARD = data(
 def test_one_sentence_says_how_it_goes_and_every_group_stands_there(page):
     found = page(BOARD)
     text = found["text"]
-    assert text.startswith("2 issues are being worked on, 1 of them is stuck, 2 wait, 1 of yours is done.")
+    assert text.startswith("2 issues are being worked on, 1 of them is stuck, 2 wait. Done: 1 of yours ")
     for words in (
         "Builder on Pro, in the checks for 43 min",
         "Stuck: a test failed twice",
@@ -94,7 +100,7 @@ def test_one_sentence_says_how_it_goes_and_every_group_stands_there(page):
 
 
 def test_a_count_in_the_sentence_opens_what_it_counts_and_a_row_its_report(page):
-    listed = page(BOARD, ["click", "1 of yours"])
+    listed = page(BOARD, ["click", "Done: 1 of yours"])
     assert "Yours, done" in listed["text"]
     opened = page(BOARD, ["click", "2 issues"], ["click", "Title k"])
     assert opened["report"] == "demo-k"
@@ -109,12 +115,12 @@ def test_that_nobody_works_is_only_said_when_sm_says_who_works(page):
     known = page(data(*waiting), report="demo-b")["text"]
     assert "Nobody works on an issue right now, 2 wait." in known
     assert "Nobody works on anything right now." in known
-    assert "Nobody has begun it; 1 other is taken before it." in known
+    assert "Nobody has begun it; 1 other comes first." in known
     blind = page(data(*waiting, has_flow=False), report="demo-b")["text"]
     assert "hz cannot see here who is working." in blind
     assert "Nobody" not in blind
     assert "2 issues wait." in blind
-    assert "1 other is taken before it." in blind
+    assert "1 other comes first." in blind
     assert "It is taken next." in page(data(*waiting, has_flow=False), report="demo-a")["text"]
     assert "Nothing waits." in page(data(has_flow=False))["text"]
     begun = item("c", "now", since="2026-12-24T12:00:00Z")  # the tracker itself says so
@@ -131,9 +137,148 @@ def test_a_version_that_nobody_named_is_not_denied(page):
     assert "version" not in found
 
 
+def test_a_place_in_the_line_says_what_it_is(page):
+    items = [item(f"n{place}", place=place, is_yours=place == 2) for place in (1, 2, 3, 11, 12, 22)]
+    items[2]["labels"] = ["from-hz"]
+    items[1]["labels"] = ["from-hz"]
+    text = page(data(*items, item("r", place=5, status="deferred")), report="demo-r")["text"]
+    for words in ("1st in line, asked for today", "2nd in line, you suggested it today", "3rd in line, asked for"):
+        assert words in text
+    for words in ("11th", "12th", "22nd"):
+        assert f"{words} in line" in text
+    assert "Set aside for now" in text and "It is set aside for now." in text and "5th" not in text
+
+
+@pytest.mark.parametrize(
+    ("title", "body", "heading", "text"),
+    [
+        ("Show the week", "Show the week.", "Show the week", ""),
+        ("Show the week", "Show the week. I plan by it.", "Show the week", "I plan by it."),
+        ("Show the week…", "Show the week number here. Please.", "Show the week number here", "Please."),
+        ("Where is it?", "Where is it? I looked.", "Where is it?", "I looked."),
+        ("Show the week", "Show the weekend too.", "Show the week", "Show the weekend too."),
+        ("Show the week", "Another text.", "Show the week", "Another text."),
+        ("Show…", "Show " + "a " * 120, "Show…", "… " + ("a " * 120).strip()),
+    ],
+)
+def test_the_beginning_of_a_text_is_not_said_twice(page, title, body, heading, text):
+    found = page(data(item("a", place=1, title=title, body=body)), report="demo-a")
+    assert f" {heading} Asked for today at" in found["text"]
+    assert (f"it is taken next. {text} Asked" if text else "it is taken next. Asked") in found["text"]
+
+
+def test_what_was_done_is_the_first_thing_one_reads(page):
+    ends = {"since": NOW, "outcome": "The week view shows the numbers.", "is_yours": True, "acts": ["reopen"]}
+    done = page(data(item("a", "done", body="Please.", **ends)), report="demo-a")["text"]
+    assert " Title a What was done The week view shows the numbers. You asked for this today" in done
+    assert done.count("The week view shows the numbers.") == 1
+    dropped = {**ends, "outcome": "Not needed any more", "where": "not_planned"}
+    text = page(data(item("a", "done", **dropped)), report="demo-a")["text"]
+    assert " Title a Why it was closed Not needed any more. You asked for this today at" in text
+    assert "It was closed today at" in text and "because" not in text
+    assert "What was done" not in page(data(item("a", "done", since=NOW)), report="demo-a")["text"]
+
+
+def test_after_open_again_both_stay_in_what_happened(page):
+    before = {
+        "done_at": "2026-12-24T13:04:00Z",
+        "outcome": "The week view shows the numbers.",
+        "at": "2026-12-24T13:09:00Z",
+    }
+    lines = "Sent today {} Done: The week view shows the numbers. today {} Opened again by you today {} "
+    times = [clock(stamp) for stamp in ("2026-12-24T08:00:00Z", before["done_at"], before["at"])]
+    mine = item("a", place=1, is_yours=True, reopened=[{**before, "is_by_you": True}])
+    assert lines.format(*(f"at {time}" for time in times)).strip() in page(data(mine), report="demo-a")["text"]
+    trail = [{"station": "asked", "at": "2026-12-24T08:00:00Z"}, {"station": "building", "at": NOW}]
+    others = item("a", "now", trail=trail, since=NOW, reopened=[{"at": before["at"]}])
+    text = page(data(others), report="demo-a")["text"]
+    assert f"Done Opened again today at {times[2]} Work began today" in text and "by you" not in text
+
+
+def test_one_that_was_closed_undone_and_opened_again_was_never_done(page):
+    before = {"done_at": "2026-12-24T13:04:00Z", "at": "2026-12-24T13:09:00Z", "is_by_you": True, "is_dropped": True}
+    mine = item("a", place=1, is_yours=True, reopened=[{**before, "outcome": "Not needed any more"}])
+    text = page(data(mine), report="demo-a")["text"]
+    assert "Closed: Not needed any more today at" in text and "Done:" not in text
+
+
+@pytest.mark.parametrize("shown", ["asked", "steps", "notes", "text"])
+def test_a_word_without_an_end_breaks_instead_of_running_out_of_the_box(shown):
+    """What others write can be one long link; the page itself is measured in a browser."""
+    style = VIEW.with_name("style.css").read_text()
+    rules = [rule.partition("{") for rule in style.split("}")]
+    said = [rule for names, _, rule in rules if f".hzi-{shown}" in [name.strip() for name in names.split(",")]]
+    assert any("overflow-wrap: anywhere" in rule for rule in said)
+
+
+def test_what_one_sent_is_sent_and_what_others_asked_for_is_asked(page):
+    ours = [item("a", place=1, is_yours=True), item("b", place=2, labels=["from-hz"]), item("c", place=3)]
+    said = [page(data(*ours), report=f"demo-{key}")["text"] for key in "abc"]
+    assert ["Sent today at" in text for text in said] == [True, True, False]
+    assert ["Asked today at" in text for text in said] == [False, False, True]
+
+
+def test_what_got_done_for_one_is_a_quiet_word_and_only_for_a_week(page):
+    late = item("late", "done", is_yours=True, since="2026-12-18T14:00:00Z")
+    old = item("old", "done", is_yours=True, since="2026-12-16T14:00:00Z")
+    waits = item("a", place=1)
+    found = page(data(waits, late, old), ["click", "Done: 1 of yours"])
+    assert found["first"]["text"].startswith("Nobody works on an issue right now, 1 waits. Done: 1 of yours ")
+    assert found["rows"] == 3 + 1  # the list beside the board has the one it counted
+    alone = page(data(waits, old))["text"]
+    assert alone.startswith("Nobody works on an issue right now, 1 waits, 1 is done. ") and "of yours" not in alone
+
+
+def test_the_column_with_the_row_stays_beside_its_report(page):
+    shown = {"width": 900, "window": 1440}
+    text = page(BOARD, report="demo-d", **shown)["text"]
+    assert "Title e" in text and "Title p" not in text and "Title w" not in text
+    assert "Title w" in page(BOARD, report="demo-w", **shown)["text"]
+    for wide in ({**shown, "width": 1100}, shown):
+        closed = page(BOARD, ["click", "Close"], report="demo-d", **wide)["text"]
+        assert "Title e" in closed and "Title p" in closed and "Title w" in closed
+    assert "Title p" in page(BOARD, report="demo-d", width=1100)["text"]
+    many = data(*(item(f"n{place}", place=place) for place in range(1, 12)))
+    far = page(many, report="demo-n10")  # behind "more" otherwise
+    assert (far["current"], far["rows"], "2 more" in far["buttons"]) == (["Title n10"], 9, True)
+
+
+def test_closing_a_report_goes_back_to_its_row_also_where_a_click_gives_no_focus(page):
+    found = page(BOARD, ["click", "Title k"], ["click", "Close"])  # as in Safari: nothing has the focus after a click
+    assert found["focused"][-1] == "[aria-current]"
+
+
+def test_what_one_can_do_stands_last(page):
+    for of in (item("a", place=2, acts=ACTS), item("a", "done", since=NOW, acts=["note", "reopen"])):
+        found = page(data(of), report="demo-a")
+        assert found["last"] in {"Do this next Not needed any more", "Open again"}
+
+
+@pytest.mark.parametrize(
+    ("more", "words"),
+    [
+        ({"kind": "wish"}, "Wish"),
+        ({"kind": "bug", "is_yours": True}, "Bug, yours"),
+        ({"kind": "chore"}, "Chore"),
+        ({}, "Neither a bug nor a wish"),
+        ({"kind": "bug", "stuck": "a test failed"}, "Bug, stuck"),
+    ],
+)
+def test_every_sign_says_in_words_what_it_means(page, more, words):
+    assert page(data(item("a", "now", **more)))["signs"] == [words]
+
+
+def test_where_one_pointed_stands_apart_from_ones_words(page):
+    along = {"Page": "Today", "Element": "Today: 3 checks", "Version": "0.9.99", "Window": "390 x 844", "Look": "dark"}
+    text = page(data(item("a", place=1, body="Smaller.", along=along)), report="demo-a")["text"]
+    assert "Goes along: page “Today”, “3 checks”, version 0.9.99" in text
+    assert "Window 390 x 844" in text and "Look dark" in text
+
+
 def test_a_link_opens_one_report_and_one_that_is_gone_says_so(page):
     assert "Builder on Pro works on it, now in the checks for 43 min." in page(BOARD, report="demo-k")["text"]
-    assert "It is not on the board any more." in page(BOARD, report="demo-zz")["text"]
+    gone = page(BOARD, report="demo-zz")["text"]  # sent a moment ago, or done long ago: the page cannot know which
+    assert "Not on the board If it was sent just now, it shows here within half a minute." in gone
 
 
 def test_a_report_tells_what_was_asked_its_way_the_notes_and_where_it_is(page):
@@ -163,7 +308,7 @@ def test_a_report_tells_what_was_asked_its_way_the_notes_and_where_it_is(page):
         "You asked for this",
         "It moves by a pixel.",
         "Sent with it: big.png, log.txt",
-        "Asked on Tuesday",
+        "Sent on Tuesday",
         "Work began yesterday",
         "In 0.9.99rc54 today",
         "The digits differ.",
@@ -349,10 +494,10 @@ def test_one_line_asks_and_everything_else_opens_only_after_typing(page):
     assert found["checked"] == ["Bug", "All"]  # its kind is read from the words; the question has no answer yet
     sent = page(BOARD, ["type", ASK, BUG], ["send"])
     assert sent["calls"] == [["send", {"text": BUG, "kind": "bug"}]]  # and goes without one
-    assert "Received. It stands under Next." in sent["text"]
+    assert "Sent. It stands under Next." in sent["text"]
     assert [ASK, ""] in sent["fields"]
     kept = page(BOARD, ["type", ASK, BUG], ["send"], answer={"title": BUG, "is_saved": False})["text"]
-    assert "Kept on this Mac, goes to the tracker as soon as it answers." in kept and "Received" not in kept
+    assert "Kept on this Mac, goes to the tracker as soon as it answers." in kept and "Sent." not in kept
     wish = page(BOARD, ["type", ASK, "I would like a dark theme"], ["send"])
     assert wish["calls"] == [["send", {"text": "I would like a dark theme", "kind": "feature"}]]
 
@@ -399,3 +544,41 @@ def test_setting_it_up_is_a_form_and_sends_only_what_was_filled_in(page):
     failed = page(off, ["send"], fail="No database there")
     assert failed["alerts"] == ["No database there"]
     assert page({**off, "folder": None}, ["send"])["calls"] == []
+
+
+LEFT = [
+    {"name": "0017-ab", "what": "create", "title": "The bell rings twice", "text": "Since Monday."},
+    {"name": "0018-cd", "what": "note", "item": "demo-a", "text": "Only at night."},
+    {"name": "0019-ef", "what": "first", "item": "demo-b"},
+]
+
+
+@pytest.mark.parametrize("is_ready", [False, True])
+def test_what_waits_for_a_tracker_that_is_gone_shows_its_words_and_can_be_put_away(page, is_ready):
+    gone = {"ready": is_ready, "folder": "/home/mira/board", "waiting": 2, "refused": 1, "left": LEFT}
+    found = page(data(item("a", place=1), **gone), ["click", "Put it away"])
+    for words in (
+        "3 changes are kept on this Mac for the tracker that was in /home/mira/board",
+        "New report: “The bell rings twice” Since Monday.",
+        "Note to demo-a Only at night.",
+        "“Do this next” for demo-b",
+    ):
+        assert words in found["text"]
+    assert found["buttons"].count("Put it away") == 3
+    # Where the form for the folder is not on the page, it says where to choose one.
+    where = "Say with hz setup issues where it is now" if is_ready else "Pick below the place it was moved to"
+    assert f"{where}, or put it back, and it gets them. If it is gone for good, put them away." in found["text"]
+    assert "as soon as it answers" not in found["text"] and "not saved" not in found["text"]
+    assert found["calls"] == [
+        ["dismiss", {"name": "0017-ab"}, {"summary": "This report is only here; its words are gone then."}]
+    ]
+    cut = {
+        **LEFT[0],
+        "title": "The bell rings when somebody has o…",
+        "text": "The bell rings when somebody has opened.",
+    }
+    text = page(data(**{**gone, "left": [cut]}))["text"]  # a title that was cut stands there whole, and once
+    assert "New report: “The bell rings when somebody has opened” Put it away" in text
+    one = page(data(**{**gone, "left": LEFT[2:]}), ["click", "Put it away"], fail="No: busy")
+    assert "1 change is kept on this Mac for the tracker" in one["text"]
+    assert (one["calls"], one["alerts"]) == ([["dismiss", {"name": "0019-ef"}]], ["No: busy"])

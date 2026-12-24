@@ -2,21 +2,21 @@
   "format": 2,
   "plugin": "heinzel-issues",
   "core_version": "0.9.98",
-  "inputs_sha256": "174e3d568154a187180865505c76d54d9780e824b828928ea52a2ea32c3e297a",
+  "inputs_sha256": "e479a11b83e8c201a5c058220cf936c2a8d2c748ee33099bf0d4a86be70de53a",
   "images": {
-    "docs/assets/screenshots/issues-board.png": "ab324374c8363394dad8b3821c87babc4c379c225176d1fa79e423a4ea1276e8",
-    "docs/assets/screenshots/issues-report.png": "819ec2e6d99eb7ece6f6bc108a0839c8975994fce9e6098a89b66d4b63a2f59e",
-    "docs/assets/screenshots/issues-ask.png": "5d7926c5f24f13d47a4b5a13d8ddf4bf3d6cf2d020bf4c9c1e47b98848020018",
-    "docs/assets/screenshots/phone-issues.png": "dba520a6731b6f3106d833c82bc8cb1fee21f96fd9b35abee1294bab8c28ce30",
-    "docs/assets/screenshots/today-open-reports.png": "a7cfa1ebdb733717c0dc2a7a7043d58c98d0174e723540238f91cf0b2d42525f",
+    "docs/assets/screenshots/issues-board.png": "57ef51aa6deb2491a34d7a93a423156a4cc194e13060e0f223f933c57408cda8",
+    "docs/assets/screenshots/issues-report.png": "03730858d1e205e82728f4ce91fc0af07a6d95280f2b4416d89ca6a46837e064",
+    "docs/assets/screenshots/issues-ask.png": "ce95057672be7aecc1124ce61ad8932c417beee70c79498f54bc82643b8180d4",
+    "docs/assets/screenshots/phone-issues.png": "73330afd20b7e62ca5fd501c62dc9c3aa90e41bdebef3fa9eaa6da5e9036bb20",
+    "docs/assets/screenshots/today-open-reports.png": "c4f1d2c8f79979392b56adbc8507d41ae2008de022a5f86d255f1cb4dae1a5e1",
     "docs/assets/screenshots/cli-board.png": "3d2febd146bb6b22f8d7243b2d4150068890378e6a3d1580c33f9835e079864f"
   },
   "transcripts": {
-    "issues-board.txt": "55647aadac915816679f4820bc59f8b851e578d9a2a56f9c71015110c0201939",
-    "issues-report.txt": "82742abb972954e935a7d48ad72d88dbda17d33cbe715dc1ab6e4990cef0c445",
-    "issues-ask.txt": "b900bc4b3cc1866bfcac93a0909d1c08ef92471cb43623bc3d7be7eb22dc960b",
-    "phone-issues.txt": "72891a627a405e16479457586fe5f6bc649ccdcb3d278b195bbd700723f2b0fe",
-    "today-open-reports.txt": "17aa69d0f758a629f804d864e7d7016815fc5535e6c07f16d394fa4c6730a681",
+    "issues-board.txt": "1a5988c230ae16ccf80bec0d4c2cda13932a4c4793a736928456217623eba6c3",
+    "issues-report.txt": "3a173da71d1c09e4bcd74a6bcffebde5a6bc4064a13ba5caf9ab25c04b834027",
+    "issues-ask.txt": "8c24fa4b579974544c04a5455dd87490098bec7c78d88ecd22f633057c379d7e",
+    "phone-issues.txt": "96346053110c3e4da494e74bd04a5c6e18a4367d40da65440b0a483527b0651a",
+    "today-open-reports.txt": "435bcf9249e11645a9fe4d36a6140fe5c5c0e17ebbf13f166ccbe0796676e19f",
     "cli-board.txt": "778457f61e8898ffbdff5692c7fdc64291d85e0e2686ca85fe5119f1865f01fe"
   }
 }

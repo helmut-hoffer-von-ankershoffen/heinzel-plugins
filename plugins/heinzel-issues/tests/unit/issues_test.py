@@ -229,7 +229,7 @@ def test_an_unknown_tracker_is_reported_not_raised(tmp_path):
 def test_submit_cleans_text_and_reports_received(tmp_path):
     tracker = FakeTracker()
     report = service(tmp_path, tracker).submit("The clock is wrong​\nIt shows Tokyo.")
-    assert report.status == "Received"
+    assert report.status == "Not started yet"
     assert report.title == "The clock is wrong"
     assert report.details.id == "t-1"
     with pytest.raises(TrackerError, match="Say what happened"):
@@ -295,9 +295,9 @@ def test_the_watch_is_quiet_first_then_notices_each_new_state_and_the_release(tm
     issues.watch(notices)
     issues.watch(notices)
     assert notices.sent == [
-        ("Being worked on: Clock", "issues:t-1:working"),
+        ("Work began: Clock", "issues:t-1:began"),
         ("Done: Clock", "issues:t-1:done"),
-        ("Released in 0.9.27: Clock", "issues:t-1:release:0.9.27"),
+        ("Released in 0.9.27: Clock", "issues:t-1:version:0.9.27"),
     ]
 
 

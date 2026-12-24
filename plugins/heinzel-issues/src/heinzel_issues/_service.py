@@ -38,7 +38,7 @@ from heinzel_issues._beads import (
     reporter,
     task_of,
 )
-from heinzel_issues._board import DONE_DAYS, Act, Facts, Item, board
+from heinzel_issues._board import DONE_DAYS, Act, Facts, Item, Left, beyond, board, items_of
 from heinzel_issues._contract import (
     STATE_LABELS,
     Attachment,
@@ -52,12 +52,13 @@ from heinzel_issues._contract import (
 from heinzel_issues._copy import LOOK_LIMIT, PATIENCE, Copy
 from heinzel_issues._export import OLD, Export, Flow
 from heinzel_issues._identity import Access, access
-from heinzel_issues._outbox import Laid, Outbox, Write, changed
+from heinzel_issues._news import LOOKED_BACK, Memory, Notice, Stand, look, notice
+from heinzel_issues._outbox import HeldError, Laid, Outbox, Write, changed, on_their_own
 from heinzel_issues._previews import kind_of, lacks, make, preview_of
 from heinzel_issues._releases import PullRequest, Release, ReleaseResolver, ReleaseSource, released_text
-from heinzel_issues._rows import details, labels_of, text_of
+from heinzel_issues._rows import details, labels_of, references_of, text_of
 from heinzel_issues._schema import Filing, Kind, ReportFields, Usable, for_agent, for_person, vocabulary
-from heinzel_issues._words import ATTACHMENT_NOTE, FROM_HZ, plain, stamped
+from heinzel_issues._words import ATTACHMENT_NOTE, FROM_HZ, plain, stamped, unstamped
 
 NONE = "none"
 SECTION = "issues"
@@ -143,7 +144,7 @@ class Report(BaseModel):
     problem: str | None = Field(default=None, description="Why the tracker did not take this new report, if so.")
     can_close: bool = Field(default=False, description="Whether the authenticated creator can close this report.")
     status: str = Field(
-        description="Received, Being worked on, Done, or Released in 0.9.27 on 7 Nov 2026; Kept on this Mac or "
+        description="Not started yet, Being worked on, Done, or Released in 0.9.27 on 7 Nov 2026; Kept on this Mac or "
         "Not sent for a new report that the tracker does not have."
     )
     release: Release | None = Field(default=None, description="The release that shipped it; none until then.")
@@ -191,6 +192,10 @@ class Board(BaseModel):
     )
     done_days: int = Field(default=DONE_DAYS, description="How many days back done reports are shown.")
     items: list[Item] = Field(default_factory=list[Item], description="Now, next and done, each in its order.")
+    left: list[Left] = Field(
+        default_factory=list[Left],
+        description="Changes for a tracker that is not in its folder any more, or not yet again.",
+    )
 
 
 class Asked(BaseModel):
@@ -216,18 +221,6 @@ class Watched(BaseModel):
     noticed: int = Field(default=0, description="How many became notices.")
 
 
-class _Seen(BaseModel):
-    state: TaskState
-    release: str | None = None
-    references: str = ""
-    title: str = ""
-
-
-class _Watch(BaseModel):
-    checked_at: datetime | None = None
-    seen: dict[str, _Seen] = Field(default_factory=dict[str, _Seen])
-
-
 class IssuesService:
     """Connects the configured tracker and the release lookup; nothing runs until it is asked."""
 
@@ -236,7 +229,7 @@ class IssuesService:
         self.settings = settings
         self._config = config
         self._state = hz.state_dir
-        self._watch_file = hz.state_dir / "issues" / "watch.json"
+        self._memory = hz.state_dir / "issues" / "news.json"
         self._tracker: TaskTracker | None = None
         self._copy: Copy | None = None
         self.resolver = ReleaseResolver(settings.releases)
@@ -323,7 +316,8 @@ class IssuesService:
         before = self.settings.beads.path
         if before is None or before.expanduser().resolve() == folder.resolve():
             return
-        outbox, is_gone = self._outbox(), not (before.expanduser() / ".beads").is_dir()
+        outbox = self._outbox()
+        is_gone = outbox.place != "here"
         if not is_gone and self.enabled:
             self.copy().carrier.settle(PATIENCE)
         left = _left(outbox)
@@ -333,7 +327,7 @@ class IssuesService:
         msg = f"{left} only on this Mac, for the tracker {is_or_was} {before}. "
         if is_gone:
             msg += f"{folder} holds another one. Pick the place it was moved to, or put it back first. "
-            msg += f"Until then it lies in {outbox.folder}."
+            msg += "If it is gone for good, put away on the Issues page what waits; its words are lost then."
         else:
             msg += "" if self.enabled else "Pick that folder again first. "
             msg += "Wait until it has them, or put away on the Issues page what it refused; then pick another folder."
@@ -344,6 +338,32 @@ class IssuesService:
         left = _left(self._outbox()) if self.settings.beads.path else ""
         it = "it goes" if left.startswith("1 ") else "they go"
         return f"{left} kept on this Mac; {it} to the tracker once that is switched on again." if left else ""
+
+    def stranded(self) -> list[Left]:
+        """What is only here while the tracker it is for is not in its folder, with all its words."""
+        if self.settings.beads.path is None or (outbox := self._outbox()).place == "here":
+            return []
+        return [
+            Left(
+                name=name,
+                what=write.what,
+                item=None if write.what == "create" else write.key,
+                title=write.title,
+                text=beyond(write.title, unstamped(write.text) if write.what == "note" else write.text),
+            )
+            for name, write in outbox.left
+        ]
+
+    def give_up(self, shown: Sequence[Left]) -> None:
+        """Forget what was `shown` to whoever sets Issues up, and nothing else.
+
+        Raises:
+            TrackerError: If that is not what waits any more; then nothing is forgotten.
+        """
+        if self.stranded() != list(shown):
+            raise TrackerError("What waits has changed meanwhile, so nothing was put away. Run it again to see it.")
+        for left in shown:
+            self._outbox().forget(left.name)
 
     def _outbox(self) -> Outbox:
         """What waits for the folder that is set, whether that is there or not."""
@@ -420,6 +440,7 @@ class IssuesService:
             "folder": str(beads.path) if beads.path else None,
             "extra_labels": beads.extra_labels,
         }
+        about["left"] = _his(self.stranded(), self._outbox())
         if not self.enabled:
             return Board(ready=False, problem=NOT_SET_UP, fix=SETUP, **about)
         try:
@@ -449,9 +470,10 @@ class IssuesService:
                 for key, writes in laid.items()
             },
             is_yours=lambda row: is_yours(row, caller),
+            is_you=lambda actor: authored(actor, caller.actor),
             acts=lambda _row: may(caller),
             files=lambda row, yours: copy.files(row, with_previews=yours),
-            release=self._released(copy, rows),
+            release=self.released(copy.tracker.sent_here),
         )
         return Board(
             ready=True,
@@ -465,12 +487,13 @@ class IssuesService:
             **about,
         )
 
-    def _released(self, copy: Copy, rows: Sequence[Mapping[str, Any]]) -> Callable[[Mapping[str, Any]], str]:
-        """Which release has one of the caller's reports, as a clone on this computer says; asked only when needed."""
-        named = {task.id: task.references for task in copy.tracker.tasks(rows)} if self.settings.releases else {}
+    def released(self, is_asked: Callable[[Mapping[str, Any]], bool]) -> Callable[[Mapping[str, Any]], str]:
+        """Which release has a report, as a clone on this computer says; empty for one that `is_asked` leaves out."""
 
         def release(row: Mapping[str, Any]) -> str:
-            found = self.resolver.release(named.get(str(row.get("id")), ""))
+            if not self.settings.releases or not is_asked(row):
+                return ""
+            found = self.resolver.release(references_of(row))
             return found.version if found else ""
 
         return release
@@ -507,14 +530,19 @@ class IssuesService:
             text=stamped(said, now) if said else "",
             only_for="" if caller.legacy_owner else caller.actor,
         )
-        return self._write(copy, write)
+        return Asked(id=write.key, is_saved=self.carry(copy, write).state == "done")
 
-    def _write(self, copy: Copy, write: Write) -> Asked:
+    def carry(self, copy: Copy, write: Write, patience: float = PATIENCE) -> Write:
+        """Keep a change and give the tracker `patience` seconds to take it; how it stands then. Logs no words of it.
+
+        Raises:
+            TrackerError: If the tracker refused it within that time; then nothing of it is kept.
+        """
         started = time.monotonic()
         logged: dict[str, object] = {"operation": write.what, "tracker": self.settings.tracker}
         log_event("issues.change.start", **logged)
         try:
-            result = copy.write(write)
+            result = copy.write(write, patience)
         except TrackerError:
             duration = round((time.monotonic() - started) * 1000)
             log_event("issues.change.outcome", **logged, outcome="failed", duration_ms=duration)
@@ -522,25 +550,34 @@ class IssuesService:
         duration = round((time.monotonic() - started) * 1000)
         outcome = "ok" if result.state == "done" else "waiting"
         log_event("issues.change.outcome", **logged, outcome=outcome, duration_ms=duration)
-        return Asked(id=write.key, is_saved=result.state == "done")
+        return result
 
     def again(self, name: str, *, is_wanted: bool) -> Asked:
         """Try a change once more that the tracker refused, or put it away.
 
+        What still waits can be put away too when the tracker it is for is not in its folder: it may never come back.
+
         Raises:
-            TrackerError: If there is no such change of the caller.
+            TrackerError: If there is no such change of the caller, or its tracker is not there to try it.
         """
         self.refresh()
-        copy, caller = self.copy(), access()
-        write = next((write for found, write in copy.outbox.all() if found == name), None)
-        if write is None or write.state != "failed" or not caller.can_write:
+        outbox, caller = self._outbox(), access()
+        write, is_here = dict(outbox.left).get(name), outbox.place == "here"
+        if write is None or not caller.can_write or not (caller.legacy_owner or authored(write.actor, caller.actor)):
             raise TrackerError("That change is no longer here.")
-        if not (caller.legacy_owner or authored(write.actor, caller.actor)):
+        if write.state != "failed" and is_here:
             raise TrackerError("That change is no longer here.")
         if not is_wanted:
-            copy.outbox.forget(name)
+            for each in reversed(outbox.with_it(name)):  # the report last: what belongs to it is nothing without it
+                outbox.forget(each)
+            if not is_here:
+                self._copy = None  # what is kept elsewhere for the tracker that lies here now can come along then
             return Asked(id=write.key, is_saved=False)
-        copy.outbox.again(name)
+        if not is_here:
+            raise TrackerError("The tracker it is for is not there.")
+        copy = self.copy()
+        for each in copy.outbox.with_it(name):  # the report first: as long as that is refused, so is the rest
+            copy.outbox.again(each)
         copy.carrier.wake()
         result = copy.carrier.result(name, PATIENCE)
         if result and result.state == "failed":
@@ -722,7 +759,7 @@ class IssuesService:
         )
 
     def watch(self, notifications: Notifications | None) -> Watched:
-        """Look at what changed since the last check and record a notice for each new state or release.
+        """Look at what became of the person's requests since the last check, and record one notice for all of it.
 
         The first check only remembers what is there, so turning Issues on does not flood you with old news.
 
@@ -738,6 +775,9 @@ class IssuesService:
         log_event("issues.watch.start", **fields)
         try:
             result = self._watch(notifications)
+        except HeldError:  # normal; the next check looks again and nothing is missed
+            log_event("issues.watch.outcome", **fields, outcome="held")
+            return Watched(checked=False)
         except TrackerError as error:
             duration = round((time.monotonic() - started) * 1000)
             log_event("issues.watch.outcome", **fields, outcome="failed", duration_ms=duration, error=str(error))
@@ -759,6 +799,7 @@ class IssuesService:
             return
         copy = self.copy()
         copy.carrier.settle(CARRY_SECONDS)
+        copy.prepare()
         export, _ = copy.export()
         caller = access()
         mine = [row for row in export.rows if is_yours(row, caller)] if export else []
@@ -767,60 +808,93 @@ class IssuesService:
             make(path)
 
     def _watch(self, notifications: Notifications | None) -> Watched:
-        state = _read(self._watch_file)
-        first = state.checked_at is None
-        now = self.clock()
-        since = state.checked_at - timedelta(minutes=2) if state.checked_at else None
-        changed = {task.id: task for task in self.tracker().changes(since)}
-        found: list[Change] = []
-        for task_id, task in changed.items():
-            report = self.report(task)
-            before = state.seen.get(task_id)
-            version = report.release.version if report.release else None
-            if not first and (before is None or before.state != task.state or before.release != version):
-                found.append(_change(task_id, report))
-            state.seen[task_id] = _Seen(state=task.state, release=version, references=task.references, title=task.title)
-        pending = {
-            task_id
-            for task_id, seen in state.seen.items()
-            if task_id not in changed and seen.state == TaskState.DONE and seen.release is None
-        }
-        visible = {task.id: task for task in self.tracker().list()} if pending else {}
-        for task_id in pending:
-            visible_task = visible.get(task_id)
-            if visible_task is None or visible_task.state != TaskState.DONE:
-                continue
-            seen = state.seen[task_id]
-            release = self.resolver.release(visible_task.references)
-            if release is not None:
-                seen.release = release.version
-                status = released_text(release)
-                found.append(
-                    Change(title=visible_task.title, status=status, key=f"issues:{task_id}:release:{release.version}")
-                )
-        state.checked_at = now
-        _write(self._watch_file, state)
-        noticed = sum(1 for change in found if notifications is not None and _notify(notifications, change))
-        return Watched(checked=True, changes=found, noticed=noticed)
+        memory = _read(self._memory)
+        stands, as_of = self._stands(memory)
+        news, after = look(stands, memory, self.clock(), as_of)
+        _write(self._memory, after)
+        with contextlib.suppress(OSError):
+            self._memory.with_name("watch.json").unlink(missing_ok=True)  # an older version's, with titles in it
+        said = [Change(title=piece.stand.title, status=piece.lead, key=piece.key) for piece in news]
+        is_told = bool(news) and notifications is not None and _tell(notifications, notice(news))
+        return Watched(checked=True, changes=said, noticed=len(news) if is_told else 0)
+
+    def noticed(self) -> dict[str, datetime]:
+        """When this computer first saw each request as it stands now, which can be long after it came to that."""
+        return {key: known.changed_here for key, known in _read(self._memory).known.items() if known.changed_here}
+
+    def _stands(self, memory: Memory) -> tuple[list[Stand], datetime]:
+        """How everything the person asked for stands, and until when nothing of it is missing."""
+        tracker, now = self.tracker(), self.clock()
+        if isinstance(tracker, BeadsTracker):
+            return self._stands_of_beads(tracker, memory, now)
+        since = memory.looked_at - timedelta(minutes=2) if memory.looked_at else None
+        tasks = {task.id: task for task in tracker.changes(since)}
+        # A release does not change an item, so what is done and in none yet is looked at every time.
+        unreleased = {key for key, known in memory.known.items() if known.is_done and not known.version} - set(tasks)
+        if unreleased:
+            tasks |= {task.id: task for task in tracker.list() if task.id in unreleased}
+        return [self._stand(task) for task in tasks.values()], now
+
+    def _stand(self, task: Task) -> Stand:
+        is_done = task.state == TaskState.DONE
+        release = self.resolver.release(task.references) if is_done else None
+        return Stand(
+            id=task.id,
+            title=task.title,
+            asked_at=task.created_at,
+            began=task.state == TaskState.WORKING,
+            is_done=is_done,
+            version=release.version if release else "",
+            is_released=release is not None,
+            state=task.state.value,
+            turn=task.closed_at if is_done else None,
+        )
+
+    def _stands_of_beads(self, tracker: BeadsTracker, memory: Memory, now: datetime) -> tuple[list[Stand], datetime]:
+        """The same from sm's export and flow; without a fresh export only for what was sent through Issues."""
+        copy = self.copy()
+        export, flow = copy.export()
+        if export is None or export.age(now) > OLD:
+            as_of = memory.looked_at or now
+            export = Export(path=None, taken_at=now, rows=tracker.labelled(), ready=None)
+        else:
+            as_of = export.taken_at
+        rows, caller = copy.laid_over(export)[0], access()
+        mine = [row for row in rows if is_yours(row, caller)]
+        release = self.released(copy.tracker.sent_here)
+        facts = Facts(rows=mine, now=now, flow=flow, running=version("heinzel"), release=release)
+        return [_stand_of(item) for item in items_of(facts, LOOKED_BACK)], as_of
 
 
-def _change(task_id: str, report: Report) -> Change:
-    version = report.release.version if report.release else None
-    key = f"issues:{task_id}:release:{version}" if version else f"issues:{task_id}:{report.state.value}"
-    return Change(title=report.title, status=report.status, key=key)
-
-
-def _notify(notifications: Notifications, change: Change) -> bool:
-    status = change.status.split(" on ")[0] if change.status.startswith("Released") else change.status
-    notice = notifications.emit(
-        NoticeKind.PLUGIN,
-        f"{status}: {change.title}"[:120],
-        "Your report or request changed.",
-        route=ROUTE,
-        command="hz issues list",
-        key=change.key,
+def _stand_of(item: Item) -> Stand:
+    """How something on the board stands, as the notices need it."""
+    opened = item.reopened[-1].at if item.reopened else None
+    return Stand(
+        id=item.id,
+        title=item.title,
+        asked_at=item.asked_at,
+        began=item.group == "now",
+        is_done=item.group == "done" and item.where != "not_planned",
+        version=item.version or "",
+        is_released=item.where == "released",
+        is_here=item.is_here,
+        is_told=FROM_HZ in item.labels,
+        outcome=item.outcome,
+        state="not_planned" if item.where == "not_planned" else item.group,
+        turn=item.since if item.group == "done" else opened,
     )
-    return notice is not None
+
+
+def _tell(notifications: Notifications, told: Notice) -> bool:
+    notice_ = notifications.emit(
+        NoticeKind.PLUGIN,
+        told.title,
+        told.body,
+        route=f"{PAGE}?report={told.report}" if told.report else PAGE,
+        command="hz issues board",
+        key=told.key,
+    )
+    return notice_ is not None
 
 
 def history(task: Task, release: Release | None) -> list[Step]:
@@ -837,15 +911,21 @@ def history(task: Task, release: Release | None) -> list[Step]:
 
 def _left(outbox: Outbox) -> str:
     """How many changes the tracker does not have, as the beginning of a sentence; empty for none."""
-    left = sum(write.state != "done" for _, write in outbox.all())
+    left = len(outbox.left)
     return f"{left} {'change is' if left == 1 else 'changes are'}" if left else ""
+
+
+def _his(left: Sequence[Left], outbox: Outbox) -> list[Left]:
+    """Those the caller may know of: their own, and the owner all."""
+    caller, whose = access(), {name: write.actor for name, write in outbox.left}
+    return [one for one in left if caller.legacy_owner or authored(whose.get(one.name), caller.actor)]
 
 
 def _only_here(outbox: Outbox) -> dict[str, int]:
     """How many changes the caller may know of are on their way to the tracker, and how many it refused."""
     caller = access()
     count = {"waiting": 0, "refused": 0}
-    for _, write in outbox.all():
+    for write in on_their_own(outbox.all()):
         is_own = authored(write.actor, caller.actor)
         if write.state in {"waiting", "trying"}:
             count["waiting"] += is_own or caller.legacy_owner
@@ -961,14 +1041,14 @@ def checked_attachment(name: str, content: bytes) -> Attachment:
     return Attachment(name=name[:120], content=content)
 
 
-def _read(path: Path) -> _Watch:
+def _read(path: Path) -> Memory:
     try:
-        return _Watch.model_validate_json(path.read_bytes())
+        return Memory.model_validate_json(path.read_bytes())
     except (OSError, ValidationError):
-        return _Watch()
+        return Memory()
 
 
-def _write(path: Path, state: _Watch) -> None:
+def _write(path: Path, state: Memory) -> None:
     """Replace atomically, readable by you only; a failure loses the memory of one check, no more."""
     try:
         path.parent.mkdir(parents=True, exist_ok=True)

@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 import anyio
 import pytest
 from fastapi.testclient import TestClient
-from heinzel import CallIdentity, CurrentUser, Principal
+from heinzel import CallIdentity, CurrentUser, Notifications, Principal
 from heinzel.heads import mcp, web
 from heinzel.heads.cli import build
 from mcp import Client
@@ -74,18 +74,25 @@ def test_the_owner_steers_every_report_from_the_app(kernel, board):
     ask("drop", id="demo-a")
     assert rows(board)["demo-a"]["close_reason"] == "Not needed any more"
     ask("reopen", id="demo-a")
-    assert (rows(board)["demo-a"]["status"], rows(board)["demo-a"]["labels"]) == ("open", [])
+    assert (rows(board)["demo-a"]["status"], rows(board)["demo-a"]["labels"]) == ("open", ["next"])
     found = ui.get("/api/issues/board").json()
     assert [item["id"] for item in found["items"]] == ["demo-a", "demo-b"]  # priority 1 stays
     assert found["items"][0]["notes"][0]["text"] == "Only on the phone."
     assert found["items"][0]["acts"] == ["note", "first", "drop"]
+    (before,) = found["items"][0]["reopened"]
+    assert (before["outcome"], before["is_by_you"]) == ("Not needed any more", True)
+    assert before["done_at"] <= before["at"]
+    ask("drop", id="demo-a")
+    ask("reopen", id="demo-a")
+    assert len(ui.get("/api/issues/board").json()["items"][0]["reopened"]) == 2
     assert ui.post("/api/issues/note", json={"id": "demo-a", "text": "  "}).status_code != 200
     assert "no item demo-x" in ui.post("/api/issues/first", json={"id": "demo-x"}).text
 
 
 def test_a_change_waits_for_a_held_tracker_and_shows_at_once(service, owner, board, monkeypatch):
     monkeypatch.setattr(
-        "heinzel_issues._copy.Copy.write", lambda self, write, whole=copy_module.Copy.write: whole(self, write, 0.2)
+        "heinzel_issues._copy.Copy.write",
+        lambda self, write, _=0, whole=copy_module.Copy.write: whole(self, write, 0.2),
     )
     add(board, {"id": "demo-a", "priority": 3}, {"id": "demo-b", "priority": 2})
     assert [item.id for item in service.board().items] == ["demo-b", "demo-a"]
@@ -103,7 +110,8 @@ def test_a_change_waits_for_a_held_tracker_and_shows_at_once(service, owner, boa
 
 def test_a_report_sent_while_the_tracker_is_held_is_filed_once_with_its_id(service, owner, board, monkeypatch):
     monkeypatch.setattr(
-        "heinzel_issues._copy.Copy.write", lambda self, write, whole=copy_module.Copy.write: whole(self, write, 0.2)
+        "heinzel_issues._copy.Copy.write",
+        lambda self, write, _=0, whole=copy_module.Copy.write: whole(self, write, 0.2),
     )
     hold(board)
     report = service.submit("The door bell rings twice", kind="bug")
@@ -148,7 +156,7 @@ def heinzel_upload():
 
 def test_a_late_refusal_stands_on_the_report_until_it_is_tried_again_or_put_away(service, owner, board, monkeypatch):
     quick = copy_module.Copy.write
-    monkeypatch.setattr("heinzel_issues._copy.Copy.write", lambda self, write: quick(self, write, 0))
+    monkeypatch.setattr("heinzel_issues._copy.Copy.write", lambda self, write, _=0: quick(self, write, 0))
     add(board, {"id": "demo-a"}, {"id": "demo-b"})
     service.board()
     hold(board)
@@ -176,7 +184,7 @@ def test_what_a_closed_app_left_behind_is_carried_by_the_background_check(servic
     copy = service.copy()
     monkeypatch.setattr(copy.carrier, "wake", lambda: None)
     monkeypatch.setattr(
-        "heinzel_issues._copy.Copy.write", lambda self, write, whole=copy_module.Copy.write: whole(self, write, 0)
+        "heinzel_issues._copy.Copy.write", lambda self, write, _=0, whole=copy_module.Copy.write: whole(self, write, 0)
     )
     assert not service.change("demo-a", "first").is_saved
     assert rows(board)["demo-a"]["labels"] == []
@@ -204,6 +212,97 @@ def test_looking_at_one_report_loses_nothing_the_copy_does_not_have(
     found = {item.id: item for item in service.board().items}
     assert set(found) == {"demo-a", new}
     assert "next" in found["demo-a"].labels
+
+
+class Notices:
+    def __init__(self):
+        self.sent = []
+
+    def emit(self, kind, title, body="", **fields):
+        self.sent.append((title, fields["route"]))
+        return object()
+
+
+def test_the_owner_hears_what_became_of_their_own_requests_and_of_nothing_else(
+    service, owner, board, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "sm"))
+    monkeypatch.setattr("heinzel_issues._service.version", lambda _name: "0.9.99rc53")
+    folder, now = tmp_path / "sm" / "steuermaschine" / "harbor", datetime.now(UTC)
+    stamps = {"created_at": (now - timedelta(days=2)).isoformat(), "updated_at": now.isoformat(), "status": "open"}
+    beads = {key: {"id": f"demo-{key}", "title": f"Title {key}", **stamps} for key in "abcd"}
+    for key in "abc":
+        beads[key]["metadata"] = {"via": "owner"}
+    steps = {}
+    notices = Notices()
+
+    def check():
+        export(board, folder, now, *beads.values())
+        flow = {"format": 1, "as_of": now.isoformat(), "workers": []}
+        items = [{"bead": key, "repo": "core", **step} for key, step in steps.items()]
+        (folder / "flow.json").write_text(json.dumps({**flow, "items": items}))
+        before = len(notices.sent)
+        service.watch(notices)
+        return notices.sent[before:]
+
+    def close(key, reason="Done"):
+        beads[key] |= {"status": "closed", "closed_at": now.isoformat(), "close_reason": reason}
+
+    page = "/plugins/issues/board"
+    assert check() == []
+    steps |= {"a": {"station": "building"}, "d": {"station": "building"}}
+    assert check() == [("Work began: Title a", f"{page}?report=demo-a")]
+    close("a")
+    close("c", "Not needed any more")  # not done, so nobody says that it is
+    steps["a"] = {"station": "main"}
+    assert check() == [("Done: Title a", f"{page}?report=demo-a")]
+    steps |= {"a": {"station": "candidate", "version": "0.9.99rc54"}, "b": {"station": "review"}}
+    assert check() == [("2 of your requests moved on", page)]
+    monkeypatch.setattr("heinzel_issues._service.version", lambda _name: "0.9.99rc54")
+    assert check() == [("On your Mac: Title a", f"{page}?report=demo-a")]
+    assert check() == []
+
+
+def test_done_again_within_a_day_is_told_again(service, kernel, owner, board):
+    key = service.submit("Clock").details.id
+    notices = kernel.resolve(Notifications)  # core's own, which drop a key they had within a day
+
+    def close(reason):
+        row = rows(board)[key]
+        now = datetime.now(UTC).isoformat()
+        row |= {"status": "closed", "closed_at": now, "updated_at": now, "close_reason": reason}
+        (board / ".beads" / "fake.json").write_text(json.dumps([row]))
+        service.watch(notices)
+
+    service.watch(notices)
+    close("It has numbers")
+    service.change(key, "reopen")
+    service.watch(notices)
+    close("It has bigger numbers")
+    said = [notice.body for notice in notices.recent() if notice.title == "Done: Clock"]
+    assert sorted(said) == ["You asked for this. It has bigger numbers.", "You asked for this. It has numbers."]
+
+
+def test_what_an_older_version_remembered_goes_with_the_first_look(service, owner):
+    old = service._state / "issues" / "watch.json"  # it held the titles, and nothing reads it any more
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_text("{}")
+    assert service.watch(Notices()).checked
+    assert not old.exists()
+
+
+def test_a_tracker_in_use_is_looked_at_again_later(service, owner, board):
+    report = service.submit("Clock")
+    notices = Notices()
+    assert service.watch(notices).checked
+    hold(board)
+    assert not service.watch(notices).checked
+    hold(board, is_held=False)
+    begun = rows(board)
+    begun[report.details.id]["status"] = "in_progress"
+    (board / ".beads" / "fake.json").write_text(json.dumps(list(begun.values())))
+    assert service.watch(notices).noticed == 1
+    assert notices.sent == [("Work began: Clock", f"/plugins/issues/board?report={report.details.id}")]
 
 
 def test_everybody_else_sees_and_closes_only_their_own(service, kernel, board):
@@ -237,7 +336,7 @@ def test_a_refused_change_of_the_owner_is_nobody_elses(service, kernel, board, m
     current = kernel.resolve(CurrentUser)
     add(board, {"id": "demo-a"})
     monkeypatch.setattr(
-        "heinzel_issues._copy.Copy.write", lambda self, write, whole=copy_module.Copy.write: whole(self, write, 0)
+        "heinzel_issues._copy.Copy.write", lambda self, write, _=0, whole=copy_module.Copy.write: whole(self, write, 0)
     )
     with current.local("cli"), authenticated(current):
         (board / ".beads" / "refuses").write_text("no")

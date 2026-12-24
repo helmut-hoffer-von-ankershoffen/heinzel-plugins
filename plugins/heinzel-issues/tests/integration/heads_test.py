@@ -64,19 +64,31 @@ def test_health_today_and_the_view_follow_the_tracker(issues_kernel, board, fake
     current = kernel.resolve(CurrentUser)
     with current.local("cli"), authenticated(current):
         assert today(service.overview()) is None  # nothing sent yet
-        report = service.submit("The footer clock jumps")
+        service.submit("The footer clock jumps")
         widget = today(service.overview())
     assert isinstance(widget, ListWidget)
     assert widget.items[0].text == "The footer clock jumps"
-    assert widget.items[0].detail == "Received"
-    bd_run([fake_bd, "close", report.details.id, "--reason", "Fixed in #7"], board)
+    assert widget.items[0].detail == "Not started yet"
+    with current.local("cli"), authenticated(current):
+        begun = service.submit("The week view starts on Sunday").details.id
+        service.submit("A darker line")
+    bd_run([fake_bd, "update", begun, "--status", "in_progress"], board)
+    with current.local("cli"), authenticated(current):
+        said = [(entry.text, entry.detail) for entry in today(service.overview()).items]
+    assert said == [  # what is being worked on first
+        ("The week view starts on Sunday", "Being worked on"),
+        ("A darker line", "Not started yet"),
+        ("The footer clock jumps", "Not started yet"),
+    ]
+    for row in json.loads((board / ".beads" / "fake.json").read_text()):
+        bd_run([fake_bd, "close", row["id"], "--reason", "Fixed in #7"], board)
     with current.local("cli"), authenticated(current):
         assert today(service.overview()) is None  # all done
 
     with current.local("cli"):
         checks = heinzel_issues.tracking(service, current)
     assert checks[0].status == "up"
-    assert checks[0].detail == "beads: 1 reports and requests"
+    assert checks[0].detail == "beads: 3 reports and requests"
     doctor = CliRunner().invoke(build_cli(kernel), ["system", "doctor", "--json"])
     assert doctor.exit_code == 0, doctor.output
     assert json.loads(doctor.stdout)["checks"]["issues"][0]["status"] == "up"
@@ -108,7 +120,7 @@ def test_health_today_and_the_view_follow_the_tracker(issues_kernel, board, fake
         json={"text": "Dark mode loses the focus ring"},
     )
     assert sent.status_code == 200, sent.text
-    assert sent.json()["status"] == "Received"
+    assert sent.json()["status"] == "Not started yet"
 
 
 def test_the_app_sets_it_up_sends_a_file_and_shows_the_history_without_a_terminal(
@@ -195,7 +207,7 @@ def test_every_operation_is_a_command_and_a_tool_of_your_own_agent_only(issues_k
             reports = json.loads((await agent.call_tool("issues_list", {})).content[0].text)["reports"]
             assert [report["title"] for report in reports] == ["The footer clock jumps"]
             shown = await agent.call_tool("issues_show", {"id": task_id})
-            assert json.loads(shown.content[0].text)["status"] == "Received"
+            assert json.loads(shown.content[0].text)["status"] == "Not started yet"
             again = await agent.call_tool("issues_connect", {"path": str(board), "labels": "intake"})
             assert not again.is_error, again.content
             assert json.loads(again.content[0].text)["extra_labels"] == ["intake"]
@@ -240,5 +252,5 @@ def test_the_watch_job_notices_state_changes(issues_kernel, board, fake_bd, bd_r
     with current.local("daemon"):
         result = watch(service, kernel, current)
     assert result["noticed"] == 1
-    assert notices.sent == ["Being worked on: The footer clock jumps"]
-    assert json.loads(json.dumps(result))["changes"][0]["status"] == "Being worked on"
+    assert notices.sent == ["Work began: The footer clock jumps"]
+    assert json.loads(json.dumps(result))["changes"][0]["status"] == "Work began"

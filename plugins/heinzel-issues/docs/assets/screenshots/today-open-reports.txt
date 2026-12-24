@@ -11,17 +11,17 @@ Mira
 Today
 Today
 1
-Your reports and requests
-Quiet hours for the calendar bell
-Received
+Your issues
 The footer clock jumps by a pixel every minute
 Being worked on
-A darker line between the days in the week view
-Received
 Say who is in the meeting before I join
 Being worked on
+Quiet hours for the calendar bell
+Not started yet
+A darker line between the days in the week view
+Not started yet
 The list of rooms forgets its order
-Received
+Not started yet
 
 Nothing needs you right now. Ask anything below.
 

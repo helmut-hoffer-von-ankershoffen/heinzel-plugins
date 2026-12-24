@@ -30,7 +30,7 @@ class TaskState(StrEnum):
 
 
 STATE_LABELS: Mapping[TaskState, str] = {
-    TaskState.RECEIVED: "Received",
+    TaskState.RECEIVED: "Not started yet",
     TaskState.WORKING: "Being worked on",
     TaskState.DONE: "Done",
 }
