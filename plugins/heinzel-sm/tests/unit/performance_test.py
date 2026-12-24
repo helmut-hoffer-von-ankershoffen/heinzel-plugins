@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from sm_fakes import FIXTURES, FakeRun
-from view_harness import TREE_HELPERS, VIEW, run_view_script
+from view_harness import TREE_HELPERS, VIEW, machines_page, run_view_script
 
 import heinzel_sm
 from heinzel_sm import SmService, render_performance
@@ -174,7 +174,7 @@ const expand = (node) => {
   if (typeof node.type === "function") return expand(node.type(node.props));
   return {...node, children: (node.children || []).map(expand)};
 };
-const useLocation = () => ({pathname: "/plugins/sm/performance", search: ""});
+const useLocation = () => ({pathname: "/plugins/sm/machines", search: ""});
 const sdk = {abi: 1, React, PaneTitle: "h2", router: {useLocation, useNavigate: () => () => {}}};
 const text = (node) => {
   if (node === false || node == null) return "";
@@ -190,7 +190,8 @@ console.log(JSON.stringify({text: text(tree), card: card ? text(card) : "",
 
 
 def draw(tmp_path, value):
-    source = SCRIPT % {"view": json.dumps(VIEW.as_uri()), "helpers": TREE_HELPERS, "data": value.model_dump_json()}
+    data = machines_page(performance=value.model_dump(mode="json"))
+    source = SCRIPT % {"view": json.dumps(VIEW.as_uri()), "helpers": TREE_HELPERS, "data": json.dumps(data)}
     return json.loads(run_view_script(tmp_path, source))
 
 

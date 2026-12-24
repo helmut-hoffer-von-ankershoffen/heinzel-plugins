@@ -9,6 +9,7 @@ It is a developer plugin, not part of any profile: install it on purpose on each
 (`hz system plugin add heinzel-sm`). The iPhone app shows that Mac's workspace, so the cards follow you there.
 
 ```bash
+hz sm flow        # every change under way: its station, time, worker, and what is stuck and why
 hz sm factory     # hourly Core publications, work links, agent reports, open bugs and runner waits
 hz sm releases    # the release in flight, its next step, the last published, accepted and live versions
 hz sm queue       # each queued pull request with its reason, main's CI and the main-red advice
@@ -17,8 +18,8 @@ hz sm runners     # self-hosted runners, VM hosts, jobs, waits and the 7-day spe
 hz sm performance # hz response times, memory and CPU per host, against the previous version
 ```
 
-Use `hz sm factory --json` or the read-only MCP tool `sm_factory` for the same observations as Overview.
-The rocket in the header opens Overview. Focus the footer rocket for runner or data problems, the merge queue, Core release and hourly publication counts. Inspect the Releases card on Today or in the Mac menu for the same pace.
+Use `hz sm factory --json` or the read-only MCP tool `sm_factory` for hourly publications and the links between work,
+agents and pull requests. The helm wheel in the header opens Flow. Focus the footer's helm wheel for runner or data problems, the merge queue, Core release and hourly publication counts. Inspect the Releases card on Today or in the Mac menu for the same pace.
 
 Optional release notices are off by default. Enable Release Notices in SM settings for a timestamped notice when a Core
 version passes its live check. Repeat checks of the same version are quiet. The first reading and each return after a
@@ -27,17 +28,18 @@ Opening a notice takes you to Releases. The plugin never changes the release or 
 
 ## Today cards and tabs
 
-One page with eight tabs, each its own route under `/plugins/sm/`; each card's Open button goes to its tab.
+One page with five tabs, each its own route under `/plugins/sm/`; each card's Open button goes to its tab.
 
-| Card | Shows | Its tab |
+| Tab | Shows | Card on Today |
 | --- | --- | --- |
-| Heinzel releases | Release phase, last-hour publication counts, stable and the latest accepted RC | `releases`: the stages of the newest version and sm's notes |
-| Merge queue | Main CI, linked PR numbers and the next action | `pull-requests`: full titles, reasons and the verdict |
-| Activity | Open pull requests by state, PRs merged today and open bugs, with daily trends | `issues`: per repository, a 14-day chart of merges and closed issues, open pull requests to tap through |
-| CI runners | Runners online and busy, jobs on the runner label now, the last 24 hours, the macOS queue wait | `runners`: VMs per host, job history with durations, hosted against self-hosted waits, the 7-day speed gain |
-| — | — | `overview`: Agent factory, delivery by product and recent events. `deployments` includes releases, merges, successful CI and failed jobs |
-| Footer item | Active problems, queue, release, Core pace and the age of the evidence; opens Overview | `fleet`: the VMs each Mac offers (read only until sm can change it) and each part's state |
-| — | — | `performance`: response times, memory and CPU of hz per host over 24 h, 7 d and 30 d, with version markers and the change against the previous version |
+| `flow` | The living picture: every change from asked for to released, who works on it, what is stuck, the last 24 hours to play back | the footer item: active problems, queue, release and Core pace |
+| `issues` | Per repository, a 14-day chart of merges and closed issues, open pull requests to tap through | Activity: open pull requests by state, merges today and open bugs |
+| `pull-requests` | Full titles, reasons and the verdict | Merge queue: main's CI, linked numbers and the next action |
+| `releases` | Channels, results against their targets, the stages of the newest version | Heinzel releases: phase, last-hour publications, stable and the latest accepted candidate |
+| `machines` | Hosts and their VMs, job history and waits; what coordinates them; how fast hz answers per host; what went live | CI runners: online and busy, jobs now, the last 24 hours |
+
+The former addresses `overview`, `deployments`, `runners`, `fleet` and `performance` lead to the tab, and the part of
+it, that took their place.
 
 The cards are offered in the Mac's menu bar window too. The tabs need nothing from Heinzel beyond plugin SDK 1.
 
@@ -45,6 +47,7 @@ The cards are offered in the Mac's menu bar window too. The tabs need nothing fr
 
 | Subject | sm commands (read only, `--format json`) |
 | --- | --- |
+| Flow | `sm flow` |
 | Releases | `sm status --releases`, `sm why`, `sm release`, `sm why VERSION` |
 | Merge queue | `sm why`, `sm queue list`, `sm why main` |
 | Activity and factory history | `sm status --activity` |
@@ -63,15 +66,39 @@ too old for a command ("Needs sm ≥ the version with --activity") or no snapsho
 ## Every Mac runs its own sm
 
 The plugin calls the local `sm --format json ...` on every Mac; nothing goes over ssh. Which Mac writes is not the
-plugin's business: `driver` in `config/hosts.toml` says, and the header of the Queue and Runners tabs shows this Mac's
+plugin's business: `driver` in `config/hosts.toml` says, and the header of the Pull requests and Machines tabs shows this Mac's
 role ("This host: Air · CI runner · controller: Mini"). The Merge queue card and the Pull requests tab show the ETA (the whole queue and each pull
-request) and the stats; the Runners tab lists every Mac of `hosts.toml` with its availability (online, idle, busy 2/2,
+request) and the stats; the Machines tab lists every Mac of `hosts.toml` with its availability (online, idle, busy 2/2,
 gated with the reason, offline) and the jobs on both labels `heinzel-mac` and `heinzel-mac-ci`.
 Once sm reports them, it also shows each Mac's golden VM image and flags the ones behind the newest.
-Cores are squares and memory is a bar in GB, in the sizes each Mac reports; the Runners tab adds both VM slots per Mac
+Cores are squares and memory is a bar in GB, in the sizes each Mac reports; the Machines tab adds both VM slots per Mac
 and a chart of slots open, VMs up and VMs in a job over the last 24 hours.
 
-## Overview and tabs
+## The flow
+
+The line runs from **Asked** over building, review, checks, merge queue, main and release candidate to **Released**.
+Each change is one mark: a bug looks like a bug, a feature is a disc, a chore a ring; a second ring means you asked for
+it, an exclamation mark that it is stuck. The river is as wide as the time work usually spends at a station, and the
+slowest stretch says so. Agents and VMs stand below the change they work on; a release candidate is a train with its
+changes aboard.
+
+- **Open anything** with a click, a tap or Enter: its story in sentences, the time of each step against the usual one,
+  why it is stuck, and its links. Escape closes.
+- **Play the past** with the slider or the button, at 60 or 600 times the speed. After a longer absence the page says
+  what happened since you looked and offers to play it.
+- **Filter** by yours, bugs or stuck; search by words, number or version. From twelve changes on, a station stacks the
+  rest behind a count that opens the list.
+- **Keyboard:** arrows go along the line and into a station, Home and End to its ends. A screen reader gets the same as
+  a list with the same sentences. On a phone the line runs down and the story comes from below. With reduced motion
+  nothing glides.
+
+"Usually" is the middle value of what left a station in the window, "was" the same over the 7 days before. An unknown
+stays unknown, and what sm could not read stands above the picture. The page reads once a minute and does nothing
+while it is hidden. With an sm that has no `sm flow` the tab says so and shows the older Overview below.
+
+## The factory report
+
+`hz sm factory` and the older Overview share these observations.
 
 Select **RCs** and open the current version for its release PR, observed jobs and timing.
 The GitHub publication estimate adds the median **RC request → GitHub** interval to the
@@ -106,7 +133,7 @@ for open, in-progress and blocked bugs, with a goal of zero. Unknown samples app
 a chart and use the arrow keys, Home and End to inspect an observation. Select a bar to keep it in view across
 refreshes while it remains in the sample. **Latest** returns to the current reading.
 
-Overview refreshes every minute while open, using each source's normal cache or snapshot cadence. The source labels
+It refreshes every minute while open, using each source's normal cache or snapshot cadence. The source labels
 give the age and availability of each report. In snapshot mode, the producer includes the read-only worktree and
 agent reports.
 
@@ -128,23 +155,23 @@ system's reduced motion preference disables these transitions.
 
 **Releases** shows the builds of the last hour, the channels Dev, Beta and Stable, eight results against their targets,
 where the time of a build goes and five levers, then the release stages. sm computes every number (`sm status --releases`);
-with an older sm the tab keeps the throughput, lead time and acceleration galleries. **Activity** contains
+with an older sm the tab keeps the throughput, lead time and acceleration galleries. **Issues** contains
 quality history. Swipe or choose a dot to inspect other measures. Open a disclosure for the full list of jobs,
-PRs or events. **Control** distinguishes a host's offered slots, VMs already in jobs and free capacity.
+PRs or events. **Machines** distinguishes a host's offered slots, VMs already in jobs and free capacity.
 Unreachable hosts do not contribute free slots.
 
 Optionally a Mac can read snapshots instead of asking sm on every read, because sm needs gh and gh keeps its token in
 the login keychain, which only the person's own session can open:
 
 ```bash
-hz sm producer-install   # a launchd agent in your session, with local worker reads every minute
+hz sm producer-install   # a launchd agent in your session, with local reads of the workers and the flow every minute
 hz sm snapshot           # run a full round by hand
 hz sm producer-remove    # stop it; the files stay
 ```
 
 The producer runs a full round every five minutes and honors refresh requests from bead writes, coalescing
 requests within a minute. It reuses fresh activity statistics for `sm.stats_cache_seconds` (ten minutes by default).
-Between rounds it runs only `sm work agents list`, a local read, with package downloads disabled. Worker
+Between rounds it runs only `sm work agents list` and `sm flow`, two local reads, with package downloads disabled. Worker
 reports still expire ten minutes after the worker reported. Scheduled rounds are disabled with
 `sm.read_from = "sm"` or when another Mac produces the snapshots. Run `hz sm producer-install` once
 after updating to pick up the new launchd schedule.
@@ -196,7 +223,7 @@ Under launchd hz's PATH is short: the plugin also looks in `~/.local/bin`, `/opt
 | `sm.snapshot_dir` | `~/Library/Caches/heinzel-sm` | Where the producer writes |
 | `sm.snapshot_host` | empty | SSH name of the Mac whose snapshots this Mac reads (same `snapshot_dir`); empty: its own |
 | `sm.stale_minutes` | `15` | After how many minutes a card says its facts are stale |
-| `sm.runner_label` | `heinzel-mac` | The self-hosted runner label whose running jobs the Runners tab lists, together with `LABEL-ci` and `LABEL-release`. Counts cover the sampled repository. Jobs labelled only for a host are outside this family. |
+| `sm.runner_label` | `heinzel-mac` | The self-hosted runner label whose running jobs the Machines tab lists, together with `LABEL-ci` and `LABEL-release`. Counts cover the sampled repository. Jobs labelled only for a host are outside this family. |
 | `sm.cache_seconds` | `300` | How long one `sm` answer is reused |
 | `sm.stats_cache_seconds` | `600` | How long the activity statistics are reused |
 
@@ -205,33 +232,33 @@ Under launchd hz's PATH is short: the plugin also looks in `~/.local/bin`, `/opt
 <!-- screenshots:start -->
 ## Screenshots
 
-<img src="docs/assets/screenshots/overview-tab.png" alt="The Pipeline shows hourly releases, open bugs and the work behind each stage — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/flow-tab.png" alt="The Flow tab: every change from asked for to released, the slowest stretch, workers and release candidates — a made-up day" width="960">
 
-The Pipeline shows hourly releases, open bugs and the work behind each stage — fictional sm answers
+The Flow tab: every change from asked for to released, the slowest stretch, workers and release candidates — a made-up day
 
-<img src="docs/assets/screenshots/phone-overview-tab.png" alt="The Overview tab on a phone — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/flow-story.png" alt="One click opens the story of a change: its way, the time of each step against the usual one, and its links — a made-up day" width="960">
 
-The Overview tab on a phone — fictional sm answers
+One click opens the story of a change: its way, the time of each step against the usual one, and its links — a made-up day
+
+<img src="docs/assets/screenshots/flow-arrows.png" alt="On a tablet, by keyboard alone: arrows go along the line and into a station, Enter opens — a made-up day" width="960">
+
+On a tablet, by keyboard alone: arrows go along the line and into a station, Enter opens — a made-up day
+
+<img src="docs/assets/screenshots/phone-flow.png" alt="On a phone the line runs down, and a tap opens the story from below — a made-up day" width="960">
+
+On a phone the line runs down, and a tap opens the story from below — a made-up day
 
 <img src="docs/assets/screenshots/releases-tab.png" alt="The Releases tab: channels, results against their targets, where the time goes and the levers — fictional sm answers" width="960">
 
 The Releases tab: channels, results against their targets, where the time goes and the levers — fictional sm answers
 
-<img src="docs/assets/screenshots/phone-releases-tab.png" alt="The Releases tab on a phone — fictional sm answers" width="960">
-
-The Releases tab on a phone — fictional sm answers
-
 <img src="docs/assets/screenshots/today-sm.png" alt="Releases, merge queue, CI runners and issues on Today — fictional sm answers" width="960">
 
 Releases, merge queue, CI runners and issues on Today — fictional sm answers
 
-<img src="docs/assets/screenshots/phone-today-sm.png" alt="The cards on a phone, each opening its own tab — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/machines-tab.png" alt="The Machines tab: each host&#x27;s cores, memory, VMs and last 24 hours of slots — fictional sm answers" width="960">
 
-The cards on a phone, each opening its own tab — fictional sm answers
-
-<img src="docs/assets/screenshots/runners-tab.png" alt="The Runners tab: each host&#x27;s cores, memory, VMs and last 24 hours of slots — fictional sm answers" width="960">
-
-The Runners tab: each host&#x27;s cores, memory, VMs and last 24 hours of slots — fictional sm answers
+The Machines tab: each host&#x27;s cores, memory, VMs and last 24 hours of slots — fictional sm answers
 
 <details>
 <summary>Command line</summary>

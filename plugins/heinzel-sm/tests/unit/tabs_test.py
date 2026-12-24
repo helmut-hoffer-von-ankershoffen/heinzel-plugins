@@ -245,10 +245,8 @@ def test_every_tab_has_a_page_and_the_plugin_declares_no_write():
     views = {let.route: let for let in module.lets if isinstance(let, ViewLet)}
     assert set(views) == {ROUTES[tab] for tab in (*TABS, *RENAMED)}
     assert "beads" not in TABS
-    assert TABS == ("overview", "issues", "pull-requests", "releases", "deployments", "runners", "fleet", "performance")
-    assert [TITLES[tab] for tab in TABS] == [
-        "Overview", "Issues", "Pull requests", "Releases", "Deployments", "Runners", "Fleet", "Performance",
-    ]  # fmt: skip
+    assert TABS == ("flow", "issues", "pull-requests", "releases", "machines")  # five at most
+    assert [TITLES[tab] for tab in TABS] == ["Flow", "Issues", "Pull requests", "Releases", "Machines"]
     assert not [view.name for view in views.values() if view.actions]
     writing = {let.name for let in module.lets if isinstance(let, OperationLet) and not let.read_only}
     assert writing <= {"snapshot", "producer-install", "producer-remove"}  # the producer agent, never a bead
@@ -256,7 +254,9 @@ def test_every_tab_has_a_page_and_the_plugin_declares_no_write():
 
 def test_an_old_route_is_a_view_of_its_new_tab_with_the_new_title():
     views = {let.route: let for let in module.lets if isinstance(let, ViewLet)}
-    assert RENAMED == {"queue": "pull-requests", "activity": "issues", "events": "deployments", "control": "fleet"}
+    machines = ("deployments", "runners", "fleet", "performance", "events", "control")
+    assert {old for old, new in RENAMED.items() if new == "machines"} == set(machines)
+    assert (RENAMED["overview"], RENAMED["queue"], RENAMED["activity"]) == ("flow", "pull-requests", "issues")
     for old, new in RENAMED.items():
         assert old not in TABS
         stub, tab = views[f"/plugins/sm/{old}"], views[ROUTES[new]]

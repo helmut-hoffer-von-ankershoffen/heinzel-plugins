@@ -1,12 +1,12 @@
 [project]
 name = "heinzel-sm"
-version = "0.9.2"
-description = "Heinzel releases, merge queue, activity and CI runners from the local steuermaschine (sm) on every Mac."
+version = "0.10.0"
+description = "Heinzel's changes on one living line, with releases, merge queue and machines, from the local steuermaschine (sm)."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.15"
-dependencies = ["heinzel>=0.9.78,<0.10"]
+dependencies = ["heinzel>=0.9.85,<0.10"]
 
 [project.entry-points."heinzel.modules"]
 sm = "heinzel_sm"
@@ -119,7 +119,7 @@ requires = ["hatchling>=1.29.0"]
 build-backend = "hatchling.build"
 
 [dependency-groups]
-test = ["editables>=0.5", "pytest>=9.0.3,<10", "pytest-timeout>=2.4.0,<3", "pytest-xdist>=3.8", "ruff==0.17.2", "mypy>=1.19.0,<3", "coverage>=7.12", "pyright[nodejs]==1.1.414"]
+test = ["editables>=0.5", "pytest>=9.0.3,<10", "pytest-timeout>=2.4.0,<3", "pytest-xdist>=3.8", "playwright==1.64.1", "ruff==0.17.2", "mypy>=1.19.0,<3", "coverage>=7.12", "pyright[nodejs]==1.1.414"]
 
 [tool.pyright]
 typeCheckingMode = "strict"
@@ -136,20 +136,31 @@ exclude = [".venv", ".acceptance", ".preview", "dist", "**/__pycache__", ".pytes
 title = "Steuermaschine"
 category = "utilities"
 highlights = [
+    "Every change on one living line from asked for to released, with its story, its slowest stretch and a replay",
     "Release phase, next step and published, accepted and live versions",
     "Merge queue with each pull request's reason and main's CI",
     "Self-hosted runners, current jobs and the hosted macOS queue wait",
 ]
 
 [[tool.heinzel.catalog.screenshots]]
-path = "docs/assets/screenshots/overview-tab.png"
+path = "docs/assets/screenshots/flow-tab.png"
 surface = "ui"
-caption = "The Pipeline shows hourly releases, open bugs and the work behind each stage — fictional sm answers"
+caption = "The Flow tab: every change from asked for to released, the slowest stretch, workers and release candidates — a made-up day"
 
 [[tool.heinzel.catalog.screenshots]]
-path = "docs/assets/screenshots/phone-overview-tab.png"
+path = "docs/assets/screenshots/flow-story.png"
 surface = "ui"
-caption = "The Overview tab on a phone — fictional sm answers"
+caption = "One click opens the story of a change: its way, the time of each step against the usual one, and its links — a made-up day"
+
+[[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/flow-arrows.png"
+surface = "ui"
+caption = "On a tablet, by keyboard alone: arrows go along the line and into a station, Enter opens — a made-up day"
+
+[[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/phone-flow.png"
+surface = "ui"
+caption = "On a phone the line runs down, and a tap opens the story from below — a made-up day"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/releases-tab.png"
@@ -157,24 +168,14 @@ surface = "ui"
 caption = "The Releases tab: channels, results against their targets, where the time goes and the levers — fictional sm answers"
 
 [[tool.heinzel.catalog.screenshots]]
-path = "docs/assets/screenshots/phone-releases-tab.png"
-surface = "ui"
-caption = "The Releases tab on a phone — fictional sm answers"
-
-[[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/today-sm.png"
 surface = "ui"
 caption = "Releases, merge queue, CI runners and issues on Today — fictional sm answers"
 
 [[tool.heinzel.catalog.screenshots]]
-path = "docs/assets/screenshots/phone-today-sm.png"
+path = "docs/assets/screenshots/machines-tab.png"
 surface = "ui"
-caption = "The cards on a phone, each opening its own tab — fictional sm answers"
-
-[[tool.heinzel.catalog.screenshots]]
-path = "docs/assets/screenshots/runners-tab.png"
-surface = "ui"
-caption = "The Runners tab: each host's cores, memory, VMs and last 24 hours of slots — fictional sm answers"
+caption = "The Machines tab: each host's cores, memory, VMs and last 24 hours of slots — fictional sm answers"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/cli-queue.png"

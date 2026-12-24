@@ -47,8 +47,9 @@ def hz(tmp_path, fake_sm):
     return run
 
 
-def test_the_installed_plugin_reads_all_three_subjects_from_sm(hz):
+def test_the_installed_plugin_reads_its_subjects_from_sm(hz):
     assert [p["distribution"] for p in json.loads(hz("system", "plugin", "list", "--json"))] == ["heinzel-sm"]
     assert json.loads(hz("sm", "releases", "--json"))["published"] == "1.4.2"
     assert len(json.loads(hz("sm", "queue", "--json"))["items"]) == 3
     assert json.loads(hz("sm", "runners-page", "--json"))["title"] == "Runners"
+    assert len(json.loads(hz("sm", "flow", "--json"))["flow"]["stations"]) == 8

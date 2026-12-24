@@ -85,7 +85,7 @@ def test_a_round_writes_every_read_and_the_cards_read_the_same_from_files(settin
             "status-performance.json",
             "status-releases.json",
         "status-runners.json", "status-activity.json", "status-metrics.json",
-            "work-stats-by-worktree.json", "work-agents-list.json",
+            "work-stats-by-worktree.json", "work-agents-list.json", "flow.json",
         ]
     )  # fmt: skip
     live = SmClient(settings, run=FakeRun(), background=False)
@@ -274,14 +274,14 @@ def producer_time(monkeypatch):
     return advance
 
 
-def test_scheduled_rounds_refresh_only_workers_between_regular_rounds(settings, producer_time):
+def test_scheduled_rounds_refresh_only_workers_and_the_flow_between_regular_rounds(settings, producer_time):
     regular, statistics = [], []
     for second in range(0, 661, 60):
         producer_time(second)
         run = FakeRun()
         snapshot_round(settings, scheduled=True, run=run)
         calls = run.sm_calls()
-        assert calls.count(list(_flow_wire.AGENTS)) == 1
+        assert calls.count(list(_flow_wire.AGENTS)) == calls.count(["flow"]) == 1
         assert snapshot_round(settings, scheduled=True, run=FakeRun()) == []
         if ["status", "--runners"] in calls:
             regular.append(second)
@@ -289,8 +289,8 @@ def test_scheduled_rounds_refresh_only_workers_between_regular_rounds(settings, 
             assert ["status", "--metrics"] in calls
             statistics.append(second)
         if second % 300:
-            assert calls == [list(_flow_wire.AGENTS)]
-            assert len(run.calls) == 1
+            assert calls == [["flow"], list(_flow_wire.AGENTS)]
+            assert len(run.calls) == 2
     assert regular == [0, 300, 600]
     assert statistics == [0, 600]
 
@@ -347,13 +347,13 @@ def test_worker_failures_keep_observation_times_and_retry_on_the_next_minute(set
 
     later = producer_time(60)
     missed = OfflineWorker({args: failure})
-    assert snapshot_round(settings, scheduled=True, run=missed) == [file_name(args)]
+    assert snapshot_round(settings, scheduled=True, run=missed) == ["flow.json", file_name(args)]
     data, problem, observed = local(settings).load(args, later)
     assert observed == NOW
     assert data["agents"][0]["seen"] == NOW.isoformat()
     assert problem is None
-    assert missed.sm_calls() == [list(args)]
-    assert len(missed.calls) == 1
+    assert missed.sm_calls() == [["flow"], list(args)]
+    assert len(missed.calls) == 2
 
     producer_time(119)
     assert snapshot_round(settings, scheduled=True, run=OfflineWorker()) == []

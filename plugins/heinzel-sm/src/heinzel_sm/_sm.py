@@ -29,6 +29,7 @@ VERSION = _flow_wire.VERSION
 READ_ONLY: frozenset[tuple[str, ...]] = frozenset(
     {
         *_flow_wire.REPORTS,
+        ("flow",),
         ("release",),
         ("why",),
         ("why", "main"),
@@ -57,10 +58,28 @@ SIGNED_OUT = re.compile(r"gh auth login|not logged in|authentication required|ba
 MISSING_OPTION = re.compile(
     r"no such option:? '?(--runners|--host|--activity|--metrics|--performance|--releases)", re.IGNORECASE
 )
+MISSING_FLOW = re.compile(r"no such command '?(flow)\b", re.IGNORECASE)
 NO_PROJECT = re.compile(r"no such command '?(status|why|queue|work|release)\b|plugin: none|not loaded", re.IGNORECASE)
 GH_MISSING = re.compile(r"gh: (command )?not found|no such file or directory: '?gh\b|gh is not installed", re.I)  # noqa: FURB167
 
 type Runner = Callable[..., subprocess.CompletedProcess[str]]
+
+
+def _outdated(said: str) -> Problem | None:
+    """The problem of an sm that lacks a command or an option this plugin reads, in plain words."""
+    if MISSING_FLOW.search(said):
+        return Problem(
+            kind="outdated",
+            message="The sm on this Mac does not record the flow yet.",
+            fix="Update sm: `uv tool upgrade steuermaschine`. The flow appears here by itself once sm has it.",
+        )
+    if found := MISSING_OPTION.search(said):
+        return Problem(
+            kind="outdated",
+            message=f"Needs sm ≥ the version with {found[1]}.",
+            fix="Update sm: `uv tool upgrade steuermaschine`.",
+        )
+    return None
 
 
 def allowed(args: Sequence[str]) -> bool:
@@ -317,12 +336,8 @@ class SmClient:
         self, args: tuple[str, ...], done: subprocess.CompletedProcess[str], data: dict[str, Any] | None
     ) -> Problem:
         said = str((data or {}).get("error") or "").strip() or _last_line(done.stderr) or _last_line(done.stdout)
-        if found := MISSING_OPTION.search(said):
-            return Problem(
-                kind="outdated",
-                message=f"Needs sm ≥ the version with {found[1]}.",
-                fix="Update sm: `uv tool upgrade steuermaschine`.",
-            )
+        if (outdated := _outdated(said)) is not None:
+            return outdated
         if NO_PROJECT.search(said):
             return Problem(
                 kind="unconfigured",

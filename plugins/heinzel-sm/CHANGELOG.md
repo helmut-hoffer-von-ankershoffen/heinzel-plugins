@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.10.0
+
+The page opens with a living picture of the work. Every change is one mark on
+a line from "Asked" to "Released": bugs look like bugs, yours carry a ring,
+and what is stuck says why. The river is wide where work spends much time, and
+the slowest stretch says so. Agents and VMs stand below what they work on, and
+a release candidate is a train with its changes aboard.
+
+Click, tap or press Enter on anything for its story, the time of each step
+against the usual one, and its links. Play the last 24 hours back, filter by
+yours, bugs or stuck, and search by words, number or version. It works by
+keyboard and screen reader, on a phone, and without motion if you prefer.
+
+Five tabs in place of eight: Flow, Issues, Pull requests, Releases and
+Machines. Machines holds the former Runners, Fleet, Deployments and
+Performance; Releases now also says what is next and where each product
+stands. Old addresses lead to their new place. `hz sm flow` shows the
+same in the terminal. The commands `overview-page`, `events-page` and
+`control-page`, which only fed the old tabs, are gone; `overview` and
+`control` stay.
+
+The sign of the plugin is a helm wheel.
+
+It needs hz 0.9.85 or newer, and an sm with `sm flow`; with an older sm the
+Flow tab says so and shows the former Overview.
+
 ## 0.9.2
 
 Release candidates may carry a plain number such as 1.5.0. The Pipeline, the
