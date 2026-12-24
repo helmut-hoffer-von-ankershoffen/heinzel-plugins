@@ -1889,3 +1889,90 @@ def test_frozen_inventory_never_rediscovers_worker_files(owner, monkeypatch):
     assert capture.ui_inputs(owner, plan, source_files=frozen) == frozen
     assert capture.input_digest(owner, plan, source_files=frozen) == digest
     assert capture.inputs_current(owner, plan, digest, source_files=frozen)
+
+
+class RestingPage:
+    """A page whose text and open requests follow a schedule; its clock is the test's clock."""
+
+    def __init__(self, shows, answers=()):
+        self.now, self.shows, self.answers, self.waiting = 0.0, shows, answers, {"status"} if answers else set()
+
+    def locator(self, _):
+        return SimpleNamespace(inner_text=lambda: self.shows(self.now))
+
+    def wait_for_timeout(self, milliseconds):
+        self.now += milliseconds / 1000
+        if any(self.now >= at for at in self.answers):
+            self.waiting.clear()
+
+
+@pytest.mark.parametrize(
+    ("page", "rests", "earliest", "latest"),
+    [
+        (RestingPage(lambda _: "Today"), True, 0.5, 0.8),
+        (RestingPage(lambda now: "Today" if now < 0.4 else "Today\nService off"), True, 0.9, 1.2),
+        (RestingPage(lambda _: "Today", answers=[3.0]), True, 3.4, 3.8),  # still text, but a question is open
+        (RestingPage(lambda now: f"at 10:{int(now * 5):02d}"), True, 0.5, 0.8),  # a clock may tick
+        (RestingPage(lambda now: f"{now:.1f} s"), False, 9.9, 10.2),
+    ],
+)
+def test_a_scene_is_taken_once_its_page_has_come_to_rest(monkeypatch, page, rests, earliest, latest):
+    monkeypatch.setattr(capture.time, "monotonic", lambda: page.now)
+    assert capture.comes_to_rest(page, page.waiting) is rests
+    assert earliest <= page.now <= latest
+
+
+def test_a_request_waits_until_it_is_answered_or_failed():
+    heard = {}
+
+    def on(event, listener):
+        listener.marked = True  # as Playwright does; a built-in method refuses it
+        heard[event] = listener
+
+    waiting = capture.unanswered(SimpleNamespace(on=on))
+    for request in ("status", "stream", "elsewhere"):
+        heard["request"](request)
+    heard["response"](SimpleNamespace(request="stream"))
+    heard["requestfailed"]("elsewhere")
+    assert waiting == {"status"}
+    heard["response"](SimpleNamespace(request="status"))
+    assert not waiting
+
+
+@pytest.mark.parametrize(
+    ("committed", "fresh", "lines"),
+    [
+        ("A\nB\nC\n", "A\nC\n", [2]),
+        ("A\nB\nC\n", "A\nnew\nB\nC\n", [2]),
+        ("A\nB\nat 08:01\n", "A\nB\nat 08:02\nnew\n", [4]),
+        ("A\nB\n", "A\nB\nnew", [3]),
+        ("\n".join("abcdefghijklmnop"), "\n".join("aXcXeXgXiXkXmXoX"), [2, 4, 6, 8, 10]),
+    ],
+)
+def test_a_difference_is_named_by_lines_of_the_committed_text(committed, fresh, lines):
+    assert capture.differing_lines(committed, fresh) == lines
+
+
+@pytest.mark.parametrize(
+    ("lines", "shown"),
+    [
+        ({"overview": [3, 7]}, "comparison) [ui-transcript] at overview.txt:3,7;"),
+        ({"overview": [1, 2, 3, 4, 5, 6]}, "(protocol)"),
+        ({"overview": [10]}, "(protocol)"),
+        ({"overview": [0]}, "(protocol)"),
+        ({"overview": [True]}, "(protocol)"),
+        ({"overview": ["unscanned"]}, "(protocol)"),
+        ({"overview": []}, "(protocol)"),
+        ({"unscanned": [1]}, "(protocol)"),
+        ({}, "(protocol)"),
+        ("unscanned", "(protocol)"),
+    ],
+)
+def test_the_worker_may_name_only_lines_of_scenes_in_the_plan(lines, shown):
+    from heinzel_plugin_tools import capture_linux
+
+    report = {"ok": False, "comparison_mismatch": True, "comparison": "ui-transcript", "lines": lines}
+    with pytest.raises(privacy.CaptureError) as failure:
+        capture_linux.require_render_match(42, report, {"overview": 9})
+    assert shown in str(failure.value)
+    assert "unscanned" not in str(failure.value)
