@@ -44,7 +44,7 @@ STATIONS: dict[StationId, str] = {
 _UNSEEN = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]+")
 
 
-def _one_line(value: str) -> str:
+def one_line(value: str) -> str:
     """Visible words on one line: a title from the tracker may hold anything."""
     return " ".join(_UNSEEN.sub(" ", value).split())
 
@@ -56,7 +56,7 @@ def _version(value: str) -> str:
     return value
 
 
-type Line = Annotated[str, AfterValidator(_one_line), Field(max_length=400)]
+type Line = Annotated[str, AfterValidator(one_line), Field(max_length=400)]
 type Key = Annotated[str, Field(min_length=1, max_length=120)]
 type Version = Annotated[str, AfterValidator(_version)]
 
@@ -242,7 +242,7 @@ def document(data: dict[str, Any]) -> FlowDocument | None:
     items = sorted({item.key: item for item in found_items}.values(), key=lambda item: item.station == "released")
     workers = sorted({one.key: one for one in found_workers}.values(), key=lambda one: one.state != "busy")
     candidates = sorted({one.version: one for one in found_candidates}.values(), key=lambda one: one.at, reverse=True)
-    gaps = [_one_line(gap) for gap in cast("list[object]", data.get("gaps") or []) if isinstance(gap, str)]
+    gaps = [one_line(gap) for gap in cast("list[object]", data.get("gaps") or []) if isinstance(gap, str)]
     for count, one, many in (
         (odd, "change", "changes"),
         (odd_workers, "worker", "workers"),

@@ -59,13 +59,19 @@ def test_the_cli_reads_each_subject_as_json_and_as_text(kernel):
 def test_the_web_app_serves_the_cards_and_the_page_sources(kernel):
     ui = TestClient(web.build(kernel, port=8000, token=TOKEN, static=None), base_url="http://127.0.0.1:8000")
     headers = {"Authorization": f"Bearer {TOKEN}"}
-    for source in ("releases-page", "queue-page", "runners-page"):
+    pages = {}
+    for source in ("releases-page", "queue-page", "runners-page", "machines-page"):
         response = ui.get(f"/api/sm/{source}", headers=headers)
         assert response.status_code == 200, response.text
-        assert response.json()["headline"]
-    page = ui.get("/api/sm/runners-page", headers=headers).json()
-    assert page["title"] == "Runners"
-    assert page["commands"] == ["sm status --runners"]
+        pages[source] = response.json()
+    assert pages["queue-page"]["headline"]
+    assert pages["runners-page"]["title"] == "Runners"
+    assert pages["runners-page"]["commands"] == ["sm status --runners"]
+    releases = pages["releases-page"]
+    assert releases["more"]["headline"]
+    assert [one["version"] for one in releases["channels"] if one["name"] == "Stable"] == ["1.4.2"]
+    assert "1.4.3" in [train["version"] for train in releases["trains"]]
+    assert [mac["name"] for mac in pages["machines-page"]["macs"]]
 
 
 def test_doctor_names_the_sm_it_found(kernel, fake_sm):

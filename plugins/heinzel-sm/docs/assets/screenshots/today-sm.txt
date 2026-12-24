@@ -30,11 +30,11 @@ builds in the last hour
 v1.4.3: candidate CI
 
 Dev
-1.5.0-dev.12
-19 min
+1.5.0rc47
+1 h 13 min
 Beta
-1.4.3
-15 h
+none yet
+The first Beta has not been published yet.
 Stable
 1.4.2
 1 d

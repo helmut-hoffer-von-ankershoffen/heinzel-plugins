@@ -167,14 +167,15 @@ def test_the_service_and_the_terminal_show_the_same_page(fake_sm, monkeypatch, t
 SCRIPT = """
 import createView from %(view)s;
 %(helpers)s
-const React = {createElement: element, Fragment: "fragment", useState: (v) => [v, () => {}],
+const React = {createElement: element, Fragment: "fragment", useMemo: (make) => make(),
+  useState: (v) => [typeof v === "function" ? v() : v, () => {}],
   useRef: (current) => ({current}),  useEffect: () => {}, useLayoutEffect: () => {}};
 const expand = (node) => {
   if (!node || typeof node !== "object") return node;
   if (typeof node.type === "function") return expand(node.type(node.props));
   return {...node, children: (node.children || []).map(expand)};
 };
-const useLocation = () => ({pathname: "/plugins/sm/machines", search: ""});
+const useLocation = () => ({pathname: "/plugins/sm/machines", search: "?part=performance"});
 const sdk = {abi: 1, React, PaneTitle: "h2", router: {useLocation, useNavigate: () => () => {}}};
 const text = (node) => {
   if (node === false || node == null) return "";

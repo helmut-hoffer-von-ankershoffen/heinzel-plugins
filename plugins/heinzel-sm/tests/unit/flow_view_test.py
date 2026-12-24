@@ -288,7 +288,7 @@ const [train] = then.candidates;"""
         (
             at("08:30"),
             "is being tested",
-            "It was cut today at 07:00. It is published on Beta and has been tested for 30 min.",
+            "It was cut today at 07:00. It is published on Dev and has been tested for 30 min.",
         ),
         (at("09:15"), "is being built", "It was cut today at 07:00 and is being built, for 2 h so far."),
     ],

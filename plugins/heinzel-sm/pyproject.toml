@@ -1,6 +1,6 @@
 [project]
 name = "heinzel-sm"
-version = "0.10.0"
+version = "0.10.1"
 description = "Heinzel's changes on one living line, with releases, merge queue and machines, from the local steuermaschine (sm)."
 readme = "README.md"
 license = "MIT"
@@ -165,7 +165,7 @@ caption = "On a phone the line runs down, and a tap opens the story from below �
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/releases-tab.png"
 surface = "ui"
-caption = "The Releases tab: channels, results against their targets, where the time goes and the levers — fictional sm answers"
+caption = "The Releases tab: what is on its way, the version on each channel, and the release candidates of a day — fictional sm answers"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/today-sm.png"
@@ -175,7 +175,7 @@ caption = "Releases, merge queue, CI runners and issues on Today — fictional s
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/machines-tab.png"
 surface = "ui"
-caption = "The Machines tab: each host's cores, memory, VMs and last 24 hours of slots — fictional sm answers"
+caption = "The Machines tab: how many cores work, the job in each VM slot, why one waits, and the last 24 hours — fictional sm answers"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/cli-queue.png"
