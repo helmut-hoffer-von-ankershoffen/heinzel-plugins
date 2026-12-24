@@ -32,6 +32,32 @@ try {
   assert.equal(geometry.mainInert, false, "Today remains interactive");
   assert.notEqual(geometry.mainHidden, "true", "Today remains accessible");
   assert.ok(geometry.panelTop >= geometry.mainBottom - 1, "clock should follow Today content");
+  // hz brings the opened clock into view by itself, smoothly. A position set meanwhile does not hold: the browser adds
+  // what that scroll covered since the last frame, on a slow machine up to the very end, and the finger has nothing
+  // left to scroll. So let the clock arrive, then touch it: hz scrolls no more.
+  await page.waitForFunction(() => {
+    const pane = document.querySelector('[data-placement="below"]');
+    const area = pane.parentElement;
+    return Math.abs(area.scrollTop - Math.min(pane.offsetTop, area.scrollHeight - area.clientHeight)) <= 1;
+  });
+  // What moves the page from here on, for the message of a drag that fails.
+  await scroller.evaluate((area) => {
+    const start = Date.now();
+    globalThis.moves = [];
+    const note = (what) => {
+      const end = area.scrollHeight - area.clientHeight;
+      globalThis.moves.push(`${Date.now() - start}ms ${what} ${Math.round(area.scrollTop)}/${end}`);
+    };
+    area.addEventListener("scroll", () => note("scroll"), { passive: true });
+    for (const name of ["touchstart", "touchmove", "touchend", "touchcancel"])
+      document.addEventListener(name, () => note(name), { capture: true, passive: true });
+    const today = area.querySelector("main");
+    const clock = area.querySelector('[data-placement="below"]');
+    const heights = new ResizeObserver(() => note(`Today ${today.offsetHeight} clock ${clock.offsetHeight}`));
+    heights.observe(today);
+    heights.observe(clock);
+  });
+  await panel.getByRole("heading", { name: "World clock", exact: true }).tap();
   // Starting a vertical finger drag on the globe must scroll the shared area, rather than being captured by rotation.
   await scroller.evaluate((element) => {
     element.scrollTop = element.scrollHeight - element.clientHeight - 200;
@@ -41,41 +67,45 @@ try {
   const globe = await dragLayer.boundingBox();
   assert.ok(globe, "interactive globe is present");
   const touch = await page.context().newCDPSession(page);
-  const beforeTouch = await scroller.evaluate((element) => element.scrollTop);
+  const clockTop = () => pane.evaluate((element) => element.getBoundingClientRect().top);
+  // A finger drags up: the clock itself has to move up on the screen. scrollTop can't tell, as Today above the clock
+  // may change its height meanwhile.
+  const dragUp = async (x, y, distance) => {
+    const before = await clockTop();
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - distance }] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    try {
+      await page.waitForFunction(
+        (before) => document.querySelector('[data-placement="below"]').getBoundingClientRect().top < before,
+        before,
+        { timeout: 3000 },
+      );
+      assert.ok((await clockTop()) < before, "the clock went back to where it was");
+    } catch (error) {
+      const facts = await scroller.evaluate(
+        (area, { x, y }) => ({
+          scrollTop: area.scrollTop,
+          scrollHeight: area.scrollHeight,
+          clientHeight: area.clientHeight,
+          finger: document.elementFromPoint(x, y)?.outerHTML.slice(0, 120),
+          moves: globalThis.moves.slice(-20),
+        }),
+        { x, y },
+      );
+      const said = JSON.stringify({ clockTop: { before, after: await clockTop() }, x, y, ...facts });
+      throw new Error(`the finger did not move the clock: ${said}`, { cause: error });
+    }
+  };
   const x = globe.x + globe.width * 0.55;
-  const y = globe.y + globe.height * 0.7;
-  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-  await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - 120 }] });
-  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await page.waitForFunction(
-    (before) => document.querySelector('[data-placement="below"]').parentElement.scrollTop > before,
-    beforeTouch,
-    { timeout: 3000 },
-  ).catch(async (error) => {
-    const now = await scroller.evaluate((e) => ({ top: e.scrollTop, end: e.scrollHeight - e.clientHeight }));
-    const above = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.outerHTML.slice(0, 200), { x, y });
-    throw new Error(`the finger scrolled nothing: ${JSON.stringify({ beforeTouch, now, globe, x, y, above })}`, { cause: error });
-  });
-  const afterTouch = await scroller.evaluate((element) => element.scrollTop);
-  assert.ok(
-    afterTouch > beforeTouch,
-    `touch scroll: before=${beforeTouch} after=${afterTouch} globe=${JSON.stringify(globe)} metrics=${JSON.stringify(await scroller.evaluate((e) => [e.scrollHeight, e.clientHeight]))}`,
-  );
+  await dragUp(x, globe.y + globe.height * 0.7, 120);
   const last = panel.getByText("Los Angeles", { exact: true });
   // A single 120px swipe need not cover the 200px initially remaining. Keep
   // swiping as a person would, while still requiring the globe gesture above
   // to have scrolled the shared page rather than being captured as rotation.
   let box = await last.boundingBox();
   for (let attempt = 0; attempt < 3 && (!box || box.y + box.height > 844); attempt++) {
-    const beforeSwipe = await scroller.evaluate((element) => element.scrollTop);
-    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: 700 }] });
-    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: 450 }] });
-    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await page.waitForFunction(
-      (before) => document.querySelector('[data-placement="below"]').parentElement.scrollTop > before,
-      beforeSwipe,
-      { timeout: 3000 },
-    );
+    await dragUp(x, 700, 250);
     box = await last.boundingBox();
   }
   await touch.detach();
