@@ -59,6 +59,7 @@ class RenderCheckFailure(CaptureError):
             comparison if stage is RenderStage.COMPARISON and isinstance(comparison, RenderComparison) else None
         )
         diagnostic = f" [{self.comparison.value}]" if self.comparison is not None else ""
+        self.places = places
         diagnostic += f" at {places}" if places else ""
         super().__init__(
             f"Zero-secret rendering comparison failed ({stage.value}){diagnostic}; "

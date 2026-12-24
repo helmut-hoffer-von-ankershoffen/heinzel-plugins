@@ -99,6 +99,7 @@ TOLD = "[" + "zorb" + "]"
             True,
         ),
         (png(stored(b"\x00"), before=chunk(b"iTXt", b"Title\x00\x00\x00en\x00\x00" + TOLD.encode())), True),
+        (png(stored(b"\x00"), before=chunk(b"zorb", b"")), True),
         (png(stored(b"\x00"), after=TOLD.encode()), True),
         (png(stored(b"\x00") + WORD), True),  # something behind the pixels
         (png(WORD), True),  # no pixels at all

@@ -137,19 +137,19 @@ def _without_pixels(data: bytes) -> bytes:
 
     Anything unusual (a broken chunk, pixels that do not unpack or carry more behind them) comes back whole.
     """
-    kept, pixels, at = [], b"", len(PNG)
+    kept, pixels, at = [], [], len(PNG)
     while at < len(data):
         size, kind = int.from_bytes(data[at : at + 4], "big"), data[at + 4 : at + 8]
         body, at = data[at + 8 : at + 8 + size], at + 12 + size
         if at > len(data):
             return data
         if kind == b"IDAT":
-            pixels += body
+            pixels.append(body)
         else:
-            kept += [body, _unpacked(kind, body)]
+            kept += [kind, body, _unpacked(kind, body)]
         if kind == b"IEND":
             break
-    return b"\0".join([*kept, data[at:]]) if _is_one_stream(pixels) else data
+    return b"\0".join([*kept, data[at:]]) if _is_one_stream(b"".join(pixels)) else data
 
 
 def _is_one_stream(packed: bytes) -> bool:

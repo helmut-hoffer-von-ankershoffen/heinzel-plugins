@@ -1627,7 +1627,8 @@ def verify(
         if not equal_transcripts(committed, fresh, *versions):
             texts.append(f"{name}.txt")
             comparisons.add(transcript_comparison(scene["surface"], committed, fresh, *versions))
-            lines[name] = differing_lines(committed, fresh)
+            if found := differing_lines(committed, fresh):
+                lines[name] = found
         if safe_path(folder, f"{name}.png").read_bytes() != safe_path(root, OUTPUT / f"{name}.png").read_bytes():
             images.append(f"{name}.png")
     report = {
@@ -1770,9 +1771,9 @@ def main() -> int:
         if args.render_check:
             from heinzel_plugin_tools.capture_linux import RenderCheckFailure, RenderStage
 
-            stage = error.stage if isinstance(error, RenderCheckFailure) else RenderStage.UNKNOWN
-            comparison = error.comparison if isinstance(error, RenderCheckFailure) else None
-            message = str(RenderCheckFailure(stage, comparison))
+            known = error if isinstance(error, RenderCheckFailure) else RenderCheckFailure(RenderStage.UNKNOWN)
+            stage = known.stage
+            message = str(RenderCheckFailure(stage, known.comparison, known.places))
         else:
             message = safe_failure_message(error)
         if args.json:

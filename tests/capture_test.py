@@ -1373,6 +1373,9 @@ def test_zero_secret_render_check_never_reads_policy_or_publishes_unscanned_data
         (42, '{"ok":false,"comparison_mismatch":true}', False, "comparison"),
         (42, '{"ok":false,"comparison_mismatch":true,"comparison":"ui-health-footer"}', False, "comparison"),
         (42, '{"ok":false,"comparison_mismatch":true,"comparison":"ui-health-footer"}', True, "source-integrity"),
+        (42, '{"ok":false,"comparison_mismatch":true,"lines":{"ui":[1]}}', False, "comparison"),
+        (42, '{"ok":false,"comparison_mismatch":true,"lines":{"unscanned-provider-output":[1]}}', False, "protocol"),
+        (42, '{"ok":false,"comparison_mismatch":true,"lines":{"ui":[1],"ui":[2]}}', False, "protocol"),
         (42, '{"ok":false,"comparison_mismatch":true,"comparison":"unscanned-provider-output"}', False, "protocol"),
         (42, '{"ok":false,"comparison_mismatch":true,"comparison":["ui-health-footer"]}', False, "protocol"),
         (42, '{"ok":false,"comparison_mismatch":true,"comparison":true}', False, "protocol"),
@@ -1440,6 +1443,7 @@ def test_render_check_failure_never_reads_host_private_policy_or_prints_unscanne
     assert report["stage"] == stage and f"failed ({stage})" in shown.err
     public = shown.out + shown.err
     assert ("[ui-health-footer]" in public) == (stage == "comparison" and '"comparison":"ui-health-footer"' in stdout)
+    assert ("at ui.txt:1;" in shown.err) == ("at ui.txt:1;" in report["error"]) == ('{"ui":[1]}' in stdout)
     assert "unscanned-provider-output" not in public
     assert "/unscanned-fixture/draft" not in public
     assert set(report) == {"ok", "error", "next", "scope", "render_verified", "private_scan", "stage"}
@@ -1471,7 +1475,9 @@ def test_zero_secret_worker_distinguishes_post_render_mismatch_from_freshness(
 
     def fail(*args, **kwargs):
         if comparison is not None:
-            raise error_type("unscanned-provider-output", "unscanned-command", comparison=comparison)
+            raise error_type(
+                "unscanned-provider-output", "unscanned-command", comparison=comparison, lines={"home": [3]}
+            )
         raise error_type("unscanned-provider-output", "unscanned-command")
 
     monkeypatch.setattr(capture, "verify", fail)
@@ -1480,7 +1486,7 @@ def test_zero_secret_worker_distinguishes_post_render_mismatch_from_freshness(
     shown = capsys.readouterr()
     report = {"ok": False, "comparison_mismatch": mismatch}
     if comparison is not None:
-        report["comparison"] = comparison.value
+        report |= {"comparison": comparison.value, "lines": {"home": [3]}}
     assert json.loads(shown.out) == report
     assert not shown.err
 
@@ -1976,3 +1982,22 @@ def test_the_worker_may_name_only_lines_of_scenes_in_the_plan(lines, shown):
         capture_linux.require_render_match(42, report, {"overview": 9})
     assert shown in str(failure.value)
     assert "unscanned" not in str(failure.value)
+
+
+def test_a_gallery_that_differs_names_its_scenes_and_lines(owner, monkeypatch):
+    shots = recorded(owner)
+    first, *others = [Path(shot["path"]).stem for shot in shots]
+
+    def capture_again(root, **_):
+        folder = root / capture.DRAFT
+        folder.mkdir(parents=True)
+        for name in (first, *others):
+            (folder / f"{name}.png").write_bytes((root / capture.OUTPUT / f"{name}.png").read_bytes())
+            text = (root / capture.OUTPUT / f"{name}.txt").read_text()
+            (folder / f"{name}.txt").write_text("Something new\n" + text if name == first else text)
+        (folder / capture.DRAFT_MANIFEST).write_text('{"core_version": "0.9.8"}')
+
+    monkeypatch.setattr(capture, "capture", capture_again)
+    with pytest.raises(privacy.RenderedGalleryMismatch) as failure:
+        capture.verify(owner, core=None, headed=False)
+    assert failure.value.lines == {first: [1]}
