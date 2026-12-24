@@ -1,0 +1,82 @@
+Skip to content
+Heinzelmännchen
+Contracts
+Team graph
+Organisation
+Team roster
+Issues
+M
+Mira
+· EM
+Issues
+
+4 issues are being worked on, 1 of them is stuck, 7 wait, 2 of yours are done.
+
+What should be different?
+Send
+All
+Yours
+Bugs
+Wishes
+Now
+4
+Being worked on
+Yours
+The footer clock jumps by a pixel every minute
+Builder on Demo Mac, in the checks for 43 min
+Say who is in the meeting before I join
+Builder on Demo Mac, being built for 70 min
+Everything else
+Search finds a word in the notes of a meeting
+Reviewer on Demo Mac, in review for 22 min
+The microphone stays on after a call
+In the checks for 2 h 43 min
+▲ Stuck: a test failed twice
+Next
+7
+In the order it is taken
+Yours
+4
+Quiet hours for the calendar bell
+You asked today at 06:00
+6
+A darker line between the days in the week view
+You asked on Friday
+7
+The list of rooms forgets its order
+Waits for “Search finds a word in the notes of a meeting”
+Everything else
+1
+Printing an agenda leaves an empty page
+Asked for on Thursday
+2
+One place for all the sounds
+Asked for on Friday
+3
+The weather keeps the last town after a trip
+Asked for today at 03:00
+5
+Shorter words in the update notice
+Asked for on Tuesday
+Done
+5
+The last 14 days
+Yours
+Weather shows yesterday's rain after waking up
+In 0.9.28rc2, not on this Mac yet
+Let me drag a meeting to another day
+Released in 0.9.27, on this Mac
+A purple theme
+Not planned
+Everything else
+The updater waits for a running call
+On main, in no version yet
+Half the memory for the background service
+Released in 0.9.27, on this Mac
+v0.9.98
+Updates are off here, off
+0
+System health, warning
+?
+Background service not installed, off
+Audio

@@ -1,0 +1,53 @@
+// Setting Issues up in the app: the folder of the tracker, and under "More options" labels and release clones.
+export default function createSetup(sdk) {
+  const h = sdk.React.createElement;
+  const { useState, useId } = sdk.React;
+  const idle = { busy: false, message: null, failed: false };
+
+  function Message({ state }) {
+    if (!state.message) return null;
+    return h("p", { role: state.failed ? "alert" : "status", className: state.failed ? "hzi-bad" : "hzi-muted" }, state.message);
+  }
+
+  return function Setup({ submit, problem, folder, labels }) {
+    const id = useId();
+    const [values, setValues] = useState({ path: folder || "", labels: (labels || []).join(", "), releases: "" });
+    const [state, setState] = useState(idle);
+    const field = (name, label, hint, required) => h("div", { className: "hzi-field" },
+      h("label", { htmlFor: `${id}-${name}`, className: "hzi-label" }, label),
+      h("input", {
+        id: `${id}-${name}`, className: "hzi-input", type: "text", value: values[name], required,
+        autoComplete: "off", spellCheck: false, "aria-describedby": `${id}-${name}-hint`,
+        onChange: (event) => setValues({ ...values, [name]: event.target.value }),
+      }),
+      h("p", { id: `${id}-${name}-hint`, className: "hzi-muted hzi-hint" }, hint),
+    );
+    const connect = async (event) => {
+      event.preventDefault();
+      if (!values.path.trim()) return;
+      setState({ busy: true, message: "Checking the folder…", failed: false });
+      // Labels always go along: what the field says is the whole list, so emptying it clears them.
+      const sent = { path: values.path.trim(), labels: values.labels.trim() };
+      if (values.releases.trim()) sent.releases = values.releases.trim();
+      try {
+        await submit("connect", sent);
+        setState({ busy: false, message: "Issue tracking is set up.", failed: false });
+      } catch (error) {
+        setState({ busy: false, message: error?.message || "Not set up; nothing was saved.", failed: true });
+      }
+    };
+    return h("form", { className: "hzi-form", onSubmit: connect, "aria-label": "Set up issue tracking" },
+      h("p", { role: "status" }, problem || "Issue tracking is not set up."),
+      field("path", "Tracker folder", "The folder on this computer that holds the Beads database, e.g. ~/Code/team-board.", true),
+      h("details", { className: "hzi-more" },
+        h("summary", null, "More options"),
+        field("labels", "More labels", "Labels every new report also gets, separated by commas. Leave empty for none.", false),
+        field("releases", "Release clones", "Git clones whose tags are releases, separated by commas, to show which release shipped a report.", false),
+      ),
+      h(Message, { state }),
+      h("div", { className: "hzi-actions" },
+        h(sdk.Button, { type: "submit", variant: "default", disabled: state.busy || !values.path.trim() }, state.busy ? "Checking…" : "Set up issue tracking"),
+      ),
+    );
+  };
+}

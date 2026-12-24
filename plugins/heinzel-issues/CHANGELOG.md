@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0
+
+- The Issues page shows the work itself: **Now** (who is on it, since when and how far it is), **Next** in the order
+  it is taken, and **Done** in the last 14 days with the version you can have it in. Your own come first.
+- Asking is one line at the top, "What should be different?". What kind it is, whether you can still use it, and a
+  picture open only once you have typed something; the last two are up to you.
+- A click opens a report beside the list: what was asked, its pictures, what happened so far and a field for a note.
+  **Do this next** moves it to the front, **Not needed any more** closes it, **Open again** takes that back.
+- A change shows at once and is saved in the background, even while the tracker is in use. One that is refused goes
+  back, says why, and offers to try again.
+- The page reads the copy sm keeps of the tracker, when there is one, and says how old it is when it is old.
+- With Heinzel 0.9.99 a note, "Do this next" and "Open again" save on the click, once you allow it.
+- Needs Heinzel 0.9.94 or newer.
+
 ## 0.3.4
 
 A project's `hz.toml` and a chat can no longer change where your reports go, nor the `bd` program and folders they are

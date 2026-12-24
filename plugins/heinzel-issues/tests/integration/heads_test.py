@@ -86,8 +86,12 @@ def test_health_today_and_the_view_follow_the_tracker(issues_kernel, board, fake
     views = ui.get("/api/system/ui/views", headers={"Authorization": f"Bearer {token}"}).json()
     view = next(entry for entry in views if entry["id"] == "issues:requests")
     assert view["problem"] is None
-    assert view["source"]["path"] == "/issues/list"
-    assert set(view["actions"]) == {"connect", "send", "close"}  # nothing opens a terminal
+    page = next(entry for entry in views if entry["id"] == "issues:board")
+    assert (page["slot"], page["route"], page["problem"]) == ("page", "/plugins/issues/board", None)
+    assert view["source"]["path"] == page["source"]["path"] == "/issues/board"
+    changes = {"note", "first", "reopen", "drop", "retry", "dismiss"}
+    assert set(view["actions"]) == {"connect", "send", *changes}  # nothing opens a terminal
+    assert all(view["actions"][name]["call"] is not None for name in changes)
     assert not [effect for effect in view["actions"].values() if effect["kind"] == "command"]
     assert "hz " not in view["fallback"]
     send = view["actions"]["send"]

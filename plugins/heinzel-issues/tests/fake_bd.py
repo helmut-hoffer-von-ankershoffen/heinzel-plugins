@@ -1,4 +1,8 @@
-"""A stand-in for `bd` with the same JSON shapes, for tests on machines without Beads; rows live in .beads/fake.json."""
+"""A stand-in for `bd` with the same JSON shapes, for tests on machines without Beads; rows live in .beads/fake.json.
+
+A file `.beads/held` makes it answer as `bd` does while another program has the database, `.beads/refuses` holds a
+reason to refuse every write with, and `.beads/cut-off` makes the next write reach the database but not its caller.
+"""
 
 import json
 import sys
@@ -6,6 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 STORE = Path(".beads/fake.json")
+HELD, REFUSES, CUT_OFF, CALLS = (Path(".beads") / name for name in ("held", "refuses", "cut-off", "calls"))
+WRITES = {"create", "update", "close"}
 
 
 def now() -> str:
@@ -25,12 +31,45 @@ def options(args: list[str], name: str) -> list[str]:
     return [arg.split("=", 1)[1] for arg in args if arg.startswith(f"{name}=")]
 
 
+def refuse(reason: str) -> int:
+    print(json.dumps({"error": reason, "schema_version": 1}))
+    return 1
+
+
+def save(rows: list[dict]) -> bool:
+    """Write the rows; False when the caller is not to hear of it."""
+    STORE.write_text(json.dumps(rows))
+    if CUT_OFF.exists():
+        CUT_OFF.unlink()
+        return False
+    return True
+
+
 def main(args: list[str]) -> int:
     rows = json.loads(STORE.read_text()) if STORE.exists() else []
     command, rest = args[0], args[1:]
+    with CALLS.open("a") as calls:
+        calls.write(command + "\n")
+    if command == "where":
+        print(json.dumps({"path": str(STORE.parent), "prefix": "demo", "schema_version": 1}))
+        return 0
+    if HELD.exists():
+        return refuse(
+            "a maintenance operation is running on this workspace; retry when it completes: workspace gate busy"
+        )
+    if REFUSES.exists() and command in WRITES:
+        return refuse(REFUSES.read_text())
+    if command == "ready":
+        waits = {link["issue_id"] for row in rows for link in row.get("dependencies", ())}
+        begin = [row for row in rows if row["status"] == "open" and row["id"] not in waits]
+        print(json.dumps(sorted(begin, key=lambda row: row.get("priority", 2))))
+        return 0
     if command == "create":
+        key = option(rest, "--id") or f"demo-{len(rows) + 1}"
+        if any(row["id"] == key for row in rows):
+            return refuse(f"{key} already exists; use bd update, or bd import for upsert semantics")
         row = {
-            "id": f"demo-{len(rows) + 1}",
+            "id": key,
             "title": option(rest, "--title") or rest[0],
             "description": sys.stdin.read() if option(rest, "--body-file") == "-" else "",
             "status": "open",
@@ -43,8 +82,11 @@ def main(args: list[str]) -> int:
             "metadata": json.loads(option(rest, "--metadata") or "{}"),
             "acceptance_criteria": option(rest, "--acceptance") or "",
         }
+        if notes := option(rest, "--notes"):
+            row["notes"] = notes
         rows.append(row)
-        STORE.write_text(json.dumps(rows))
+        if not save(rows):
+            return refuse("the database is locked")
         print(json.dumps(row))
         return 0
     if command in {"update", "close", "show"}:
@@ -66,7 +108,8 @@ def main(args: list[str]) -> int:
                 row["issue_type"] = kind
             if priority := option(rest, "--priority"):
                 row["priority"] = int(priority)
-            row["labels"] = list(dict.fromkeys([*row["labels"], *options(rest, "--add-label")]))
+            labels = dict.fromkeys([*row["labels"], *options(rest, "--add-label")])
+            row["labels"] = [label for label in labels if label not in options(rest, "--remove-label")]
             for pair in options(rest, "--set-metadata"):
                 key, _, value = pair.partition("=")
                 row.setdefault("metadata", {})[key] = value
@@ -76,10 +119,14 @@ def main(args: list[str]) -> int:
                 row["status"] = status
                 if status == "in_progress":
                     row.setdefault("started_at", now())
+                if status != "closed":
+                    row.pop("closed_at", None)
+                    row.pop("close_reason", None)
             row["updated_at"] = now()
         if command == "close":
             row.update(status="closed", close_reason=option(rest, "--reason") or "", closed_at=now(), updated_at=now())
-        STORE.write_text(json.dumps(rows))
+        if command != "show" and not save(rows):
+            return refuse("the database is locked")
         print(json.dumps([row]))
         return 0
     if command == "list":

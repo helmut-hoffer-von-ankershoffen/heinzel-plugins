@@ -1,0 +1,20 @@
+┏━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━━━━━━━━━┓
+┃      ┃ Issue                                           ┃ Kind  ┃ Id              ┃
+┡━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━━━━━━━━━┩
+│ Now  │ Search finds a word in the notes of a meeting   │ wish  │ demo-search     │
+│ Now  │ The footer clock jumps by a pixel every minute  │ bug   │ demo-clock      │
+│ Now  │ Say who is in the meeting before I join         │ wish  │ demo-join       │
+│ Now  │ The microphone stays on after a call            │ bug   │ demo-microphone │
+│ Next │ Printing an agenda leaves an empty page         │ bug   │ demo-agenda     │
+│ Next │ One place for all the sounds                    │ wish  │ demo-sounds     │
+│ Next │ The weather keeps the last town after a trip    │ bug   │ demo-town       │
+│ Next │ Quiet hours for the calendar bell               │ wish  │ demo-bell       │
+│ Next │ Shorter words in the update notice              │ chore │ demo-words      │
+│ Next │ A darker line between the days in the week view │ wish  │ demo-line       │
+│ Next │ The list of rooms forgets its order             │ bug   │ demo-rooms      │
+│ Done │ Weather shows yesterday's rain after waking up  │ bug   │ demo-rain       │
+│ Done │ The updater waits for a running call            │ wish  │ demo-updater    │
+│ Done │ Let me drag a meeting to another day            │ wish  │ demo-drag       │
+│ Done │ Half the memory for the background service      │ chore │ demo-memory     │
+│ Done │ A purple theme                                  │ wish  │ demo-purple     │
+└──────┴─────────────────────────────────────────────────┴───────┴─────────────────┘

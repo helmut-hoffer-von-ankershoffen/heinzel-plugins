@@ -12,15 +12,21 @@ Today
 Today
 1
 Your reports and requests
-Add a dark theme to the printed agenda
+Quiet hours for the calendar bell
 Received
 The footer clock jumps by a pixel every minute
 Being worked on
+A darker line between the days in the week view
+Received
+Say who is in the meeting before I join
+Being worked on
+The list of rooms forgets its order
+Received
 
 Nothing needs you right now. Ask anything below.
 
-v0.9.83
-Updates, off
+v0.9.98
+Updates are off here, off
 0
 System health, warning
 ?

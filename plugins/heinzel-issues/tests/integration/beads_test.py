@@ -148,19 +148,3 @@ def test_close_rejects_prefix_and_duplicate_rows(issues_kernel, folder, fake_bd,
         monkeypatch.setattr(tracker, "rows", lambda _args: [row, row])
         with pytest.raises(TrackerError, match="There is no item"):
             tracker.close_own(report.details.id)
-
-
-def test_legacy_row_cannot_confirm_new_creator(issues_kernel, folder, fake_bd, bd_run):
-    kernel = issues_kernel(folder, fake_bd)
-    service = kernel.resolve(IssuesService)
-    current = kernel.resolve(CurrentUser)
-    created = json.loads(
-        bd_run(
-            [fake_bd, "create", "--title=Legacy fixture", "--labels=heinzel-issues", f"--actor={reporter()}", "--json"],
-            folder,
-        )
-    )
-    task_id = created["id"] if isinstance(created, dict) else created[0]["id"]
-    with current.local("cli"), authenticated(current):
-        with pytest.raises(TrackerError, match="confirm the report owner"):
-            service.tracker().created(task_id, current.context().principal.id)

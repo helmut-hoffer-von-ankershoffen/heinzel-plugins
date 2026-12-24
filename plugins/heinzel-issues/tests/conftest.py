@@ -166,12 +166,13 @@ def _probes(kernel, folder, bd):
     current = kernel.resolve(CurrentUser)
     for text in HOSTILE:
         with current.local("cli"), authenticated(current):
-            through_the_board = service.submit(f"{text}\n{text}", board=board)
-            through_the_connector = service.submit(text)
-        assert through_the_board.title == through_the_connector.title == text.splitlines()[0]
-        assert through_the_board.body == f"{text}\n{text}"
-        board.note(through_the_board.details.id, text, "builder")
-        assert board.close(through_the_board.details.id, "builder", text).state == "closed"
+            through_the_outbox = service.submit(f"{text}\n{text}")
+            service.change(through_the_outbox.details.id, "note", text)
+            through_the_connector = service.tracker().submit(text.splitlines()[0], text)
+        assert through_the_outbox.title == through_the_connector.title == text.splitlines()[0]
+        assert through_the_outbox.body == f"{text}\n{text}"
+        board.note(through_the_outbox.details.id, text, "builder")
+        assert board.close(through_the_outbox.details.id, "builder", text).state == "closed"
     rows = json.loads(run([bd, "list", "--all", "--json"], folder))
     assert len(rows) == 2 * len(HOSTILE)  # one item each, nothing else was created or read in
     assert {row["title"] for row in rows} == {text.splitlines()[0] for text in HOSTILE}

@@ -1,0 +1,354 @@
+"""What was asked for and the tracker does not have yet: kept on this computer, written one at a time, never twice.
+
+The tracker of a team can be held for a minute or two, while its copy is synced. A write therefore goes into this outbox
+first, as a file of its own, and a worker carries it to the tracker. The person who asked waits for a moment only and
+then goes on. A file is changed by one process at a time, so the app and the background service can both carry.
+
+A new report gets its id here. The tracker refuses a second one with the same id, so a write that was cut off in the
+middle can be tried again: either it is there already or it is made now. Every other write looks first.
+"""
+
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+import secrets
+import tempfile
+import threading
+import time
+from collections.abc import Callable, Generator, Mapping, Sequence
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any, Literal, NamedTuple
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
+
+from heinzel_issues._contract import TrackerError
+from heinzel_issues._rows import details, labels_of, text_of
+from heinzel_issues._words import NEXT, NEXT_AT, NOT_PLANNED
+
+type What = Literal["create", "note", "first", "drop", "reopen"]
+type State = Literal["waiting", "trying", "done", "failed"]
+
+PAUSES = (1.0, 2.0, 5.0, 10.0, 20.0)
+"""Seconds between two tries while the tracker is held; the last one repeats."""
+KEPT = timedelta(days=1)
+"""How long a finished write is laid over the export at most, when that never gets newer."""
+FAILED_KEPT = timedelta(days=30)
+
+
+class HeldError(TrackerError):
+    """The tracker is in use or did not answer: normal, the same write is tried again later."""
+
+
+class Write(BaseModel):
+    """One change the tracker is to get."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    key: str = Field(description="The id of the item in the tracker.")
+    what: What
+    at: AwareDatetime = Field(description="When it was asked for.")
+    actor: str = Field(description="Whom the tracker records for it.")
+    title: str = ""
+    text: str = Field(default="", description="The body of a new report, or the note.")
+    notes: str = Field(default="", description="The notes a new report begins with: its files.")
+    labels: list[str] = Field(default_factory=list[str])
+    fields: dict[str, str] = Field(default_factory=dict[str, str])
+    state: State = "waiting"
+    tries: int = 0
+    seen: int = Field(default=0, description="How often the note stood there before the first try.")
+    problem: str | None = Field(default=None, description="Why the tracker refused it.")
+    ended_at: AwareDatetime | None = None
+    row: dict[str, Any] | None = Field(default=None, description="The item as the tracker confirmed it.")
+
+
+class Turn(NamedTuple):
+    """What the one who carries a write has to do with the outbox."""
+
+    remember: Callable[[], None]
+    """Call it right before the tracker is changed: from then on the outcome may be unknown."""
+    lock: int = -1
+    """The open lock. A program that is given it keeps everybody else waiting, even when this process ends first."""
+
+
+type Perform = Callable[[Write, Turn], dict[str, Any]]
+"""Carry one write to the tracker and return the item as it is then."""
+
+
+class Outbox:
+    """The files of one tracker's writes, oldest first."""
+
+    def __init__(self, state: Path, tracker: Path) -> None:
+        """Below `state`, apart for every tracker folder, so none is ever written into another one."""
+        name = hashlib.sha256(str(tracker.expanduser().resolve()).encode()).hexdigest()[:16]
+        self.folder = state / "issues" / "outbox" / name
+
+    def add(self, write: Write) -> str:
+        """Keep `write`; its name. It is on the disk when this returns.
+
+        Raises:
+            TrackerError: If it cannot be kept here either.
+        """
+        name = f"{time.time_ns():020d}-{secrets.token_hex(3)}"
+        try:
+            self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+            self._write(name, write)
+        except OSError as error:
+            msg = f"This could not be kept on this computer: {error.strerror}."
+            raise TrackerError(msg) from None
+        return name
+
+    def all(self) -> list[tuple[str, Write]]:
+        """Every write with its name, oldest first; a file that cannot be read is left alone."""
+        try:
+            paths = sorted(self.folder.glob("*.json"))
+        except OSError:
+            return []
+        return [(path.stem, write) for path in paths if (write := self.get(path.stem))]
+
+    def get(self, name: str) -> Write | None:
+        """One write, or None when it is gone or cannot be read."""
+        try:
+            return Write.model_validate_json((self.folder / f"{name}.json").read_bytes())
+        except (OSError, ValidationError):
+            return None
+
+    def forget(self, name: str) -> None:
+        """Remove a write that is done with."""
+        with contextlib.suppress(OSError):
+            (self.folder / f"{name}.json").unlink()
+
+    def again(self, name: str) -> bool:
+        """Put a refused write back in line; whether there was one."""
+        write = self.get(name)
+        if write is None or write.state != "failed":
+            return False
+        self._write(name, write.model_copy(update={"state": "waiting", "problem": None, "ended_at": None}))
+        return True
+
+    @property
+    def waits(self) -> bool:
+        """Whether anything still has to reach the tracker."""
+        return any(write.state in {"waiting", "trying"} for _, write in self.all())
+
+    def flush(self, perform: Perform, now: Callable[[], datetime]) -> bool:
+        """Carry everything that waits, one at a time and in order; False when some of it has to wait longer."""
+        if not self.waits:
+            return True
+        with self._alone() as lock:
+            if lock is None:
+                return False
+            for name, _ in self.all():
+                write = self.get(name)  # it may have been put away since
+                if write and write.state in {"waiting", "trying"} and not self._carry(name, write, perform, now, lock):
+                    return False
+        return True
+
+    def _carry(self, name: str, write: Write, perform: Perform, now: Callable[[], datetime], lock: int) -> bool:
+        def remember() -> None:
+            write.state, write.tries = "trying", write.tries + 1
+            self._write(name, write)
+
+        if any(
+            other.key == write.key and other.what == "create" and other.state == "failed" for _, other in self.all()
+        ):
+            self._end(name, write, now, problem="the report itself could not be saved")
+            return True
+        try:
+            row = perform(write, Turn(remember, lock))
+        except HeldError:
+            return False
+        except TrackerError as error:
+            self._end(name, write, now, problem=str(error))
+            return True
+        self._end(name, write, now, row=row)
+        return True
+
+    def _end(
+        self,
+        name: str,
+        write: Write,
+        now: Callable[[], datetime],
+        *,
+        row: dict[str, Any] | None = None,
+        problem: str | None = None,
+    ) -> None:
+        write.state, write.ended_at = "failed" if problem else "done", now()
+        write.row, write.problem = row, problem
+        self._write(name, write)
+
+    def tidy(self, taken_at: datetime, now: datetime) -> None:
+        """Forget what the export of `taken_at` already has, and what is too old to matter."""
+        for name, write in self.all():
+            if write.ended_at is None:
+                continue
+            limit = KEPT if write.state == "done" else FAILED_KEPT
+            if (write.state == "done" and write.ended_at < taken_at) or now - write.ended_at > limit:
+                self.forget(name)
+
+    def _write(self, name: str, write: Write) -> None:
+        descriptor, temporary = tempfile.mkstemp(dir=self.folder, prefix=".")
+        with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+            json.dump(write.model_dump(mode="json"), file)
+            file.flush()
+            os.fsync(file.fileno())
+        Path(temporary).replace(self.folder / f"{name}.json")
+
+    @contextlib.contextmanager
+    def _alone(self) -> Generator[int | None]:
+        """One carrier at a time on this computer.
+
+        Yields:
+            The open lock, or None while another one carries.
+        """
+        descriptor = os.open(self.folder / "lock", os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                yield None
+                return
+            yield descriptor
+        finally:
+            os.close(descriptor)
+
+
+class Carrier:
+    """The worker that empties an outbox beside the requests; it runs only while something waits."""
+
+    def __init__(
+        self, outbox: Outbox, perform: Perform, now: Callable[[], datetime] = lambda: datetime.now(UTC)
+    ) -> None:
+        """Start nothing yet."""
+        self.outbox = outbox
+        self._perform, self._now = perform, now
+        self._guard, self._called = threading.Lock(), threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def wake(self) -> None:
+        """Carry what waits now, in a thread of its own."""
+        self._called.set()
+        with self._guard:
+            if self._thread is None or not self._thread.is_alive():
+                self._thread = threading.Thread(target=self._run, name="issues-outbox", daemon=True)
+                self._thread.start()
+
+    def _run(self) -> None:
+        failures = 0
+        while True:
+            self._called.clear()
+            try:
+                is_empty = self.outbox.flush(self._perform, self._now)
+            except OSError:
+                is_empty = False  # the disk is full or away: what waits stays where it is
+            if is_empty:
+                with self._guard:
+                    if not self._called.is_set():
+                        self._thread = None
+                        return
+                continue
+            self._called.wait(PAUSES[min(failures, len(PAUSES) - 1)])
+            failures += 1
+
+    def ask(self, write: Write, patience: float) -> tuple[str, Write]:
+        """Keep `write`, start carrying it and wait at most `patience` seconds for the tracker's answer."""
+        name = self.outbox.add(write)
+        self.wake()
+        return name, self.result(name, patience) or write
+
+    def result(self, name: str, patience: float) -> Write | None:
+        """A write as it stands once it ended, or after `patience` seconds."""
+        until = time.monotonic() + patience
+        while True:
+            found = self.outbox.get(name)
+            if found is None or found.state in {"done", "failed"} or time.monotonic() >= until:
+                return found
+            time.sleep(0.03)
+
+    def settle(self, patience: float) -> bool:
+        """Carry what waits and give it at most `patience` seconds; whether nothing waits any more."""
+        if self.outbox.waits:
+            self.wake()
+        until = time.monotonic() + patience
+        while self.outbox.waits:
+            if time.monotonic() >= until:
+                return False
+            time.sleep(0.1)
+        return True
+
+
+class Laid(NamedTuple):
+    """What the board has to say about one write of an item."""
+
+    name: str
+    what: What
+    state: State
+    problem: str | None = None
+
+
+def lay_over(
+    rows: Sequence[Mapping[str, Any]], writes: Sequence[tuple[str, Write]], taken_at: datetime
+) -> tuple[list[dict[str, Any]], dict[str, list[Laid]]]:
+    """The items as they will be once everything that waits is written, and what the board says about these writes.
+
+    A refused write changes nothing, so the item is shown as it was, with the reason. Only a refused new report stays
+    visible, because its words exist nowhere else.
+    """
+    found: dict[str, dict[str, Any]] = {str(row.get("id")): dict(row) for row in rows}
+    laid: dict[str, list[Laid]] = {}
+    written = [(name, write) for name, write in writes if write.state == "done" and write.ended_at is not None]
+    for name, write in sorted(written, key=lambda pair: pair[1].ended_at or taken_at):
+        if write.ended_at is None or write.ended_at < taken_at or write.row is None:
+            continue
+        known = found.get(write.key, {})
+        found[write.key] = {**{key: known[key] for key in _APART if key in known}, **write.row}
+        laid.setdefault(write.key, []).append(Laid(name, write.what, write.state))
+    for name, write in writes:
+        if write.state == "done":
+            continue
+        before = found.get(write.key)
+        if write.what == "create" or (before is not None and write.state != "failed"):
+            found[write.key] = changed(before or {}, write)
+        if write.key in found:
+            laid.setdefault(write.key, []).append(Laid(name, write.what, write.state, write.problem))
+    return list(found.values()), laid
+
+
+_APART = ("dependencies", "comments", "parent")
+"""What the tracker's answer to a write may leave out, so it is kept from before."""
+
+
+def changed(row: Mapping[str, Any], write: Write) -> dict[str, Any]:
+    """`row` as `write` makes it."""
+    at = write.at.isoformat()
+    after = {**row, "updated_at": at}
+    metadata = details(row)
+    labels = [label for label in labels_of(row) if label != NEXT]
+    match write.what:
+        case "create":
+            return {
+                "id": write.key,
+                "title": write.title,
+                "description": write.text,
+                "notes": write.notes,
+                "status": "open",
+                "priority": int(write.fields.get("priority") or 2),
+                "issue_type": write.fields.get("type") or "task",
+                "labels": write.labels,
+                "metadata": json.loads(write.fields.get("metadata") or "{}"),
+                "created_at": at,
+                "created_by": write.actor,
+                "updated_at": at,
+            }
+        case "note":
+            notes = text_of(row, "notes")
+            after["notes"] = f"{notes}\n{write.text}" if notes else write.text
+        case "first":
+            after |= {"priority": 1, "labels": [*labels, NEXT], "metadata": {**metadata, NEXT_AT: at}}
+        case "drop":
+            after |= {"status": "closed", "closed_at": at, "close_reason": NOT_PLANNED}
+        case "reopen":
+            after |= {"status": "open", "closed_at": None, "close_reason": "", "labels": labels}
+    return after

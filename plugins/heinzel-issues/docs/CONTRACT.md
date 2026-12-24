@@ -58,7 +58,20 @@ finding, every problem in one message. Beads records the author as `human/<ident
 `claim`, `transition`, `note`, `attach` and `close`. A project is a Beads label. Every write runs
 `bd ... --actor <actor>`; `claim` is Beads' atomic `--claim` and refuses an item another actor holds. `create` takes
 the optional keyword `fields` (`type`, `priority`, `metadata`, `acceptance`; core ADR 0178) and refuses a field
-Beads has no flag for. When a board's `create` takes no `fields`, Issues creates first and writes the fields in one
-`bd update` right after; if that fails the item stays, marked `inferred=incomplete`. `hz issues submit` writes
-through it; listing and the watch read through the connector above. Issues registers no capability
-adapter, so it never changes which tracker other plugins are bound to.
+Beads has no flag for. Issues registers no capability adapter, so it never changes which tracker other plugins are
+bound to.
+
+## The page and its changes
+
+`hz issues board` puts the page's three groups together from the rows of the tracker. For Beads they come from sm's
+export (`tracker.json`, `format` 1) while it is at most 15 minutes old, else from `bd`; who works on what comes only
+from `flow.json` beside the export. A connector for another tracker has no board yet; the page says so and offers the
+form.
+
+`submit`, `note`, `first`, `reopen` and `drop` write a file into an outbox under Heinzel's state folder first; one
+thread carries them to `bd`, oldest first and one at a time, and waits while the tracker is in use. A new item gets its
+id before it is written, so carrying it twice makes one item. What the export does not hold yet is laid over it, and
+dropped once an export was taken after the write ended.
+
+"Do this next" sets priority 1, the label `next` and `next_at` (when it was pressed); "Not needed any more" closes with
+exactly these words as the reason, and that reason is what tells "Not planned" from "Done".
