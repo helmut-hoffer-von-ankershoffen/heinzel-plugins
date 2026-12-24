@@ -2,7 +2,7 @@
 // the day, then the figures behind them, folded behind one sentence each. The words come from model.js.
 import {at, release, time} from "../flow/model.js";
 import createFrame from "../flow/frame.js";
-import createMarks, {mix, MUTED, SMALL, trainColor, WATER} from "../flow/marks.js";
+import {mix, MUTED, trainColor} from "../flow/marks.js";
 import {tie} from "../flow/panel.js";
 import createShell, {NOTHING} from "../flow/shell.js";
 import createDay from "./day.js";
@@ -13,8 +13,7 @@ const STOPS = ["Dev", "Beta", "Stable"];
 export default function createReleases(sdk) {
   const React = sdk.React, h = React.createElement;
   const {useMemo} = React;
-  const {Tile} = createFrame(React);
-  const {Icon} = createMarks(React);
+  const {Station, Stop, Stops, Tile} = createFrame(React);
   const Day = createDay(React);
 
   /** A small train in the colour of its state. */
@@ -47,25 +46,13 @@ export default function createReleases(sdk) {
     return channel ? {over: "Channel", icon: h(Stop, {isFull: isFilled(channel)}), title: channel.name, body: h(React.Fragment, null, lines(channelStory(channel, trains, flow.now)), train ? box(trainRow(train)) : null, h(Links, {found: release(channel.version)}))} : null;
   });
 
-  const Stop = ({isFull}) => h("span", {"aria-hidden": "true", style: {width: 14, height: 14, boxSizing: "border-box", borderRadius: 999, flex: "none", border: `3px solid ${WATER}`, background: isFull ? WATER : "var(--color-background)"}});
-
-  /** One stop of the line: its dot, its name, the rail to the next one, and what stands there. */
-  function Station({name, isLast, isFull, isNarrow, isEdge, children}) {
-    const rail = {"aria-hidden": "true", style: isNarrow ? {position: "absolute", left: 5, top: "1.75rem", bottom: "-0.25rem", width: 4, background: mix(WATER, 45)} : {flex: 1, height: 4, background: mix(WATER, 45), marginRight: isEdge ? 0 : -14}};
-    return h("li", {style: {display: "grid", alignContent: "start", gap: "0.5rem", minWidth: 0, position: "relative", paddingLeft: isNarrow ? "1.75rem" : 0}},
-      h("div", {style: {display: "flex", alignItems: "center", gap: isNarrow ? 0 : "0.625rem", minHeight: "1.5rem"}}, h("span", {style: {display: "inline-flex", ...(isNarrow ? {position: "absolute", left: 0} : {})}}, h(Stop, {isFull})),
-        h("strong", {style: {fontSize: "1.125rem", fontWeight: 620, whiteSpace: "nowrap"}}, name), isLast || isNarrow ? null : h("span", rail)), isLast || !isNarrow ? null : h("span", rail),
-      children);
-  }
-
   function Line({page, now, isNarrow, width, chosen, onOpen}) {
     const {trains, channels} = page, way = trains.filter(isUnderWay), shown = way.slice(0, 3), isTight = !isNarrow && width < 900;
     const isOpen = (type, key) => chosen?.type === type && chosen.key === key, list = {display: "grid", gap: "0.5rem"};
-    return h("ol", {"aria-label": "From on its way to Stable", style: {listStyle: "none", margin: 0, padding: "0.75rem 0 1rem", display: "grid", gap: isNarrow ? "1rem" : isTight ? "1.25rem 0.875rem" : "0.875rem", borderTop: "1px solid var(--color-border)", borderBottom: "1px solid var(--color-border)",
-      gridTemplateColumns: isNarrow ? "minmax(0, 1fr)" : isTight ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1.5fr) repeat(3, minmax(0, 1fr))"}},
+    return h(Stops, {label: "From on its way to Stable", isNarrow, columns: isTight ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1.5fr) repeat(3, minmax(0, 1fr))"},
       h(Station, {name: "On its way", isFull: way.length > 0, isNarrow}, h("div", {style: list}, shown.map((train) => {
         const {title, note} = says(train, trains, now);
-        return h(Tile, {key: train.version, name: train.version, icon: h(Sign, {train}), title, note, look: train.blockers.length ? "warn" : "busy", share: progress(train, trains, now), isChosen: isOpen("train", train.version), label: `${title}: ${note}.`, onClick: () => onOpen({type: "train", key: train.version})});
+        return h(Tile, {key: train.version, name: train.version, icon: h(Sign, {train}), title, note, look: train.blockers.length ? "stuck" : "busy", share: progress(train, trains, now), isChosen: isOpen("train", train.version), label: `${title}: ${note}.`, onClick: () => onOpen({type: "train", key: train.version})});
       }), way.length > shown.length ? h("button", {type: "button", className: "sm-flow-button", onClick: () => onOpen({type: "trains", key: "way"})}, `${way.length - shown.length} more`) : null,
       way.length ? null : h("p", {style: {margin: 0, color: MUTED}}, page.waiting ? `Nothing. ${page.waiting} ${page.waiting === 1 ? "change waits" : "changes wait"} on main for the next one.` : "Nothing at this moment."))),
       STOPS.map((name) => {

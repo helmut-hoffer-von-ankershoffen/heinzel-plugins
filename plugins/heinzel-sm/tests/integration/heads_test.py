@@ -64,7 +64,10 @@ def test_the_web_app_serves_the_cards_and_the_page_sources(kernel):
         response = ui.get(f"/api/sm/{source}", headers=headers)
         assert response.status_code == 200, response.text
         pages[source] = response.json()
-    assert pages["queue-page"]["headline"]
+    queue = pages["queue-page"]
+    assert queue["more"]["headline"]
+    assert "Core #2041" in [pull["name"] for pull in queue["pulls"]]
+    assert queue["main"]["state"] == "red"
     assert pages["runners-page"]["title"] == "Runners"
     assert pages["runners-page"]["commands"] == ["sm status --runners"]
     releases = pages["releases-page"]

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.10.2
+
+Pull requests speaks like Flow, Releases and Machines. Its sentence says what is
+stuck and who has to move: a builder, a reviewer, whoever repairs main, or
+nobody, because it goes on by itself. "Core #1666 waits for a Mac behind 6 jobs"
+stands where sm's "BLOCKED" stood.
+
+Below stands one line from "Needs work" through the merge queue to main, with
+the title of each change, why it waits and for how long. What is stuck has a
+warning edge. A click opens the same story as on Flow, with what the Macs work
+for while a change waits for one. The last 24 hours show one block per merged
+change, in the colour of its kind; arrow keys walk the hours. How long it takes,
+main's checks and every row with sm's own reasons are folded behind one
+sentence each.
+
+"Waits for a Mac" is said only when nothing but Mac tests is left, none of them
+runs and no Mac is free. The number of jobs before it needs an sm that lists the
+jobs that wait; until then the page leaves the number out.
+
+On Releases, the number of a release candidate stays on its bar as long as there
+is room beside the bar. Commands in a note are set as code.
+
 ## 0.10.1
 
 Releases and Machines speak like Flow: one sentence, the living picture under

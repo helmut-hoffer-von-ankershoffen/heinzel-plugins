@@ -677,7 +677,7 @@ def _queue_tone(value: Queue) -> Tone:
     main = MAIN_TONE[value.main.state] if value.main else "warn"
     if main == "bad" or value.freeze or value.advice:
         return "bad" if main == "bad" else "warn"
-    return "warn" if any(item.state != "queued" and not _idle(item) for item in value.items) else main
+    return "warn" if any(item.state != "queued" and not is_idle(item) for item in value.items) else main
 
 
 GREEN_FOR = re.compile(r"^green checks and unmerged for (?P<age>[^:]+): (?P<why>.+)$")
@@ -723,7 +723,7 @@ WAITED = re.compile(r"waiting (?P<age>\d+ min)")
 WAITING = re.compile(r"checks pending|^waiting|pending", re.IGNORECASE)
 
 
-def _idle(item: QueueItem) -> bool:
+def is_idle(item: QueueItem) -> bool:
     return item.state != "queued" and item.idle_days is not None and item.idle_days >= STALE_DAYS
 
 
@@ -734,7 +734,7 @@ def _needs_work(value: Queue) -> list[QueueItem]:
 def _badge(item: QueueItem) -> tuple[str, Tone]:
     """The status of a pull request in one or two words and its tone: armed, waiting for CI, not armed, needs work."""
     if item.state != "queued":
-        return ("idle" if _idle(item) else item.state), "neutral" if _idle(item) else "warn"
+        return ("idle" if is_idle(item) else item.state), "neutral" if is_idle(item) else "warn"
     if item.batch_pr:
         return f"In batch #{item.batch_pr}", "neutral"
     if "not armed" in item.reason or item.unarmed:
@@ -747,7 +747,7 @@ def _badge(item: QueueItem) -> tuple[str, Tone]:
 def _counts(value: Queue) -> str:
     """How many are queued and how many need work; idle ones are named apart and never counted as work to do."""
     queued = sum(item.state == "queued" for item in value.items)
-    idle = sum(_idle(item) for item in value.items)
+    idle = sum(is_idle(item) for item in value.items)
     needs = len(_needs_work(value)) - idle
     return " · ".join(
         [f"{queued} queued"] + ([needs_work(needs)] if needs else []) + ([f"{idle} idle"] if idle else [])
@@ -826,7 +826,7 @@ def _row(item: QueueItem) -> ListEntry:
 def _work_entry(value: Queue) -> ListEntry | None:
     """All pull requests that need work as one line; the page lists them with their reasons."""
     items = _needs_work(value)
-    fresh = [item for item in items if not _idle(item)]
+    fresh = [item for item in items if not is_idle(item)]
     if not fresh:
         return None
     names = ", ".join(_pr_label(item) for item in fresh[:NAMED])
@@ -993,8 +993,8 @@ def queue_page(value: Queue) -> Page:
     held = bool(value.stats and value.stats.blockers)
     advice = [PageRow(label="Advice", value=HEX.sub("", line), tone="warn") for line in value.advice]
     # Needs-work entries are outside the merge order. Keep the queue itself in source order.
-    attention = [item for item in _needs_work(value) if not _idle(item)]
-    remaining = [item for item in value.items if item.state == "queued" or _idle(item)]
+    attention = [item for item in _needs_work(value) if not is_idle(item)]
+    remaining = [item for item in value.items if item.state == "queued" or is_idle(item)]
     waiting = sum(_main_wait(item) for item in value.items)
     return Page(
         title=QUEUE,

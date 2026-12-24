@@ -5,16 +5,19 @@ export const MUTED = "var(--color-muted-foreground)";
 export const SMALL = "var(--text-ui-sm, 0.8125rem)";
 export const WATER = "var(--color-series-2)";
 export const mix = (color, percent, base = "transparent") => `color-mix(in srgb, ${color} ${percent}%, ${base})`;
-const COLORS = {bug: "var(--color-series-1)", feature: "var(--color-series-5)", chore: "var(--color-series-3)", release: "var(--color-series-4)"};
+export const KIND_COLORS = {bug: "var(--color-series-1)", feature: "var(--color-series-5)", chore: "var(--color-series-3)", release: "var(--color-series-4)"};
 const LEGS = "M-5.5 -4L-9 -6.2M-6.5 0H-10M-5.5 4L-9 6.2M5.5 -4L9 -6.2M6.5 0H10M5.5 4L9 6.2M-2.2 -6.4L-4 -9M2.2 -6.4L4 -9";
 export const trainColor = (state) => ({rejected: "var(--color-bad)", accepted: "var(--color-ok)"})[state] || "var(--color-series-4)";
+
+/** A sentence whose words between backticks are commands. */
+export const coded = (h, text) => text.split("`").map((part, index) => (index % 2 ? h("code", {key: index}, part) : part));
 
 export default function createMarks(React) {
   const h = React.createElement;
 
   // Shape before colour: a bug is a beetle, a feature a full dot, a chore a ring, a release a square, unknown a dashed ring.
   function Mark({kind, isMine = false, isStuck = false}) {
-    const color = COLORS[kind] || MUTED;
+    const color = KIND_COLORS[kind] || MUTED;
     return h(React.Fragment, null,
       isMine ? h("circle", {r: 10, fill: "none", stroke: "var(--color-foreground)", strokeWidth: 1.1, opacity: 0.8}) : null,
       kind === "bug" ? h("g", {stroke: color, strokeWidth: 1.5, strokeLinecap: "round"},
@@ -23,7 +26,7 @@ export default function createMarks(React) {
       kind === "feature" ? h("circle", {r: 6.8, fill: color}) : null,
       kind === "chore" ? h("circle", {r: 5.4, fill: "var(--color-card)", stroke: color, strokeWidth: 2.8}) : null,
       kind === "release" ? h("rect", {x: -6, y: -6, width: 12, height: 12, rx: 3, fill: color}) : null,
-      COLORS[kind] ? null : h("circle", {r: 6, fill: "var(--color-card)", stroke: color, strokeWidth: 1.7, strokeDasharray: "3 2.1"}),
+      KIND_COLORS[kind] ? null : h("circle", {r: 6, fill: "var(--color-card)", stroke: color, strokeWidth: 1.7, strokeDasharray: "3 2.1"}),
       isStuck ? h("g", {transform: "translate(7.5 -7.5)"}, h("circle", {r: 4.8, fill: "var(--color-warn)", stroke: "var(--color-card)", strokeWidth: 1.2}),
         h("path", {d: "M0 -2.4V0.5M0 2.3V2.4", stroke: "var(--color-card)", strokeWidth: 1.5, strokeLinecap: "round"})) : null);
   }
