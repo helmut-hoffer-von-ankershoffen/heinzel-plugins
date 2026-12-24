@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.10.1
+
+Releases and Machines speak like Flow: one sentence, the living picture under
+it, and everything else behind one sentence each.
+
+Releases shows one line from "On its way" to Dev, Beta and Stable, with the
+version at each stop and how far the next one is against the usual time. Below
+stand the release candidates of the last 24 hours, each from its cut to its
+verdict. A click opens what a candidate holds and what comes next. Targets,
+levers, tokens, steps and products follow, folded.
+
+Machines says in one sentence how many cores work and which Mac
+waits, for what, or is off; its underlined words open the story. Below stands
+one row per Mac with the job in each VM slot, under the name of the change it
+belongs to: a click opens the same story as on Flow. An empty slot says why it
+is empty, with the figure ("6 GB free, needs 12 GB").
+
+The last 24 hours of all Macs share one time axis and one legend, and the
+pointer reads any quarter of an hour. The averages are behind "Details". Jobs,
+coordination, speed and what went live follow, each behind one sentence. An
+average that sm did not measure is left out; it used to read as 0.
+
+Corrected on Flow: the story of a release candidate with an rc number said it
+was published on Beta. It goes to Dev.
+
 ## 0.10.0
 
 The page opens with a living picture of the work. Every change is one mark on

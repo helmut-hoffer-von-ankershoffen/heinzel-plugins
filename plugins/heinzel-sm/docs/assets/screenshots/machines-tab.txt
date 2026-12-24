@@ -18,373 +18,52 @@ Pull requests
 Releases
 Machines
 
-▲ Attention Registered runners · 2 of 3 online · 1 busy · 2 GitHub jobs
+15 of 28 cores work, a slot on the Mini waits for memory, the Air is off.
 
-This host: Air · CI runner · controller: Mini · 3 of 41 jobs failed in 24 h
+Mini
+1 of 2 slots works
+9 jobs in 24 h, 1 failed
+A quiet hour for all notices
+Browser tests, 16 min
+Waits for memory
+6 GB free, needs 12 GB
 
-Hosts, VMs and the last 24 h
-ⓘ
+▲ New VMs still start from image v6; the newest is v7.
 
-28 cores: 12 in a job, 0 in idle VMs, 6 held, 0 free to start a VM, 10 kept by the hosts.
+Pro
+full
+14 jobs in 24 h
+Answer a mail in one line
+macOS tests, 9 min
+Night mode flashes white at the start
+Installer tests, 44 min
+Air
+off
 
-mini
-▲ gated
-CI · release
-▲ image hz-golden-v6, behind hz-golden-v7
-memory: 6 GB free, needs 12
-cores
-VM 1
-VM 2
-host
-memory
-7 GB
-7 GB
-10 GB
-0 GB of 24 GB reserved by VMs
-VM 1
-held: no VM
-memory: 6 GB free, needs 12
-VM 2
-held: no VM
-memory: 6 GB free, needs 12
-2
-0
+The Air is off: its runner service is stopped, so it takes no jobs.
+
+The last 24 hours
+at work
+VM without a job
+slot open
+processor in %
+memory short
+nearly used up
+Mini
+Pro
+11:15
+17:15
+23:15
+05:15
 11:05
-23:05
-11:05
-VM slots open
-VMs up
-VMs in a job
-Host CPU busy, 0 to 100 %
-memory pressure warn
-critical
-Average of 1.7 slots open: 0.9 VMs up, 0.6 in a job. Host CPU busy: 42 % on average, p95 99 %; memory pressure normal 83 %, warn 14 %, critical 2 % of the samples.
-How to read this chart
-pro
-● busy
-CI · release
-image hz-golden-v7
-cores
-VM 1
-VM 2
-host
-memory
-7 GB
-7 GB
-34 GB
-14 GB of 48 GB reserved by VMs
-VM 1
-in a job: macOS-specific tests
-up 12 min · image hz-golden-v7
-VM 2
-in a job: Test (macOS)
-up 3 min · image hz-golden-v7
-2
-0
-11:05
-23:05
-11:05
-VM slots open
-VMs up
-VMs in a job
-Host CPU busy, 0 to 100 %
-memory pressure warn
-critical
-Average of 2.0 slots open: 1.0 VMs up, 0.7 in a job. Host CPU busy: 45 % on average, p95 100 %; memory pressure normal 90 %, warn 10 %, critical 0 % of the samples.
-air
-■ offline
-CI
-Supervisor down
-Host details (3)
-Speed gain, last 7 days
-macOS job wait
-● 21.7x faster (18 s vs 6 min)
-Median wait for a runner of the jobs that ran green on both sides
-Full macOS run
-● 2.2x faster (11 min vs 24 min)
-Median run time · 148 self-hosted, 31 hosted runs
-Self-hosted runners
-Registered
-▲ 2 online, 1 busy
-runner-c
-▲ offline, stale registration
-GitHub still lists this runner, but its VM is gone (drained, finished or restarted); the host's supervisor removes it at its next start · build-linux · self-hosted, linux
-Active GitHub jobs
-macOS-specific tests
-Core
-since 15 Jan 10:02
-Test (macOS, CI)
-Core
-since 2 Jan 10:00
-Waiting for a runner
-Hosted macOS
-2 waiting
-median 6 min · longest 19 min
-All hosted jobs, 7 days
-median 6 min
-90th percentile 17 min · 64 jobs
-All self-hosted jobs, 7 days
-median 18 s
-90th percentile 1 min · 212 jobs
-Job history, last 24 hours
-Jobs
-▲ 41
-37 succeeded, 3 failed, 1 cancelled
-Unit
-● success
-sm · build-mac · 15 Jan 09:30 · took 3 min · waited 12 s
-2 more · Job history, last 24 hours
-Coordination
-VMs offered
-ⓘ
-↗
 
-0 free · 2 busy · 4 unavailable
+The Air has no readings while it is off.
 
-mini
-0 free · 0 busy · 2 offered
-memory: 6 GB free, needs 12 · image hz-golden-v6, behind hz-golden-v7
-pro
-0 free · 2 busy · 2 offered
-image hz-golden-v7
-air
-0 free · 0 busy · 2 offered
-supervisor down
-Coordination
-Controller
-● mini
-Merge queue
-▲ blocked: merge freeze is on ›
-Release
-Core stable 1.4.2 last verified 20 min ago · 1.4.3, candidate CI ›
-● Oldest sample under 1 min old
-How fast hz answers
-
-● OK No figure is 10 % or more higher than on the previous version.
-
-● Oldest sample under 1 min old
-Alpha
-hz 1.4.3rc2 · Dev
-Beta
-hz 1.4.2 · Stable
-Gamma
-hz 1.4.2 · Stable
-24 h
-7 d
-30 d
-
-Dotted verticals: a new version on a host. Hollow points: measured at high load, not compared. Dots at a break: no sample between them. Lower is better. Times in UTC.
-
-Command start
-ⓘ
-0
-2.5 s
-5 s
-Jan 8
-Jan 11
-Jan 15
-1.4.2
-1.4.3rc1
-Now
-Alpha
-1.97 s
-▼ −24 % against 1.4.3rc1
-Beta
-1.42 s
-unchanged against 1.4.1
-Gamma
-2.47 s
-unchanged against 1.4.1
-Command start, CPU time
-ⓘ
-0
-1.25 s
-2.5 s
-Jan 8
-Jan 11
-Jan 15
-1.4.2
-1.4.3rc1
-Now
-Alpha
-1.51 s
-▼ −24 % against 1.4.3rc1
-Beta
-1.08 s
-unchanged against 1.4.1
-Gamma
-1.88 s
-unchanged against 1.4.1
-One operation
-ⓘ
-0
-2.5 s
-5 s
-Jan 8
-Jan 11
-Jan 15
-1.4.2
-1.4.3rc1
-Now
-Alpha
-2.70 s
-▼ −24 % against 1.4.3rc1
-Beta
-1.94 s
-unchanged against 1.4.1
-Gamma
-3.38 s
-unchanged against 1.4.1
-API reply, no sign-in (median)
-ⓘ
-0
-1.25 ms
-2.5 ms
-Jan 8
-Jan 11
-Jan 15
-1.4.2
-1.4.3rc1
-Now
-Alpha
-1.7 ms
-unchanged against 1.4.3rc1
-Beta
-1.2 ms
-unchanged against 1.4.1
-Gamma
-2.1 ms
-unchanged against 1.4.1
-API reply, no sign-in (p95)
-ⓘ
-0
-2.5 ms
-5 ms
-Jan 8
-Jan 11
-Jan 15
-1.4.2
-1.4.3rc1
-Now
-Alpha
-3.0 ms
-unchanged against 1.4.3rc1
-Beta
-2.2 ms
-unchanged against 1.4.1
-Gamma
-3.8 ms
-unchanged against 1.4.1
-Memory, web service
-ⓘ
-0
-125 MB
-250 MB
-Jan 8
-Jan 11
-Jan 15
-1.4.2
-1.4.3rc1
-Now
-Alpha
-156 MB
-−6 % against 1.4.3rc1
-Beta
-111 MB
-unchanged against 1.4.1
-Gamma
-192 MB
-unchanged against 1.4.1
-Memory, daemon
-ⓘ
-0
-50 MB
-100 MB
-Jan 8
-Jan 11
-Jan 15
-1.4.2
-1.4.3rc1
-Now
-Alpha
-47.8 MB
-unchanged against 1.4.3rc1
-Beta
-34.4 MB
-unchanged against 1.4.1
-Gamma
-59.7 MB
-unchanged against 1.4.1
-CPU, web service
-ⓘ
-0
-1 %
-2 %
-Jan 8
-Jan 11
-Jan 15
-1.4.2
-1.4.3rc1
-Now
-Alpha
-0.93 %
-unchanged against 1.4.3rc1
-Beta
-0.67 %
-unchanged against 1.4.1
-Gamma
-1.17 %
-unchanged against 1.4.1
-CPU, daemon
-ⓘ
-0
-1 %
-2 %
-Jan 8
-Jan 11
-Jan 15
-1.4.2
-1.4.3rc1
-Now
-Alpha
-1.45 %
-unchanged against 1.4.3rc1
-Beta
-1.05 %
-unchanged against 1.4.1
-Gamma
-1.82 %
-unchanged against 1.4.1
-New versions in 7 d (3)
-What went live
-Deployments
-40 most recent
-● Oldest sample under 1 min old
-Jan 15 10:00 UTC
-●
-Core v1.4.3rc28 released
-Jan 15 09:47 UTC
-●
-Core v1.4.3rc27 released
-Jan 15 09:45 UTC
-●
-Core 1.4.2 live
-Jan 15 09:34 UTC
-●
-Core v1.4.3rc26 released
-Jan 15 09:14 UTC
-■
-End-to-end web-1 failed on build-mac
-Jan 15 09:00 UTC
-●
-Core v1.4.3rc25 released
-Jan 15 08:47 UTC
-●
-Core v1.4.3rc24 released
-Jan 15 08:05 UTC
-●
-Merged Core #411: Show tides in the calendar
-32 earlier deployments
+Details
+Jobs41 jobs in the last 24 hours, 3 failed. 2 wait for a Mac at GitHub.
+CoordinationThe Mini leads. Merge queue: blocked, merge freeze is on.
+How fast hz answersNo figure is 10 % or more higher than on the previous version.
+What went liveCore v1.4.3rc28 released, today at 11:00.
 v0.9.98
 Updates are off here, off
 0

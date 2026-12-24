@@ -375,7 +375,8 @@ REDIRECT_HARNESS = """
 import createView from %(view)s;
 %(helpers)s
 const Navigate = (props) => props;
-const React = {createElement: element, Fragment: "fragment", useState: (v) => [v, () => {}],
+const React = {createElement: element, Fragment: "fragment", useMemo: (make) => make(),
+  useState: (v) => [typeof v === "function" ? v() : v, () => {}],
   useRef: (v) => ({current: v}), useEffect: () => {}, useLayoutEffect: () => {}};
 const expand = (node) => {
   if (!node || typeof node !== "object") return node;
@@ -385,8 +386,9 @@ const expand = (node) => {
 };
 const shown = {};
 for (const path of %(paths)s) {
+  const [pathname, search = "since=7d"] = path.split("?");
   const Page = createView({abi: 1, React, PaneTitle: "h2", router: {Navigate,
-    useLocation: () => ({pathname: path, search: "?since=7d"}), useNavigate: () => () => {}}});
+    useLocation: () => ({pathname, search: `?${search}`}), useNavigate: () => () => {}}});
   const tree = expand(Page({data: %(data)s}));
   shown[path] = %(what)s ?? (tree.type === Navigate ? tree.props
     : all(tree, (node) => node.type === "a" && node.props["aria-current"] === "page").map((a) => a.children.join("")));
@@ -431,15 +433,19 @@ def test_an_old_path_lands_on_its_new_tab(tmp_path):
 def test_releases_says_what_is_next_and_where_each_product_stands(tmp_path):
     due = {"label": "Core #41", "value": "1.5.0", "eta": "2999-01-15T12:00:00Z", "tone": "neutral"}
     live = {"text": "1.4.2", "state": "known", "tone": "ok"}
-    data = {
-        "tone": "ok", "headline": "fine", "sections": [], "next": [due],
+    more = {
+        "tone": "ok", "headline": "fine", "sections": [], "next": [due], "measures": None, "tiles": [], "chart": None,
         "delivery": [{"product": "Core", "sub": "", "next": None, "live": live, "pulls": [], "more": 0}],
     }  # fmt: skip
-    what = """all(tree, (node) => node.type === "section").map((node) => [node.props["aria-label"],
+    data = {"trains": [], "channels": [], "waiting": None, "flow": None, "problem": None, "is_stale": False}
+    data |= {"age_minutes": 0, "read_at": "2026-01-15T10:05:00Z", "more": more}
+    what = """all(tree, (node) => node.type === "details" && node.props.id).map((node) => [node.props.id,
       all(node, (one) => (one.children || []).some((child) => typeof child === "string"))
-        .flatMap((one) => one.children.filter((child) => typeof child === "string")).join(" ")]).slice(1)"""
-    upcoming, delivery = drawn(tmp_path, ["releases"], data, what)["/plugins/sm/releases"]
-    assert upcoming[0] == "Upcoming"
-    assert "Core #41" in upcoming[1]
-    assert delivery[0] == "Delivery"
-    assert "1.4.2" in delivery[1]
+        .flatMap((one) => one.children.filter((child) => typeof child === "string")).join(" ")])"""
+    path = "/plugins/sm/releases"
+    steps, products = drawn(tmp_path, ["releases?part=steps"], data, what)[f"{path}?part=steps"]
+    assert steps[0] == "sm-steps"
+    assert "Core #41" in steps[1]
+    assert products == ["sm-products", "Every product Core 1.4.2."]
+    _, products = drawn(tmp_path, ["releases?part=products"], data, what)[f"{path}?part=products"]
+    assert "Core" in products[1].removeprefix("Every product Core 1.4.2.")

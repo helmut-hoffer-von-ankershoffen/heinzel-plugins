@@ -583,25 +583,27 @@ def test_detail_tabs_share_relevant_tiles_and_machines_holds_the_four_former_tab
         def control(self):
             return control()
 
+        def flow_now(self):
+            return None
+
         def performance(self):
             return _performance.build(_performance.reading(Stub().read("status", "--performance"), NOW, 15))
 
     over, service = build(), Service()
-    releases = heinzel_sm.releases_page(service)
+    releases = heinzel_sm.releases_page(service).more
     machines = heinzel_sm.machines_page(service)
-    assert machines.events == over.events
-    assert machines.events
-    assert machines.fleet == control()
-    assert machines.performance.problem is not None
+    assert machines.around.events == over.events
+    assert machines.around.events
+    assert machines.around.services == control()
+    assert machines.around.performance.problem is not None
+    assert [mac.name for mac in machines.macs] == [host.name for host in over.runners.hosts]
+    assert [section.title for section in machines.jobs][:2] == ["Active GitHub jobs", "Waiting for a runner"]
     assert releases.tiles == [tile for tile in over.tiles if tile.key != "quality"]
     assert (releases.delivery, releases.next) == (over.delivery, over.next)
     assert releases.delivery
     assert releases.next
     queue = heinzel_sm.queue_page(service)
     assert queue.delivery == queue.next == []
-    runners = machines.runners.runners
-    assert runners.hosts == over.runners.hosts
-    assert runners.line == over.runners.line
     assert [t.key for t in heinzel_sm.activity_page(service).tiles] == ["quality"]
 
 

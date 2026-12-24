@@ -3,10 +3,10 @@
 import datetime as dt
 import re
 from importlib.metadata import PackageNotFoundError, version
-from typing import TYPE_CHECKING, Annotated, ClassVar, Literal
+from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, cast
 
 from heinzel import ModuleSettings
-from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -289,6 +289,9 @@ class Job(BaseModel):
     runner: str = ""
     host: str = ""
     hosted: bool | None = None
+    branch: str | None = None
+    pr: int | None = None
+    elapsed_minutes: float | None = None
 
 
 class Runners(_Frozen):
@@ -426,14 +429,8 @@ def host_image(host: "Host", latest: str) -> tuple[str, bool]:
 
 # sm separates the parts of a job with two spaces.
 VM_JOB = re.compile(
-    r"^(?P<job>.+?)\s+(?:pull_request|push|workflow_dispatch)\s+(?P<branch>\S+)\s+by\s+\S+\s+run\s+\d+$"
+    r"^(?P<job>.+?)\s+(?:pull_request|push|workflow_dispatch)\s+(?P<branch>\S+)\s+by\s+\S+\s+run\s+(?P<run>\d+)$"
 )
-
-
-def _job_words(job: str) -> str:
-    """A VM's job as its name and branch; the event, person and run id say nothing on a phone."""
-    found = VM_JOB.match(job)
-    return f"{found['job']} on {found['branch']}" if found else job
 
 
 class Vm(_Loose):
@@ -441,8 +438,24 @@ class Vm(_Loose):
 
     name: str
     age_minutes: float | None = None
-    job: Annotated[str, BeforeValidator(_job_words)] = ""
+    job: str = Field(default="", description="Its job as name and branch, short enough for a phone.")
+    name_of_job: str = Field(default="", description="The job's name alone.")
+    ref: str = Field(default="", description="The Git ref it runs for, when sm says.")
+    run: int | None = None
     golden: Image = Field(default="", description="The golden image this VM was cloned from.")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _parts(cls, value: object) -> object:
+        """Take sm's one line apart; the event and the person say nothing here."""
+        if not isinstance(value, dict):
+            return value
+        row = cast("dict[str, object]", value)
+        job = str(row.get("job") or "")
+        if not (found := VM_JOB.match(job)):
+            return {"name_of_job": job} | row | {"job": job}
+        words = f"{found['job']} on {found['branch']}"
+        return row | {"job": words, "name_of_job": found["job"], "ref": found["branch"], "run": int(found["run"])}
 
 
 class HostPoint(_Loose):
@@ -465,9 +478,9 @@ class HostUsage(_Loose):
     """The host over its 24 h history in numbers (`hosts[].usage`), from every sample sm read."""
 
     samples: int = 0
-    slots_open: float = 0.0
+    slots_open: float | None = None
     vms_up: float = 0.0
-    vms_busy: float = 0.0
+    vms_busy: float | None = None
     cpu_busy_avg: float | None = None
     cpu_busy_p95: float | None = None
     cpu_from: str = ""

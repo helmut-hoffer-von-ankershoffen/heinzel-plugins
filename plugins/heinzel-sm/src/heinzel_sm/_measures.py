@@ -54,6 +54,8 @@ UNITS = {
 """Units that follow the number; a count (`open`, `tests`) stands alone, its name says what it counts."""
 UNREAD = "could not be read"
 """sm's note on a channel when GitHub did not list the releases."""
+NO_BETA = "no release candidate under a plain number yet"
+"""sm's note on Beta before its first version."""
 ROLES = ("building", "reviewing", "coordinating", "other")
 OUTLIER = 3
 """A day this many times above every other one is cut at the top edge of its chart, so the others stay readable."""
@@ -229,14 +231,14 @@ def _measure(row: dict[str, Any]) -> Measure:
 
 def _channel(row: dict[str, Any]) -> ChannelNow:
     age = _number(row.get("age_hours"))
-    version, note = str(row.get("version") or ""), str(row.get("note") or "")
+    name, version, note = (str(row.get(part) or "") for part in ("name", "version", "note"))
     if not version and note == UNREAD:
         version = "unknown"  # never "none yet": sm could not look
     return ChannelNow(
-        name=str(row.get("name") or ""),
+        name=name,
         version=version,
         age="" if age is None or not version else words(age * HOUR),
-        note=note,
+        note=f"The first {name} has not been published yet." if note == NO_BETA else note,
         href=_link(row.get("url")),
     )
 

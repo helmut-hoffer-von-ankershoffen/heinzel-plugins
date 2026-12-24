@@ -20,13 +20,16 @@ const all = (node, test, found = []) => {
 def machines_page(**parts: object) -> dict:
     """The Machines tab's data with quiet stand-ins for the parts a test does not look at."""
     verdict = {"tone": "ok", "sentence": "", "details": []}
-    return {
-        "runners": {"tone": "ok", "headline": "", "sections": []},
-        "fleet": {"offers": [], "parts": [], "consequence": "", "sources": []},
+    around = {
+        "services": {"offers": [], "parts": [], "driver": "", "consequence": "", "sources": []},
         "performance": {"verdict": verdict, "sources": [], "metrics": [], "hosts": [], "releases": [], "until": ""},
         "events": [],
         "event_sources": [],
-    } | parts
+    }
+    return {
+        "macs": [], "jobs": [], "day": {"total": None, "failed": None, "waiting": None}, "flow": None, "problem": None,
+        "is_stale": False, "age_minutes": 0, "read_at": "2026-01-15T10:05:00Z", "around": around | parts,
+    }  # fmt: skip
 
 
 def run_view_script(tmp_path: Path, source: str) -> str:

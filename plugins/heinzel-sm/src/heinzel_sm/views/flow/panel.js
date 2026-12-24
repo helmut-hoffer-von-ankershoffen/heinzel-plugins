@@ -4,9 +4,10 @@ import createMarks, {MUTED, SMALL, trainColor, WATER} from "./marks.js";
 
 export const PANEL = 372;
 /** A number stays on one line with its unit. */
-const tie = (words) => words.replace(/(\d) (?=(min|h|days?|%)\b|%)/g, "$1\u00a0").replace(/(\d\u00a0h) (?=\d)/g, "$1\u00a0");
+export const tie = (words) => words.replace(/(\d) (?=(min|h|days?|%)\b|%)/g, "$1\u00a0").replace(/(\d\u00a0h) (?=\d)/g, "$1\u00a0");
 
-export default function createPanel(sdk) {
+/** `extend` gives a tab its own kinds of story: from the building blocks it makes `(chosen, flow, onGo) => found`. */
+export default function createPanel(sdk, extend = null) {
   const React = sdk.React, h = React.createElement;
   const {useEffect, useRef} = React;
   const {Icon, Person} = createMarks(React);
@@ -63,8 +64,11 @@ export default function createPanel(sdk) {
         ids.map(([name, value]) => h(React.Fragment, {key: name}, h("dt", {style: {color: MUTED}}, name), h("dd", {style: {margin: 0, overflowWrap: "anywhere"}}, value))))) : null);
   }
 
+  const own = extend?.({h, text, quiet, Row, Links, Changes, Icon, Person});
   /** Title and body for what was chosen; null when it is no longer there. */
   function content(chosen, flow, onGo) {
+    const found = own?.(chosen, flow, onGo);
+    if (found !== undefined) return found;
     if (chosen.type === "item") {
       const item = flow.items.find((entry) => entry.key === chosen.key);
       return item && {over: KINDS[item.kind] || "Change", icon: h(Icon, {kind: item.kind, isMine: item.asked_by === "owner", isStuck: Boolean(item.stuck), size: 26}), title: item.title, body: h(Item, {item, flow, onGo})};
