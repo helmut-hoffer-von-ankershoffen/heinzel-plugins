@@ -17,6 +17,18 @@ const all = (node, test, found = []) => {
 """
 
 
+def machines_page(**parts: object) -> dict:
+    """The Machines tab's data with quiet stand-ins for the parts a test does not look at."""
+    verdict = {"tone": "ok", "sentence": "", "details": []}
+    return {
+        "runners": {"tone": "ok", "headline": "", "sections": []},
+        "fleet": {"offers": [], "parts": [], "consequence": "", "sources": []},
+        "performance": {"verdict": verdict, "sources": [], "metrics": [], "hosts": [], "releases": [], "until": ""},
+        "events": [],
+        "event_sources": [],
+    } | parts
+
+
 def run_view_script(tmp_path: Path, source: str) -> str:
     script = tmp_path / "harness.mjs"
     script.write_text(source)

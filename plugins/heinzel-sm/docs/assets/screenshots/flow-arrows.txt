@@ -1,0 +1,179 @@
+Skip to content
+M
+Flow
+
+Steuermaschine
+
+Flow
+Issues
+Pull requests
+Releases
+Machines
+
+25 changes are under way, 1 is stuck, RC48 is being built.
+
+All
+Mine
+Bugs
+Stuck
++4
+6 Builders
++4
+4 VMs
+2 Hosted runners
+RC48
++6
+is being built11 min
+RC47
+RC46
++5
+RC44
++2
+RC43
+RC42
++5
+RC41
++2
+RC40
++6
+RC39
+and 42 more
+Asked
+7
+59 min
+▼ was 2 h
+Building
+7
+50 min
+▼ was 58 min
+Review
+2
+15 min
+as before
+Checks
+7
+96 min
+slowest: 30 %
+▲ was 81 min
+Merge queue
+1
+10 min
+▼ was 14 min
+On main
+0
+38 min
+▼ was 41 min
+Release candidate
+8
+49 min
+▼ was 52 min
+Released
+88
+in this window
+VM slots
+Pro
+1 free
+Mini
+1 free
+Air
+1 free
+bug
+feature
+chore
+kind unknown
+yours
+stuck
+agent
+VM
+hosted runner
+wide river = much time
+usually: last 24 hours, was: the 7 days before
+Bug
+The microphone stays on after a call
+
+Asked for by an agent today at 06:41, built in 30 min, reviewed in 9 min. Now in the checks for 2 h 43 min.
+
+▲ Stuck: a test failed twice: the updater on macOS.
+
+No forecast while it is stuck.
+
+Asked
+62 min, usually 59 min
+Building
+30 min, usually 50 min
+Review
+9 min, usually 15 min
+Checks, now
+2 h 43 min, usually 96 min
+
+The line on each bar marks the usual time.
+
+Pull request 1679 ↗
+Its checks ↗
+Details
+11:05
+changes on main per hour
+11:05
+Now
+60×
+Asked to released
+24 h
+5 h 16 min
+▼ better
+was 6 h 42 min (7 days before)
+target 4 h
+Asked to release candidate
+24 h
+4 h 32 min
+▼ better
+was 5 h 51 min (7 days before)
+target 3 h
+Release candidates
+24 h
+0.7 per hour
+▲ better
+was 0.6 per hour (7 days before)
+target 1 per hour
+Checks green at the first try
+24 h
+81 %
+▲ better
+was 72 % (7 days before)
+target 90 %
+Checks run again
+24 h
+0.4 per merge
+▼ better
+was 0.7 per merge (7 days before)
+target 0.2 per merge
+Open bugs
+now
+13 bugs
+▼ better
+was 17 bugs (7 days before)
+target 0 bugs
+Bugs you found
+24 h
+3 bugs
+▼ better
+was 5 bugs (7 days before)
+target 0 bugs
+Agents at work
+now
+6 agents
+▲ more
+was 4 agents (7 days before)
+VMs at work
+now
+4 VMs
+▲ more
+was 3 VMs (7 days before)
+target 6 VMs
+v0.9.98
+Updates are off here, off
+0
+System health, warning
+?
+sm: 3 to check, error
+Background service not installed, off
+Audio

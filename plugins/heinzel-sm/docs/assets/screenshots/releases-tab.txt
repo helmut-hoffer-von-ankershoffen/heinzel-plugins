@@ -12,14 +12,11 @@ Releases
 
 Steuermaschine
 
-Overview
+Flow
 Issues
 Pull requests
 Releases
-Deployments
-Runners
-Fleet
-Performance
+Machines
 
 ▲ Attention v1.4.3: candidate CI
 
@@ -347,6 +344,13 @@ How tokens are counted
 Bars: one per day (Europe/Berlin). Dashed: the target. A dot instead of a bar: no data. A pointed bar goes beyond the scale. Dotted: a change of the process.
 
 Release now
+Upcoming
+ETA	What
+
+≈ 10:19 UTC
+in 15 min
+	Core release · 1.4.3, candidate CI
+A release takes about 32 min from its start.
 Versions
 Published
 —
@@ -364,6 +368,7 @@ Note
 release 1.4.3 in flight: candidate CI running
 Note
 merge freeze on until acceptance
+Delivery by product
 v0.9.98
 Updates are off here, off
 0

@@ -339,7 +339,7 @@ def _failed_jobs(runners: Reading) -> list[Event]:
         end = start + timedelta(minutes=float(minutes)) if isinstance(minutes, int | float) else start
         where = f" on {job['host']}" if job.get("host") else ""
         text = f"{job.get('job', 'A job')} failed{where}"
-        found.append(Event(at=end, text=text, kind="failure", tone="bad", href=ROUTES["runners"]))
+        found.append(Event(at=end, text=text, kind="failure", tone="bad", href=ROUTES["machines"]))
     return found
 
 

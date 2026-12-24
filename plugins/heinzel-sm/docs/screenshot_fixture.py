@@ -9,6 +9,7 @@ import os
 import runpy
 import sys
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import heinzel_sm
 from heinzel_sm import _models
@@ -388,6 +389,10 @@ ANSWERS["status --performance"] = {
     "hosts": [{"host": name, "attempted_at": READ_AT.isoformat(), "error": ""} for name in HOSTS],
     "samples": [row for turn in range(1440) for name in HOSTS if (row := performance_sample(name, turn))],
 }
+
+
+# A busy made-up day for the Flow tab, from the same generator the tests use.
+ANSWERS["flow"] = runpy.run_path(str(Path(__file__).with_name("flow_fixture.py")))["flow"]("busy", READ_AT)
 
 
 def ask(self, args, *, stdin=None):

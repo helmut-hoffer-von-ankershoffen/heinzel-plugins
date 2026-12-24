@@ -1,4 +1,4 @@
-"""Watch Heinzel's issues, pull requests, releases, deployments, runners and fleet through steuermaschine (sm).
+"""Watch Heinzel's changes flow from asked for to released through steuermaschine (sm), and the machines behind it.
 
 Every fact comes from the local sm's own JSON (`--format json`), on every Mac. Reads are the commands in `READ_ONLY`
 (`_sm.py`); the plugin writes nothing. Issues are Heinzel's Tracker (the heinzel-issues plugin), not a tab here. A
@@ -31,11 +31,13 @@ from heinzel import (
     Status,
     StatusItem,
 )
+from rich.markup import escape
 from rich.table import Table
 
 from heinzel_sm import (
     _connections,
     _control,
+    _flow_page,
     _flow_wire,
     _measures,
     _notices,
@@ -50,6 +52,8 @@ from heinzel_sm import (
     _stage,
 )
 from heinzel_sm._facts import MINUTE, Reading, words
+from heinzel_sm._flow_page import FlowPage
+from heinzel_sm._machines import MachinesPage
 from heinzel_sm._metrics import samples_words
 from heinzel_sm._models import (
     Activity,
@@ -172,6 +176,14 @@ class SmService:
         """The Overview: verdict, three numbers, delivery matrix, runner squares, next and events."""
         return _overview.build(self.client, self.settings, now(), observed_at=now)
 
+    def flow(self) -> FlowPage:
+        """Every change under way, where it stands and where it was in the window."""
+        answer = self.client.read(*_flow_page.ARGS)
+        page = _flow_page.build(answer, now(), self.settings.stale_minutes)
+        if page.problem is not None and page.problem.kind == "outdated":
+            return page.model_copy(update={"overview": self.overview()})
+        return page
+
     def control(self) -> ControlPlane:
         """The Fleet: the VM slots per host and whether each part answers."""
         return _control.build(self.client, self.settings, now())
@@ -225,6 +237,7 @@ def _write_snapshots(settings: SmSettings, folder: Path, *, run: Runner, workers
     snapshots = _snapshot.Snapshots(settings)
     client = SmClient(settings, run=run, background=False, record=record, reuse=snapshots, offline=workers_only)
     if workers_only:
+        client.read(*_flow_page.ARGS)
         client.read(*_flow_wire.AGENTS)
         return written_files
     reads = (
@@ -235,6 +248,7 @@ def _write_snapshots(settings: SmSettings, folder: Path, *, run: Runner, workers
         lambda: client.read("status", "--metrics"),
         lambda: client.read(*_performance.ARGS),
         lambda: client.read(*_measures.ARGS),
+        lambda: client.read(*_flow_page.ARGS),
         lambda: client.read(*_flow_wire.WORK),
         lambda: client.read(*_flow_wire.AGENTS),
     )
@@ -426,16 +440,34 @@ def overview(service: SmService) -> Overview:
     return service.overview()
 
 
-@module.operation(name="overview-page", audience="expert")
-def overview_page(service: SmService) -> Overview:
-    """The Overview tab as data."""
-    return service.overview()
+def render_flow(value: FlowPage) -> Table:
+    """The flow in the terminal: each station with its count and time, then what is stuck and what is missing.
+
+    Every word of sm is escaped: a title from the tracker is text, never Rich markup.
+    """
+    flow = value.flow
+    if flow is None:
+        table = Table("Flow", escape(value.problem.message) if value.problem else "")
+        if value.problem is not None and value.problem.fix:
+            table.add_row("Fix", escape(value.problem.fix))
+        return table
+    table = Table("Flow", f"as of {flow.as_of:%d %b %H:%M %Z}")
+    for station in flow.stations:
+        usual = "time unknown" if station.median_minutes is None else f"usually {words(station.median_minutes)}"
+        count = "count unknown" if station.count is None else f"{station.count}"
+        table.add_row(escape(station.title), count + ("" if station.id == "released" else f" · {usual}"))
+    for item in flow.items:
+        if item.stuck:
+            table.add_row("Stuck", escape(f"{item.title}: {item.stuck}"))
+    for gap in flow.gaps:
+        table.add_row("Missing", escape(gap))
+    return table
 
 
-@module.operation(name="events-page", audience="expert")
-def events_page(service: SmService) -> Overview:
-    """The Deployments tab as data: releases that went live on a host, newest first."""
-    return service.overview()
+@module.operation(render=render_flow, audience="everyday")
+def flow(service: SmService) -> FlowPage:
+    """Show every change under way from asked for to released: its station, time, worker, and what is stuck and why."""
+    return service.flow()
 
 
 def render_control(value: ControlPlane) -> Table:
@@ -454,12 +486,6 @@ def render_control(value: ControlPlane) -> Table:
 @module.operation(render=render_control, audience="everyday")
 def control(service: SmService) -> ControlPlane:
     """Show the VM slots each host offers to CI and release jobs, and the controller, queue, release and runners."""
-    return service.control()
-
-
-@module.operation(name="control-page", audience="expert")
-def control_page(service: SmService) -> ControlPlane:
-    """The Fleet tab as data."""
     return service.control()
 
 
@@ -531,11 +557,11 @@ def health_item(value: ControlPlane) -> StatusItem:
     lines = [*alerts, *facts]
     return StatusItem(
         text=f"sm: {len(wrong)} to check" if wrong else "sm: all good",
-        icon="rocket",
+        icon="ship-wheel",
         presentation="icon",
         tone=value.verdict.tone,
         detail=[*lines[: 10 - len(evidence)], *evidence],
-        effect=Navigate(path=ROUTES["overview"]),
+        effect=Navigate(path=ROUTES["flow"]),
     )
 
 
@@ -581,7 +607,8 @@ def releases_page(service: SmService) -> Page:
     page = _present.releases_page(value := service.releases())
     over = service.overview()
     # The measures replace the older galleries: two definitions of one number never stand on the same page.
-    shown = {"tiles": [] if page.measures else [tile for tile in over.tiles if tile.key != "quality"]}
+    tiles = [] if page.measures else [tile for tile in over.tiles if tile.key != "quality"]
+    shown = {"tiles": tiles, "next": over.next, "delivery": over.delivery}
     return _aged_page(page.model_copy(update=shown), value.stale_minutes)
 
 
@@ -598,6 +625,19 @@ def runners_page(service: SmService) -> Page:
     page = _present.runners_page(value := service.runners())
     drawn = None if value.problem else _overview.glance(value.hosts, value.golden_latest)
     return _aged_page(page.model_copy(update={"runners": drawn}), value.stale_minutes)
+
+
+@module.operation(name="machines-page", audience="expert")
+def machines_page(service: SmService) -> MachinesPage:
+    """The Machines tab as data: hosts and VMs, coordination, what went live where, and how fast hz answers."""
+    over = service.overview()
+    return MachinesPage(
+        runners=runners_page(service),
+        fleet=service.control(),
+        events=over.events,
+        event_sources=over.sources,
+        performance=service.performance(),
+    )
 
 
 @module.widget(
@@ -617,7 +657,7 @@ def queue_card(value: Queue) -> ListWidget | CardWidget:
     return _present.aged(_present.queue_widget(value), value.read_at, now(), value.stale_minutes)
 
 
-@module.widget(source="runners", name="runners", refresh="1m", order=652, menu_bar="medium", detail=ROUTES["runners"])
+@module.widget(source="runners", name="runners", refresh="1m", order=652, menu_bar="medium", detail=ROUTES["machines"])
 def runners_card(value: Runners) -> GraphicWidget | CardWidget:
     """Runners online and busy, jobs now, the last 24 hours and the hosted macOS queue wait."""
     return _present.aged(_present.runners_widget(value), value.read_at, now(), value.stale_minutes)
@@ -639,14 +679,11 @@ def activity_card(value: Activity) -> GraphicWidget | CardWidget:
 
 VIEWS = Path(__file__).parent / "views"
 SOURCES = {  # tab -> (the operation it reads, its hz sm command, refresh seconds); operations keep their names
-    "overview": ("overview-page", "overview", 60),
+    "flow": ("flow", "flow", 60),
     "issues": ("activity-page", "activity", 300),
     "pull-requests": ("queue-page", "queue", 60),
     "releases": ("releases-page", "releases", 60),
-    "deployments": ("events-page", "overview", 60),
-    "runners": ("runners-page", "runners", 60),
-    "fleet": ("control-page", "control", 60),
-    "performance": ("performance", "performance", 300),
+    "machines": ("machines-page", "runners", 120),
 }
 for _name, _tab in [*((tab, tab) for tab in TABS), *RENAMED.items()]:
     _source, _command, _refresh = SOURCES[_tab]
@@ -662,13 +699,13 @@ for _name, _tab in [*((tab, tab) for tab in TABS), *RENAMED.items()]:
         refresh=_refresh,
     )
 
-module.action("overview", label="Steuermaschine", icon="rocket", effect=Navigate(path=ROUTES["overview"]), order=650)
+module.action("flow", label="Steuermaschine", icon="ship-wheel", effect=Navigate(path=ROUTES["flow"]), order=650)
 
 module.nav(
     title="Steuermaschine",
-    icon="rocket",
+    icon="ship-wheel",
     settings=NavSettings(sections=("sm",), group="computer"),
-    sidebar=Navigate(path=ROUTES["overview"]),
+    sidebar=Navigate(path=ROUTES["flow"]),
     order=650,
 )
 
@@ -686,6 +723,7 @@ def tools(settings: SmSettings) -> list[Check]:
 __all__ = [
     "Activity",
     "ControlPlane",
+    "FlowPage",
     "Overview",
     "Page",
     "Performance",

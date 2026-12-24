@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from nodejs_wheel import node
+from view_harness import machines_page
 
 pytestmark = pytest.mark.unit
 VIEW = Path(__file__).resolve().parents[2] / "src" / "heinzel_sm" / "views" / "index.js"
@@ -37,7 +38,7 @@ const all = (node, test, found = []) => {
 };
 const text = (node) => typeof node === "string" ? node
   : !node || typeof node !== "object" ? "" : (node.children || []).map(text).join("");
-const where = () => ({pathname: "/plugins/sm/runners", search: ""});
+const where = () => ({pathname: "/plugins/sm/machines", search: ""});
 const sdk = {abi: 1, React, PaneTitle: "h2", router: {useLocation: where, useNavigate: () => () => {}}};
 const tree = expand(createView(sdk)({data: page}));
 const figure = all(tree, (node) => node.type === "figure")[0];
@@ -82,7 +83,7 @@ def render(tmp_path: Path, history: list[dict], load: str = "") -> dict:
         "runners": {"line": "", "caption": "", "hosts": [host]},
     }
     script = tmp_path / "harness.mjs"
-    script.write_text(HARNESS % {"view": json.dumps(VIEW.as_uri()), "page": json.dumps(page)})
+    script.write_text(HARNESS % {"view": json.dumps(VIEW.as_uri()), "page": json.dumps(machines_page(runners=page))})
     done = node([str(script)], return_completed_process=True, capture_output=True, text=True, timeout=30, check=True)
     return json.loads(done.stdout)
 

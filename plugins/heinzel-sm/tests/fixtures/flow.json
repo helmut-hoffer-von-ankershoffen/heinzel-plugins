@@ -1,0 +1,834 @@
+{
+ "format": 1,
+ "as_of": "2026-01-15T10:05:00Z",
+ "since": "2026-01-14T10:05:00Z",
+ "stations": [
+  {
+   "id": "asked",
+   "title": "Asked",
+   "count": 2,
+   "oldest_minutes": 2598,
+   "median_minutes": 45,
+   "median_before": 120,
+   "left": 6
+  },
+  {
+   "id": "building",
+   "title": "Building",
+   "count": 0,
+   "oldest_minutes": null,
+   "median_minutes": 43,
+   "median_before": 58,
+   "left": 6
+  },
+  {
+   "id": "review",
+   "title": "Review",
+   "count": 0,
+   "oldest_minutes": null,
+   "median_minutes": 15,
+   "median_before": 15,
+   "left": 6
+  },
+  {
+   "id": "checks",
+   "title": "Checks",
+   "count": 0,
+   "oldest_minutes": null,
+   "median_minutes": 36,
+   "median_before": 81,
+   "left": 6
+  },
+  {
+   "id": "queue",
+   "title": "Merge queue",
+   "count": 0,
+   "oldest_minutes": null,
+   "median_minutes": 7,
+   "median_before": 14,
+   "left": 6
+  },
+  {
+   "id": "main",
+   "title": "On main",
+   "count": 0,
+   "oldest_minutes": null,
+   "median_minutes": 185,
+   "median_before": 41,
+   "left": 7
+  },
+  {
+   "id": "candidate",
+   "title": "Release candidate",
+   "count": 1,
+   "oldest_minutes": 11,
+   "median_minutes": 44,
+   "median_before": 52,
+   "left": 6
+  },
+  {
+   "id": "released",
+   "title": "Released",
+   "count": 6,
+   "oldest_minutes": 1167,
+   "median_minutes": null,
+   "median_before": null,
+   "left": 0
+  }
+ ],
+ "items": [
+  {
+   "key": "b:exvfu",
+   "title": "Tests of the updater run side by side",
+   "kind": "chore",
+   "priority": 2,
+   "repo": "plugins",
+   "station": "candidate",
+   "since": "2026-01-15T09:54:00Z",
+   "stuck": null,
+   "bead": "exvfu",
+   "branch": "fix/exvfu",
+   "pr": 1425,
+   "sha": "00005910000591000059100005910000591",
+   "version": "1.5.0rc25",
+   "worker": null,
+   "asked_by": "agent",
+   "trail": [
+    {
+     "station": "asked",
+     "at": "2026-01-15T05:08:16Z"
+    },
+    {
+     "station": "building",
+     "at": "2026-01-15T05:43:08Z"
+    },
+    {
+     "station": "review",
+     "at": "2026-01-15T05:59:12Z"
+    },
+    {
+     "station": "checks",
+     "at": "2026-01-15T06:11:25Z"
+    },
+    {
+     "station": "queue",
+     "at": "2026-01-15T06:45:26Z"
+    },
+    {
+     "station": "main",
+     "at": "2026-01-15T06:49:10Z"
+    },
+    {
+     "station": "candidate",
+     "at": "2026-01-15T09:54:00Z"
+    }
+   ]
+  },
+  {
+   "key": "b:exbgu",
+   "title": "Two notices for one meeting",
+   "kind": "bug",
+   "priority": 1,
+   "repo": "core",
+   "station": "asked",
+   "since": "2026-01-14T23:27:35Z",
+   "stuck": null,
+   "bead": "exbgu",
+   "branch": null,
+   "pr": null,
+   "sha": null,
+   "version": null,
+   "worker": null,
+   "asked_by": "owner",
+   "trail": [
+    {
+     "station": "asked",
+     "at": "2026-01-14T23:27:35Z"
+    }
+   ]
+  },
+  {
+   "key": "b:exagu",
+   "title": "A long title pushes the buttons away",
+   "kind": "bug",
+   "priority": 3,
+   "repo": "core",
+   "station": "asked",
+   "since": "2026-01-13T14:46:53Z",
+   "stuck": null,
+   "bead": "exagu",
+   "branch": null,
+   "pr": null,
+   "sha": null,
+   "version": null,
+   "worker": null,
+   "asked_by": "owner",
+   "trail": [
+    {
+     "station": "asked",
+     "at": "2026-01-13T14:46:53Z"
+    }
+   ]
+  },
+  {
+   "key": "b:exrfu",
+   "title": "The footer covers the last line",
+   "kind": "bug",
+   "priority": 2,
+   "repo": "sm",
+   "station": "released",
+   "since": "2026-01-15T03:59:42Z",
+   "stuck": null,
+   "bead": "exrfu",
+   "branch": "fix/exrfu",
+   "pr": 1421,
+   "sha": "000058d000058d000058d000058d000058d",
+   "version": "1.5.0rc24",
+   "worker": null,
+   "asked_by": "owner",
+   "trail": [
+    {
+     "station": "asked",
+     "at": "2026-01-14T20:51:41Z"
+    },
+    {
+     "station": "building",
+     "at": "2026-01-14T21:49:03Z"
+    },
+    {
+     "station": "review",
+     "at": "2026-01-14T22:33:54Z"
+    },
+    {
+     "station": "checks",
+     "at": "2026-01-14T22:52:44Z"
+    },
+    {
+     "station": "queue",
+     "at": "2026-01-14T23:30:44Z"
+    },
+    {
+     "station": "main",
+     "at": "2026-01-14T23:37:38Z"
+    },
+    {
+     "station": "candidate",
+     "at": "2026-01-15T03:14:00Z"
+    },
+    {
+     "station": "released",
+     "at": "2026-01-15T03:59:42Z"
+    }
+   ]
+  },
+  {
+   "key": "b:exufu",
+   "title": "Read a page aloud",
+   "kind": "feature",
+   "priority": 2,
+   "repo": "core",
+   "station": "released",
+   "since": "2026-01-15T03:59:42Z",
+   "stuck": null,
+   "bead": "exufu",
+   "branch": "fix/exufu",
+   "pr": 1424,
+   "sha": "00005900000590000059000005900000590",
+   "version": "1.5.0rc24",
+   "worker": null,
+   "asked_by": "owner",
+   "trail": [
+    {
+     "station": "asked",
+     "at": "2026-01-14T23:05:57Z"
+    },
+    {
+     "station": "building",
+     "at": "2026-01-14T23:19:02Z"
+    },
+    {
+     "station": "review",
+     "at": "2026-01-15T00:03:28Z"
+    },
+    {
+     "station": "checks",
+     "at": "2026-01-15T00:20:41Z"
+    },
+    {
+     "station": "queue",
+     "at": "2026-01-15T01:24:20Z"
+    },
+    {
+     "station": "main",
+     "at": "2026-01-15T01:40:54Z"
+    },
+    {
+     "station": "candidate",
+     "at": "2026-01-15T03:14:00Z"
+    },
+    {
+     "station": "released",
+     "at": "2026-01-15T03:59:42Z"
+    }
+   ]
+  },
+  {
+   "key": "b:exkfu",
+   "title": "The clock jumps when the lid opens",
+   "kind": "bug",
+   "priority": 1,
+   "repo": "sm",
+   "station": "released",
+   "since": "2026-01-14T21:13:40Z",
+   "stuck": null,
+   "bead": "exkfu",
+   "branch": "fix/exkfu",
+   "pr": 1416,
+   "sha": "00005880000588000058800005880000588",
+   "version": "1.5.0rc23",
+   "worker": null,
+   "asked_by": "agent",
+   "trail": [
+    {
+     "station": "asked",
+     "at": "2026-01-14T13:20:35Z"
+    },
+    {
+     "station": "building",
+     "at": "2026-01-14T14:05:42Z"
+    },
+    {
+     "station": "review",
+     "at": "2026-01-14T15:15:29Z"
+    },
+    {
+     "station": "checks",
+     "at": "2026-01-14T15:28:43Z"
+    },
+    {
+     "station": "queue",
+     "at": "2026-01-14T15:57:09Z"
+    },
+    {
+     "station": "main",
+     "at": "2026-01-14T16:16:36Z"
+    },
+    {
+     "station": "candidate",
+     "at": "2026-01-14T20:34:00Z"
+    },
+    {
+     "station": "released",
+     "at": "2026-01-14T21:13:40Z"
+    }
+   ]
+  },
+  {
+   "key": "b:expfu",
+   "title": "Drag a document into the chat",
+   "kind": "feature",
+   "priority": 3,
+   "repo": "core",
+   "station": "released",
+   "since": "2026-01-14T21:13:40Z",
+   "stuck": null,
+   "bead": "expfu",
+   "branch": "fix/expfu",
+   "pr": 1419,
+   "sha": "000058b000058b000058b000058b000058b",
+   "version": "1.5.0rc23",
+   "worker": null,
+   "asked_by": "owner",
+   "trail": [
+    {
+     "station": "asked",
+     "at": "2026-01-14T17:14:08Z"
+    },
+    {
+     "station": "building",
+     "at": "2026-01-14T17:58:43Z"
+    },
+    {
+     "station": "review",
+     "at": "2026-01-14T18:40:48Z"
+    },
+    {
+     "station": "checks",
+     "at": "2026-01-14T19:00:36Z"
+    },
+    {
+     "station": "queue",
+     "at": "2026-01-14T20:10:32Z"
+    },
+    {
+     "station": "main",
+     "at": "2026-01-14T20:16:51Z"
+    },
+    {
+     "station": "candidate",
+     "at": "2026-01-14T20:34:00Z"
+    },
+    {
+     "station": "released",
+     "at": "2026-01-14T21:13:40Z"
+    }
+   ]
+  },
+  {
+   "key": "b:excfu",
+   "title": "A quiet hour for all notices",
+   "kind": "feature",
+   "priority": 1,
+   "repo": "core",
+   "station": "released",
+   "since": "2026-01-14T14:38:28Z",
+   "stuck": null,
+   "bead": "excfu",
+   "branch": "fix/excfu",
+   "pr": 1410,
+   "sha": "00005820000582000058200005820000582",
+   "version": "1.5.0rc22",
+   "worker": null,
+   "asked_by": "owner",
+   "trail": [
+    {
+     "station": "asked",
+     "at": "2026-01-14T05:54:13Z"
+    },
+    {
+     "station": "building",
+     "at": "2026-01-14T06:26:47Z"
+    },
+    {
+     "station": "review",
+     "at": "2026-01-14T07:00:28Z"
+    },
+    {
+     "station": "checks",
+     "at": "2026-01-14T07:16:10Z"
+    },
+    {
+     "station": "queue",
+     "at": "2026-01-14T07:36:04Z"
+    },
+    {
+     "station": "main",
+     "at": "2026-01-14T07:44:25Z"
+    },
+    {
+     "station": "candidate",
+     "at": "2026-01-14T13:54:00Z"
+    },
+    {
+     "station": "released",
+     "at": "2026-01-14T14:38:28Z"
+    }
+   ]
+  },
+  {
+   "key": "b:exffu",
+   "title": "Fewer reads of the calendar",
+   "kind": "chore",
+   "priority": 2,
+   "repo": "core",
+   "station": "released",
+   "since": "2026-01-14T14:38:28Z",
+   "stuck": null,
+   "bead": "exffu",
+   "branch": "fix/exffu",
+   "pr": 1413,
+   "sha": "00005850000585000058500005850000585",
+   "version": "1.5.0rc22",
+   "worker": null,
+   "asked_by": "owner",
+   "trail": [
+    {
+     "station": "asked",
+     "at": "2026-01-14T09:36:05Z"
+    },
+    {
+     "station": "building",
+     "at": "2026-01-14T10:42:12Z"
+    },
+    {
+     "station": "review",
+     "at": "2026-01-14T11:10:12Z"
+    },
+    {
+     "station": "checks",
+     "at": "2026-01-14T11:18:33Z"
+    },
+    {
+     "station": "queue",
+     "at": "2026-01-14T11:49:05Z"
+    },
+    {
+     "station": "main",
+     "at": "2026-01-14T11:56:30Z"
+    },
+    {
+     "station": "candidate",
+     "at": "2026-01-14T13:54:00Z"
+    },
+    {
+     "station": "released",
+     "at": "2026-01-14T14:38:28Z"
+    }
+   ]
+  }
+ ],
+ "workers": [
+  {
+   "key": "a:exydt",
+   "kind": "agent",
+   "title": "Builder",
+   "place": "Pro",
+   "state": "idle",
+   "since": "2026-01-15T08:52:00Z",
+   "note": null,
+   "doing": null
+  },
+  {
+   "key": "vm:pro-0",
+   "kind": "vm",
+   "title": "VM 1",
+   "place": "Pro",
+   "state": "idle",
+   "since": "2026-01-15T09:00:00Z",
+   "note": null,
+   "doing": null
+  },
+  {
+   "key": "vm:mini-1",
+   "kind": "vm",
+   "title": "VM 2",
+   "place": "Mini",
+   "state": "idle",
+   "since": "2026-01-15T09:54:00Z",
+   "note": null,
+   "doing": null
+  },
+  {
+   "key": "m:pro",
+   "kind": "machine",
+   "title": "Pro",
+   "place": "Pro",
+   "state": "idle",
+   "since": "2026-01-15T09:16:00Z",
+   "note": null,
+   "doing": null,
+   "places": 3
+  },
+  {
+   "key": "m:mini",
+   "kind": "machine",
+   "title": "Mini",
+   "place": "Mini",
+   "state": "idle",
+   "since": "2026-01-15T09:33:00Z",
+   "note": null,
+   "doing": null,
+   "places": 2
+  },
+  {
+   "key": "m:air",
+   "kind": "machine",
+   "title": "Air",
+   "place": "Air",
+   "state": "off",
+   "since": "2026-01-15T09:36:00Z",
+   "note": null,
+   "doing": null,
+   "places": null
+  },
+  {
+   "key": "l:queue",
+   "kind": "loop",
+   "title": "Merge queue",
+   "place": "Pro",
+   "state": "busy",
+   "since": "2026-01-15T09:46:00Z",
+   "note": "looks every minute",
+   "doing": null
+  }
+ ],
+ "candidates": [
+  {
+   "version": "1.5.0rc25",
+   "state": "building",
+   "at": "2026-01-15T09:54:00Z",
+   "began": "2026-01-15T09:54:00Z",
+   "holds": [
+    "b:exvfu"
+   ]
+  },
+  {
+   "version": "1.5.0rc24",
+   "state": "accepted",
+   "at": "2026-01-15T03:59:42Z",
+   "began": "2026-01-15T03:14:00Z",
+   "holds": [
+    "b:exrfu",
+    "b:exufu"
+   ]
+  },
+  {
+   "version": "1.5.0rc23",
+   "state": "accepted",
+   "at": "2026-01-14T21:13:40Z",
+   "began": "2026-01-14T20:34:00Z",
+   "holds": [
+    "b:exkfu",
+    "b:expfu"
+   ]
+  },
+  {
+   "version": "1.5.0rc22",
+   "state": "accepted",
+   "at": "2026-01-14T14:38:28Z",
+   "began": "2026-01-14T13:54:00Z",
+   "holds": [
+    "b:excfu",
+    "b:exffu"
+   ]
+  }
+ ],
+ "hours": [
+  {
+   "at": "2026-01-14T10:00:00Z",
+   "merged": 0,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-14T11:00:00Z",
+   "merged": 1,
+   "candidates": 0,
+   "bugs_opened": 2,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-14T12:00:00Z",
+   "merged": 0,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-14T13:00:00Z",
+   "merged": 0,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-14T14:00:00Z",
+   "merged": 0,
+   "candidates": 1,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-14T15:00:00Z",
+   "merged": 0,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-14T16:00:00Z",
+   "merged": 1,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-14T17:00:00Z",
+   "merged": 0,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-14T18:00:00Z",
+   "merged": 0,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-14T19:00:00Z",
+   "merged": 0,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-14T20:00:00Z",
+   "merged": 1,
+   "candidates": 1,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-14T21:00:00Z",
+   "merged": 0,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 1
+  },
+  {
+   "at": "2026-01-14T22:00:00Z",
+   "merged": 0,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-14T23:00:00Z",
+   "merged": 1,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-15T00:00:00Z",
+   "merged": 0,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-15T01:00:00Z",
+   "merged": 1,
+   "candidates": 0,
+   "bugs_opened": 1,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-15T02:00:00Z",
+   "merged": 0,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-15T03:00:00Z",
+   "merged": 0,
+   "candidates": 1,
+   "bugs_opened": 0,
+   "bugs_closed": 1
+  },
+  {
+   "at": "2026-01-15T04:00:00Z",
+   "merged": 0,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-15T05:00:00Z",
+   "merged": 0,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-15T06:00:00Z",
+   "merged": 1,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-15T07:00:00Z",
+   "merged": 0,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-15T08:00:00Z",
+   "merged": 0,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-15T09:00:00Z",
+   "merged": 0,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  },
+  {
+   "at": "2026-01-15T10:00:00Z",
+   "merged": 0,
+   "candidates": 0,
+   "bugs_opened": 0,
+   "bugs_closed": 0
+  }
+ ],
+ "measures": {
+  "lead_time": {
+   "now": 376,
+   "before": 402,
+   "target": 240,
+   "unit": "min"
+  },
+  "ask_to_candidate": {
+   "now": 323,
+   "before": 351,
+   "target": 180,
+   "unit": "min"
+  },
+  "candidates_per_hour": {
+   "now": 0.15,
+   "before": 0.55,
+   "target": 1,
+   "unit": "per hour"
+  },
+  "first_try_green": {
+   "now": 0.81,
+   "before": 0.72,
+   "target": 0.9,
+   "unit": "share"
+  },
+  "reruns_per_merge": {
+   "now": 0.4,
+   "before": 0.7,
+   "target": 0.2,
+   "unit": "per merge"
+  },
+  "bugs_open": {
+   "now": 2,
+   "before": 6,
+   "target": 0,
+   "unit": "bugs"
+  },
+  "bugs_found_by_owner": {
+   "now": 3,
+   "before": 5,
+   "target": 0,
+   "unit": "bugs"
+  },
+  "agents_busy": {
+   "now": 0,
+   "before": 4,
+   "target": null,
+   "unit": "agents"
+  },
+  "vms_busy": {
+   "now": 0,
+   "before": 3,
+   "target": 6,
+   "unit": "VMs"
+  }
+ },
+ "slowest": {
+  "station": "main",
+  "share": 0.49
+ },
+ "gaps": []
+}

@@ -1,0 +1,336 @@
+// The flow in plain functions: the past at a moment, the sentence, the stories, the filters. No React, no DOM, so the
+// unit tests run them in Node. The input is the document of `sm --format json flow`; unknown is null, never a guess.
+export const ORDER = ["asked", "building", "review", "checks", "queue", "main", "candidate", "released"];
+const UNDER_WAY = new Set(ORDER.slice(1, 7));
+const MINUTE = 60_000;
+export const KINDS = {bug: "Bug", feature: "Feature", chore: "Chore", release: "Release"};
+const GITHUB = "https://github.com/helmut-hoffer-von-ankershoffen/";
+const REPOS = {core: "heinzel", plugins: "heinzel-plugins", sm: "steuermaschine", management: "heinzel-management"};
+
+export const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+export const minutesBetween = (from, to) => Math.max(0, (to - from) / MINUTE);
+export const time = (stamp) => (stamp ? Date.parse(stamp) : NaN);
+
+/** Minutes as a person says them: "41 min", "2 h 10 min", "3 days". */
+export function span(minutes) {
+  if (minutes === null || minutes === undefined || !Number.isFinite(minutes)) return "unknown";
+  const whole = Math.round(minutes);
+  if (whole < 1) return "under 1 min";
+  if (whole < 100) return `${whole} min`;
+  if (whole < 48 * 60) {
+    const rest = whole % 60;
+    return rest && whole < 10 * 60 ? `${Math.floor(whole / 60)} h ${rest} min` : `${Math.round(whole / 60)} h`;
+  }
+  return `${Math.round(whole / 1440)} days`;
+}
+
+/** "RC53" for 0.9.99rc53; a candidate with a plain number keeps it. */
+export function shortVersion(version) {
+  const rc = /rc(\d+)$/.exec(version || "");
+  return rc ? `RC${rc[1]}` : version || "RC";
+}
+
+/** Only https addresses built from the repository's short name and a number, a version or a commit. */
+export function links(item) {
+  const repo = REPOS[item.repo];
+  const found = [];
+  if (repo && Number.isInteger(item.pr) && item.pr > 0) {
+    found.push({label: `Pull request ${item.pr}`, href: `${GITHUB}${repo}/pull/${item.pr}`});
+    found.push({label: "Its checks", href: `${GITHUB}${repo}/pull/${item.pr}/checks`});
+  }
+  if (item.version && repo === "heinzel") found.push(...release(item.version));
+  return found;
+}
+export function release(version) {
+  return /^\d{1,6}\.\d{1,6}\.\d{1,6}(rc\d{1,6})?$/.test(version || "")
+    ? [{label: `Release ${version}`, href: `${GITHUB}heinzel/releases/tag/v${version}`}] : [];
+}
+
+/** Where a change was and when. Without a trail only this is known: since when it is where it is now. */
+const way = (item) => (item.trail?.length ? item.trail : [{station: item.station, at: item.since}]);
+
+/** The flow at a moment of the window: each change where its trail says it was; candidates as far as they were. */
+export function at(flow, moment) {
+  const end = time(flow.as_of), cut = flow.cut || 0;
+  // Open changes come first: with a released one here, none that is under way was cut.
+  if (moment === null || moment >= end) return {...flow, now: end, live: true, isPartial: cut > 0 && !flow.items.some((item) => item.station === "released")};
+  const items = [], lost = [];
+  for (const item of flow.items) {
+    let step = null;
+    for (const entry of way(item)) if (time(entry.at) <= moment) step = entry;
+    if (!step && !item.trail?.length) lost.push(ORDER.indexOf(item.station));
+    if (!step) continue;
+    const aboard = step.station === "candidate" || step.station === "released";
+    items.push({...item, station: step.station, since: step.at, stuck: null, worker: null,
+      version: aboard ? carrier(flow, item, step) : null});
+  }
+  const candidates = [], followed = new Set(flow.items.filter((item) => item.trail?.length).map((item) => item.key));
+  for (const train of flow.candidates) {
+    const began = time(train.began) || startOf(flow, train);
+    if (!(began <= moment)) continue;
+    if (time(train.at) <= moment) { candidates.push(train); continue; }
+    // Before its verdict it was built, then tested. Only the time it was published tells which; without it: "under way".
+    const published = train.state === "published" ? time(train.at) : time(train.published), isTested = published <= moment;
+    const isAboard = (key) => !followed.has(key) || items.some((item) => item.key === key && item.version === train.version);
+    candidates.push({...train, state: isTested ? "published" : published > moment || train.state === "building" ? "building" : "open",
+      at: isTested ? train.published : new Date(began).toISOString(), holds: (train.holds || []).filter(isAboard)});
+  }
+  // A change nobody followed may have been at its station or at any before it: these counts are a least, or unknown.
+  const stations = flow.stations.map((station, index) => {
+    const here = items.filter((item) => item.station === station.id), isLeast = cut > 0 || lost.some((last) => index <= last);
+    return {...station, count: here.length || !isLeast ? here.length : null, isLeast,
+      oldest_minutes: here.length && !isLeast ? Math.max(...here.map((item) => minutesBetween(time(item.since), moment))) : null};
+  });
+  return {...flow, items, candidates, stations, workers: [], now: moment, live: false, isPartial: cut > 0 || lost.length > 0};
+}
+
+// The candidate that held a change at one step of its trail: a refused one held it before the version it has now.
+function carrier(flow, item, step) {
+  const holds = flow.candidates.filter((train) => (train.holds || []).includes(item.key));
+  const began = (train) => time(train.began) || startOf(flow, train);
+  const fits = holds.filter((train) => began(train) <= time(step.at) + MINUTE).sort((a, b) => began(b) - began(a));
+  return (fits[0] || {}).version || item.version;
+}
+function startOf(flow, train) {
+  const entries = flow.items.filter((item) => (train.holds || []).includes(item.key))
+    .flatMap((item) => (item.trail || []).filter((entry) => entry.station === "candidate").map((entry) => time(entry.at)))
+    .filter((moment) => moment <= time(train.at));
+  return entries.length ? Math.max(...entries) : time(train.at);
+}
+
+const HOLDS = {mine: (item) => item.asked_by === "owner", bugs: (item) => item.kind === "bug", stuck: (item) => Boolean(item.stuck)};
+/** Whether a change passes the filter and every word of the search: title, number, bead, branch or version. */
+export function matches(item, filter = "all", search = "") {
+  if (HOLDS[filter] && !HOLDS[filter](item)) return false;
+  const text = [item.title, item.bead, item.pr ? `#${item.pr} ${item.pr}` : "", item.branch, item.version,
+    item.version ? shortVersion(item.version) : ""].join(" ").toLowerCase();
+  return search.toLowerCase().split(/\s+/).filter(Boolean).every((word) => text.includes(word));
+}
+
+const TRAIN = {open: "is under way", building: "is being built", published: "is being tested", accepted: "passed", rejected: "did not pass"};
+export const trainState = (train) => TRAIN[train.state] || "is under way";
+/** How it goes, in one sentence from the data: parts, some of which open what they speak of. */
+export function headline(flow) {
+  const under = flow.items.filter((item) => UNDER_WAY.has(item.station));
+  const asked = flow.items.filter((item) => item.station === "asked").length;
+  const parts = [], add = (words, opens = null, rest = "") => parts.push({words, opens, rest});
+  if (under.length) add(`${flow.isPartial ? "At least " : ""}${plural(under.length, "change")}`, {type: "list", key: "under-way"}, ` ${under.length === 1 ? "is" : "are"} under way`);
+  else if (asked && !flow.isPartial) add(`Nothing is under way, ${asked} ${asked === 1 ? "waits" : "wait"} to be begun`);
+  else add(flow.isPartial ? "Nobody recorded what was under way" : "Nothing is under way");
+  const stuck = under.filter((item) => item.stuck), queue = under.filter((item) => item.station === "queue");
+  if (stuck.length) add(`${stuck.length} ${stuck.length === 1 ? "is" : "are"} stuck`, stuck.length === 1 ? {type: "item", key: stuck[0].key} : {type: "list", key: "stuck"});
+  else if (queue.length) add(`${queue.length} ${queue.length === 1 ? "waits" : "wait"} for main`, {type: "station", key: "queue"});
+  const newest = [...flow.candidates].sort((a, b) => time(b.began || b.at) - time(a.began || a.at))[0];
+  if (newest) {
+    const isSettled = newest.state === "accepted" || newest.state === "rejected";
+    const ago = isSettled ? ` ${span(minutesBetween(time(newest.at), flow.now ?? time(flow.as_of)))} ago` : "";
+    add(shortVersion(newest.version), {type: "train", key: newest.version}, ` ${trainState(newest)}${ago}`);
+  }
+  return parts;
+}
+export const sentence = (flow) => `${headline(flow).map((part) => part.words + part.rest).join(", ")}.`;
+
+/** The changes a list in the panel shows. */
+export function listed(flow, key) {
+  const test = {"under-way": (item) => UNDER_WAY.has(item.station), stuck: (item) => UNDER_WAY.has(item.station) && Boolean(item.stuck)}[key];
+  return test ? flow.items.filter(test).sort((a, b) => ORDER.indexOf(b.station) - ORDER.indexOf(a.station) || time(a.since) - time(b.since)) : [];
+}
+
+/** What a station says about its time: usual, and against the days before. */
+export function pace(station, isShort = false) {
+  const now = station.median_minutes, before = station.median_before;
+  if (now === null || now === undefined) return {usual: "time unknown", change: "", better: null};
+  const usual = isShort ? span(now) : `usually ${span(now)}`;
+  if (before === null || before === undefined || !before) return {usual, change: "", better: null};
+  if (Math.abs(now - before) / before < 0.05) return {usual, change: "as before", better: null};
+  return {usual, change: `was ${span(before)}`, better: now < before};
+}
+
+const hourOf = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit"});
+const weekday = new Intl.DateTimeFormat("en-GB", {weekday: "long"});
+const dayMonth = new Intl.DateTimeFormat("en-GB", {day: "numeric", month: "long"});
+const midnight = (moment) => new Date(moment).setHours(0, 0, 0, 0);
+/** "today at 14:10", "yesterday at 21:40", "on Tuesday at 09:05", "on 3 March": in the reader's own time zone. */
+export function when(moment, now) {
+  if (!Number.isFinite(moment)) return "at an unknown time";
+  const days = Math.round((midnight(now) - midnight(moment)) / 86_400_000);
+  if (days <= 0) return `today at ${hourOf.format(moment)}`;
+  if (days === 1) return `yesterday at ${hourOf.format(moment)}`;
+  return days < 7 ? `on ${weekday.format(moment)} at ${hourOf.format(moment)}` : `on ${dayMonth.format(moment)}`;
+}
+export const clock = (moment) => hourOf.format(moment);
+
+/** One line per station a change has seen: minutes there in all, how often, against the usual time. */
+export function steps(item, flow) {
+  const found = new Map();
+  const trail = item.trail || [];
+  trail.forEach((entry, index) => {
+    const next = trail[index + 1], isLast = !next;
+    if (time(entry.at) > flow.now) return;
+    const until = next && time(next.at) <= flow.now ? time(next.at) : flow.now;
+    const row = found.get(entry.station) || {station: entry.station, minutes: 0, visits: 0, here: false};
+    row.minutes += minutesBetween(time(entry.at), until);
+    row.visits += 1;
+    row.here = isLast || time(next.at) > flow.now;
+    found.set(entry.station, row);
+  });
+  return ORDER.filter((id) => found.has(id)).map((id) => {
+    const station = flow.stations.find((entry) => entry.id === id) || {};
+    const row = found.get(id), usual = station.median_minutes ?? null;
+    return {...row, title: station.title || id, usual, slow: usual !== null && row.minutes > usual * 1.5 && row.minutes - usual > 5};
+  });
+}
+
+const DONE = {building: (t) => `built in ${t}`, review: (t) => `reviewed in ${t}`, checks: (t) => `checked in ${t}`,
+  queue: (t) => `waited ${t} for main`, main: (t) => `waited ${t} on main for a release candidate`, candidate: (t) => `tested for ${t}`};
+const HERE = {asked: "nobody has begun it yet", building: "being built", review: "in review", checks: "in the checks",
+  queue: "in the merge queue", main: "on main, waiting for the next release candidate", candidate: "in the release candidate"};
+/** The story of one change in one or two sentences from its trail. */
+export function story(item, flow) {
+  const rows = steps(item, flow), trail = item.trail || [];
+  const asked = trail.find((entry) => entry.station === "asked");
+  const isYours = item.asked_by === "owner", by = item.asked_by === "agent" ? " by an agent" : "";
+  const first = asked ? `${isYours ? "You asked" : `Asked for${by}`} ${when(time(asked.at), flow.now)}`
+    : trail.length ? `${isYours ? "You asked for it, first" : "First"} seen ${when(time(trail[0].at), flow.now)}` : "Its way so far is unknown";
+  const parts = [first];
+  for (const row of rows) {
+    if (row.here || !DONE[row.station]) continue;
+    parts.push(DONE[row.station](span(row.minutes)) + (row.visits > 1 ? ` in ${row.visits} rounds` : ""));
+  }
+  const here = rows.find((row) => row.here);
+  const version = item.version ? shortVersion(item.version) : "";
+  if (item.station === "released") {
+    parts.push(`released${version ? ` with ${version}` : ""} ${when(time(item.since), flow.now)}`);
+    return `${parts.join(", ")}.`;
+  }
+  const place = item.station === "candidate" && version ? `in ${version}` : HERE[item.station];
+  const spent = here ? span(here.minutes) : span(minutesBetween(time(item.since), flow.now));
+  return item.station === "asked" ? `${parts.join(", ")}. For ${spent} ${place}.` : `${parts.join(", ")}. Now ${place} for ${spent}.`;
+}
+
+/** Minutes until it is released if the rest goes as usual, for an unbegun one from its beginning on; null when it is stuck or a time is unknown. */
+export function remaining(item, flow) {
+  const index = ORDER.indexOf(item.station);
+  if (item.stuck || index < 0 || item.station === "released") return null;
+  // What nobody has begun yet has its whole way before it, but not the time it waits to be begun.
+  const isBegun = item.station !== "asked";
+  const usual = ORDER.slice(isBegun ? index : 1, 7).map((id) => flow.stations.find((station) => station.id === id)?.median_minutes);
+  if (usual.some((value) => value === null || value === undefined)) return null;
+  const [here, ...later] = usual;
+  return Math.max(0, here - (isBegun ? minutesBetween(time(item.since), flow.now) : 0)) + later.reduce((a, b) => a + b, 0);
+}
+export function outlook(item, flow) {
+  if (item.station === "released") return "";
+  if (item.stuck) return "No forecast while it is stuck.";
+  const left = remaining(item, flow);
+  if (left === null) return "No forecast: the usual time of a station is unknown.";
+  return item.station === "asked" ? `Once somebody begins, it usually takes about ${span(left)} to be released.` : `If the rest goes as usual, it is released in about ${span(left)}.`;
+}
+
+/** Where a change is, for how long, whose it is, and whether it is stuck. */
+export function whereabouts(item, flow) {
+  const station = flow.stations.find((entry) => entry.id === item.station);
+  return [`${station?.title || item.station}, ${span(minutesBetween(time(item.since), flow.now))}`,
+    item.asked_by === "owner" ? "You asked for it" : "", item.stuck ? `Stuck: ${item.stuck}` : ""].filter(Boolean).join(". ");
+}
+/** The same after its kind and title: one line for a list and a screen reader. */
+export const brief = (item, flow) => `${KINDS[item.kind] || "Change"}: ${item.title}. ${whereabouts(item, flow)}`;
+
+/** Over which time "usually" and "was" are measured. */
+export const usualWords = (station, flow) => (station.median_minutes === null || station.median_minutes === undefined ? "" :
+  `Usually: the middle value of ${Number.isInteger(station.left) ? `the ${station.left} that` : "what"} left in the ${windowWords(flow)}. Was: the same over the 7 days before.`);
+
+/** What a station is and how it does, in sentences. */
+export function stationStory(station, flow) {
+  const {count, left} = station, now = station.median_minutes, before = station.median_before;
+  const hours = windowWords(flow);
+  if (station.id === "released") return [count === null || count === undefined ? "Nobody told how many were released." : `${station.isLeast ? "At least " : ""}${plural(count, "change")} ${count === 1 ? "was" : "were"} released ${flow.live === false ? `since ${when(time(flow.since), flow.now)}` : `in the ${hours}`}.`];
+  const lines = [count === null || count === undefined ? flow.live === false ? "Nobody recorded what was here then." : "Nobody told how many are here now."
+    : count && station.isLeast ? `At least ${plural(count, "change")} ${count === 1 ? "is" : "are"} here; where some others were is not recorded.` : count ? `${plural(count, "change")} ${count === 1 ? "is" : "are"} here now${station.oldest_minutes ? `, the longest for ${span(station.oldest_minutes)}` : ""}.` : "Nothing is here now."];
+  if (now === null || now === undefined) lines.push(left === 0 ? `Nothing left it in the ${hours}, so the usual time is unknown.` : "Its usual time is unknown.");
+  else {
+    const against = !before ? "" : now < before * 0.95 ? `, faster than ${span(before)} in the 7 days before` : now > before * 1.05 ? `, slower than ${span(before)} in the 7 days before` : ", as in the 7 days before";
+    lines.push(`Work usually stays ${span(now)}${against}.${Number.isInteger(left) ? ` ${left} left in the ${hours}.` : ""}`);
+  }
+  if (flow.slowest?.station === station.id) lines.push(`This is the slowest stretch: ${Math.round(flow.slowest.share * 100)} % of the whole way.`);
+  return lines;
+}
+export const windowWords = (flow) => {
+  const hours = Math.round(minutesBetween(time(flow.since), time(flow.as_of)) / 60);
+  return Number.isFinite(hours) && hours > 0 ? `last ${hours} hours` : "window";
+};
+
+const TESTED = {accepted: "passed its tests", rejected: "did not pass its tests"};
+/** What a release candidate is, since when, and what it holds. */
+export function trainStory(train, flow) {
+  const began = time(train.began), reached = time(train.at), isDated = Number.isFinite(began) && began <= reached;
+  const cut = isDated ? `It was cut ${when(began, flow.now)}` : "", soFar = span(minutesBetween(reached, flow.now));
+  const lines = [];
+  if (TESTED[train.state]) lines.push(isDated ? `${cut} and ${TESTED[train.state]} ${span(minutesBetween(began, reached))} later.` : `It ${TESTED[train.state]} ${when(reached, flow.now)}.`);
+  else if (train.state === "published") lines.push(isDated ? `${cut}.` : "", `It is published on Beta and has been tested for ${soFar}.`);
+  else if (train.state === "open") lines.push(`It was cut ${when(reached, flow.now)} and has been under way for ${soFar}.`);
+  else lines.push(isDated ? `${cut} and is being built, for ${soFar} so far.` : `It is being built, for ${soFar} so far.`);
+  const holds = (train.holds || []).length;
+  if (train.state === "rejected") lines.push(holds ? `It held ${plural(holds, "change")}; what it held went back to main and waits for the next one.` : "What it held went back to main and waits for the next one.");
+  else lines.push(holds ? `It holds ${plural(holds, "change")}.` : "Nobody recorded what it holds.");
+  return lines.filter(Boolean);
+}
+
+const PLACES = {agent: "", vm: " on ", hosted: " at ", loop: " on "};
+/** What a worker does; `isNamed` when its change is not on show beside the sentence. */
+export function workerStory(worker, flow, isNamed = false) {
+  const item = flow.items.find((entry) => entry.key === worker.doing);
+  const since = worker.since ? ` for ${span(minutesBetween(time(worker.since), flow.now))}` : "";
+  const place = worker.place ? `${PLACES[worker.kind] || " on "}${worker.place}` : "";
+  const who = `${worker.title}${place}`;
+  if (worker.state === "off") return `${who} is off${since}.`;
+  if (worker.state === "idle") return `${who} is free${since}.`;
+  return `${who} works${item ? isNamed ? ` on "${item.title}"` : " on this change" : ""}${since}${worker.note ? `: ${worker.note}` : ""}.`;
+}
+
+/** Every moment at which the picture changes, oldest first: the replay redraws only then. */
+export function moments(flow) {
+  const start = time(flow.since);
+  const all = [...flow.items.flatMap((item) => way(item).map((entry) => time(entry.at))),
+    ...flow.candidates.flatMap((train) => [time(train.began), time(train.published), time(train.at)])];
+  return [...new Set(all)].filter((moment) => moment > start).sort((a, b) => a - b);
+}
+
+/** What happened since a moment, for someone who comes back; null when nothing did. */
+export function since(flow, moment) {
+  const reached = (station) => flow.items.filter((item) => way(item).some((entry) => entry.station === station && time(entry.at) > moment)).length;
+  const main = reached("main"), out = reached("released"), asked = reached("asked");
+  const parts = [out ? `${plural(out, "change")} released` : "", main ? `${main} reached main` : "", asked ? `${asked} asked for` : ""].filter(Boolean);
+  return parts.length ? parts.join(", ") : null;
+}
+
+const MEASURES = [
+  ["lead_time", "Asked to released", false], ["ask_to_candidate", "Asked to release candidate", false],
+  ["candidates_per_hour", "Release candidates", true], ["first_try_green", "Checks green at the first try", true],
+  ["reruns_per_merge", "Checks run again", false], ["bugs_open", "Open bugs", false],
+  ["bugs_found_by_owner", "Bugs you found", false], ["agents_busy", "Agents at work", null], ["vms_busy", "VMs at work", null],
+];
+const RIGHT_NOW = new Set(["bugs_open", "agents_busy", "vms_busy"]);
+/** A figure short enough to read; what is not nothing never prints as 0, what is not all never as 100 %. */
+export function amount(value, unit) {
+  if (value === null || value === undefined) return "unknown";
+  if (unit === "min") return span(value);
+  if (unit === "share") return value > 0 && value < 0.01 ? "under 1 %" : value < 1 && value > 0.99 ? "over 99 %" : `${Math.round(value * 100)} %`;
+  const size = Math.abs(value);
+  const number = Number.isInteger(value) ? String(value) : size < 0.001 ? "under 0.001" : size < 0.1 ? String(Number(value.toPrecision(2))) : value.toFixed(size < 10 ? 1 : 0);
+  return `${number} ${value === 1 ? unit.replace(/^(bug|agent|VM)s$/, "$1") : unit}`;
+}
+/** The measures that say anything, each with its words: value, change against the 7 days before, target, window. */
+export function measures(flow) {
+  return MEASURES.filter(([key]) => flow.measures?.[key]).map(([key, label, up]) => {
+    const {now, before, target, unit} = flow.measures[key];
+    const known = now !== null && now !== undefined, had = before !== null && before !== undefined;
+    const same = known && had && Math.abs(now - before) <= Math.abs(before) * 0.03;
+    const better = !known || !had || same || up === null ? null : now > before === up;
+    const reached = !known || target === null || target === undefined || up === null ? null : up ? now >= target : now <= target;
+    return {key, label, now: known ? now : null, before: had ? before : null, target: target ?? null, text: known ? amount(now, unit) : "not measured", unit,
+      direction: !known || !had ? "" : same ? "as before" : now > before ? "up" : "down", better, reached,
+      beforeText: had ? `${amount(before, unit)} in the 7 days before` : "", targetText: target === null || target === undefined ? "" : `target ${amount(target, unit)}`,
+      window: RIGHT_NOW.has(key) ? "now" : windowWords(flow)};
+  });
+}

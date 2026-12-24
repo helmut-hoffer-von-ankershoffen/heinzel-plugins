@@ -233,7 +233,7 @@ def test_every_card_opens_its_page_and_offers_the_menu_bar():
     assert {name: let.detail.path for name, let in widgets.items()} == {
         "releases": ROUTES["releases"],
         "merge-queue": ROUTES["pull-requests"],
-        "runners": ROUTES["runners"],
+        "runners": ROUTES["machines"],
         "issues": ROUTES["issues"],
     }
     assert widgets["issues"].replaces == ("activity",)  # a menu bar that showed the old widget keeps it

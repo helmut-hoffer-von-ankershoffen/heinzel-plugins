@@ -135,7 +135,7 @@ def _shared_reasons(offers: list[VmOffer]) -> tuple[list[VmOffer], str]:
 
 def _host_part(host: Host, latest: str) -> PageRow:
     if host.error:
-        return PageRow(label=f"Runner {host.name}", value=HOST_PROBE_UNKNOWN, tone="warn", href=ROUTES["runners"])
+        return PageRow(label=f"Runner {host.name}", value=HOST_PROBE_UNKNOWN, tone="warn", href=ROUTES["machines"])
     image, behind = host_image(host, latest)
     tone: Tone = "bad" if host_offline(host) else "warn" if host.availability == "gated" or behind else "ok"
     state = "offline" if host_offline(host) else host.availability or "unknown"
@@ -144,7 +144,7 @@ def _host_part(host: Host, latest: str) -> PageRow:
         value=state,
         detail=image or None,
         tone=tone,
-        href=ROUTES["runners"],
+        href=ROUTES["machines"],
     )
 
 

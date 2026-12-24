@@ -8,8 +8,9 @@ import pytest
 from sm_fakes import FIXTURES
 
 import heinzel_sm
-from heinzel_sm import ROUTES, TABS, _control, _metrics, _overview, _read, health_item, render_control
+from heinzel_sm import ROUTES, TABS, _control, _metrics, _overview, _performance, _read, health_item, render_control
 from heinzel_sm._models import Host, HostPoint, HostUsage, Problem, SmSettings, host_image, newest_image
+from heinzel_sm._routes import RENAMED
 from heinzel_sm._sm import Answer
 
 pytestmark = pytest.mark.unit
@@ -51,10 +52,10 @@ def slide(page, key, name, label=""):
     return next(s for s in view.slides if s.name == name)
 
 
-def test_overview_is_the_first_tab_and_has_a_route():
-    assert TABS[0] == "overview"
-    assert ROUTES["overview"] == "/plugins/sm/overview"
-    assert "deployments" in TABS
+def test_the_flow_took_the_overview_s_place_as_the_first_tab():
+    assert TABS[0] == "flow"
+    assert RENAMED["overview"] == "flow"
+    assert ROUTES["overview"] == "/plugins/sm/overview"  # still answers: it redirects
 
 
 def test_verdict_names_the_live_version_with_a_time():
@@ -538,8 +539,8 @@ def test_footer_shows_operational_exceptions_before_release_queue_and_pace():
     page = control()
     item = health_item(page)
     assert item.text == "sm: 2 to check"
-    assert (item.presentation, item.icon, item.tone) == ("icon", "rocket", "warn")
-    assert item.effect.path == ROUTES["overview"]
+    assert (item.presentation, item.icon, item.tone) == ("icon", "ship-wheel", "warn")
+    assert item.effect.path == ROUTES["flow"]
     lines = [line.text for line in item.detail]
     assert lines[:2] == ["Runner status unknown · air", "Controller unknown"]
     assert page.queue in lines
@@ -562,7 +563,7 @@ def test_an_unknown_offer_is_said_not_guessed():
     assert _control._consequence([offer]) == "Free capacity unknown."
 
 
-def test_detail_tabs_share_relevant_tiles_and_keep_delivery_and_next_on_overview():
+def test_detail_tabs_share_relevant_tiles_and_machines_holds_the_four_former_tabs():
     class Service:
         def overview(self):
             return build()
@@ -579,18 +580,26 @@ def test_detail_tabs_share_relevant_tiles_and_keep_delivery_and_next_on_overview
         def activity(self):
             return _read.activity(Stub())
 
+        def control(self):
+            return control()
+
+        def performance(self):
+            return _performance.build(_performance.reading(Stub().read("status", "--performance"), NOW, 15))
+
     over, service = build(), Service()
     releases = heinzel_sm.releases_page(service)
-    overview = heinzel_sm.overview_page(service)
-    assert overview.delivery == over.delivery
-    assert overview.delivery
-    assert overview.next == over.next
-    assert overview.next
+    machines = heinzel_sm.machines_page(service)
+    assert machines.events == over.events
+    assert machines.events
+    assert machines.fleet == control()
+    assert machines.performance.problem is not None
     assert releases.tiles == [tile for tile in over.tiles if tile.key != "quality"]
-    assert releases.delivery == releases.next == []
+    assert (releases.delivery, releases.next) == (over.delivery, over.next)
+    assert releases.delivery
+    assert releases.next
     queue = heinzel_sm.queue_page(service)
     assert queue.delivery == queue.next == []
-    runners = heinzel_sm.runners_page(service).runners
+    runners = machines.runners.runners
     assert runners.hosts == over.runners.hosts
     assert runners.line == over.runners.line
     assert [t.key for t in heinzel_sm.activity_page(service).tiles] == ["quality"]

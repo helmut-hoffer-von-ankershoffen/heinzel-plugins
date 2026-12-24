@@ -1,0 +1,408 @@
+"""Made-up answers of `sm flow` for tests, pictures and trying the view: no sm, no network, nobody's real work.
+
+`flow(scene, now)` returns the document of the contract (format 1). A small simulation lets changes travel from "asked"
+to "released", so times, medians, release candidates and the hours agree with each other. The same scene and time give
+the same document. From a shell: `python docs/flow_fixture.py busy > flow.json`.
+"""
+
+import json
+import random
+import sys
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from statistics import median
+from typing import Any
+
+SCENES = ("busy", "quiet", "broken", "empty", "crowd")
+STATIONS = (
+    ("asked", "Asked"),
+    ("building", "Building"),
+    ("review", "Review"),
+    ("checks", "Checks"),
+    ("queue", "Merge queue"),
+    ("main", "On main"),
+    ("candidate", "Release candidate"),
+    ("released", "Released"),
+)
+ORDER = [name for name, _ in STATIONS]
+WINDOW = timedelta(hours=24)
+MOST = 200
+_THINGS = (
+    ("bug", "The meeting card shows yesterday's room"),
+    ("feature", "Play what changed since the last visit"),
+    ("bug", "Search forgets the last word on a phone"),
+    ("feature", "A quiet hour for all notices"),
+    ("chore", "Fewer reads of the calendar"),
+    ("bug", "The clock jumps when the lid opens"),
+    ("feature", "Drag a document into the chat"),
+    ("bug", "The footer covers the last line"),
+    ("feature", "Read a page aloud"),
+    ("chore", "Tests of the updater run side by side"),
+    ("bug", "A long title pushes the buttons away"),
+    ("feature", "Colours that follow the time of day"),
+    ("bug", "Two notices for one meeting"),
+    ("feature", "Reorder the cards on Today"),
+    ("chore", "One place for all icons"),
+    ("bug", "The microphone stays on after a call"),
+    ("feature", "Show who works on what"),
+    ("bug", "Contacts without a picture look broken"),
+    ("feature", "A shared list for the weekend"),
+    ("chore", "Drop the old export"),
+    ("bug", "The map opens behind the window"),
+    ("feature", "Answer a mail in one line"),
+    ("bug", "Night mode flashes white at the start"),
+    ("feature", "Undo for a moved meeting"),
+    (None, "Tidy the settings page"),
+)
+
+
+@dataclass(frozen=True)
+class Scene:
+    """What makes one day differ from another."""
+
+    seed: int
+    every: float
+    """Minutes between two requests."""
+    minutes: dict[str, float]
+    """How long work usually stays at a station."""
+    before: dict[str, float]
+    cut: float
+    """Minutes between two release candidates."""
+    hours: float = 40
+    """How far back the simulation begins."""
+    rejected: tuple[int, ...] = ()
+    """Which candidates, counted from the newest, did not pass."""
+    held: str | None = None
+    """A station nothing leaves any more, with `held_for` hours."""
+    held_for: float = 0
+    why: str = ""
+    agents: int = 6
+    vms: int = 4
+    gaps: tuple[str, ...] = ()
+    waiting: int = 0
+    """Requests nobody has begun."""
+
+
+_USUAL = {"asked": 60, "building": 52, "review": 16, "checks": 96, "queue": 9, "main": 0, "candidate": 0}
+_BEFORE = {"asked": 120, "building": 58, "review": 15, "checks": 81, "queue": 14, "main": 41, "candidate": 52}
+_DAYS = {
+    "busy": Scene(7, 15, _USUAL, _BEFORE, 82, rejected=(3,), waiting=5),
+    "quiet": Scene(
+        3, 260, {**_USUAL, "asked": 40, "building": 35, "checks": 38}, _BEFORE, 400, agents=1, vms=0, waiting=2
+    ),
+    "broken": Scene(
+        11,
+        34,
+        _USUAL,
+        _BEFORE,
+        95,
+        rejected=(0,),
+        held="queue",
+        held_for=5,
+        why="main's CI is not green yet",
+        agents=3,
+        vms=1,
+        gaps=("No agent has reported since 11:40.", "The hosted runners did not answer for 2 hours."),
+        waiting=6,
+    ),
+    "crowd": Scene(5, 7, {**_USUAL, "checks": 150}, _BEFORE, 60, hours=36, agents=14, vms=6, waiting=45),
+}
+
+
+@dataclass
+class _Change:
+    number: int
+    kind: str | None
+    title: str
+    trail: list[tuple[str, datetime]] = field(default_factory=list)
+    version: str | None = None
+    stuck: str | None = None
+    asked_by: str | None = None
+
+    @property
+    def station(self) -> str:
+        return self.trail[-1][0]
+
+    @property
+    def key(self) -> str:
+        return f"p:core#{self.number}" if self.kind is None else f"b:{_code(self.number)}"
+
+
+@dataclass
+class _Train:
+    version: str
+    cut: datetime
+    published: datetime
+    done: datetime
+    passed: bool
+    holds: list[_Change] = field(default_factory=list)
+
+    def state(self, now: datetime) -> tuple[str, datetime]:
+        if self.done <= now:
+            return ("accepted" if self.passed else "rejected"), self.done
+        return ("published", self.published) if self.published <= now else ("building", self.cut)
+
+
+def _code(number: int) -> str:
+    letters = "abcdefghkmnpqrstuvwxyz"
+    return "ex" + "".join(letters[(number // len(letters) ** power + 7 * power) % len(letters)] for power in range(3))
+
+
+def _stamp(at: datetime) -> str:
+    return at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _travel(day: Scene, now: datetime, dice: random.Random) -> list[_Change]:
+    """Requests in the order they were made, each as far as "main" or as far as it came."""
+    changes: list[_Change] = []
+    at = now - timedelta(hours=day.hours)
+    number = 1400
+    stop = now - timedelta(hours=day.held_for)
+    while at < now:
+        number += dice.randint(1, 3)
+        kind, title = _THINGS[len(changes) % len(_THINGS)]
+        change = _Change(number, kind, title, asked_by=dice.choice(("owner", "owner", "agent")) if kind else None)
+        moment = at
+        for station in ORDER[:6]:
+            if moment > now:
+                break
+            if day.held and ORDER.index(station) > ORDER.index(day.held) and moment > stop:
+                change.stuck = day.why
+                break
+            if not (kind is None and station == "asked"):  # nobody noted when an unnamed change was asked for
+                change.trail.append((station, moment))
+            moment += timedelta(minutes=day.minutes[station] * dice.lognormvariate(0, 0.45))
+        if change.trail:
+            changes.append(change)
+        at += timedelta(minutes=day.every * dice.uniform(0.4, 1.6))
+    for wait in range(day.waiting):
+        kind, title = _THINGS[(len(changes) + wait) % (len(_THINGS) - 1)]
+        asked = now - timedelta(minutes=dice.uniform(20, 2800))
+        changes.append(_Change(number + 5 + wait, kind, title, [("asked", asked)], asked_by="owner"))
+    return changes
+
+
+def _trains(day: Scene, now: datetime, changes: list[_Change], dice: random.Random) -> list[_Train]:
+    """Every candidate takes what is on main at its cut; one that fails gives it back to the next."""
+    cuts = [now - timedelta(minutes=11 + day.cut * index) for index in range(int(day.hours * 60 / day.cut))]
+    trains: list[_Train] = []
+    for number, cut in enumerate(reversed(cuts)):
+        index = len(cuts) - 1 - number
+        published = cut + timedelta(minutes=dice.uniform(15, 22))
+        train = _Train(
+            f"1.5.0rc{20 + number}",
+            cut,
+            published,
+            published + timedelta(minutes=dice.uniform(22, 38)),
+            index not in day.rejected,
+        )
+        if day.held and index == 0:  # the day broke with the newest candidate: it was tested and refused
+            back = timedelta(hours=day.held_for)
+            train.cut, train.published, train.done = cut - back, published - back, train.done - back
+        elif day.held and cut > now - timedelta(hours=day.held_for + 1):
+            continue
+        for change in changes:
+            if change.station == "main" and change.trail[-1][1] <= train.cut:
+                change.trail.append(("candidate", train.cut))
+                change.version = train.version
+                train.holds.append(change)
+        if not train.holds:
+            continue
+        trains.append(train)
+        if train.done <= now:
+            for change in train.holds:
+                change.trail.append(("released" if train.passed else "main", train.done))
+                if not train.passed:
+                    change.version = None
+    return trains
+
+
+def _item(change: _Change, now: datetime, day: Scene, dice: random.Random) -> dict[str, Any]:
+    reached = ORDER.index(change.station)
+    since = change.trail[-1][1]
+    stuck = change.stuck
+    if stuck is None and change.station == "checks" and now - since > timedelta(minutes=day.minutes["checks"] * 1.6):
+        stuck = "a test failed twice: the updater on macOS"
+    return {
+        "key": change.key,
+        "title": change.title,
+        "kind": change.kind,
+        "priority": dice.choice((1, 2, 2, 3)) if change.kind else None,
+        "repo": dice.choice(("core", "core", "core", "plugins", "sm")) if change.kind else "core",
+        "station": change.station,
+        "since": _stamp(since),
+        "stuck": stuck,
+        "bead": change.key[2:] if change.kind else None,
+        "branch": f"fix/{_code(change.number)}" if reached else None,
+        "pr": change.number if reached >= ORDER.index("review") else None,
+        "sha": f"{change.number:07x}" * 5 if reached >= ORDER.index("main") else None,
+        "version": change.version,
+        "worker": None,
+        "asked_by": change.asked_by,
+        "trail": [{"station": station, "at": _stamp(at)} for station, at in change.trail],
+    }
+
+
+def _workers(day: Scene, now: datetime, items: list[dict[str, Any]], dice: random.Random) -> list[dict[str, Any]]:
+    """Agents build and review, virtual machines check; what they do is named on the change as well."""
+    found: list[dict[str, Any]] = []
+
+    def add(key: str, kind: str, title: str, place: str, item: dict[str, Any] | None, **more: object) -> None:
+        since = item["since"] if item else _stamp(now - timedelta(minutes=dice.randint(4, 90)))
+        state = "busy" if item else "idle"
+        row = {"key": key, "kind": kind, "title": title, "place": place, "state": state, "since": since, "note": None}
+        found.append(row | {"doing": item["key"] if item else None} | more)
+        if item:
+            item["worker"] = item["worker"] or key
+
+    def at(station: str) -> list[dict[str, Any]]:
+        return [item for item in items if item["station"] == station and not item["stuck"]]
+
+    jobs = [("Builder", item) for item in at("building")] + [("Reviewer", item) for item in at("review")]
+    for index in range(day.agents):
+        title, item = jobs[index] if index < len(jobs) else ("Builder", None)
+        add(f"a:{_code(900 + index)}", "agent", title, "Pro", item)
+    tests = ("macOS tests", "Browser tests", "Unit tests", "Installer tests")
+    checks = at("checks")
+    for index in range(max(day.vms, 2)):
+        item = checks[index] if index < min(day.vms, len(checks)) else None
+        place = ("Pro", "Mini", "Air")[index % 3]
+        add(
+            f"vm:{place.lower()}-{index}", "vm", f"VM {index + 1}", place, item, note=tests[index % 4] if item else None
+        )
+    for item in checks[day.vms : day.vms + 3]:
+        add(f"h:{item['pr']}", "hosted", "Hosted runner", "GitHub", item, note="Linux tests")
+    for place, places in (("Pro", 3), ("Mini", 2), ("Air", 2)):
+        off = place == "Air" and day.vms < 3  # noqa: PLR2004 - the third machine sleeps on a slow day
+        busy = any(row["kind"] == "vm" and row["place"] == place and row["doing"] for row in found)
+        state = "off" if off else "busy" if busy else "idle"
+        add(f"m:{place.lower()}", "machine", place, place, None, state=state, places=None if off else places)
+    add("l:queue", "loop", "Merge queue", "Pro", None, state="busy", note="looks every minute")
+    return found
+
+
+def _spent(changes: list[_Change], since: datetime) -> dict[str, list[float]]:
+    """Minutes spent per station by what left it in the window."""
+    spent: dict[str, list[float]] = {name: [] for name in ORDER}
+    for change in changes:
+        for (station, start), (_, end) in zip(change.trail, change.trail[1:], strict=False):
+            if end >= since:
+                spent[station].append((end - start).total_seconds() / 60)
+    return spent
+
+
+def _measure(now: float | None, before: float | None, target: float | None, unit: str) -> dict[str, Any]:
+    return {"now": now, "before": before, "target": target, "unit": unit}
+
+
+def _measures(day: Scene, items: list[dict[str, Any]], workers: list[dict[str, Any]], lead: float) -> dict[str, Any]:
+    trouble = 0.52 if day.held else 0.81
+    busy = {kind: sum(row["kind"] == kind and row["state"] == "busy" for row in workers) for kind in ("agent", "vm")}
+    bugs = sum(item["kind"] == "bug" and item["station"] != "released" for item in items)
+    return {
+        "lead_time": _measure(round(lead), 402, 240, "min"),
+        "ask_to_candidate": _measure(round(lead * 0.86), 351, 180, "min"),
+        "candidates_per_hour": _measure(round(60 / day.cut, 2), 0.55, 1, "per hour"),
+        "first_try_green": _measure(trouble, 0.72, 0.9, "share"),
+        "reruns_per_merge": _measure(1.9 if day.held else 0.4, 0.7, 0.2, "per merge"),
+        "bugs_open": _measure(bugs, bugs + 4, 0, "bugs"),
+        "bugs_found_by_owner": _measure(3, 5, 0, "bugs"),
+        "agents_busy": _measure(busy["agent"], 4, None, "agents"),
+        "vms_busy": _measure(busy["vm"], 3, 6, "VMs"),
+    }
+
+
+def _hours(changes: list[_Change], trains: list[_Train], now: datetime, dice: random.Random) -> list[dict[str, Any]]:
+    first = (now - WINDOW).replace(minute=0, second=0, microsecond=0)
+    rows = []
+    for index in range(25):
+        start = first + timedelta(hours=index)
+        end = start + timedelta(hours=1)
+        merged = sum(any(name == "main" and start <= at < end for name, at in change.trail) for change in changes)
+        cut = sum(start <= train.published < end and train.published <= now for train in trains)
+        closed = sum(
+            change.kind == "bug" and any(name == "released" and start <= at < end for name, at in change.trail)
+            for change in changes
+        )
+        opened = dice.choice((0, 0, 1, 1, 2)) if merged else 0
+        rows.append(
+            {"at": _stamp(start), "merged": merged, "candidates": cut, "bugs_opened": opened, "bugs_closed": closed}
+        )
+    return rows
+
+
+def _nothing(now: datetime) -> dict[str, Any]:
+    empty = {"count": 0, "oldest_minutes": None, "median_minutes": None, "median_before": None, "left": 0}
+    names = "lead_time ask_to_candidate candidates_per_hour first_try_green reruns_per_merge bugs_open"
+    names += " bugs_found_by_owner agents_busy vms_busy"
+    units = ("min", "min", "per hour", "share", "per merge", "bugs", "bugs", "agents", "VMs")
+    return {
+        "format": 1,
+        "as_of": _stamp(now),
+        "since": _stamp(now - WINDOW),
+        "stations": [{"id": name, "title": title, **empty} for name, title in STATIONS],
+        "items": [],
+        "workers": [],
+        "candidates": [],
+        "hours": [],
+        "measures": {name: _measure(None, None, None, unit) for name, unit in zip(names.split(), units, strict=True)},
+        "slowest": None,
+        "gaps": [],
+    }
+
+
+def flow(scene: str, now: datetime) -> dict[str, Any]:
+    """The document `sm --format json flow` would print on such a day."""
+    document = _nothing(now)
+    if scene == "empty":
+        return document
+    day = _DAYS[scene]
+    dice = random.Random(day.seed)  # noqa: S311 - a made-up day, not a secret
+    since = now - WINDOW
+    changes = _travel(day, now, dice)
+    trains = _trains(day, now, changes, dice)
+    spent = _spent(changes, since)
+    shown = [change for change in changes if change.station != "released" or change.trail[-1][1] >= since]
+    shown.sort(key=lambda change: (change.station == "released", -change.trail[-1][1].timestamp()))
+    items = [_item(change, now, day, dice) for change in shown[:MOST]]
+    usual = {name: median(values) if values else None for name, values in spent.items()}
+    for row in document["stations"]:
+        here = [change for change in shown if change.station == row["id"]]
+        middle = usual[row["id"]]
+        row |= {
+            "count": len(here),
+            "oldest_minutes": max((round((now - c.trail[-1][1]).total_seconds() / 60) for c in here), default=None),
+            "median_minutes": None if middle is None else round(middle),
+            "median_before": day.before.get(row["id"]),
+            "left": len(spent[row["id"]]),
+        }
+    lead = sum(value for value in usual.values() if value)
+    slowest = max((name for name in ORDER if usual[name]), key=lambda name: usual[name] or 0, default=None)
+    workers = _workers(day, now, items, dice)
+    recent = [train for train in trains if train.state(now)[1] >= since]
+    return document | {
+        "items": items,
+        "workers": workers,
+        "candidates": [
+            {
+                "version": train.version,
+                "state": train.state(now)[0],
+                "at": _stamp(train.state(now)[1]),
+                "began": _stamp(train.cut),
+                "published": _stamp(train.published) if train.published <= now else None,
+                "holds": [change.key for change in train.holds],
+            }
+            for train in reversed(recent)
+        ],
+        "hours": _hours(changes, trains, now, dice),
+        "measures": _measures(day, items, workers, lead),
+        "slowest": {"station": slowest, "share": round((usual[slowest] or 0) / lead, 2)} if slowest else None,
+        "gaps": list(day.gaps),
+    }
+
+
+if __name__ == "__main__":
+    chosen = sys.argv[1] if len(sys.argv) > 1 else "busy"
+    if chosen not in SCENES:
+        sys.exit(f"Choose one of: {', '.join(SCENES)}")
+    json.dump(flow(chosen, datetime.now(UTC).replace(microsecond=0)), sys.stdout, indent=1)

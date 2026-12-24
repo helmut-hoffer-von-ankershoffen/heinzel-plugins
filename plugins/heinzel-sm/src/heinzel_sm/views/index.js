@@ -1,22 +1,22 @@
-// The Steuermaschine pages: one route per tab (Overview, Issues, Pull requests, Releases, Deployments, Runners, Fleet, Performance), each with its
-// own source, and a tab bar drawn here with the SDK's router, so the tabs need nothing from Core beyond ABI 1.
+// The Steuermaschine pages: one route per tab (Flow, Issues, Pull requests, Releases, Machines), each with its own
+// source, and a tab bar drawn here with the SDK's router, so the tabs need nothing from Core beyond ABI 1.
 // Slugs and words follow the sm glossary; the tab label is the page title (TABS mirrors _routes.py).
-// An old slug (queue, activity, events, control) redirects to its new tab for one minor release.
+// An old slug redirects to its new tab, and to the part of it that took its place (RENAMED).
+// The Flow tab lives in flow/: model.js (words), layout.js (places), picture.js, panel.js and around.js (drawing).
 // Every tab reads the same `Page` data (see _models.py); the plugin writes nothing.
 // Phone first: one column, values wrap instead of being cut, the page owns its scroll.
 // No bundler: plain ES module over the host's versioned SDK; styles use the host theme's CSS variables only.
+import createFlow from "./flow/flow.js";
+
 const TONES = {
   ok: {word: "OK", mark: "●", color: "var(--color-ok)"},
   warn: {word: "Attention", mark: "▲", color: "var(--color-warn)"},
   bad: {word: "Problem", mark: "■", color: "var(--color-bad)"},
   neutral: {word: "Info", mark: "○", color: "var(--color-muted-foreground)"},
 };
-const TABS = [
-  ["overview", "Overview"], ["issues", "Issues"], ["pull-requests", "Pull requests"], ["releases", "Releases"],
-  ["deployments", "Deployments"], ["runners", "Runners"], ["fleet", "Fleet"],
-  ["performance", "Performance"],
-];
-const RENAMED = {queue: "pull-requests", activity: "issues", events: "deployments", control: "fleet"};
+const TABS = [["flow", "Flow"], ["issues", "Issues"], ["pull-requests", "Pull requests"], ["releases", "Releases"], ["machines", "Machines"]];
+const RENAMED = {overview: "flow", deployments: "machines?part=deployments", runners: "machines", fleet: "machines?part=coordination",
+  performance: "machines?part=performance", queue: "pull-requests", activity: "issues", events: "machines?part=deployments", control: "machines?part=coordination"};
 const BASE = "/plugins/sm/";
 const REPO = "https://github.com/helmut-hoffer-von-ankershoffen/steuermaschine";
 const WRAP = {overflowWrap: "anywhere", minWidth: 0};
@@ -33,6 +33,7 @@ export default function createView(sdk) {
   const React = sdk.React;
   const h = React.createElement;
   const {useLocation, useNavigate} = sdk.router;
+  const Flow = createFlow(sdk);
 
   function Tone({tone, label}) {
     const t = TONES[tone] || TONES.neutral;
@@ -53,13 +54,13 @@ export default function createView(sdk) {
   // Every tab is visible at any width: on a phone the bar wraps to a second line instead of scrolling tabs away.
   function Tabs({current}) {
     const navigate = useNavigate();
-    return h("nav", {"aria-label": "Steuermaschine", style: {display: "flex", flexWrap: "wrap", gap: "0 0.125rem",
-      padding: "0 0.5rem", minWidth: 0, borderBottom: "1px solid var(--color-border)"}},
+    return h("nav", {"aria-label": "Steuermaschine", style: {display: "flex", flexWrap: "wrap",
+      padding: "0 clamp(0.25rem, 1vw, 0.5rem)", minWidth: 0, borderBottom: "1px solid var(--color-border)"}},
       TABS.map(([name, label]) => {
         const isActive = name === current;
         return h("a", {key: name, href: BASE + name, "aria-current": isActive ? "page" : undefined,
           onClick: (event) => { event.preventDefault(); navigate(BASE + name); },
-          style: {padding: "0.625rem 0.5rem", minHeight: "2.75rem", boxSizing: "border-box", whiteSpace: "nowrap",
+          style: {padding: "0.625rem clamp(0.25rem, 1vw, 0.5rem)", minHeight: "2.75rem", boxSizing: "border-box", whiteSpace: "nowrap",
             color: isActive ? "inherit" : "var(--color-muted-foreground)", fontWeight: isActive ? 600 : 400,
             textDecoration: "none", borderBottom: isActive ? "2px solid currentColor" : "2px solid transparent"}}, label);
       }));
@@ -872,7 +873,7 @@ export default function createView(sdk) {
         : h(Upcoming, {rows: page.next}),
       h("section", {"aria-label": "Delivery", style: CARD},
         h(More, {label: "Delivery by product"}, h(Delivery, {rows: page.delivery}))),
-      h("section", {"aria-label": "Recent deployments", style: CARD}, h(Head, {title: "Recent deployments", to: BASE + "deployments"}),
+      h("section", {"aria-label": "Recent deployments", style: CARD}, h(Head, {title: "Recent deployments", to: BASE + "machines?part=deployments"}),
         h(EventList, {events: page.events.slice(0, 3)})));
   }
 
@@ -890,7 +891,7 @@ export default function createView(sdk) {
     const parts = page.parts.filter((part) => part.label !== "Readings" && !page.offers.some((offer) => hostPart(offer) === part));
     return h(React.Fragment, null,
       h("section", {"aria-label": "VMs offered", style: CARD},
-        h(Head, {title: "VMs offered", to: BASE + "runners"},
+        h(Head, {title: "VMs offered", to: BASE + "machines"},
           h(Info, {title: "VMs offered"}, "Offered slots include running jobs. A gate can prevent starting new VMs.")),
         h("p", {role: "status", style: {...WRAP, margin: "0.25rem 0 0.5rem", fontWeight: 600}}, page.consequence),
         page.offers.map((offer) => {
@@ -1228,6 +1229,7 @@ export default function createView(sdk) {
           h(Tone, {tone: page.tone}), " ", page.headline),
         page.summary ? h("p", {style: {...WRAP, ...MUTED, margin: 0}}, page.summary) : null,
         page.problem?.fix ? h("p", {style: {...WRAP, margin: 0}}, page.problem.fix) : null),
+      page.next?.length ? h(Upcoming, {rows: page.next}) : null,
       page.runners ? h("section", {"aria-label": "Hosts", style: CARD},
         h(Head, {title: "Hosts, VMs and the last 24 h"}, h(Info, {title: "Hosts"}, h(Legend, {caption: page.runners.caption}),
           "Chart, per quarter hour: grey is the slots open for a job, light green VMs up, dark green VMs in a job; "
@@ -1236,24 +1238,45 @@ export default function createView(sdk) {
       page.chart ? h(Chart, {chart: page.chart}) : null,
       page.sections.filter((section) => !(page.runners?.hosts.length && section.title === "VMs"))
         .map((section) => h(Section, {key: section.title, section})),
+      page.delivery?.length ? h("section", {"aria-label": "Delivery", style: CARD}, h(More, {label: "Delivery by product"}, h(Delivery, {rows: page.delivery}))) : null,
       page.tiles?.length ? h(Galleries, {tiles: page.tiles}) : null);
   }
 
-  return function SmPage({data, loading, flowing}) {
+  // Four former tabs on one page; an old address opens at its part.
+  function MachinesBody({page, part}) {
+    const parts = React.useRef({});
+    React.useEffect(() => { if (part) parts.current[part]?.scrollIntoView?.({block: "start"}); }, [part]);
+    const heading = (name, text) => h("h3", {ref: (node) => { parts.current[name] = node; }, style: {fontWeight: 600, fontSize: "1.125rem", margin: "0.5rem 0 0", scrollMarginTop: "0.5rem"}}, text);
+    return h(React.Fragment, null, h(PageBody, {page: page.runners}),
+      heading("coordination", "Coordination"), h(ControlBody, {page: page.fleet}),
+      heading("performance", "How fast hz answers"), h(PerformanceBody, {page: page.performance}),
+      heading("deployments", "What went live"), h(EventsBody, {page: {events: page.events, sources: page.event_sources}}));
+  }
+
+  // No flow: say why and what to do; an sm that cannot tell it yet still gets the older Overview below.
+  function NoFlow({page}) {
+    return h(React.Fragment, null, h("section", {"aria-label": "The flow", style: {...CARD, display: "grid", gap: "0.25rem"}},
+      h("p", {role: "status", style: {...WRAP, fontSize: "1.125rem", fontWeight: 600, margin: 0}}, page.problem?.message || "sm sent no flow yet."),
+      page.overview ? h("p", {style: {...WRAP, margin: 0}}, "So this page cannot know yet where each change stands, how long a step takes and who works on what. "
+        + "It shows no times in their place; below is what this sm does report.") : null,
+      page.problem?.fix ? h("p", {style: {...WRAP, ...MUTED, margin: 0}}, page.problem.fix) : null),
+      page.overview ? h(OverviewBody, {page: page.overview}) : null);
+  }
+
+  return function SmPage({data, loading, flowing, visible = true}) {
     const location = useLocation();
-    const tab = location.pathname.slice(BASE.length).split("/")[0] || "overview";
+    const tab = location.pathname.slice(BASE.length).split("/")[0] || "flow";
     const title = (TABS.find(([name]) => name === tab) || [tab, "Steuermaschine"])[1];
     const top = React.useRef(null);
-    // The app keeps its scroll position across routes; a tab opens at its top.
-    React.useEffect(() => { top.current?.scrollIntoView?.({block: "start"}); }, [tab, location.search]);
+    // The app keeps its scroll position across routes; a tab opens at its top, or at the part its address names.
+    const part = new URLSearchParams(location.search).get("part");
+    React.useEffect(() => { if (!part) top.current?.scrollIntoView?.({block: "start"}); }, [tab, part, location.search]);
     // A bookmark or a widget of the last minor still names an old slug: replace it in the history with its new tab.
-    if (RENAMED[tab]) return h(sdk.router.Navigate, {to: BASE + RENAMED[tab] + location.search, replace: true});
+    if (RENAMED[tab]) return h(sdk.router.Navigate, {to: BASE + RENAMED[tab] + (RENAMED[tab].includes("?") ? location.search.replace("?", "&") : location.search), replace: true});
     let body;
     if (!data) body = h("p", {role: "status", style: MUTED}, loading ? "Asking sm…" : "No answer from sm yet.");
-    else if (tab === "overview" && data.verdict) body = h(OverviewBody, {page: data});
-    else if (tab === "deployments" && data.verdict) body = h(EventsBody, {page: data});
-    else if (tab === "fleet" && data.verdict) body = h(ControlBody, {page: data});
-    else if (tab === "performance" && data.verdict) body = h(PerformanceBody, {page: data});
+    else if (tab === "flow") body = data.flow ? h(Flow, {page: data, visible}) : h(NoFlow, {page: data});
+    else if (tab === "machines") body = data.runners ? h(MachinesBody, {page: data, part}) : null;
     else body = h(PageBody, {page: data});
     return h("section", {ref: top, "aria-label": `Steuermaschine: ${title}`,
       style: flowing ? {} : {display: "flex", flexDirection: "column", height: "100%", minHeight: 0}},

@@ -6,6 +6,8 @@ from pathlib import Path
 import pytest
 from view_harness import TREE_HELPERS, VIEW, run_view_script
 
+from heinzel_sm._routes import RENAMED
+
 pytestmark = pytest.mark.unit
 
 
@@ -121,14 +123,16 @@ const expand = (node, path = "page") => {
 };
 const navigations = [];
 const Page = createView({abi: 1, React, PaneTitle: "h2", router: {
-  useLocation: () => ({pathname: "/plugins/sm/overview", search: ""}),
+  useLocation: () => ({pathname: "/plugins/sm/flow", search: ""}),
   useNavigate: () => (href) => navigations.push(href),
 }});
 const page = {verdict: {tone: "ok", sentence: "Fine", details: []}, sources: [], next: [], delivery: [], events: []};
 let tree;
 const draw = () => {
   nextMounted = new Map();
-  tree = expand(React.createElement(Page, {data: page}));
+  // An sm without `sm flow` still gets the older Overview, below the sentence that says so.
+  const problem = {message: "sm is too old", fix: "Update sm."};
+  tree = expand(React.createElement(Page, {data: {problem, overview: page}}));
   mounted = nextMounted;
 };
 const find = (test) => all(tree, test)[0];
@@ -375,30 +379,67 @@ const React = {createElement: element, Fragment: "fragment", useState: (v) => [v
   useRef: (v) => ({current: v}), useEffect: () => {}, useLayoutEffect: () => {}};
 const expand = (node) => {
   if (!node || typeof node !== "object") return node;
-  if (typeof node.type === "function" && node.type !== Navigate) return expand(node.type(node.props));
+  if (typeof node.type === "function" && node.type !== Navigate)
+    return expand(node.type({...node.props, children: node.children}));
   return {...node, children: (node.children || []).map(expand)};
 };
 const shown = {};
 for (const path of %(paths)s) {
   const Page = createView({abi: 1, React, PaneTitle: "h2", router: {Navigate,
     useLocation: () => ({pathname: path, search: "?since=7d"}), useNavigate: () => () => {}}});
-  const tree = expand(Page({data: {tone: "ok", headline: "fine", sections: []}}));
-  shown[path] = tree.type === Navigate ? tree.props
-    : all(tree, (node) => node.type === "a" && node.props["aria-current"] === "page").map((a) => a.children.join(""));
+  const tree = expand(Page({data: %(data)s}));
+  shown[path] = %(what)s ?? (tree.type === Navigate ? tree.props
+    : all(tree, (node) => node.type === "a" && node.props["aria-current"] === "page").map((a) => a.children.join("")));
 }
 console.log(JSON.stringify(shown));
 """
 
 
-def test_an_old_path_lands_on_its_new_tab(tmp_path):
-    old = ["/plugins/sm/queue", "/plugins/sm/activity", "/plugins/sm/events", "/plugins/sm/control"]
-    new = ["/plugins/sm/pull-requests", "/plugins/sm/issues", "/plugins/sm/deployments", "/plugins/sm/fleet"]
+def drawn(tmp_path, names, data, what="null"):
+    """What the page shows for each tab: its redirect or its current tab, or what the script `what` finds in `tree`."""
     source = REDIRECT_HARNESS % {
         "view": json.dumps(VIEW.as_uri()),
         "helpers": TREE_HELPERS,
-        "paths": json.dumps(old + new),
+        "paths": json.dumps([f"/plugins/sm/{name}" for name in names]),
+        "data": json.dumps(data),
+        "what": what,
     }
-    shown = json.loads(run_view_script(tmp_path, source))
-    for before, after in zip(old, new, strict=True):  # replaced in the history, the query kept
-        assert shown[before] == {"to": after + "?since=7d", "replace": True}
-    assert [shown[path] for path in new] == [["Pull requests"], ["Issues"], ["Deployments"], ["Fleet"]]
+    return json.loads(run_view_script(tmp_path, source))
+
+
+def test_an_old_path_lands_on_its_new_tab(tmp_path):
+    moved = {
+        "overview": "flow?since=7d",
+        "queue": "pull-requests?since=7d",
+        "activity": "issues?since=7d",
+        "runners": "machines?since=7d",
+        "fleet": "machines?part=coordination&since=7d",
+        "control": "machines?part=coordination&since=7d",
+        "deployments": "machines?part=deployments&since=7d",
+        "events": "machines?part=deployments&since=7d",
+        "performance": "machines?part=performance&since=7d",
+    }
+    tabs = ["flow", "issues", "pull-requests", "releases", "machines"]
+    shown = drawn(tmp_path, (*moved, *tabs), {"tone": "ok", "headline": "fine", "sections": []})
+    assert set(moved) == set(RENAMED)
+    for before, after in moved.items():  # replaced in the history, the query kept
+        assert shown[f"/plugins/sm/{before}"] == {"to": f"/plugins/sm/{after}", "replace": True}
+    titles = ["Flow", "Issues", "Pull requests", "Releases", "Machines"]
+    assert [shown[f"/plugins/sm/{name}"] for name in tabs] == [[title] for title in titles]
+
+
+def test_releases_says_what_is_next_and_where_each_product_stands(tmp_path):
+    due = {"label": "Core #41", "value": "1.5.0", "eta": "2999-01-15T12:00:00Z", "tone": "neutral"}
+    live = {"text": "1.4.2", "state": "known", "tone": "ok"}
+    data = {
+        "tone": "ok", "headline": "fine", "sections": [], "next": [due],
+        "delivery": [{"product": "Core", "sub": "", "next": None, "live": live, "pulls": [], "more": 0}],
+    }  # fmt: skip
+    what = """all(tree, (node) => node.type === "section").map((node) => [node.props["aria-label"],
+      all(node, (one) => (one.children || []).some((child) => typeof child === "string"))
+        .flatMap((one) => one.children.filter((child) => typeof child === "string")).join(" ")]).slice(1)"""
+    upcoming, delivery = drawn(tmp_path, ["releases"], data, what)["/plugins/sm/releases"]
+    assert upcoming[0] == "Upcoming"
+    assert "Core #41" in upcoming[1]
+    assert delivery[0] == "Delivery"
+    assert "1.4.2" in delivery[1]
