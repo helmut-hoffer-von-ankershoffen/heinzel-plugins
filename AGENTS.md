@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Each directory in `plugins/` is an independent project. Read README.md for owning commands.
+Each directory in `plugins/` is an independent project; `NAME=<owner>` below is its directory name.
 
 ## Commands
 
