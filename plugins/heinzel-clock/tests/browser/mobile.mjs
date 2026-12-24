@@ -51,7 +51,11 @@ try {
     (before) => document.querySelector('[data-placement="below"]').parentElement.scrollTop > before,
     beforeTouch,
     { timeout: 3000 },
-  );
+  ).catch(async (error) => {
+    const now = await scroller.evaluate((e) => ({ top: e.scrollTop, end: e.scrollHeight - e.clientHeight }));
+    const above = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.outerHTML.slice(0, 200), { x, y });
+    throw new Error(`the finger scrolled nothing: ${JSON.stringify({ beforeTouch, now, globe, x, y, above })}`, { cause: error });
+  });
   const afterTouch = await scroller.evaluate((element) => element.scrollTop);
   assert.ok(
     afterTouch > beforeTouch,
