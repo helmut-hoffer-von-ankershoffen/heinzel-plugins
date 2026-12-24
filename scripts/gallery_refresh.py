@@ -3,6 +3,10 @@
     gallery_refresh.py plan             write version, core_wheel, matrix, publish and automerge to GITHUB_OUTPUT
     gallery_refresh.py paths PLUGIN     refuse a staged recapture that changes anything outside its gallery
 
+For authors without Docker, `make screenshots-remote NAME=<plugin>` (scripts/gallery_remote.py) pushes a scratch branch
+that carries the unfinished change as the file CHANGE. A plan on such a branch selects exactly the plugin it names,
+opens nothing, and the job applies the change before it captures.
+
 PR galleries are compared against the Core recorded in each plugin's capture.json (`recorded_core`), so a Core
 release never turns an unrelated plugin PR red. This workflow carries the drift instead: one recapture PR per plugin
 whose recorded Core differs from the released one. Variable GALLERY_REFRESH: off (nothing), pr (open, never merge;
@@ -24,7 +28,14 @@ from next_app import CORE_REPOSITORY, STABLE_VERSION, newest_final_core  # noqa:
 
 MODES = {"off", "pr", "merge"}
 GALLERY = "docs/assets/screenshots"
-EMPTY = json.dumps({"name": []})
+CHANGE = ".github/gallery-change.patch"
+NOTHING = {
+    "version": "",
+    "core_wheel": "",
+    "matrix": json.dumps({"name": []}),
+    "publish": "false",
+    "automerge": "false",
+}
 
 
 def wheel_url(version: str) -> str:
@@ -46,6 +57,15 @@ def stale(root: Path, version: str, wanted: set[str] | None = None) -> list[str]
     return names
 
 
+def unfinished(root: Path, event: str, requested: str, wanted: set[str]) -> dict[str, str]:
+    """The plan on a scratch branch: capture the one named plugin, open nothing."""
+    known = {project.name for project in projects(root)}
+    if event != "workflow_dispatch" or requested != "check" or len(wanted) != 1 or not wanted <= known:
+        raise ValueError(f"{CHANGE} belongs to one plugin's capture: dispatch with its full name and mode check")
+    # No Core named: the one in the plugin's lock, as with `make screenshots` at the author's desk.
+    return NOTHING | {"matrix": json.dumps({"name": sorted(wanted)})}
+
+
 def plan(root: Path, environ: dict[str, str]) -> dict[str, str]:
     mode = (environ.get("GALLERY_REFRESH") or "pr").strip()
     if mode not in MODES:
@@ -54,12 +74,14 @@ def plan(root: Path, environ: dict[str, str]) -> dict[str, str]:
     requested = (environ.get("REQUESTED_MODE") or "pr").strip()
     if requested not in {"check", "pr"}:
         raise ValueError(f"mode must be check or pr, not {requested!r}")
+    wanted = {item.strip() for item in (environ.get("PLUGINS") or "all").split(",") if item.strip()}
+    if (root / CHANGE).is_file():
+        return unfinished(root, event, requested, wanted)
     version = (environ.get("CORE_VERSION") or "").strip() or newest_final_core()
     if version is None:
-        return {"version": "", "core_wheel": "", "matrix": EMPTY, "publish": "false", "automerge": "false"}
+        return NOTHING
     if not STABLE_VERSION.fullmatch(version) or str(Version(version)) != version:
         raise ValueError(f"Core version must be a canonical final release, not {version!r}")
-    wanted = {item.strip() for item in (environ.get("PLUGINS") or "all").split(",") if item.strip()}
     names = [] if mode == "off" else stale(root, version, None if wanted in ({"all"}, set()) else wanted)
     publish = mode != "off" and event != "schedule" and requested == "pr" and bool(names)
     return {

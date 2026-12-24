@@ -303,8 +303,7 @@ def snapshot_files(root: Path, plan: dict, *, require_definition: bool = True) -
     required = {"pyproject.toml"}
     if require_definition or safe_path(root, capture.PLAN).exists():
         required.add(capture.PLAN.as_posix())
-    if plan.get("bootstrap"):
-        required.add(plan["bootstrap"])
+    required |= capture.fixture_files(plan, names)
     gallery_files = {capture.MANIFEST.as_posix(), (capture.OUTPUT / "index.html").as_posix()}
     gallery_files.update(
         (capture.OUTPUT / f"{scene['name']}.{extension}").as_posix()

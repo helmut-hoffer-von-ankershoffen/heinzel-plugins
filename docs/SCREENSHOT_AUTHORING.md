@@ -228,6 +228,10 @@ The first call downloads the public image; subsequent calls reuse the downloaded
 resulting local contact sheet after capture. `make screenshots-check NAME=heinzel-resource` remains an
 inexpensive portable freshness check and does not start Docker.
 
+Without Docker, `make screenshots-remote NAME=heinzel-resource` captures the same way on GitHub's Linux: the plugin's
+unfinished change travels as a patch file on a scratch branch, `gallery-refresh.yml` applies and captures it, and the
+pictures come back into the index, ready to be committed together with the change. It needs `gh` with write access.
+
 The host caches the exact public Linux `uv` bootstrap wheel in `~/.cache/heinzel-plugin-tools/bootstrap`,
 checking its SHA-256 before every use. Only verified wheel bytes are copied into each disposable directory;
 the worker installs them without an index and never mounts or writes the host cache. A corrupt cached wheel

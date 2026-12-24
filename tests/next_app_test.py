@@ -57,7 +57,7 @@ def test_recovery_selects_only_the_exact_held_sdk(case, monkeypatch):
     }
 
 
-CORE_RELEASES = "repos/helmut-hoffer-von-ankershoffen/heinzel/releases?per_page=20"
+CORE_RELEASES = "repos/helmut-hoffer-von-ankershoffen/heinzel/releases?per_page=30&page=1"
 
 
 def core_release(version, *, prerelease=False, draft=False, manifest=True, marker=False):
@@ -286,7 +286,8 @@ def test_held_finalization_waits_for_a_final_core_release(monkeypatch):
 
 
 def _newest(monkeypatch, listed, markers=None):
-    monkeypatch.setitem(SELECT.__globals__, "api", lambda path, **_: {CORE_RELEASES: listed}[path])
+    pages = {f"{CORE_RELEASES[:-1]}{at // 30 + 1}": listed[at : at + 30] for at in range(0, len(listed) + 1, 30)}
+    monkeypatch.setitem(SELECT.__globals__, "api", lambda path, **_: pages[path])
     fetched = []
 
     def download(url, *_):
@@ -319,6 +320,13 @@ def test_the_newest_final_core_with_its_manifest_is_selected_from_github_release
 def test_the_newest_final_core_is_ordered_by_version_not_by_listing(monkeypatch):
     version, _ = _newest(monkeypatch, [core_release("1.2.9"), core_release("1.2.10")])
     assert version == "1.2.10"
+
+
+@pytest.mark.parametrize("candidates", [29, 30, 75])
+def test_many_candidates_do_not_hide_the_last_final_core(monkeypatch, candidates):
+    waiting = [core_release(f"1.3.0rc{number}", prerelease=True) for number in range(candidates, 0, -1)]
+    assert _newest(monkeypatch, [*waiting, core_release("1.2.9"), core_release("1.2.8")])[0] == "1.2.9"
+    assert _newest(monkeypatch, waiting)[0] is None
 
 
 def test_a_marker_for_another_version_does_not_count_as_accepted(monkeypatch):
