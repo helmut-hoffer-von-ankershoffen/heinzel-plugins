@@ -2,7 +2,7 @@
   "format": 2,
   "plugin": "heinzel-issues",
   "core_version": "0.9.98",
-  "inputs_sha256": "8eb354e4536737372c34e8437fc105bb2dbe76b5df164d3184e4d06a79f5c9b5",
+  "inputs_sha256": "5e5c0a7cb77d2426f215e67643e4ea917ca48b00f094690ee5217693c54109b9",
   "images": {
     "docs/assets/screenshots/issues-board.png": "0dd5f49f6a63a7301fbc42cc93bf8c83015e24592f0d605f490b229e6ced73b0",
     "docs/assets/screenshots/issues-report.png": "c29237b5d319ba75f4c8922397178318552a98b9c215201821b43c5656484ae2",

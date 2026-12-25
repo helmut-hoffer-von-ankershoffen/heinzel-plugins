@@ -1,5 +1,5 @@
 // One report beside the list: what was asked, the pictures sent with it, its way in plain words, a note, what one can do.
-import {GONE, history, KEPT, KINDS, listed, notTaken, once, ordinal, outcome, quote, story, tie, time, TITLES, WAY, when} from "./words.js";
+import {GONE, history, KEPT, KINDS, listed, named as part, notTaken, once, ordinal, outcome, quote, story, tie, time, TITLES, WAY, when} from "./words.js";
 
 const STATIONS = {asked: "Asked", building: "Being built", review: "In review", checks: "In the checks", queue: "Waiting to go into the code", main: "Added to the code", candidate: "In a release candidate", released: "Released"};
 
@@ -89,7 +89,7 @@ export default function createReport(sdk, {Mark, Icon, Row}) {
     const facts = [["Place in line", item.group === "next" && item.place ? `${ordinal(item.place)} of ${total}` : null], ["Id", item.id], ["Status", item.status], ["Priority", Number.isFinite(item.priority) ? `P${item.priority}` : null], ["Pull request", item.pull_request ? `#${item.pull_request}` : null], ["Labels", item.labels.join(", ")], ["Window", item.along.Window], ["Look", item.along.Look]].filter(([, value]) => value);
     const shown = item.pictures.filter((picture) => picture.data), named = [...item.pictures.filter((picture) => !picture.data).map((picture) => picture.name), ...item.files];
     const {Page, Version} = item.along, Element = item.along.Part || item.along.Element, {text} = once(item), ended = outcome(item);
-    const along = [Page && `page ${quote(Page)}`, Element && Element !== Page && quote(Page && Element.startsWith(`${Page}: `) ? Element.slice(Page.length + 2) : Element), Version && `version ${Version}`].filter(Boolean).join(", ");
+    const along = [Page && `page ${quote(Page)}`, Element && Element !== Page && part(Page && Element.startsWith(`${Page}: `) ? Element.slice(Page.length + 2) : Element), Version && `version ${Version}`].filter(Boolean).join(", ");
     return h(React.Fragment, null,
       ended ? h("div", {className: "hzi-outcome"}, h("p", {className: "hzi-quiet"}, ended.heading), h("p", {className: "hzi-text"}, ended.words)) : null,
       item.refused ? h(Lost, {key: item.refused.name, refused: item.refused, submit}) : null,

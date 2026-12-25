@@ -339,6 +339,12 @@ def test_do_this_next_says_what_it_does_before_it_is_pressed(page):
     assert "ends the setting aside and moves it ahead" in page(data(*waiting, aside), report="demo-c")["text"]
 
 
+def test_a_part_that_quotes_its_own_words_gets_no_second_quotes(page):
+    along = {"Page": "Today", "Part": "Today: Button “Add”", "Version": "0.9.99"}
+    text = page(data(item("a", place=1, along=along)), report="demo-a")["text"]
+    assert "Sent along: page “Today”, Button “Add”, version 0.9.99" in text
+
+
 def test_part_is_read_like_element_and_neither_word_is_shown(page):
     along = {"Page": "Today", "Part": "Today: 3 checks", "Version": "0.9.99"}
     text = page(data(item("a", place=1, along=along)), report="demo-a")["text"]

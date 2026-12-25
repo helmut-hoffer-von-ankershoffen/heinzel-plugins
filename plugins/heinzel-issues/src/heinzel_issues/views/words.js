@@ -71,6 +71,9 @@ export const tie = (words) => words.replace(/(\d) (?=(min|h|days?)\b)/g, "$1\u00
 /** A title inside a sentence stands in quotation marks, so one sees where it ends. */
 export const quote = (title) => `“${title}”`;
 
+/** A name as it is said: what quotes something itself ("Button “Add”") gets no second pair of quotes. */
+export const named = (name) => (/[“”"]/.test(name) ? name : quote(name));
+
 /** Who works on it, in two words and a place: "Builder on Pro". */
 export const who = (worker) => (worker ? `${worker.title}${worker.place ? ` on ${worker.place}` : ""}` : "");
 
