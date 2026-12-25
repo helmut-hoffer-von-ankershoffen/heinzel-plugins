@@ -1,6 +1,6 @@
 [project]
 name = "heinzel-issues"
-version = "0.5.0"
+version = "0.6.0"
 description = "See what is being worked on, ask for what should be different, and see when it is done and released; needs a Beads database you can write to."
 readme = "README.md"
 license = "MIT"

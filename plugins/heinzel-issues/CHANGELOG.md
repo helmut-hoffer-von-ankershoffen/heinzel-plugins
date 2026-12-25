@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0
+
+- In Settings you pick the **Tracker** from a list instead of typing its name: None, Beads and each installed
+  connector, with half a line on what it is. **Other** takes the name of one that is not installed; one you chose that
+  is not installed now stays chosen and shows there.
+- An installed connector can bring its own settings as fields under **Other trackers**. Until one does, only expert
+  mode shows that row, for it holds nothing but raw tables. What is in your configuration stays as it is.
+- The Beads settings say when they are used and what they need, and a folder you empty there is no longer taken for the
+  folder Heinzel runs in.
+
 ## 0.5.0
 
 - You hear of what you asked for, once each: work on it began, it is done, a version has it, and it is on your Mac.

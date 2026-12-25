@@ -8,6 +8,7 @@ use. Off until a tracker the person can reach, such as the team's management rep
 """
 
 import inspect
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Literal
 
@@ -33,12 +34,12 @@ from rich.text import Text
 from heinzel_issues._adapter import Suggestions
 from heinzel_issues._beads import BeadsSettings, BeadsTracker, state_of
 from heinzel_issues._board import Act, Left
+from heinzel_issues._choices import NONE, choices
 from heinzel_issues._contract import ENTRY_POINTS, STATE_LABELS, Attachment, Task, TaskState, TaskTracker, TrackerError
 from heinzel_issues._identity import authenticated
 from heinzel_issues._releases import Release, ReleaseResolver, ReleaseSource, released_text
 from heinzel_issues._schema import ReportFields, Vocabulary, report_fields, vocabulary
 from heinzel_issues._service import (
-    NONE,
     NOT_SET_UP,
     PAGE,
     ROUTE,
@@ -128,6 +129,12 @@ module.view(
     refresh=30,
     actions=ACTIONS,
 )
+
+
+@module.options("issues.tracker")
+def trackers(service: IssuesService) -> Mapping[str, str]:
+    """The trackers Settings offers: what is installed; the name of another one can be typed."""
+    return choices(service.factories())
 
 
 def _render(result: Reports) -> Table | Text:

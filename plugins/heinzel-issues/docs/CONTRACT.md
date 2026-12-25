@@ -27,8 +27,21 @@ Register a factory in your package under the `heinzel_issues.connectors` entry p
 linear = "harbor_linear.issues:connect"
 ```
 
-The factory receives the settings table `issues.connectors.<name>` and returns a `TaskTracker`. People choose it
-with `issues.tracker = "linear"`. A connector that fails to load is skipped; a built-in name always wins.
+The factory receives the settings table `issues.connectors.<name>` and returns a `TaskTracker`. People choose it in
+Settings, where the list shows its name and your package's one-line description (at most 48 characters of it), or with
+`issues.tracker = "linear"`. A connector that fails to load is skipped; a built-in name always wins. Loading it must ask
+the tracker nothing: Settings does so to fill the list.
+
+To have its settings as fields in Settings, register their pydantic model under the same name:
+
+```toml
+[project.entry-points."heinzel_issues.settings"]
+linear = "harbor_linear.issues:Settings"
+```
+
+Each field needs a `title`; use text, numbers, switches, choices and lists of words. Settings shows what is set, not the
+model's defaults, so let an empty field mean the default. The factory still gets the plain table and checks it itself.
+Without a model the table can be set in the configuration file, and in the expert mode of Settings as text.
 
 ## The Beads connector
 
