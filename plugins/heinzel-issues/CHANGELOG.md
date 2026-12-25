@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.1
+
+- An open report always says who has it, or that nobody has it yet; where this Mac cannot see who works, it says so.
+- Its place is told in the same line the top of the page counts: "It is 3rd of the 197 that wait", further back "It is
+  one of the 197 that wait". **Details** keeps the exact place.
+- A suggestion that waits says how soon suggestions are usually begun, once five were begun in the last 30 days.
+- A picture you just sent shows in its report, also on a tracker with hundreds of reports of yours, where it was only
+  named before.
+- Beside **Do this next** stands what it does, before you press it.
+- Fewer words only a programmer knows: "Finished, in no version yet" for what was "On main", and "Sent along" for
+  "Goes along". "Part" is read like "Element" in what "Suggest a change" sends.
+
 ## 0.6.0
 
 - In Settings you pick the **Tracker** from a list instead of typing its name: None, Beads and each installed

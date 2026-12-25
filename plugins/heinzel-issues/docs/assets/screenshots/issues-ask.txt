@@ -70,7 +70,7 @@ A purple theme
 Not planned
 Everything else
 The updater waits for a running call
-On main, in no version yet
+Finished, in no version yet
 Half the memory for the background service
 Released in 0.9.27, on this Mac
 v0.9.98

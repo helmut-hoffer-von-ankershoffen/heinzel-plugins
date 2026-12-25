@@ -9,6 +9,7 @@ import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from statistics import median
 from typing import Any, Literal, cast
 
 from pydantic import AwareDatetime, BaseModel, Field, SerializerFunctionWrapHandler, model_serializer
@@ -20,6 +21,8 @@ from heinzel_issues._words import FROM_HZ, NEXT, NEXT_AT, cut, notes_of, outcome
 
 DONE_DAYS = 14
 """How long something that got done stays on the board."""
+USUAL_DAYS, USUAL_LEAST = 30, 5
+"""How far back the usual time until work begins looks, and how many it needs at least."""
 MOST = 560_000
 """Bytes the items may have together; the page around them needs some more."""
 PICTURES = 200_000
@@ -47,7 +50,7 @@ STATIONS = ("asked", "building", "review", "checks", "queue", "main", "candidate
 _VERSION = re.compile(r"^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:rc(\d{1,6}))?$")
 _ALONG = re.compile(
     r"(?:^|\n)\n(?P<along>- Page: .+(?:\n- [A-Z][a-z]+: .+)*"
-    r"|(?:- Element: .+\n)?- Version: .+(?:\n- (?:Window|Look): .+)*)\s*$"
+    r"|(?:- (?:Element|Part): .+\n)?- Version: .+(?:\n- (?:Window|Look): .+)*)\s*$"
 )
 """The lines that core's "Suggest a change" puts below the text; from a terminal there may be no page."""
 _DROPPED = re.compile(
@@ -149,7 +152,7 @@ class Item(Slim):
     body: str = Field(default="", description="What was asked, beyond the title.")
     along: dict[str, str] = Field(
         default_factory=dict[str, str],
-        description="What Heinzel wrote down beside a suggestion: Page, Element, Version, Window and Look.",
+        description="What Heinzel wrote down beside a suggestion: Page, Element or Part, Version, Window and Look.",
     )
     is_cut: bool = Field(default=False, description="Whether some of the text was left out here.")
     pictures: list[Picture] = Field(default_factory=list[Picture])
@@ -192,6 +195,20 @@ class Facts:
     files: Callable[[Mapping[str, Any], bool], Files] = lambda _row, _yours: Files()
     release: Callable[[Mapping[str, Any]], str] = lambda _row: ""
     """The release a clone on this computer names for something that got done, asked when nobody else says it."""
+
+
+def begins_in(rows: Iterable[Mapping[str, Any]], now: datetime) -> int | None:
+    """How long a suggestion usually waits until work begins: the median in minutes, from asked to begun.
+
+    It counts what was suggested in Heinzel and begun in the last `USUAL_DAYS` days; None with fewer than `USUAL_LEAST`
+    of them, too few to call anything usual.
+    """
+    since, took = now - timedelta(days=USUAL_DAYS), list[float]()
+    for row in rows:
+        asked, begun = moment(row.get("created_at")), moment(row.get("started_at"))
+        if FROM_HZ in labels_of(row) and asked and begun and since <= begun <= now and begun >= asked:
+            took.append((begun - asked).total_seconds() / 60)
+    return round(median(took)) if len(took) >= USUAL_LEAST else None
 
 
 def version_key(version: str) -> tuple[int, int, int, int] | None:
@@ -334,7 +351,7 @@ def _item(row: Mapping[str, Any], facts: Facts, step: Mapping[str, Any], titles:
     )
     if group == "now":
         item.since = moment(step.get("since")) if station in UNDER_WAY else item.began_at
-        item.stuck = text_of(step, "stuck") or ("the tracker calls it blocked" if item.status == "blocked" else None)
+        item.stuck = text_of(step, "stuck") or ("it is marked as blocked" if item.status == "blocked" else None)
         person = facts.flow.workers.get(text_of(step, "worker")) if facts.flow else None
         if person:
             item.worker = Worker(title=text_of(person, "title") or "An agent", place=text_of(person, "place") or None)
@@ -458,9 +475,10 @@ def _named(item: Item) -> Item:
 
 
 def fitted(items: Sequence[Item], most: int = MOST, pictures: int = PICTURES) -> list[Item]:
-    """The items within `most` bytes: every title, then the texts of one's own reports, their previews, all other texts.
+    """The items within `most` bytes: every title, one's own previews, one's own texts, all other texts, in that order.
 
-    What does not fit is cut and says so; nothing disappears from the board.
+    Among one's own the newest come first, so what was just sent is whole. What does not fit is cut and says so;
+    nothing disappears from the board.
     """
     short_ = [_shorter(item, WHOLE if item.is_yours else SHORT) for item in items]
     found = [_named(_shorter(item, 0)) for item in short_]
@@ -474,13 +492,18 @@ def fitted(items: Sequence[Item], most: int = MOST, pictures: int = PICTURES) ->
         found[index] = fuller
         return needs
 
-    mine = [index for index, item in enumerate(items) if item.is_yours]
-    for index in mine:
-        left -= put(index, _named(short_[index]), left)
+    mine = sorted(
+        (index for index, item in enumerate(items) if item.is_yours),
+        key=lambda index: items[index].asked_at,
+        reverse=True,
+    )
+    # The previews first: the texts of hundreds of reports would leave no room for any picture.
     room = min(left, pictures)
-    for index in sorted(mine, key=lambda index: items[index].asked_at, reverse=True):
+    for index in mine:
         used = put(index, found[index].model_copy(update={"pictures": items[index].pictures}), room)
         room, left = room - used, left - used
+    for index in mine:
+        left -= put(index, short_[index].model_copy(update={"pictures": found[index].pictures}), left)
     for index, item in enumerate(items):
         if not item.is_yours:
             left -= put(index, _named(short_[index]), left)
