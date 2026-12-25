@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.6
+
+A Mac that waits for memory says how much it has: "Waits for memory, 6.1 of 8 GB free". That
+needs an sm that sends the measured number; with an older one it says how much must be free, as
+before. An (i) beside the Mac's name says what "free" means there: memory that is empty or was
+not used lately. macOS' own percentage also counts memory in use, so it is larger.
+
+Behind the pull requests, one whose checks failed says "Fix failing checks" in red. Until now it
+said "Auto-merge on" in green. The four cards that 0.10.5 took from Today are gone from the
+code, too.
+
 ## 0.10.5
 
 One clock for the whole page. 24 hours or 7 days is chosen once, at the top, and the

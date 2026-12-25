@@ -59,6 +59,12 @@ export const brief = (slot, mac, item) => {
   return `${nameOf(mac)}, place ${slot.number}: ${title}${note ? `. ${capital(note)}` : ""}.`;
 };
 
+/** What "free" means where a Mac waits for memory; null where it does not. */
+export const aboutMemory = (mac) => (isOn(mac) && mac.holds[0]?.kind === "memory" ? {
+  counted: "Free means memory that is empty or was not used lately. macOS' own percentage also counts memory in use, so it is larger.",
+  worked: "A further test machine needs its own memory and a reserve for the Mac.",
+} : null);
+
 /** Why a Mac starts no further test machine; `more` is " further" when one works already. */
 const holdStory = (hold, more = "") => ({
   memory: `It starts no${more} test machine until it has the memory${hold.why ? `: ${hold.why}` : ""}.`,

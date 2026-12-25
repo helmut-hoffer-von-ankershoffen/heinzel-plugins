@@ -2,15 +2,15 @@
   "format": 2,
   "plugin": "heinzel-sm",
   "core_version": "0.9.98",
-  "inputs_sha256": "8d15881fd71cd95357c0997fa73ce1d9cc16da9b26d96b8a2e93b891cf05a876",
+  "inputs_sha256": "5050cbd054cfe1b54bcbd6eccfa68a50347de8b9f2886de12a2bb573b2d90509",
   "images": {
     "docs/assets/screenshots/flow-tab.png": "4d6832b4420aba72d7a356875f0fb808f0179e63afc7c8f6542ba96c41fbe8e7",
-    "docs/assets/screenshots/flow-week.png": "04d4508f00b4de16222a184f4774a6333aff9c2e9a31a840b3d628a68de4cc02",
+    "docs/assets/screenshots/flow-week.png": "4dc450bf391c30d131d76b47c05a83dad474bdefd0dbc73227335a5ab292e9dd",
     "docs/assets/screenshots/flow-story.png": "f5acf787bacedc33759679bd18d82fd41d5aa4adf31c574ece4f7ed1aab51418",
     "docs/assets/screenshots/phone-flow.png": "61c09a6892a498eebfcf2ff7ff40ddcee49161690e13779df81d9753962637a7",
     "docs/assets/screenshots/releases-tab.png": "5adb372780623b55965780d0b3765413aff1812a4603545f2502590ab2a98b30",
     "docs/assets/screenshots/today-sm.png": "2c9b20a35edde9984f3c6ccf2461661f944e0b555056bc88d2f40f96f8420faa",
-    "docs/assets/screenshots/machines-tab.png": "820921da6f033d7af5c9647650abfb39a6408c52a70d8b4da8c670ae66e1abf3",
+    "docs/assets/screenshots/machines-tab.png": "d3ed4919cc600f018c229d10c4321b44037ad3bf917b43ced75c4730eaa6673c",
     "docs/assets/screenshots/cli-queue.png": "225663919e48db16dad32da7fe4e39a5653fcac1253e5fdd3f805abec1141b98"
   },
   "transcripts": {
@@ -20,7 +20,7 @@
     "phone-flow.txt": "9cff66fa891ce119bb560d744dc9ac60570787e08daca7b5a6ff491888bbe756",
     "releases-tab.txt": "eaea2d1f445f4e59a574d519beb39eb1505a6dd4c5d6dce7c35ee1b6128e07fa",
     "today-sm.txt": "10f45a01c6e76070e311f9f4014eeab247b82613b978cdd1f9e6a193f32915cb",
-    "machines-tab.txt": "193dabe7542c3449ea4de82b04378fea1b302fc8956553d29a99fd40a6b52677",
+    "machines-tab.txt": "7fa7782a215b046eef817e873cf8e3b403565c11b747d0a6309c28ea6a2f7e90",
     "cli-queue.txt": "169c69b7a29afb9012aa4ded334de0ecca98f228bb60d6f0f2adeafb672336d2"
   }
 }

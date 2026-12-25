@@ -4,14 +4,13 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from heinzel import GraphicWidget
 from sm_fakes import FIXTURES
 
 from heinzel_sm import render
 from heinzel_sm._facts import Reading
 from heinzel_sm._measures import COMMAND, build, shown
 from heinzel_sm._models import Problem, Releases
-from heinzel_sm._present import releases_page, releases_widget
+from heinzel_sm._present import releases_page
 from heinzel_sm._sm import Answer
 
 pytestmark = pytest.mark.unit
@@ -106,7 +105,7 @@ def test_a_case_says_its_own_unit_and_the_figures_that_got_worse():
 
 def test_a_stale_or_incomplete_reading_says_so():
     value = measures(now=NOW + timedelta(hours=3))
-    assert value.stale
+    assert value.source.state == "stale"
     assert value.verdict.details == ["This reading is stale, 3 h old."]
     partial = measures({**DATA, "unknown": ["GitHub releases: HTTP 502"], "builds_last_hour": None})
     assert (partial.verdict.tone, partial.verdict.details) == ("warn", ["Not read: GitHub releases: HTTP 502"])
@@ -120,7 +119,6 @@ def test_a_channel_that_could_not_be_read_is_unknown_not_empty():
     assert [(c.name, c.version) for c in value.channels] == [("Dev", "unknown"), ("Beta", "")]
     empty = {"name": "Beta", "note": "no release candidate under a plain number yet"}
     assert measures({**DATA, "channels": [empty]}).channels[0].note == "The first Beta has not been published yet."
-    assert [row.value for row in releases_widget(Releases(measures=value)).rows[:2]] == ["unknown", "none yet"]
 
 
 def test_broken_rows_are_dropped_without_an_error():
@@ -183,40 +181,12 @@ def test_no_token_part_with_an_older_sm_and_a_reason_without_records():
     assert (without.gap, without.headline, without.versions) == ("no folder with usage records is set", [], [])
 
 
-# The card, the page and the terminal
+# The page and the terminal
 
 
-def test_the_card_shows_builds_channels_and_lead_time():
-    card = releases_widget(Releases(active=True, version="1.4.3", phase="candidate CI", measures=measures()))
-    assert isinstance(card, GraphicWidget)
-    assert (card.value, card.caption, card.detail) == ("3 of 4", "builds in the last hour", "v1.4.3: candidate CI")
-    assert [(row.label, row.value, row.detail) for row in card.rows] == [
-        ("Dev", "1.5.0-dev.12", "19 min"),
-        ("Beta", "1.4.3", "15 h"),
-        ("Stable", "1.4.2", "1 d"),
-        ("From in to Dev", "24 min", "target 15 min"),
-    ]
-
-
-def test_the_card_puts_a_blocker_first_and_dates_old_numbers():
-    value = Releases(
-        blockers=["Lint failed"],
-        active=True,
-        version="1.4.3",
-        unproven="1.4.4",
-        measures=measures(now=NOW + timedelta(hours=3)),
-    )
-    card = releases_widget(value)
-    assert (card.tone, card.detail) == ("bad", "Lint failed · running v1.4.4 without a health proof")
-    assert card.caption.startswith("builds in the last hour, as of ")
-
-
-def test_the_card_keeps_its_older_form_without_measures():
-    old = releases_widget(Releases(published="1.4.2", accepted="1.4.2", live="1.4.2"))
+def test_measures_that_could_not_be_read_say_why():
     failed = measures(None, Problem(kind="timeout", message="sm gave no answer."))
     assert failed.verdict.sentence == "sm gave no answer."
-    same = releases_widget(Releases(published="1.4.2", accepted="1.4.2", live="1.4.2", measures=failed))
-    assert old == same
 
 
 def test_the_terminal_lists_every_measure():

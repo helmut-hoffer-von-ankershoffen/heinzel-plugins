@@ -4,8 +4,9 @@ from datetime import UTC, datetime
 
 import pytest
 
+from heinzel_sm import _forecast
 from heinzel_sm._models import MainCi, Queue, QueueEta, QueueItem
-from heinzel_sm._present import queue_page, queue_widget
+from heinzel_sm._present import queue_page
 from heinzel_sm._read import _queue_forecast, _queue_stalls, queue
 from heinzel_sm._sm import Answer
 
@@ -46,7 +47,7 @@ def test_actionable_review_precedes_queued_work_without_changing_merge_order():
     assert page.sections[-1].rows[0].href == f"https://github.com/{REPO}/actions/runs/91"
 
 
-def test_today_groups_check_waits_and_keeps_distinct_pr_actions_and_history():
+def test_check_waits_keep_distinct_pr_links_and_reasons():
     items = [
         QueueItem(key=str(number), state="queued", reason=reason, url=f"https://github.com/{REPO}/pull/{number}")
         for number, reason in enumerate(
@@ -60,11 +61,6 @@ def test_today_groups_check_waits_and_keeps_distinct_pr_actions_and_history():
         )
     ]
     value = Queue(items=items, main=MainCi(state="green"))
-    card = queue_widget(value)
-    assert card.items[1].text == "3 PRs awaiting green checks"
-    assert card.items[1].effect.path == "/plugins/sm/pull-requests"
-    assert card.items[2].detail == "Waiting for CI"
-    assert card.items[2].effect.url == items[1].url
     rows = queue_page(value).sections[0].rows
     assert [row.href for row in rows] == [item.url for item in items]
     assert "lint" in rows[-1].detail
@@ -81,7 +77,6 @@ def test_unconfirmed_forecasts_do_not_become_merge_times(changes):
     value = Queue(items=[item], main=MainCi(state="green"), eta=eta)
     assert "ETA" not in queue_page(value).model_dump_json()
     assert "Queue estimate" not in queue_page(value).model_dump_json()
-    assert "Next merge" not in queue_widget(value).model_dump_json()
 
 
 def test_unarmed_and_diverged_entries_cannot_announce_merge_times():
@@ -95,7 +90,6 @@ def test_unarmed_and_diverged_entries_cannot_announce_merge_times():
         value = Queue(items=[item], main=MainCi(state="green"), eta=eta)
         assert "ETA" not in queue_page(value).model_dump_json()
         assert "Queue estimate" not in queue_page(value).model_dump_json()
-        assert "Next merge" not in queue_widget(value).model_dump_json()
 
 
 def test_a_non_boolean_estimate_or_hold_never_authorizes_a_forecast():
@@ -109,8 +103,8 @@ def test_a_non_boolean_estimate_or_hold_never_authorizes_a_forecast():
 def test_a_wait_time_stays_distinct_from_an_unsupported_merge_estimate():
     item = QueueItem(key="1", state="queued", unarmed=True, reason="waiting 5 min: checks pending: Lint, Test")
     value = Queue(items=[item], main=MainCi(state="green"))
-    assert queue_widget(value).items[1].detail == "Waiting for CI · 5 min"
-    assert "Lint, Test" in queue_page(value).sections[0].rows[0].detail
+    assert queue_page(value).sections[0].rows[0].detail == "waiting 5 min: checks pending: Lint, Test"
+    assert "ETA" not in queue_page(value).model_dump_json()
 
 
 def test_unrelated_stalls_never_hide_override_advice():
@@ -122,21 +116,19 @@ def test_unrelated_stalls_never_hide_override_advice():
 def test_an_item_needs_one_positive_finite_estimate(samples):
     eta = QueueEta(estimate=True, basis="last week", items=[{"key": "1", "minutes": n} for n in samples])
     value = Queue(items=[QueueItem(key="1", state="queued")], main=MainCi(state="green"), eta=eta)
-    assert "Next merge" not in queue_widget(value).model_dump_json()
     assert "ETA" not in queue_page(value).sections[0].rows[0].value
 
 
-def test_today_keeps_short_distinct_reasons_and_reserves_long_detail_for_the_page():
+def test_the_page_keeps_every_reason_as_it_was_said():
     items = [
         QueueItem(key="1", state="queued", reason="Review required"),
         QueueItem(key="2", state="queued", reason="A very long and very specific reason to check"),
     ]
     value = Queue(items=items, main=MainCi(state="green"))
-    assert [row.detail for row in queue_widget(value).items[1:]] == ["Review required", "See queue for details"]
-    assert queue_page(value).sections[0].rows[-1].detail == items[1].reason
+    assert [row.detail for row in queue_page(value).sections[0].rows] == [item.reason for item in items]
 
 
-def test_today_shows_the_earliest_eligible_forecast_across_parallel_repositories():
+def test_the_earliest_eligible_forecast_counts_across_parallel_repositories():
     eta = QueueEta(
         estimate=True,
         basis="last week",
@@ -148,4 +140,4 @@ def test_today_shows_the_earliest_eligible_forecast_across_parallel_repositories
         QueueItem(key="5", repo="org/heinzel", number=5, state="queued", unarmed=True),
     ]
     value = Queue(items=items, main=MainCi(state="green"), eta=eta)
-    assert "Next merge in about 7 min" in queue_widget(value).model_dump_json()
+    assert _forecast.soonest(value) == 7

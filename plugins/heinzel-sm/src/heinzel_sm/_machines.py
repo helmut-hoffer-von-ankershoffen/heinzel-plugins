@@ -61,7 +61,7 @@ class Hold(_Frozen):
 
     kind: HoldKind
     words: str = Field(description="After the Mac's name: `waits for memory`.")
-    why: str = Field(default="", description="The figures or the cause: `6 GB free, needs 12 GB`.")
+    why: str = Field(default="", description="The figures or the cause: `6.1 of 8 GB free`.")
 
 
 class Slot(_Frozen):
@@ -141,6 +141,7 @@ class MachinesPage(_Frozen):
 # Why a slot stays empty
 
 _FREE = re.compile(r"(?P<free>\d+(?:\.\d+)?) GB free, needs (?P<needs>\d+(?:\.\d+)?)")
+_AVAILABLE = re.compile(r"available memory (?P<free>\d+) MB \(floor (?P<needs>\d+) MB\)")
 _SWAP = re.compile(r"swap used (?P<used>\d+) MB \(limit (?P<limit>\d+) MB\)")
 _FLOOR = re.compile(r"available memory floor (?P<floor>\d+) MB")
 _LEVEL = re.compile(r"pressure level (?P<level>\d+)")
@@ -154,15 +155,24 @@ def _gb(megabytes: float) -> str:
     return f"{size:.0f} GB" if size >= 10 or size == round(size) else f"{size:.1f} GB"  # noqa: PLR2004
 
 
+def _free(free: float, needs: float) -> str:
+    """`6.1 of 8 GB free`, from megabytes; two figures that print alike would explain nothing."""
+    least = _gb(needs)
+    has = _gb(free).removesuffix(" GB").removesuffix(".0")
+    return f"needs {least} free" if f"{has} GB" == least else f"{has} of {least} free"
+
+
 def _memory(reason: str) -> str:
     """The figure that keeps a further VM away, from what the gate measured."""
     if found := _FREE.search(reason):
-        return f"{found['free']} GB free, needs {found['needs']} GB"
+        return _free(float(found["free"]) * _GB, float(found["needs"]) * _GB)
     if (found := _SWAP.search(reason)) and int(found["used"]) > int(found["limit"]):
         return f"{_gb(int(found['used']))} moved out to disk, at most {_gb(int(found['limit']))} allowed"
     level = int(found["level"]) if (found := _LEVEL.search(reason)) else 0
     if level >= _WARN:
         return "macOS says memory is " + ("nearly used up" if level >= _CRITICAL else "short")
+    if (found := _AVAILABLE.search(reason)) and int(found["free"]) < int(found["needs"]):
+        return _free(int(found["free"]), int(found["needs"]))
     if found := _FLOOR.search(reason):
         return f"needs {_gb(int(found['floor']))} free"
     return ""

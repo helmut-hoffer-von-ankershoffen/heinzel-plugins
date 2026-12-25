@@ -32,7 +32,7 @@ Mini
 A quiet hour for all notices
 Browser tests, 16 min
 Waits for memory
-6 GB free, needs 12 GB
+6.1 of 8 GB free
 
 ▲ New test machines still start with the system v6; the newest is v7.
 

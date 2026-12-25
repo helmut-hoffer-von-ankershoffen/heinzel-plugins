@@ -1,21 +1,22 @@
 // The Machines tab: one row per Mac with its places for test machines and what each one tests, then the last 24 hours of all of them, then
 // what stands around the Macs, folded behind one sentence each. The words come from model.js, the chart from day.js.
+import createAbout from "../about.js";
 import {at, runLinks, time, when} from "../flow/model.js";
 import createFrame from "../flow/frame.js";
 import createMarks, {MUTED, SMALL} from "../flow/marks.js";
 import {tie} from "../flow/panel.js";
 import createShell, {NOTHING} from "../flow/shell.js";
 import createDay from "./day.js";
-import {brief, count, dayWords, headline, imageWords, isOn, listed, macStory, nameOf, says, servicesWords, slotStory, STATES} from "./model.js";
+import {aboutMemory, brief, count, dayWords, headline, imageWords, isOn, listed, macStory, nameOf, says, servicesWords, slotStory, STATES, the} from "./model.js";
 
-const COLUMN = "11.5rem";
+const COLUMN = "11.5rem", CORNER = "2.75rem"; // the (i), as large as a finger needs it
 
 export default function createMachines(sdk) {
   const React = sdk.React, h = React.createElement;
   const {useMemo} = React;
   const {Tile} = createFrame(React);
   const {Icon, Person} = createMarks(React);
-  const Day = createDay(React);
+  const Day = createDay(React), About = createAbout(React);
   const itemOf = (slot, flow) => flow.items.find((item) => item.key === slot.item);
   const opens = (slot, flow) => (itemOf(slot, flow) ? {type: "item", key: slot.item} : {type: "slot", key: slot.key});
 
@@ -61,16 +62,20 @@ export default function createMachines(sdk) {
   function MacRow({mac, flow, chosen, isNarrow, onOpen}) {
     const isHeld = mac.holds.length > 0 || mac.state === "silent", busy = count(mac, "busy");
     const jobs = mac.jobs === null ? "" : `${mac.jobs} ${mac.jobs === 1 ? "job" : "jobs"} in 24 hours${mac.failed ? `, ${mac.failed} failed` : ""}`;
-    return h("li", {style: {display: "grid", gridTemplateColumns: isNarrow ? "minmax(0, 1fr)" : `${COLUMN} minmax(0, 1fr)`, gap: isNarrow ? "0.25rem" : "0 1rem", alignItems: "center", padding: "0.75rem 0", borderTop: "1px solid var(--color-border)"}},
-      h("button", {type: "button", className: "sm-flow-name", onClick: () => onOpen({type: "mac", key: mac.name}), style: isNarrow ? {display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "0 0.5rem"} : undefined},
-        h("strong", {style: {display: "block", fontSize: "1.125rem", fontWeight: 620}}, nameOf(mac)),
-        h("span", {style: {display: "block", fontSize: SMALL, color: isHeld && !busy ? "var(--color-warn)" : MUTED}}, mac.says),
+    const about = aboutMemory(mac), room = about ? {paddingRight: CORNER} : undefined;
+    return h("li", {style: {position: "relative", display: "grid", gridTemplateColumns: isNarrow ? "minmax(0, 1fr)" : `${COLUMN} minmax(0, 1fr)`, gap: isNarrow ? "0.25rem" : "0 1rem", alignItems: "center", padding: "0.75rem 0", borderTop: "1px solid var(--color-border)"}},
+      h("button", {type: "button", className: "sm-flow-name", onClick: () => onOpen({type: "mac", key: mac.name}), style: isNarrow ? {display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "0 0.5rem", ...room} : undefined},
+        h("strong", {style: {display: "block", fontSize: "1.125rem", fontWeight: 620, ...(isNarrow ? null : room)}}, nameOf(mac)),
+        h("span", {style: {display: "block", fontSize: SMALL, color: isHeld && !busy ? "var(--color-warn)" : MUTED, ...(isNarrow ? null : room)}}, mac.says),
         jobs ? h("span", {style: {display: "block", fontSize: SMALL, color: MUTED}}, jobs) : null),
       h("div", {style: {minWidth: 0, display: "grid", gap: "0.375rem"}},
         isOn(mac) && mac.slots ? h("ul", {role: "list", "aria-label": `Places of ${nameOf(mac)}`, style: {listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: isNarrow ? "minmax(0, 1fr)" : `repeat(${Math.min(3, Math.max(2, mac.slots.length))}, minmax(0, 1fr))`, gap: "0.5rem"}},
           mac.slots.map((slot) => h("li", {key: slot.key, style: {display: "grid", minWidth: 0}}, h(Slot, {slot, mac, flow, onOpen, isChosen: chosen?.key === slot.key || (slot.item && chosen?.key === slot.item)}))))
           : isOn(mac) ? h("p", {style: {margin: 0, color: MUTED}}, macStory(mac)[0]) : null, // off or out of reach: its own words say it once
-        mac.newest ? h("p", {style: {margin: 0, color: "var(--color-warn)", fontSize: SMALL}}, h("span", {"aria-hidden": "true"}, "▲ "), imageWords(mac)) : null));
+        mac.newest ? h("p", {style: {margin: 0, color: "var(--color-warn)", fontSize: SMALL}}, h("span", {"aria-hidden": "true"}, "▲ "), imageWords(mac)) : null),
+      // In the corner of the Mac's name; its words lie over the row, as wide as a phone.
+      about ? h("div", {style: {position: "absolute", top: "0.25rem", left: 0, height: 0, width: isNarrow ? "100%" : `calc(${COLUMN} + 9.25rem)`}},
+        h(About, {about, of: `The memory of ${the(mac)}`, style: isNarrow ? undefined : {right: "9.25rem"}})) : null);
   }
 
   /** `bodies` draws what is behind each fold: jobs, coordination, performance, deployments. */

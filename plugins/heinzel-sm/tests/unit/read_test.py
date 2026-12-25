@@ -7,7 +7,7 @@ import pytest
 from sm_fakes import FIXTURES, FakeRun
 
 from heinzel_sm._models import SmSettings
-from heinzel_sm._present import releases_page, releases_widget
+from heinzel_sm._present import releases_page
 from heinzel_sm._read import _key, main_ci, queue, releases, runners, tails
 from heinzel_sm._sm import SmClient
 
@@ -148,10 +148,6 @@ def test_a_newest_version_sm_could_not_read_is_unknown_never_the_older_one(fake_
     assert versions["Live"].detail == f"Not read: {value.unread}"
     assert page.tone == "warn"
     assert "1.4.2" not in version_section.model_dump_json()
-    assert [(row.label, row.value) for row in releases_widget(value).rows][::2] == [
-        ("Published", "unknown"),
-        ("Live", "unknown"),
-    ]
 
 
 def test_release_metrics_age_separately_and_previous_acceptance_stays_version_bound():
@@ -179,8 +175,9 @@ def test_release_metrics_age_separately_and_previous_acceptance_stays_version_bo
     value = releases(Snapshots(), metrics_since=older, recent_versions=["1.5.0rc1", "1.5.0rc2"])
     assert (value.read_at, value.metrics_at, value.accepted_rc) == (stamp, older, "1.5.0rc1")
     assert value.release_links == {"1.5.0rc1": tag + "1.5.0rc1"}
-    assert releases_widget(value).value == "v1.5.0rc2"
-    assert any(row.value == "v1.5.0rc1" for row in releases_widget(value).rows)
+    page = releases_page(value)
+    assert page.headline.startswith("v1.5.0rc2")
+    assert any(row.label == "v1.5.0rc1" for section in page.sections for row in section.rows)
     stale = releases(Snapshots(), metrics_since=stamp)
     assert (stale.read_at, stale.metrics_at) == (stamp, older)
     assert not stale.candidates

@@ -7,7 +7,7 @@ from view_harness import VIEW, run_view_script
 
 pytestmark = pytest.mark.unit
 END = "2026-01-15T10:00:00Z"
-MEMORY = {"kind": "memory", "words": "waits for memory", "why": "6 GB free, needs 12 GB"}
+MEMORY = {"kind": "memory", "words": "waits for memory", "why": "6.1 of 8 GB free"}
 
 
 def slot(state="free", number=1, **more):
@@ -77,15 +77,24 @@ def test_a_place_shows_its_change_else_its_job_else_why_it_is_empty(tmp_path):
         "Mini, place 1: Lint for main. 12 min.",
     ]
     assert run(tmp_path, "out = m.brief(slot, one);", one=one, slot=slot("waits", 2)) == (
-        "Mini, place 2: Waits for memory. 6 GB free, needs 12 GB."
+        "Mini, place 2: Waits for memory. 6.1 of 8 GB free."
     )
+
+
+def test_only_a_mac_that_waits_for_memory_says_what_free_means(tmp_path):
+    waits = mac("mini", "waits", slot("waits"), holds=[MEMORY])
+    said = run(tmp_path, "out = m.aboutMemory(one);", one=waits)
+    assert said["counted"].startswith("Free means memory that is empty or was not used lately.")
+    power = MEMORY | {"kind": "power", "words": "waits for its power supply"}
+    for other in (mac("mini", "waits", slot("waits"), holds=[power]), mac("pro", "works", busy()), gone("air", "off")):
+        assert run(tmp_path, "out = m.aboutMemory(one);", one=other) is None
 
 
 def test_the_story_of_a_mac_and_of_one_that_is_silent(tmp_path):
     one = mac("mini", "works", busy(), slot("waits", 2), holds=[MEMORY], image="v6", newest="v7", failed=1)
     assert run(tmp_path, "out = m.macStory(one);", one=one) == [
         "1 of its 2 places for test machines is in use.",
-        "It starts no further test machine until it has the memory: 6 GB free, needs 12 GB.",
+        "It starts no further test machine until it has the memory: 6.1 of 8 GB free.",
         "It ran 14 jobs in the last 24 hours, 1 failed.",
         "It has 18 cores and 48 GB of memory; one test machine takes 6 cores and 7 GB.",
         "New test machines still start with the system v6; the newest is v7.",

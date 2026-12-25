@@ -40,7 +40,7 @@ class Reports:
         return Answer(self.docs.get(args, {}), None, NOW)
 
 
-def test_batch_members_have_one_card_row_but_individual_links_and_no_solo_eta_or_action(monkeypatch):
+def test_batch_members_have_individual_links_and_no_solo_eta_or_action(monkeypatch):
     entries = [
         MEMBER,
         {**MEMBER, "pr": "8", "key": "8", "wait_reason": "checks pending: Lint"},
@@ -64,12 +64,6 @@ def test_batch_members_have_one_card_row_but_individual_links_and_no_solo_eta_or
     ]
     assert rows[0].detail == "Keep focus"
     assert [row.href for row in rows] == [f"https://github.com/{REPO}/pull/{number}" for number in [7, 8, 9]]
-    card = _present.queue_widget(queue)
-    assert card.items[1].text == "Next merge in about 40 min"
-    assert card.items[2].text == "2 PRs in batch #19"
-    assert card.items[2].effect.path == "/plugins/sm/pull-requests"
-    assert card.items[3].detail == "Waiting for next batch"
-    assert card.items[3].effect.url == f"https://github.com/{REPO}/pull/9"
     report = sm.factory(service)
     first, second, unrelated = report.flow.prs.items
     for member in [first, second]:
@@ -84,21 +78,17 @@ def test_batch_members_have_one_card_row_but_individual_links_and_no_solo_eta_or
 def test_a_single_batch_member_keeps_its_pr_link_and_cannot_announce_a_merge():
     queue = _read.queue(Reports([MEMBER]), as_of=NOW)
     assert queue.eta is None
-    card = _present.queue_widget(queue)
-    assert len(card.items) == 2
-    assert card.items[1].detail == "In batch #19"
-    assert card.items[1].effect.url == f"https://github.com/{REPO}/pull/7"
+    [row] = _present.queue_page(queue).sections[0].rows
+    assert (row.value, row.href) == ("In batch #19", f"https://github.com/{REPO}/pull/7")
     assert "Queue estimate" not in _present.queue_page(queue).model_dump_json()
 
 
 def test_same_number_in_another_repository_never_combines_unrelated_groups():
     other = {**MEMBER, "repo": "example/other", "key": "other #7"}
     queue = _read.queue(Reports([MEMBER, other]), as_of=NOW)
-    card = _present.queue_widget(queue)
-    assert [item.detail for item in card.items[1:]] == ["In batch #19", "In batch #19"]
-    assert [item.effect.url for item in card.items[1:]] == [
-        "https://github.com/example/heinzel/pull/7",
-        "https://github.com/example/other/pull/7",
+    assert [(row.value, row.href) for row in _present.queue_page(queue).sections[0].rows] == [
+        ("In batch #19", "https://github.com/example/heinzel/pull/7"),
+        ("In batch #19", "https://github.com/example/other/pull/7"),
     ]
 
 
