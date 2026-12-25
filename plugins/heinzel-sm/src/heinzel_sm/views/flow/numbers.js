@@ -22,7 +22,7 @@ export default function createNumbers(React) {
   const {useMemo, useState} = React;
   const About = createAbout(React), {Box, Part, Player} = createRows(React);
 
-  function Number({row, index, was, onClick}) {
+  function StepNumber({row, index, was, onClick}) {
     const count = was === undefined ? row.count : was;
     return h("li", {"data-step": row.key, style: {borderTop: index ? "1px solid var(--color-border)" : 0}}, h("button", {type: "button", className: "sm-flow-line", onClick, style: {display: "grid", gridTemplateColumns: "3rem minmax(0, 1fr)", gap: "0 0.75rem", alignItems: "baseline"}},
       h("strong", {style: {fontSize: "1.25rem", fontWeight: 650, textAlign: "right", fontVariantNumeric: "tabular-nums", color: count ? undefined : MUTED}}, count === null ? "?" : count),
@@ -37,8 +37,8 @@ export default function createNumbers(React) {
     return h(Part, {title: "Where the changes are", name: "way", aside: shot ? timeOf(shot.at, now) : "now"},
       shots.length ? h("div", {style: {border: "1px solid var(--color-border)", borderRadius: "var(--radius-xl, 0.75rem)", background: "var(--color-card)", padding: "0.75rem"}},
         h(Player, {label: "Play what happened", value: Math.min(at, shots.length - 1), most: shots.length - 1, says: eventWords(shot, now), isPlaying, isCalm, every: Math.max(350, FILM / shots.length), onMove: (next, isDone) => { setAt(next); if (isDone) setPlaying(false); },
-          onPlay: () => { if (!isPlaying && at >= shots.length - 1) setAt(0); setPlaying(!isPlaying); }}, h("button", {type: "button", className: "sm-flow-button", onClick: onEnd}, "To now"))) : film === null ? null : h("p", {role: "status", style: {margin: "0 0.25rem", color: MUTED}}, "Nothing moved since then."),
-      h(Box, {label: "The seven steps"}, rows.map((row, index) => h(Number, {key: row.key, row, index, was: then ? then[row.key] : undefined, onClick: () => onOpen({type: "step", key: row.key})}))));
+          onPlay: () => { if (!isPlaying && at >= shots.length - 1) { setAt(0); } setPlaying(!isPlaying); }}, h("button", {type: "button", className: "sm-flow-button", onClick: onEnd}, "To now"))) : film === null ? null : h("p", {role: "status", style: {margin: "0 0.25rem", color: MUTED}}, "Nothing moved since then."),
+      h(Box, {label: "The seven steps"}, rows.map((row, index) => h(StepNumber, {key: row.key, row, index, was: then ? then[row.key] : undefined, onClick: () => onOpen({type: "step", key: row.key})}))));
   }
 
   /** The curve beside a number, over the chosen time; its words are in the line beside it. */

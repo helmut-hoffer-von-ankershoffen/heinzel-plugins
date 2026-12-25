@@ -14,7 +14,7 @@ export function curve(found) {
   const place = (index) => `${Math.round((index / last) * 1000) / 10} ${room ? Math.round((1 - (found[index].value - least) / room) * 1000) / 10 : 50}`;
   const lines = [];
   let run = [];
-  const close = () => { if (run.length > 1) lines.push(`M${run.map(place).join("L")}`); run = []; };
+  const close = () => { if (run.length > 1) { lines.push(`M${run.map(place).join("L")}`); } run = []; };
   found.forEach((point, index) => { if (point.value === null) close(); else run.push(index); });
   close();
   return {lines};

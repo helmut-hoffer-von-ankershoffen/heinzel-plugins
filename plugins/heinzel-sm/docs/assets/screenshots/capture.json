@@ -2,10 +2,10 @@
   "format": 2,
   "plugin": "heinzel-sm",
   "core_version": "0.9.98",
-  "inputs_sha256": "c3cd69a773a43e86108a36e9c261a69bfa2214dcbae45ee1a6e6e62012e35413",
+  "inputs_sha256": "8d15881fd71cd95357c0997fa73ce1d9cc16da9b26d96b8a2e93b891cf05a876",
   "images": {
     "docs/assets/screenshots/flow-tab.png": "4d6832b4420aba72d7a356875f0fb808f0179e63afc7c8f6542ba96c41fbe8e7",
-    "docs/assets/screenshots/flow-week.png": "4dc450bf391c30d131d76b47c05a83dad474bdefd0dbc73227335a5ab292e9dd",
+    "docs/assets/screenshots/flow-week.png": "04d4508f00b4de16222a184f4774a6333aff9c2e9a31a840b3d628a68de4cc02",
     "docs/assets/screenshots/flow-story.png": "f5acf787bacedc33759679bd18d82fd41d5aa4adf31c574ece4f7ed1aab51418",
     "docs/assets/screenshots/phone-flow.png": "61c09a6892a498eebfcf2ff7ff40ddcee49161690e13779df81d9753962637a7",
     "docs/assets/screenshots/releases-tab.png": "5adb372780623b55965780d0b3765413aff1812a4603545f2502590ab2a98b30",

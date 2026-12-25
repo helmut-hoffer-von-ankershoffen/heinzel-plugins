@@ -31,6 +31,6 @@ export default function createFollow(React) {
     return h("section", {"aria-label": "The way of this change", style: {display: "grid", gap: "0.875rem"}},
       h("ol", {style: {listStyle: "none", margin: 0, padding: 0}}, legs.map((leg, index) => h(Step, {key: leg.key, leg, index, reached: at, now: flow.now}))),
       last > 0 ? h(Player, {label: "Follow this change", value: at, most: last, says, isPlaying, isCalm, every: EVERY, onMove: (next, isDone) => { setReached(next); if (isDone) setPlaying(false); },
-        onPlay: () => { if (!isPlaying && at >= last) setReached(0); setPlaying(!isPlaying); }}) : h("p", {style: {margin: 0}}, says));
+        onPlay: () => { if (!isPlaying && at >= last) { setReached(0); } setPlaying(!isPlaying); }}) : h("p", {style: {margin: 0}}, says));
   };
 }

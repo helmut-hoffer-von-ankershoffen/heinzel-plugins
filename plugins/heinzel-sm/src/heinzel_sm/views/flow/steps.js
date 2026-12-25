@@ -18,7 +18,7 @@ const DECIDED = new Set(["accepted", "rejected"]);
 const listWords = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 /** What a person calls a change: a sentence written for him where there is one, else the builder's title. */
 export const nameOf = (item) => item.says || item.title;
-const bare = (words) => words.replace(/[.\s]+$/, "").toLowerCase();
+const bare = (words) => words.toLowerCase().split(/[.\s]+/).filter(Boolean).join(" ");
 /** The builder's title below that sentence; empty when it says the same. */
 export const builderOf = (item) => (item.says && bare(item.says) !== bare(item.title) ? item.title : "");
 
