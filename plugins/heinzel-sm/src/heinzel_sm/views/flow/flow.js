@@ -4,6 +4,7 @@ import {at, headline, matches, moments, since, span, time, when, windowWords} fr
 import {tall, wide} from "./layout.js";
 import createAround, {SPEEDS} from "./around.js";
 import createFrame, {BESIDE, CSS, NARROW} from "./frame.js";
+import createNumbers from "./numbers.js";
 import createPanel, {PANEL} from "./panel.js";
 import createPicture from "./picture.js";
 import {coded, MUTED, SMALL} from "./marks.js";
@@ -20,8 +21,8 @@ export default function createFlow(sdk) {
   const React = sdk.React, h = React.createElement;
   const {useCallback, useEffect, useMemo, useRef, useState} = React;
   const {useSize, useSeen, useCalm, Sentence} = createFrame(React);
-  const Picture = createPicture(sdk), Panel = createPanel(sdk);
-  const {Filters, Hosts, Legend, Replay, Measures} = createAround(sdk);
+  const Picture = createPicture(sdk), Panel = createPanel(sdk), Numbers = createNumbers(sdk);
+  const {Filters, Hosts, Legend, Replay} = createAround(sdk);
 
   return function Flow({page, visible = true}) {
     const live = page.flow, end = time(live.as_of), start = time(live.since);
@@ -92,6 +93,6 @@ export default function createFlow(sdk) {
         h("div", {style: {display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: "0.25rem 1.5rem", marginTop: "0.25rem", marginRight: isBeside ? PANEL + 12 : 0}}, h(Hosts, {flow, onChoose: choose}), h("div", {style: {maxWidth: isNarrow ? "100%" : "34rem", marginLeft: isNarrow ? 0 : "auto"}}, h(Legend, {flow, isNarrow}))),
         chosen ? h(Panel, {chosen, flow, isSheet: isNarrow, isBeside, side, canGoBack: path.length > 1, onGo: (opens) => setPath([...path, opens]), onBack: () => setPath(path.slice(0, -1)), onClose: close}) : null),
       isNarrow ? null : replay,
-      h(Measures, {flow: live}));
+      h(Numbers, {flow: live, history: page.history}));
   };
 }

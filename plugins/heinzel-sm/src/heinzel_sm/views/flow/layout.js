@@ -123,7 +123,8 @@ export function wide(flow, {width, height}, options = {}) {
   // Marks grow with the picture; a narrow but high one (a tablet, a panel beside it) stacks them higher, not smaller.
   const k = clamp(1.15, Math.min(Math.sqrt((width / 1030) * (height / 560)), width / 760, height / 560) * 1.55, 1.95);
   const pitch = 22 * k, channel = 17 * k;
-  const head = 116, foot = 74 + 34 * k, room = Math.max(170, height - head - foot - 8);
+  const head = width < 880 ? 116 : 136, // a wide one says its comparison in full
+    foot = 74 + 34 * k, room = Math.max(170, height - head - foot - 8);
   const centre = head + room / 2, train = clamp(112, width / 6.6, 190);
   const columns = stretches(flow.stations, width, {least: Math.min(104, width / 9.6), narrow: Math.min(room, 3 * pitch + 10), wide: room, train, calm: channel * 1.5});
   const dots = [], stacks = [], wagons = [], held = new Set(), line = trains(flow, Math.max(1, Math.floor(room / (36 * k + 8))));

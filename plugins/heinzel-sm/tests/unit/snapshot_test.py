@@ -86,6 +86,7 @@ def test_a_round_writes_every_read_and_the_cards_read_the_same_from_files(settin
             "status-releases.json",
         "status-runners.json", "status-activity.json", "status-metrics.json",
             "work-stats-by-worktree.json", "work-agents-list.json", "flow.json",
+            "flow-history-days-1.json", "flow-history-days-90.json",
         ]
     )  # fmt: skip
     live = SmClient(settings, run=FakeRun(), background=False)

@@ -160,7 +160,7 @@ def test_the_terminal_shows_every_word_of_sm_as_it_is():
     assert "[/] again" in told.getvalue()
 
 
-def test_a_list_that_is_too_long_says_so_and_keeps_what_is_open():
+def test_a_list_that_is_too_long_keeps_what_is_open_and_counts_the_rest():
     row = scene("busy")["items"][0]
     released = [row | {"key": f"r:{index}", "station": "released"} for index in range(200)]
     under_way = [row | {"key": f"b:{index}", "station": "checks"} for index in range(60)]
@@ -168,7 +168,22 @@ def test_a_list_that_is_too_long_says_so_and_keeps_what_is_open():
     assert flow is not None
     assert (len(flow.items), flow.cut) == (MOST, 60)
     assert sum(item.station == "checks" for item in flow.items) == 60
-    assert flow.gaps == ["60 more changes are not shown."]
+    assert flow.gaps == []  # nobody can do anything about it: the sentence and the lists count them
+
+
+@pytest.mark.parametrize(
+    "told",
+    [
+        {"unlisted": 30},  # sm from the version with the history on
+        {"gaps": ["30 more changes are counted at their station but not listed.", "No GitHub."]},  # sm before it
+    ],
+)
+def test_what_sm_counts_but_does_not_name_is_a_number_and_no_warning(told):
+    data = scene("quiet", gaps=["No GitHub."])
+    del data["unlisted"]
+    flow = page(data | told).flow
+    assert flow is not None
+    assert (flow.cut, flow.gaps) == (30, ["No GitHub."])
 
 
 def test_of_too_many_candidates_the_newest_stay_and_of_the_workers_those_at_work():

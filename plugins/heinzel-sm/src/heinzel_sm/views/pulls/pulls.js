@@ -1,6 +1,6 @@
 // The Pull requests tab: one line from "Needs work" through the merge queue to main, then the merges of the day, then
 // sm's own rows, folded behind one sentence each. The words come from model.js.
-import {at, KINDS, time} from "../flow/model.js";
+import {absent, at, KINDS, time} from "../flow/model.js";
 import createFrame from "../flow/frame.js";
 import createMarks, {MUTED} from "../flow/marks.js";
 import {tie} from "../flow/panel.js";
@@ -40,7 +40,7 @@ export default function createPulls(sdk) {
     if (chosen.type !== "merged") return undefined;
     const all = columns(flow, DAY), column = all.find((entry) => String(entry.at) === chosen.key), items = (column ? column.items : all.flatMap((entry) => entry.items)).map((entry) => entry.item).reverse(), count = column ? column.count : total(all);
     return {over: "Merged", title: column ? hourWords(column, flow.now) : "The last 24 hours, newest first", body: h(React.Fragment, null, items.length ? h(Changes, {items, flow, onGo}) : null,
-      count > items.length ? h("p", {style: quiet}, `${items.length ? `${count - items.length} more are` : "What merged is"} not in this window of the flow.`) : items.length ? null : h("p", {style: quiet}, "Nothing merged in this time."))};
+      count > items.length ? h("p", {style: quiet}, absent(count - items.length, flow)) : items.length ? null : h("p", {style: quiet}, "Nothing merged in this time."))};
   });
 
   function Line({page, flow, isNarrow, width, chosen, onOpen}) {

@@ -1,5 +1,5 @@
 // One panel for anything on the line: its story in sentences, the time each step took against the usual one, its links.
-import {KINDS, links, listed, outlook, release, shortVersion, span, stationStory, steps, story, time, trainState, trainStory, whereabouts, workerStory} from "./model.js";
+import {absent, KINDS, links, listed, outlook, release, shortVersion, span, stationStory, steps, story, time, trainState, trainStory, underWay, whereabouts, workerStory} from "./model.js";
 import createMarks, {MUTED, SMALL, trainColor, WATER} from "./marks.js";
 
 export const PANEL = 372;
@@ -78,7 +78,7 @@ export default function createPanel(sdk, extend = null) {
       if (!train) return null;
       const held = flow.items.filter((item) => (train.holds || []).includes(item.key)), missing = (train.holds || []).length - held.length;
       return {over: "Release candidate", title: train.version, body: h(React.Fragment, null, h("p", {style: text}, tie(trainStory(train, flow).join(" "))), h(Changes, {items: held, flow, onGo}),
-        missing > 0 ? h("p", {style: quiet}, `${missing} more ${missing === 1 ? "is" : "are"} no longer in this window.`) : null, h(Links, {found: release(train.version)}))};
+        missing > 0 ? h("p", {style: quiet}, absent(missing, flow)) : null, h(Links, {found: release(train.version)}))};
     }
     if (chosen.type === "worker") {
       const worker = flow.workers.find((entry) => entry.key === chosen.key);
@@ -88,20 +88,20 @@ export default function createPanel(sdk, extend = null) {
         body: h(React.Fragment, null, h("p", {style: text}, tie(workerStory(worker, flow))), h(Changes, {items: doing, flow, onGo}))};
     }
     if (chosen.type === "list") {
-      const items = listed(flow, chosen.key);
-      return {over: "Changes", title: chosen.key === "stuck" ? "Stuck" : "Under way", body: items.length ? h(Changes, {items, flow, onGo}) : h("p", {style: quiet}, "None at this moment.")};
+      const items = listed(flow, chosen.key), missing = chosen.key === "under-way" ? underWay(flow, items.length) - items.length : 0;
+      return {over: "Changes", title: chosen.key === "stuck" ? "Stuck" : "Under way", body: items.length ? h(React.Fragment, null, h(Changes, {items, flow, onGo}), missing > 0 ? h("p", {style: quiet}, absent(missing, flow)) : null) : h("p", {style: quiet}, "None at this moment.")};
     }
     const station = flow.stations.find((entry) => entry.id === chosen.key);
     const here = flow.items.filter((item) => item.station === chosen.key).sort((a, b) => (chosen.key === "released" ? time(b.since) - time(a.since) : time(a.since) - time(b.since)));
     const crew = flow.workers.filter((worker) => worker.state === "busy" && here.some((item) => item.key === worker.doing));
     return station && {over: "Station", title: station.title, body: h(React.Fragment, null, h("p", {style: text}, tie(stationStory(station, flow).join(" "))), h(Changes, {items: here, flow, onGo}),
-      station.count > here.length ? h("p", {style: quiet}, `${station.count - here.length} more are not in this list.`) : null,
+      station.count > here.length ? h("p", {style: quiet}, absent(station.count - here.length, flow)) : null,
       crew.length ? h("div", {style: {margin: "0 -0.5rem"}}, crew.map((worker) => h(Row, {key: worker.key, icon: h(Person, {kind: worker.kind}), title: worker.title, note: workerStory(worker, flow, true), onClick: () => onGo({type: "worker", key: worker.key})}))) : null)};
   }
 
   return function Panel({chosen, flow, isSheet, isBeside, side, canGoBack, onGo, onBack, onClose}) {
     const box = useRef(null), title = useRef(null);
-    const found = content(chosen, flow, onGo) || {over: "", title: "No longer there", body: h("p", {style: quiet}, "It is not in this window any more.")};
+    const found = content(chosen, flow, onGo) || {over: "", title: "No longer there", body: h("p", {style: quiet}, "It moved too long ago to be on this page.")};
     useEffect(() => { title.current?.focus({preventScroll: true}); if (box.current) box.current.scrollTop = 0; }, [chosen.type, chosen.key]);
     const onKeyDown = (event) => {
       if (event.key === "Escape") { event.stopPropagation(); onClose(); return; }

@@ -47,7 +47,7 @@ The cards are offered in the Mac's menu bar window too. The tabs need nothing fr
 
 | Subject | sm commands (read only, `--format json`) |
 | --- | --- |
-| Flow | `sm flow` |
+| Flow | `sm flow`, `sm flow --history` |
 | Releases | `sm status --releases`, `sm why`, `sm release`, `sm why VERSION` |
 | Merge queue | `sm why`, `sm queue list`, `sm why main` |
 | Activity and factory history | `sm status --activity` |
@@ -94,9 +94,15 @@ changes aboard.
   a list with the same sentences. On a phone the line runs down and the story comes from below. With reduced motion
   nothing glides.
 
-"Usually" is the middle value of what left a station in the window, "was" the same over the 7 days before. An unknown
-stays unknown, and what sm could not read stands above the picture. The page reads once a minute and does nothing
-while it is hidden. With an sm that has no `sm flow` the tab says so and shows the older Overview below.
+- **The numbers** below say what they count and over which time. The switch **Now | Over time** shows them all as curves,
+  for the last 24 hours, 7, 30 or 90 days, as far back as sm has records; the stations follow, with how many changes
+  were there and how long they stayed. Point, tap or use the arrow keys to read a day. A gap is a time nobody recorded.
+  The browser remembers the choice. An sm without `sm flow --history` has no switch.
+
+"Usually" means that half of the changes that left a station in the last 24 hours stayed less; "faster" and "slower"
+compare that with the 7 days before. An unknown stays unknown, and what sm could not read stands above the picture. The
+page reads once a minute and does nothing while it is hidden. With an sm that has no `sm flow` the tab says so and shows
+the older Overview below.
 
 ## The factory report
 
@@ -238,13 +244,13 @@ Under launchd hz's PATH is short: the plugin also looks in `~/.local/bin`, `/opt
 
 The Flow tab: every change from asked for to released, the slowest stretch, workers and release candidates — a made-up day
 
+<img src="docs/assets/screenshots/flow-over-time.png" alt="The numbers of Flow over time: every one as a curve, with its target and its gaps — a made-up month" width="960">
+
+The numbers of Flow over time: every one as a curve, with its target and its gaps — a made-up month
+
 <img src="docs/assets/screenshots/flow-story.png" alt="One click opens the story of a change: its way, the time of each step against the usual one, and its links — a made-up day" width="960">
 
 One click opens the story of a change: its way, the time of each step against the usual one, and its links — a made-up day
-
-<img src="docs/assets/screenshots/flow-arrows.png" alt="On a tablet, by keyboard alone: arrows go along the line and into a station, Enter opens — a made-up day" width="960">
-
-On a tablet, by keyboard alone: arrows go along the line and into a station, Enter opens — a made-up day
 
 <img src="docs/assets/screenshots/phone-flow.png" alt="On a phone the line runs down, and a tap opens the story from below — a made-up day" width="960">
 

@@ -19,6 +19,7 @@ from pydantic import (
     field_validator,
 )
 
+from heinzel_sm._flow_past import FlowHistory
 from heinzel_sm._flow_wire import VERSION
 from heinzel_sm._models import Overview, Problem, plugin_version
 from heinzel_sm._sm import Answer
@@ -41,6 +42,8 @@ STATIONS: dict[StationId, str] = {
 }
 """The stations in the order of the line, with a title for one sm does not name."""
 
+_UNLISTED = re.compile(r"(\d+) more changes? (?:is|are) counted at their station but not listed\.")
+"""How an sm without a history tells the number that is `unlisted` now; nobody can do anything about it: no gap here."""
 _UNSEEN = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]+")
 
 
@@ -166,6 +169,9 @@ class FlowMeasure(_Row):
     before: float | None = None
     target: float | None = None
     unit: Annotated[str, Field(max_length=20)]
+    cases: int | None = Field(default=None, ge=0, description="How many changes or checks `now` is made of.")
+
+    _optional = field_validator("cases", mode="wrap")(_or_unknown)
 
 
 class FlowSlowest(_Row):
@@ -187,7 +193,7 @@ class FlowDocument(_Row):
     hours: list[FlowHour]
     measures: dict[str, FlowMeasure]
     slowest: FlowSlowest | None = None
-    cut: int = Field(default=0, ge=0, description="Changes sm sent that are not here, the open ones last.")
+    cut: int = Field(default=0, ge=0, description="Changes that are counted but not in `items`, the open ones last.")
     gaps: list[Line]
 
 
@@ -220,6 +226,7 @@ class FlowPage(BaseModel):
     is_stale: bool = False
     problem: Problem | None = None
     flow: FlowDocument | None = None
+    history: FlowHistory | None = Field(default=None, description="The same numbers over time, once sm can tell them.")
     overview: Overview | None = Field(default=None, description="Shown instead while sm cannot tell the flow.")
     commands: list[str] = Field(default_factory=lambda: [COMMAND])
     plugin_version: str = Field(default_factory=plugin_version)
@@ -260,7 +267,11 @@ def document(data: dict[str, Any]) -> FlowDocument | None:
     items = sorted({item.key: item for item in found_items}.values(), key=lambda item: item.station == "released")
     workers = sorted({one.key: one for one in found_workers}.values(), key=lambda one: one.state != "busy")
     candidates = sorted({one.version: one for one in found_candidates}.values(), key=lambda one: one.at, reverse=True)
-    gaps = [one_line(gap) for gap in cast("list[object]", data.get("gaps") or []) if isinstance(gap, str)]
+    said = [one_line(gap) for gap in cast("list[object]", data.get("gaps") or []) if isinstance(gap, str)]
+    gaps = [gap for gap in said if not _UNLISTED.fullmatch(gap)]
+    unlisted = data.get("unlisted")
+    if not isinstance(unlisted, int) or unlisted < 0:
+        unlisted = sum(int(match[1]) for gap in said if (match := _UNLISTED.fullmatch(gap)))
     for count, one, many in (
         (odd, "change", "changes"),
         (odd_workers, "worker", "workers"),
@@ -269,7 +280,6 @@ def document(data: dict[str, Any]) -> FlowDocument | None:
         if count:
             gaps.append(f"{count} {one if count == 1 else many} could not be read.")
     for count, one, many in (
-        (len(items) - MOST, "change is", "changes are"),
         (len(workers) - MOST, "worker is", "workers are"),
         (len(candidates) - MOST, "release candidate is", "release candidates are"),
     ):
@@ -289,7 +299,7 @@ def document(data: dict[str, Any]) -> FlowDocument | None:
             "hours": _rows(FlowHour, data.get("hours"))[0][-MOST:],
             "measures": measures,
             "slowest": _one(FlowSlowest, data.get("slowest")),
-            "cut": max(0, len(items) - MOST),
+            "cut": max(0, len(items) - MOST) + unlisted,
             "gaps": [gap[:400] for gap in gaps if gap],
         },
     )

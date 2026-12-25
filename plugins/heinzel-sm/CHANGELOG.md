@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.10.3
+
+The numbers on Flow say what they count and over which time, in words that need
+no glossary: "Half of the 47 changes that went into a test version or a release
+in the last 24 hours were faster", "Fewer than 7 days ago: 8 bugs". "In this
+window", "as before" and "was" are gone, in the cards and in the picture.
+
+One switch shows all of them over time: the last 24 hours, 7, 30 or 90 days, as
+far back as there are records. Each number is a curve with its first value, its
+target and its gaps; a time nobody recorded stays empty. The pointer, a finger or
+the arrow keys read any day. A mark and a word say better or worse, not only a
+colour. The stations of the picture follow below: how many changes were there
+and how long they usually stayed. The browser remembers the choice.
+
+This needs an sm with `sm flow --history`; with an older one the page shows the
+numbers of now, without the switch. How many agents and virtual machines were at
+work is recorded only from that sm on.
+
+"Asked to released" counted from the first work on a change, not from the
+request. The two times now carry names that say so. The card "Checks run again"
+is gone: nobody measures it. The sentence at the top counts every change under
+way, also those too many to be listed.
+
+On Issues, the strip of the Quality card can be grabbed and has an arrow on each
+side; its dots are easier to hit.
+
 ## 0.10.2
 
 Pull requests speaks like Flow, Releases and Machines. Its sentence says what is

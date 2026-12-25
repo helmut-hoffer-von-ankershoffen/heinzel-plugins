@@ -242,6 +242,13 @@ export default function createView(sdk) {
       h(Readout, {text: marks[shown].title}));
   }
 
+  /** One view on or back, as on Core's own cards; at an end it stays in its place and does nothing. */
+  function Turn({name, d, isEnd, onClick}) {
+    return h("button", {type: "button", "aria-label": name, title: name, "aria-disabled": isEnd, onClick: () => { if (!isEnd) onClick(); },
+      style: {width: "2.75rem", height: "2.75rem", border: 0, background: "none", padding: 0, color: "inherit", display: "grid", placeItems: "center", cursor: isEnd ? "default" : "pointer", opacity: isEnd ? 0.3 : 1}},
+      h("svg", {width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true"}, h("path", {d})));
+  }
+
   function Gallery({tile, range, setRange}) {
     const view = tile.views.find((v) => v.label === range) || tile.views[0];
     const [at, setAt] = React.useState(0);
@@ -270,7 +277,7 @@ export default function createView(sdk) {
             background: v.label === view.label ? "var(--color-muted)" : "transparent", border: "1px solid var(--color-border)"}}, v.label))) : null,
       h("div", {ref: strip, tabIndex: 0, "aria-label": `${tile.title} views, swipe or use the dots`,
         onScroll: (e) => { const w = e.target.clientWidth; if (w) setAt(Math.round(e.target.scrollLeft / (w + 16))); },
-        style: {display: "flex", alignItems: "flex-start", overflowX: "auto", overflowY: "hidden", scrollSnapType: "x mandatory",
+        style: {display: "flex", alignItems: "flex-start", overflowX: "auto", overflowY: "hidden", scrollSnapType: "x mandatory", cursor: "grab",
           scrollbarWidth: "none", gap: "1rem", flex: "0 0 auto", height: tall ?? "auto"}},
         view.slides.map((slide) => h("div", {key: slide.name, role: "group", "aria-label": slide.name,
           style: {flex: "0 0 100%", minWidth: 0, scrollSnapAlign: "start"}},
@@ -280,10 +287,12 @@ export default function createView(sdk) {
           slide.details?.length ? h("details", {style: {...MUTED, marginTop: "0.375rem"}},
             h("summary", {style: {cursor: "pointer", minHeight: "1.75rem", display: "flex", alignItems: "center"}}, "How this is counted"),
             slide.details.map((line, i) => h("p", {key: i, style: {...WRAP, margin: "0.25rem 0 0"}}, line))) : null))),
-      h("div", {role: "group", "aria-label": `${tile.title} views`, style: {display: "flex", justifyContent: "center", marginTop: "auto"}},
+      h("div", {role: "group", "aria-label": `${tile.title} views`, style: {display: "flex", alignItems: "center", justifyContent: "center", marginTop: "auto"}},
+        h(Turn, {name: "Previous view", d: "M15 6l-6 6 6 6", isEnd: at === 0, onClick: () => to(at - 1)}),
         view.slides.map((slide, i) => h("button", {key: slide.name, type: "button", "aria-pressed": i === at, "aria-label": slide.name, title: slide.name,
-          onClick: () => to(i), style: {width: "1.75rem", height: "1.75rem", border: 0, background: "none", cursor: "pointer", padding: 0, color: "inherit"}},
-          h("span", {"aria-hidden": "true", style: {display: "inline-block", width: 8, height: 8, borderRadius: 4, background: "currentColor", opacity: i === at ? 1 : 0.3}})))));
+          onClick: () => to(i), style: {width: "1.75rem", height: "2.75rem", border: 0, background: "none", cursor: "pointer", padding: 0, color: "inherit"}},
+          h("span", {"aria-hidden": "true", style: {display: "inline-block", width: i === at ? 16 : 8, height: 8, borderRadius: 4, background: "currentColor", opacity: i === at ? 1 : 0.45}}))),
+        h(Turn, {name: "Next view", d: "M9 6l6 6-6 6", isEnd: at === view.slides.length - 1, onClick: () => to(at + 1)})));
   }
 
   function Galleries({tiles}) {

@@ -51,13 +51,17 @@ for (const run of effects) run();
 const dots = all(tree, (node) => node.props["aria-label"] === "Quality views")[0];
 const row = all(strip, (node) => node.props.role === "listitem")[0];
 const track = row.children.find((part) => part.props["aria-hidden"] === "true");
-console.log(JSON.stringify({style: strip.props.style, dots: dots.props.style, set, track: track.props.style,
+const turn = (name) => all(dots, (node) => node.props["aria-label"] === name)[0];
+const names = all(dots, (node) => node.type === "button").map(({props}) =>
+  [props["aria-label"], props.style.width, props.style.height, Boolean(props["aria-disabled"])]);
+if (scenario.turn) turn(scenario.turn).props.onClick();
+console.log(JSON.stringify({style: strip.props.style, dots: dots.props.style, set, names, track: track.props.style,
   ticks: track.children.slice(1).map((mark) => mark.props.style.left)}));
 """
 
 
-def render(tmp_path: Path, heights: list[int], state: dict[int, object] | None = None) -> dict:
-    scenario = {"heights": heights, "state": state or {}}
+def render(tmp_path: Path, heights: list[int], state: dict[int, object] | None = None, turn: str = "") -> dict:
+    scenario = {"heights": heights, "state": state or {}, "turn": turn}
     source = HARNESS % {"view": json.dumps(VIEW.as_uri()), "helpers": TREE_HELPERS, "scenario": json.dumps(scenario)}
     return json.loads(run_view_script(tmp_path, source))
 
@@ -74,6 +78,23 @@ def test_the_dots_sit_at_the_bottom_edge_of_the_card(tmp_path):
     # The card is a column flex box stretched to its grid row: an auto top margin puts the dots at its bottom, level
     # across the cards of a row (tp5v7); the strip itself never grows.
     assert render(tmp_path, [120, 900])["dots"]["marginTop"] == "auto"
+
+
+def test_the_strip_can_be_grabbed_and_turned_by_buttons_a_finger_wide(tmp_path):
+    first = render(tmp_path, [120, 900], turn="Next view")
+    assert first["style"]["cursor"] == "grab"
+    assert [(name, off) for name, _, _, off in first["names"]] == [
+        ("Previous view", True),
+        ("Bugs", False),
+        ("History", False),
+        ("Next view", False),
+    ]
+    assert all(float(side.removesuffix("rem")) * 16 >= 24 for _, *size, _ in first["names"] for side in size)
+    assert [1, 1] in first["set"]  # on to the second view
+    last = render(tmp_path, [120, 900], {1: 1}, turn="Next view")
+    assert [off for *_, off in last["names"]] == [False, False, False, True]
+    assert not [index for index, _ in last["set"] if index == 1]  # at the end it does nothing
+    assert [1, 0] in render(tmp_path, [120, 900], {1: 1}, turn="Previous view")["set"]
 
 
 def test_the_card_takes_the_height_of_the_slide_in_view(tmp_path):

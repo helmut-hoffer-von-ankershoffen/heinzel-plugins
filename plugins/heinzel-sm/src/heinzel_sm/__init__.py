@@ -38,6 +38,7 @@ from heinzel_sm import (
     _connections,
     _control,
     _flow_page,
+    _flow_past,
     _flow_wire,
     _machines,
     _measures,
@@ -183,11 +184,17 @@ class SmService:
 
     def flow(self) -> FlowPage:
         """Every change under way, where it stands and where it was in the window."""
-        answer = self.client.read(*_flow_page.ARGS)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            reads = [
+                pool.submit(self.client.read, *args) for args in (_flow_page.ARGS, _flow_past.HOURS, _flow_past.DAYS)
+            ]
+            answer, hours, days = (read.result() for read in reads)
         page = _flow_page.build(answer, now(), self.settings.stale_minutes)
         if page.problem is not None and page.problem.kind == "outdated":
             return page.model_copy(update={"overview": self.overview()})
-        return page
+        if page.flow is None:
+            return page
+        return page.model_copy(update={"history": _flow_past.build(hours, days, page.flow)})
 
     def flow_now(self) -> FlowDocument | None:
         """The flow while it is fresh, for a page that only ties its own facts to a change; None without one."""
@@ -259,6 +266,8 @@ def _write_snapshots(settings: SmSettings, folder: Path, *, run: Runner, workers
         lambda: client.read(*_performance.ARGS),
         lambda: client.read(*_measures.ARGS),
         lambda: client.read(*_flow_page.ARGS),
+        lambda: client.read(*_flow_past.HOURS),
+        lambda: client.read(*_flow_past.DAYS),
         lambda: client.read(*_flow_wire.WORK),
         lambda: client.read(*_flow_wire.AGENTS),
     )
