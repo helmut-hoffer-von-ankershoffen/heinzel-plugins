@@ -65,7 +65,7 @@ function series(period, past, about, values, cases, target) {
 
 const each = (period) => (period.days === 1 ? "hour" : "day");
 /** In the hours a number of changes would be too small to say anything: each point then speaks of the 24 hours before it. */
-const spoken = (period, about) => (period.days === 1 && about.kind === "during" ? about.then("point") .replace("For each point", "For the 24 hours before each point").replace(", for each point", ", in the 24 hours before each point") : about.then(each(period)));
+const spoken = (period, about) => (period.days === 1 && about.kind === "during" ? about.over("point") .replace("For each point", "For the 24 hours before each point").replace(", for each point", ", in the 24 hours before each point") : about.over(each(period)));
 
 /** The measures over the chosen period. */
 export function measuresPast(history, period) {
