@@ -31,8 +31,12 @@ shows them by Heinzel and job. Your bill at Anthropic is the one that holds.
 
 Below the key stand the two limits of a month: $20 for all your Heinzels together and $10 for each of them. At a limit
 they say so and ask for nothing more until next month, or until you raise it there; no other AI takes over. One answer
-stops at $1, and the jobs of one Heinzel at $1 a day. hz counts on each computer for itself, so a key you use on two
-computers can cost twice as much.
+stops at $1, and the jobs of one Heinzel at $1 a day.
+
+hz counts on each computer for itself, so a key you use on two can cost twice as much. What holds for all of them is
+the limit Anthropic keeps: make a workspace for hz, create the key in it, and set its monthly limit under
+[Spend limits](https://platform.claude.com/spending/spend-limits). Test in Settings costs less than a cent and isn't
+counted here, nor is a contract file, which has its own limit for each run.
 
 ## When something is wrong
 
