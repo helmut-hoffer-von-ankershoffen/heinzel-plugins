@@ -2,9 +2,10 @@
 
 `messages` lists the ids Gmail finds for the window (`after:`/`before:` in epoch seconds, widened a second), the
 sender (`from:`) and the label (by id, `labelIds`, exact), reads each one's metadata (`users messages get`, format
-`metadata`) and keeps those received within the window that `MailQuery.matches`, oldest first. The subject is checked
-here only: Gmail's `subject:` matches whole words, the protocol any part of the subject. `read` reads one message in
-full and takes its text part, or its HTML part turned into text, in the part's own charset; attachments are left out.
+`metadata`), `Gws.at_once` of them side by side, and keeps those received within the window that `MailQuery.matches`,
+oldest first. The subject is checked here only: Gmail's `subject:` matches whole words, the protocol any part of the
+subject. `read` reads one message in full and takes its text part, or its HTML part turned into text, in the part's own
+charset; attachments are left out. `read_several` does so for several messages, as many side by side.
 Senders and recipients become `Participant`s, parsed from the raw headers so that an encoded display name can't pose
 as an address; the workflow packet builder drops their addresses before anything reaches an agent's prompt.
 
@@ -20,8 +21,11 @@ import base64
 import binascii
 import codecs
 import re
+import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from datetime import UTC, datetime
 from email import policy
 from email.header import decode_header, make_header
@@ -46,7 +50,7 @@ from heinzel import (
     plain_addresses,
 )
 
-from heinzel_google._gws import GoogleSession
+from heinzel_google._gws import GoogleSession, GwsSignInError
 
 LIST = ("gmail", "users", "messages", "list")
 GET = ("gmail", "users", "messages", "get")
@@ -64,7 +68,7 @@ MAX_THREAD = 100
 FILED = frozenset({"INBOX", "UNREAD", "STARRED", "IMPORTANT"})
 """The system labels `relabel` may add or remove; user labels too. Not SPAM, TRASH, DRAFT, SENT or CHAT."""
 MAX_MESSAGES = 200
-"""Messages read for one window, one `gws` run each; more asks for a narrower window or query."""
+"""Messages read for one window or opened in one go, one `gws` run each; more asks for a narrower window or query."""
 MAX_TEXT = 2_000_000
 """Characters of one message's text; a longer message is refused, not cut (the `Mail` protocol)."""
 MAX_PARTS = 500
@@ -354,6 +358,23 @@ def _plain(addresses: list[str]) -> list[str]:
     return list(dict.fromkeys(found))
 
 
+def _side_by_side[T](read: Callable[[str], T], messages: list[str], at_once: int) -> Iterable[T]:
+    """What `read` gives for each of `messages`, in their order, `at_once` at a time.
+
+    The first error in that order is raised, as if they had been read one after the other: what has not begun by then
+    never does, and what runs is waited for, so nothing of ours still reads after the answer. Each read has the
+    caller's context (the run it belongs to).
+    """
+    if min(at_once, len(messages)) < 2:  # noqa: PLR2004 - nothing to run beside it: the caller's own thread, lazily
+        return map(read, messages)
+    pool = ThreadPoolExecutor(max_workers=min(at_once, len(messages)), thread_name_prefix="hz-gmail")
+    try:
+        started = [pool.submit(copy_context().run, read, message) for message in messages]
+        return [one.result() for one in started]
+    finally:
+        pool.shutdown(cancel_futures=True)
+
+
 class Gmail:
     """Reads the signed-in user's Gmail, keeps drafts, sends them and files conversations."""
 
@@ -361,6 +382,7 @@ class Gmail:
         """Build the adapter; the kernel injects the session."""
         self._session = session
         self._names: dict[str, str] | None = None
+        self._naming = threading.Lock()
         self._address: str | None = None
 
     def messages(self, query: str, window: Window) -> list[MailMessage]:
@@ -386,13 +408,16 @@ class Gmail:
             if label is None:
                 return []  # no label of that name: nothing is filed under it
             params["labelIds"] = [label]
-        found: dict[str, MailMessage] = {}
         deadline = time.monotonic() + DEADLINE
-        for message_id in self._ids(params):
+
+        def one(message_id: str) -> MailMessage | None:
             if time.monotonic() > deadline:
                 msg = f"Reading the window's messages takes more than {DEADLINE:g} seconds; narrow the window or query."
                 raise HeinzelError(msg)
-            message = self._message(self._get(message_id, "metadata"), names)
+            return self._message(self._get(message_id, "metadata"), names)
+
+        found: dict[str, MailMessage] = {}
+        for message in _side_by_side(one, self._ids(params), self._session.at_once):
             if message is not None and window.since <= message.received_at < window.until and parsed.matches(message):
                 found[message.id] = message
         return sorted(found.values(), key=lambda m: (m.received_at, m.id))
@@ -428,6 +453,42 @@ class Gmail:
         payload = _object(data.get("payload"))
         headers = {k: v for k, v in _raw_headers(payload).items() if k not in _ADDRESSED}
         return MailContent(message=found, text=_text(payload), headers=_headers(headers))
+
+    def read_several(self, messages: list[str], seconds: float) -> list[MailContent]:
+        """The messages `messages` with their text, as `read` gives each, in that order.
+
+        One that can't be read (too large, moved to Trash meanwhile) is left out, and so is what has not begun within
+        `seconds`: the caller sees from the ids which are missing.
+
+        Raises:
+            HeinzelError: If there are more than `MAX_MESSAGES`, the sign-in fails, or not one could be read (then
+                why the first could not).
+        """
+        wanted = list(dict.fromkeys(messages))
+        if len(wanted) > MAX_MESSAGES:
+            msg = f"Heinzel opens at most {MAX_MESSAGES} messages in one go, not {len(wanted)}."
+            raise HeinzelError(msg)
+        if not wanted:
+            return []
+        self._labels()  # one sign-in error, not one from each read
+        end = time.monotonic() + seconds
+
+        def one(message: str) -> MailContent | HeinzelError | None:
+            if time.monotonic() > end:
+                return None
+            try:
+                return self.read(message)
+            except GwsSignInError:
+                raise
+            except HeinzelError as exc:
+                return exc
+
+        found = list(_side_by_side(one, wanted, self._session.at_once))
+        contents = [content for content in found if isinstance(content, MailContent)]
+        problem = next((each for each in found if isinstance(each, HeinzelError)), None)
+        if not contents and problem is not None:
+            raise problem
+        return contents
 
     def thread(self, thread: str) -> MailThread:
         """The conversation `thread` with every message's text, oldest first; messages in Spam or Trash left out.
@@ -610,14 +671,15 @@ class Gmail:
 
     def _labels(self) -> dict[str, str]:
         """Label names by id, read once per adapter: system labels are their own names, user labels have ids."""
-        if self._names is None:
-            data = self._session.get("Gmail", LABELS, {"userId": "me"}, "the labels")[0]
-            self._names = {
-                str(label["id"]): _line(label.get("name") or label["id"])
-                for label in _objects(data.get("labels"))
-                if isinstance(label.get("id"), str)
-            }
-        return self._names
+        with self._naming:  # several reads at once share the one answer
+            if self._names is None:
+                data = self._session.get("Gmail", LABELS, {"userId": "me"}, "the labels")[0]
+                self._names = {
+                    str(label["id"]): _line(label.get("name") or label["id"])
+                    for label in _objects(data.get("labels"))
+                    if isinstance(label.get("id"), str)
+                }
+            return self._names
 
     @staticmethod
     def _message(data: Json, names: dict[str, str]) -> MailMessage | None:

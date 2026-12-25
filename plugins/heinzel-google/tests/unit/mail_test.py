@@ -63,13 +63,10 @@ def test_messages_in_the_window_that_match_oldest_first(gmail, fake_gws):
         LIST, {"messages": [{"id": "m2"}, {"id": "m1"}, {"id": "bad id"}, {"id": "m3"}], "nextPageToken": "p"}
     )
     fake_gws.json(LIST, {"messages": [{"id": "m4"}, {"id": "m1"}]}, page="p")
-    fake_gws.on(
-        GET,
-        Process(0, json.dumps(message("m2", datetime(2026, 10, 21, tzinfo=UTC))).encode()),
-        Process(0, json.dumps(message("m1", datetime(2026, 10, 20, tzinfo=UTC))).encode()),
-        Process(0, json.dumps(message("m3", datetime(2026, 10, 27, tzinfo=UTC))).encode()),  # after the window
-        Process(0, json.dumps(message("m4", datetime(2026, 10, 22, tzinfo=UTC), sender="x@other.example")).encode()),
-    )
+    fake_gws.json(GET, message("m2", datetime(2026, 10, 21, tzinfo=UTC)), item="m2")
+    fake_gws.json(GET, message("m1", datetime(2026, 10, 20, tzinfo=UTC)), item="m1")
+    fake_gws.json(GET, message("m3", datetime(2026, 10, 27, tzinfo=UTC)), item="m3")  # after the window
+    fake_gws.json(GET, message("m4", datetime(2026, 10, 22, tzinfo=UTC), sender="x@other.example"), item="m4")
     found = gmail.messages('from:example.com subject:"meeting summary"', WEEK)
     assert [m.id for m in found] == ["m1", "m2"]
     first = found[0].model_dump()
@@ -88,7 +85,7 @@ def test_messages_in_the_window_that_match_oldest_first(gmail, fake_gws):
     list_run = next(r for r in fake_gws.runs if r.command == LIST)
     assert list_run.params["userId"] == "me"
     assert list_run.params["q"].endswith('from:"example.com"')
-    get_run = next(r for r in fake_gws.runs if r.command == GET)
+    get_run = next(r for r in fake_gws.runs if r.command == GET and r.params["id"] == "m2")
     assert get_run.params == {
         "userId": "me",
         "id": "m2",
@@ -119,7 +116,8 @@ def test_messages_without_an_id_or_time_are_skipped(gmail, fake_gws):
     fake_gws.json(LIST, {"messages": [{"id": "m1"}, {"id": "m2"}]})
     broken = message("m2", SINCE)
     broken["internalDate"] = "soon"
-    fake_gws.on(GET, Process(0, json.dumps({"id": "bad id"}).encode()), Process(0, json.dumps(broken).encode()))
+    fake_gws.json(GET, {"id": "bad id"}, item="m1")
+    fake_gws.json(GET, broken, item="m2")
     assert gmail.messages("", WEEK) == []
 
 

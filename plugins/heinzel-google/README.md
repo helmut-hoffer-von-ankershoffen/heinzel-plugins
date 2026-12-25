@@ -123,6 +123,7 @@ def notes(documents: Documents) -> Document:
 | `events(window)` | `calendar:read` | `calendar events list` on `primary`, `singleEvents`, `showDeleted`, paged by `pageToken` |
 | `messages(query, window)` | `mail:read` | `gmail users messages list` with Gmail's search, then `messages get` (metadata) for each |
 | `read(message)` | `mail:read` | `gmail users messages get` (full) |
+| `read_several(messages, seconds)` | `mail:read` | the same for several messages, up to six at a time |
 | `free_busy(people, window)` | `calendar:read` | `calendar freebusy query` for `primary` and each address |
 | `create_event(event)` | `calendar:write` | `calendar events insert` on `primary` with an id of hz's own (no duplicate on a retry), `sendUpdates` as the draft says, a Meet link when asked |
 | `update_event(event, change)` | `calendar:write` | `calendar events get`, then `patch` (only your events, or ones whose guests may change them) |
@@ -151,7 +152,7 @@ def notes(documents: Documents) -> Document:
 - **Mail** is your Gmail: `messages` takes the shared query syntax (`from:<address or domain> subject:<text>
   label:<name>`) and a window. The window and the sender go into Gmail's search and the label as its id; the subject
   is matched by the plugin, because Gmail's `subject:` matches whole words only. Results come oldest first, at most
-  200 messages a window (one `gws` run each). `read` gives the text part, or the HTML part as text, in the part's own
+  200 messages a window, up to six at a time (one `gws` run each). `read` gives the text part, or the HTML part as text, in the part's own
   charset, without attachments, and only the headers that carry no addresses. Senders and recipients are names and
   emails, parsed before any encoded name is decoded, so a display name can't pose as an address; the workflow packet
   builder drops the addresses before anything reaches an agent's prompt. A message longer than 2 million characters,
