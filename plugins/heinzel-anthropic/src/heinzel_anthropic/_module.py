@@ -15,24 +15,17 @@ module = Module("anthropic", "Claude for your Heinzels, through the Claude API."
 API_KEY = module.credential(
     "api-key",
     purpose="Claude API key, from platform.claude.com under API keys; what your Heinzels use is billed to its account",
-    required=False,  # the sign-in of Anthropic's own program `ant` does as well
+    required=False,  # without it the option says so, and the rest of hz works
 )
 """Read from the keychain, never from `ANTHROPIC_API_KEY`: that variable is often set for another program."""
 
 
 @module.settings
 class AnthropicSettings(ModuleSettings):
-    """Which sign-in reaches the Claude API. Only the person decides it, never a project's `hz.toml`."""
+    """Where the Claude API is. Only the person decides it, never a project's `hz.toml`."""
 
-    ignored_in_project: ClassVar[frozenset[str]] = frozenset({"profile", "base_url"})
+    ignored_in_project: ClassVar[frozenset[str]] = frozenset({"base_url"})
 
-    profile: str = Field(
-        default="default",
-        pattern=r"^[A-Za-z0-9_@-][A-Za-z0-9._@-]{0,63}$",
-        title="Sign-in of ant",
-        description="Profile that `ant auth login` signed in, Anthropic's own program. Used when no API key is stored.",
-        json_schema_extra={"x-expert": True},
-    )
     base_url: str = Field(
         default=ADDRESS,
         title="Address of the Claude API",

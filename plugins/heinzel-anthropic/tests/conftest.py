@@ -2,7 +2,6 @@
 
 import json
 import os
-from pathlib import Path
 
 import pytest
 from heinzel import Config, Kernel, ModuleRecord, Settings
@@ -42,22 +41,17 @@ def stored_key(api, monkeypatch):
 
 @pytest.fixture
 def ant_profile(home):
-    """What `ant auth login` leaves behind, made up, in the made-up home."""
-
-    def make(name="default", token="made-up-token", *, ran_out=False):  # noqa: S107 - fictional
-        folder = home / ".config" / "anthropic"
-        config, secret = folder / "configs" / f"{name}.json", folder / "credentials" / f"{name}.json"
-        for path in (config, secret):
-            path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        renews = {"client_id": "made-up-client"} if ran_out else {}
-        config.write_text(json.dumps({"version": "1.0", "authentication": {"type": "user_oauth", **renews}}))
-        config.chmod(0o600)
-        old = {"expires_at": 1, "refresh_token": "made-up-refresh"} if ran_out else {}
-        secret.write_text(json.dumps({"type": "oauth_token", "access_token": token, **old}))
-        secret.chmod(0o600)
-        return Path(secret)
-
-    return make
+    """What Anthropic's own program `ant` leaves behind when somebody signs in to it, made up, in the made-up home."""
+    folder = home / ".config" / "anthropic"
+    told = {
+        "configs": {"version": "1.0", "authentication": {"type": "user_oauth"}},
+        "credentials": {"type": "oauth_token", "access_token": "made-up-token"},
+    }
+    for part, content in told.items():
+        file = folder / part / "default.json"
+        file.parent.mkdir(parents=True, mode=0o700)
+        file.write_text(json.dumps(content))
+        file.chmod(0o600)
 
 
 @pytest.fixture

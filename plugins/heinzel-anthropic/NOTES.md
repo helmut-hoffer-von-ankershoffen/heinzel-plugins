@@ -14,5 +14,5 @@ Point a throwaway hz with its own home folder at it with `HZ_ANTHROPIC__BASE_URL
 
 ## What it needs from hz
 
-The key field in Settings, the sign-in line and the dollars come with the hz release that has ADR 0199. On an older one
+The key field in Settings, the sign-in line and the dollars come with the hz release that has ADR 0202. On an older one
 the plugin still works: `hz setup anthropic` keeps the key, and Settings shows the sign-in as text.

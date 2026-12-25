@@ -115,8 +115,9 @@ def test_an_answer_that_is_none_never_counts(  # noqa: PLR0913, PLR0917 - fixtur
 
     for script in (lambda _b, _n: say("Half an ans", stop=stop), lambda _b, _n: call("note", {}, stop=stop)):
         api.script = script
-        with pytest.raises(ModelUnavailableError, match=said):
+        with pytest.raises(ModelUnavailableError, match=said) as caught:
             run(option, tools=[note], stream=stream)
+        assert caught.value.response.usage.output_tokens == 7  # it was paid for, so hz can count it
     assert ran == []
 
 

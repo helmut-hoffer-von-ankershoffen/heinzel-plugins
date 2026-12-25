@@ -102,13 +102,9 @@ class MessagesApi:
 
     script: Script = lambda _body, _number: say("OK")
     key: str = "sk-ant-made-up"
-    token: str = "made-up-token"
     requests: list[dict[str, Any]] = field(default_factory=list)
     headers: list[dict[str, str]] = field(default_factory=list)
     refusals: list[str] = field(default_factory=list)
-    renewals: list[dict[str, Any]] = field(default_factory=list)
-    renewal: int = 200
-    """How the server answers a request to renew a sign-in: its HTTP status."""
     log: Path | None = None
     cached: set[str] = field(default_factory=set)
     url: str = ""
@@ -116,8 +112,7 @@ class MessagesApi:
     def answer(self, body: dict[str, Any], headers: dict[str, str]) -> Answer:
         self.requests.append(body)
         self.headers.append(headers)
-        signed = headers.get("x-api-key") == self.key or headers.get("authorization") == f"Bearer {self.token}"
-        if not signed:
+        if headers.get("x-api-key") != self.key:
             raise Refused(401, "authentication_error", "invalid x-api-key")
         dropped = check(body, headers.get("anthropic-beta", ""))
         answer = {**self.script(body, len(self.requests))}
@@ -144,13 +139,6 @@ class MessagesApi:
                 }
             ]
         return message
-
-    def renew(self, body: dict[str, Any]) -> dict[str, Any]:
-        """A new token for a sign-in whose token has run out."""
-        self.renewals.append(body)
-        if self.renewal != 200:
-            raise Refused(self.renewal, "invalid_grant", "made up")
-        return {"access_token": self.token, "expires_in": 3600, "refresh_token": "made-up-next"}
 
     def note(self, body: dict[str, Any]) -> None:
         """Write the request to the log, for a server that runs as a program."""
@@ -206,9 +194,6 @@ def _handler(api: MessagesApi) -> type[BaseHTTPRequestHandler]:
         def do_POST(self) -> None:
             body = json.loads(self.rfile.read(int(self.headers["content-length"])))
             headers = {name.lower(): value for name, value in self.headers.items()}
-            if self.path == "/v1/oauth/token":
-                self._renew(body)
-                return
             try:
                 message = api.answer(body, headers)
             except Refused as refused:
@@ -218,12 +203,6 @@ def _handler(api: MessagesApi) -> type[BaseHTTPRequestHandler]:
             else:
                 self._send(200, *_written(message, stream=bool(body.get("stream"))))
             api.note(body)
-
-        def _renew(self, body: dict[str, Any]) -> None:
-            try:
-                self._send(200, "application/json", json.dumps(api.renew(body)))
-            except Refused as refused:
-                self._send(refused.status, "application/json", json.dumps({"error": refused.kind}))
 
         def _send(self, status: int, kind: str, text: str) -> None:
             data = text.encode()

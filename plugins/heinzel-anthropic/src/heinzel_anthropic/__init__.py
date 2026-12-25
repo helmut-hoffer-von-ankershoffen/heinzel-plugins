@@ -4,23 +4,22 @@ from heinzel import Check, Credentials, HeinzelError, Prompter, Status
 
 from heinzel_anthropic._api import NAME, ClaudeApi
 from heinzel_anthropic._module import API_KEY, AnthropicSettings, module
-from heinzel_anthropic._words import STORE_KEY
+from heinzel_anthropic._words import NOT_SIGNED_IN, STORE_KEY, USES_KEY
 
 
 @module.health
-def signed_in(credentials: Credentials) -> list[Check]:
-    """Whether the Claude API has a sign-in, and which one is used; no request is made."""
-    found = ClaudeApi(credentials).account
-    status = Status.DEGRADED if found.way is None else Status.UP
-    return [Check(name="claude api", status=status, detail=found.sentence, fix=STORE_KEY if found.way is None else "")]
+def key_there(credentials: Credentials) -> list[Check]:
+    """Whether there is a key for the Claude API; no request is made."""
+    if ClaudeApi(credentials).signed_in:
+        return [Check(name="claude api", status=Status.UP, detail=USES_KEY)]
+    return [Check(name="claude api", status=Status.DEGRADED, detail=NOT_SIGNED_IN, fix=STORE_KEY)]
 
 
 @module.setup(required=False)
 def setup(prompter: Prompter, credentials: Credentials) -> None:
     """Add the API key your Heinzels use for Claude; what they use is billed to its account."""
-    found = ClaudeApi(credentials).account
-    if found.way is not None:
-        prompter.say(found.sentence)
+    if ClaudeApi(credentials).signed_in:
+        prompter.say(USES_KEY)
         return
     if not prompter.confirm("Do you have a Claude API key? You get one at platform.claude.com under API keys"):
         return
@@ -30,4 +29,4 @@ def setup(prompter: Prompter, credentials: Credentials) -> None:
         prompter.say(str(error))
 
 
-__all__ = ["API_KEY", "NAME", "AnthropicSettings", "ClaudeApi", "module", "setup", "signed_in"]
+__all__ = ["API_KEY", "NAME", "AnthropicSettings", "ClaudeApi", "key_there", "module", "setup"]

@@ -6,8 +6,8 @@ from heinzel_anthropic import AnthropicSettings
 
 pytestmark = pytest.mark.unit
 
-OWN = frozenset({"profile", "base_url"})
-"""The person's own decision: who is billed and where a key goes."""
+OWN = frozenset({"base_url"})
+"""The person's own decision: where a key goes."""
 
 
 def test_every_setting_has_its_place():

@@ -35,7 +35,7 @@ hz says it in a sentence, before the first message where it can:
 
 | You read | What to do |
 | --- | --- |
-| The Claude API has no sign-in yet. | Add a key in Settings, AI. |
+| The Claude API has no key yet. | Add a key in Settings, AI. |
 | Anthropic refused the API key. | Create a new key and add it in Settings, AI. |
 | Your Claude API credits are used up. | Add credits at platform.claude.com, under Billing. |
 | Your Claude API account may not use this model. | Ask the owner of the account to allow it, or choose another level. |
@@ -47,14 +47,13 @@ hz never goes to another AI by itself when Claude doesn't answer.
 
 - The key goes from Settings into your keychain, and from there only to `api.anthropic.com`.
 - What you write, and what your Heinzels read for you, goes to Anthropic when a Heinzel works with this AI.
-- `ANTHROPIC_API_KEY` in your environment is not used, so no other program's key is billed by accident. Settings says
-  when it is set.
+- Only that key pays. `ANTHROPIC_API_KEY` in your environment and the sign-in of Anthropic's own programs are not used, so
+  no other account is billed by accident. Take the key away in Settings, and the spending stops.
 
 ## Settings
 
 | Key | Default | |
 | --- | --- | --- |
-| `anthropic.profile` | `default` | Without a stored key: the profile that Anthropic's own program `ant` signed in (`ant auth login`) |
 | `anthropic.base_url` | `https://api.anthropic.com` | Only Anthropic's address, or a server on your own computer for a test |
 
-A project's `hz.toml` can change neither of them.
+A project's `hz.toml` can't change it.
