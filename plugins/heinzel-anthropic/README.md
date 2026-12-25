@@ -29,9 +29,17 @@ In a terminal, `hz setup anthropic` asks for the key and `hz ai access use claud
 hz counts the tokens of every answer and works out the dollars from Anthropic's list prices: `hz ai usage --period month`
 shows them by Heinzel and job. Your bill at Anthropic is the one that holds.
 
-Below the key stand the two limits of a month: $20 for all your Heinzels together and $10 for each of them. At a limit
-they say so and ask for nothing more until next month, or until you raise it there; no other AI takes over. One answer
-stops at $1, and the jobs of one Heinzel at $1 a day.
+Below the key stand four limits, which you can change before you keep the key and at any time after:
+
+| Limit | Usually | What happens there |
+| --- | --- | --- |
+| All your Heinzels together, a month | $20 | They say so and ask for nothing more until next month, or until you raise it. |
+| Each Heinzel, a month | $10 | The same, for this Heinzel. |
+| One answer | $1 | It stops, and you can tell it to go on. |
+| Each Heinzel's jobs, a day | $1 | No job starts by itself until tomorrow. |
+
+No other AI takes over at a limit. A job that has begun is finished, so a day can cost more than its limit, by about
+what one answer may cost.
 
 hz counts on each computer for itself, so a key you use on two can cost twice as much. What holds for all of them is
 the limit Anthropic keeps: make a workspace for hz, create the key in it, and set its monthly limit under
