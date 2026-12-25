@@ -12,8 +12,14 @@ python tests/fixtures/messages_api.py 8965 requests.jsonl credits  # an account 
 Point a throwaway hz with its own home folder at it with `HZ_ANTHROPIC__BASE_URL=http://127.0.0.1:8965`,
 `HZ_SYSTEM_CREDENTIAL__BACKEND=environment` and `HZ_CREDENTIAL_ANTHROPIC_API_KEY=sk-ant-made-up`.
 
+## When a request is sent again
+
+Anthropic's own client would send a request again after any failure, also after one that was billed. `_client.py` turns
+that off and sends again, twice at most, only when Anthropic was not reached or refused the request. Everything else
+goes to hz, which counts it as the most it can have cost and asks its limits before the next request.
+
 ## What it needs from hz
 
-The key field in Settings, the dollars, the two limits of a key and the words about who gets the texts come with the hz
+The key field in Settings, the dollars, the limits of a key and the words about who gets the texts come with the hz
 release that has ADR 0202. An older hz has no limit in dollars, so publish this plugin only once that release is out,
 and raise the lowest `heinzel` version in `pyproject.toml` to it.

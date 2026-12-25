@@ -6,8 +6,10 @@ import pytest
 from heinzel import ModelUnavailableError
 from pydantic import BaseModel
 from pydantic_ai import Agent
+from pydantic_ai.exceptions import ModelAPIError, ModelConnectionError, ModelHTTPError, ModelRateLimitError
 from pydantic_ai.messages import ModelResponse, ThinkingPart
 
+from heinzel_anthropic import _client
 from tests.fixtures.messages_api import CREDITS_USED_UP, Refused, call, say
 
 pytestmark = pytest.mark.unit
@@ -141,6 +143,49 @@ def test_a_failure_says_what_to_do_and_nothing_of_the_api(  # noqa: PLR0913, PLR
         run(option, stream=stream)
     assert message not in str(caught.value)
     assert stored_key not in repr(caught.value)
+
+
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("status", [429, 500, 529])
+def test_a_refused_request_is_sent_again_and_answered(option, api, stored_key, status, stream):
+    def script(body, number):
+        return refuse(status, "overloaded_error", "Overloaded")(body, number) if number < 3 else say("OK")
+
+    api.script = script
+    assert run(option, stream=stream).output == "OK"
+    assert len(api.requests) == 3
+
+
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("status", [408, 504])
+def test_a_request_claude_worked_on_is_not_sent_again(option, api, stored_key, status, stream):
+    """It may have been billed: hz has to hear of it, and to ask its limits before it asks once more."""
+    api.script = refuse(status, "timeout_error", "Too long")
+    with pytest.raises(ModelAPIError):
+        run(option, stream=stream)
+    assert len(api.requests) == 1
+
+
+@pytest.mark.parametrize(("phase", "times"), [("pool", 3), ("connect", 3), ("write", 1), ("read", 1), (None, 1)])
+def test_only_a_request_that_never_left_is_sent_again(monkeypatch, phase, times):
+    monkeypatch.setattr(_client, "PAUSES", (0, 0))
+    sent, broken = [], ModelConnectionError("m", "broken", phase=phase)
+
+    async def send():
+        sent.append(1)
+        raise broken
+
+    with pytest.raises(ModelConnectionError):
+        asyncio.run(_client._asked(send))
+    assert len(sent) == times
+
+
+def test_a_long_wait_is_the_persons_to_decide():
+    busy = ModelRateLimitError("m", "later", retry_after=60)
+    assert _client._pause(busy, 0.5) is None
+    assert _client._pause(ModelHTTPError(429, "m", retry_after=3), 0.5) == 3
+    assert _client._pause(ModelHTTPError(429, "m", headers={"x-should-retry": "false"}), 0.5) is None
+    assert _client._pause(ModelHTTPError(529, "m", in_stream=True), 0.5) is None
 
 
 def test_headers_meant_for_another_program_stay_out(option, api, stored_key, monkeypatch):
