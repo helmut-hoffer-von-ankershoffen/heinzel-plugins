@@ -1,16 +1,21 @@
-// The release candidates of a day on a time axis: each a bar from its cut to its verdict, light until it was published.
+// The test versions of a day on a time axis: each a bar from its beginning to the result of its tests, light until it
+// was published.
 // Arrow keys walk from one to the next, Enter opens its story.
+import createAbout from "../about.js";
 import {clock} from "../flow/model.js";
 import {stepTo} from "../flow/frame.js";
 import {mix, MUTED, SMALL, trainColor} from "../flow/marks.js";
 import {averages, brief, dayWords, labelsOf, timetable} from "./model.js";
 
 const HOUR = 3_600_000;
-const LEGEND = [["accepted", "passed"], ["rejected", "did not pass"], ["testing", "under way"]];
+const ABOUT = {source: "sm's record of the versions, read every few minutes.", counted: "Every test version whose tests ended or still run; one that got a number and never appeared is not here.",
+  worked: "A bar begins when somebody begins the version. It is light until the version is published and full until its tests end."};
+const LEGEND = [["accepted", "passed its tests"], ["rejected", "failed its tests"], ["testing", "being tested"]];
 
 export default function createDay(React) {
   const h = React.createElement;
   const {useRef, useState} = React;
+  const About = createAbout(React);
   const fill = (state) => ({light: mix(trainColor(state), 34), full: mix(trainColor(state), 82)});
 
   function Bar({bar, label, width, high, isChosen, isFirst, now, onOpen, onStep}) {
@@ -26,7 +31,7 @@ export default function createDay(React) {
     const hours = isNarrow ? 8 : 24, all = timetable(trains, now, 24), {bars, lanes} = isNarrow ? timetable(trains, now, hours) : all;
     const box = useRef(null), [last, setLast] = useState(null);
     const quiet = {margin: 0, color: MUTED, fontSize: SMALL};
-    if (!all.bars.length) return h("p", {style: quiet}, "The day's release candidates appear here once sm records when each was cut.");
+    if (!all.bars.length) return h("p", {style: quiet}, "The day's test versions appear here once sm records when each was begun.");
     const labels = labelsOf(bars, width), high = isNarrow ? 44 : 36, first = bars.some((bar) => bar.train.version === last) ? last : bars[bars.length - 1]?.train.version;
     const walk = (event) => {
       const next = stepTo(event.key, bars.findIndex((bar) => bar.train.version === event.currentTarget.dataset.train), bars.length);
@@ -35,9 +40,10 @@ export default function createDay(React) {
       box.current?.querySelector(`[data-train="${bars[next].train.version}"]`)?.focus();
     };
     const marks = isNarrow ? [0, 2, 4, 6, 8] : [0, 6, 12, 18, 24], start = now - hours * HOUR;
-    return h("section", {"aria-label": "Release candidates of the day", style: {display: "grid", gap: "0.625rem", scrollMarginBlock: "1rem"}},
-      h("div", {style: {display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: "0.25rem 1.5rem"}},
-        h("h3", {style: {margin: 0, fontSize: "1rem", fontWeight: 620}}, `The last ${hours} hours`, h("span", {style: {color: MUTED, fontWeight: 400}}, ", "),
+    return h("section", {"aria-label": "Test versions of the day", style: {position: "relative", display: "grid", gap: "0.625rem", scrollMarginBlock: "1rem"}},
+      h(About, {of: "Test versions of the day", about: ABOUT, style: {top: "-0.75rem"}}),
+      h("div", {style: {paddingRight: "2.75rem", display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: "0.25rem 1.5rem"}},
+        h("h3", {style: {margin: 0, fontSize: "1rem", fontWeight: 620}}, `From begun to tested, the last ${hours} hours`, h("span", {style: {color: MUTED, fontWeight: 400}}, ", "),
           h("button", {type: "button", className: "sm-flow-open", style: {fontWeight: 400}, onClick: () => onOpen({type: "trains", key: "day"})}, isNarrow ? `all ${all.bars.length} of 24 hours` : dayWords(all.bars))),
         h("div", {"aria-hidden": "true", style: {display: "flex", flexWrap: "wrap", gap: "0.125rem 0.75rem", fontSize: 12, color: MUTED}},
           h("span", {style: {whiteSpace: "nowrap"}}, "light: being built"), LEGEND.filter(([state]) => bars.some(({train}) => (state === "testing" ? !train.at : train.state === state))).map(([state, words]) => h("span", {key: state, style: {display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap"}},

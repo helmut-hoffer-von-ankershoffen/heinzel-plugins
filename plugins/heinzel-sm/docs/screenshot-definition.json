@@ -8,7 +8,7 @@
       "surface": "ui",
       "route": "/plugins/sm/flow",
       "appearance": "dark",
-      "caption": "The Flow tab: every change from asked for to released, the slowest stretch, workers and release candidates — a made-up day",
+      "caption": "The Flow tab: how the day goes, what is being worked on, what needs you, what comes next, and the way of every change — a made-up day",
       "viewport": {
         "width": 1440,
         "height": 1440
@@ -21,7 +21,7 @@
         {
           "action": "wait",
           "role": "button",
-          "name": "sm: 3 to check, error"
+          "name": "sm: 2 to check, error"
         },
         {
           "action": "wait",
@@ -54,7 +54,7 @@
         {
           "action": "wait",
           "role": "button",
-          "name": "sm: 3 to check, error"
+          "name": "sm: 2 to check, error"
         },
         {
           "action": "wait",
@@ -79,7 +79,7 @@
         },
         {
           "action": "wait",
-          "text": "The stations of the picture"
+          "text": "The steps of the picture"
         },
         {
           "action": "hover",
@@ -105,7 +105,7 @@
         {
           "action": "wait",
           "role": "button",
-          "name": "sm: 3 to check, error"
+          "name": "sm: 2 to check, error"
         },
         {
           "action": "wait",
@@ -121,7 +121,7 @@
         {
           "action": "click",
           "role": "button",
-          "name_regex": "^Bug: .* Checks, .* Stuck: "
+          "name_regex": "^Bug: .* Being tested, .* Needs somebody: "
         },
         {
           "action": "wait",
@@ -133,7 +133,7 @@
       "name": "phone-flow",
       "surface": "ui",
       "route": "/plugins/sm/flow",
-      "caption": "On a phone the line runs down, and a tap opens the story from below — a made-up day",
+      "caption": "On a phone the four answers come first, and a tap opens the story of a change from below — a made-up day",
       "viewport": {
         "width": 390,
         "height": 1400
@@ -146,7 +146,7 @@
         {
           "action": "wait",
           "role": "button",
-          "name": "sm: 3 to check, error"
+          "name": "sm: 2 to check, error"
         },
         {
           "action": "wait",
@@ -162,7 +162,7 @@
         {
           "action": "click",
           "role": "button",
-          "name_regex": "^Bug: .* Checks, .* Stuck: "
+          "name_regex": "^Bug: .* Being tested, .* Needs somebody: "
         },
         {
           "action": "wait",
@@ -175,7 +175,7 @@
       "name": "releases-tab",
       "surface": "ui",
       "route": "/plugins/sm/releases",
-      "caption": "The Releases tab: what is on its way, the version on each channel, and the release candidates of a day — fictional sm answers",
+      "caption": "The Releases tab: what is on its way, the version on each channel, and the test versions of a day — fictional sm answers",
       "viewport": {
         "width": 1280,
         "height": 1120
@@ -188,7 +188,7 @@
         {
           "action": "wait",
           "role": "button",
-          "name": "sm: 3 to check, error"
+          "name": "sm: 2 to check, error"
         },
         {
           "action": "wait",
@@ -217,7 +217,7 @@
         {
           "action": "wait",
           "role": "button",
-          "name": "sm: 3 to check, error"
+          "name": "sm: 2 to check, error"
         },
         {
           "action": "wait",
@@ -237,16 +237,16 @@
       "surface": "ui",
       "route": "/plugins/sm/machines",
       "appearance": "dark",
-      "caption": "The Machines tab: how many cores work, the job in each VM slot, why one waits, and the last 24 hours — fictional sm answers",
+      "caption": "The Machines tab: what each Mac tests now, why one waits, and the last 24 hours — fictional sm answers",
       "steps": [
         {
           "action": "wait",
-          "text": "The last 24 hours"
+          "text": "Test machines at work on each Mac, the last 24 hours"
         },
         {
           "action": "wait",
           "role": "button",
-          "name": "sm: 3 to check, error"
+          "name": "sm: 2 to check, error"
         },
         {
           "action": "wait",

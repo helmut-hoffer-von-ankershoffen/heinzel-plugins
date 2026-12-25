@@ -196,7 +196,7 @@ def test_the_card_shows_builds_channels_and_lead_time():
         ("Dev", "1.5.0-dev.12", "19 min"),
         ("Beta", "1.4.3", "15 h"),
         ("Stable", "1.4.2", "1 d"),
-        ("Lead time", "24 min", "target 15 min"),
+        ("From in to Dev", "24 min", "target 15 min"),
     ]
 
 
@@ -231,7 +231,7 @@ def service(fake_sm, monkeypatch):
 
 def test_the_page_has_one_definition_of_each_number(service):
     assert allowed(("status", "--releases"))
-    service.flow_now = lambda: None
+    service._flow_read = lambda: None
     page = heinzel_sm.releases_page(service).more
     assert page.measures is not None
     assert (page.tiles, page.summary) == ([], None)
@@ -247,7 +247,12 @@ def test_the_terminal_lists_every_measure():
     page = releases_page(Releases(measures=measures()))
     table = render(page)
     labels = list(table.columns[0].cells)
-    assert {"Lead time to Dev", "Flaky tests", "Beta", "[bold]Levers[/bold]"} <= set(labels)
+    assert {
+        "From getting in to a test version",
+        "Tests that fail now and then without a fault",
+        "Beta",
+        "[bold]What moves them[/bold]",
+    } <= set(labels)
 
 
 # The view
@@ -297,7 +302,7 @@ console.log(JSON.stringify({{
 def test_the_page_draws_channels_tiles_one_bar_and_the_levers(tmp_path):
     seen = drawn(tmp_path, releases_page(Releases(measures=measures())))
     assert len([name for name in seen["tiles"] if "oken" not in name and "Coordination" not in name]) >= 13
-    assert seen["tiles"][0] == "Lead time to Dev"
+    assert seen["tiles"][0] == "From getting in to a test version"
     assert seen["bar"] == [
         ", ".join(f"{part['name']} {shown(part['minutes'], 'min')} (n {part['n']})" for part in DATA["time_parts"])
     ]
@@ -306,7 +311,7 @@ def test_the_page_draws_channels_tiles_one_bar_and_the_levers(tmp_path):
     assert seen["gaps"] > 0
     assert seen["cut"] == 1
     for word in (
-        "1 of 5 targets met, 1 not measured yet. 3 of 4 builds in the last hour.",
+        "Furthest away: ",
         "1.5.0-dev.12",
         "Target at most 15 min · better than in the 7 days before",
         "not measured",

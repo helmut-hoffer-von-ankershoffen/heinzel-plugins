@@ -17,7 +17,8 @@ def pull(number, who="checks", place="queue", **more):
 
 
 def run(tmp_path, steps, *pulls, **more):
-    page = {"pulls": pulls, "main": GREEN, "merged_day": 88, "usual_minutes": 10, "macs_do": []} | more
+    truth = {key: more.pop(key, usual) for key, usual in {"merged_day": 88, "to_main_minutes": 10}.items()}
+    page = {"pulls": pulls, "main": GREEN, "truth": truth | {"waiting": None}, "macs_do": []} | more
     source = f"""
 process.env.TZ = "UTC";
 const m = await import({json.dumps((VIEW.parent / "pulls" / "model.js").as_uri())});
@@ -33,98 +34,117 @@ def sentence(tmp_path, *pulls, **more):
 
 
 WAITS = pull(1505, "mac", says="waits for a Mac", before=6, waited_minutes=40)
+IN = "88 got in within 24 hours"
 
 
-def test_the_sentence_says_what_is_stuck_and_who_has_to_move(tmp_path):
-    assert sentence(tmp_path, WAITS, pull(2)) == (
-        "Core #1505 waits for a Mac behind 6 jobs, 1 more is on its way to main, 88 merged in 24 hours."
+def test_the_sentence_says_how_many_wait_and_how_many_need_somebody(tmp_path):
+    assert sentence(tmp_path, pull(1), pull(2)) == f"2 changes wait to get in, nobody has to do anything, {IN}."
+    assert sentence(tmp_path, WAITS, pull(2), to_main_minutes=30) == (
+        f"2 changes wait to get in, nobody has to do anything, 1 waits for a Mac, {IN}."
     )
-    assert sentence(tmp_path, WAITS | {"before": None}, merged_day=None) == "Core #1505 waits for a Mac."
     work = [pull(3, "builder", "work"), pull(4, "review", "work"), pull(5, "builder", "work")]
-    assert sentence(tmp_path, *work, pull(6)) == (
-        "Core #4 needs a review, 2 pull requests need a builder, 1 more is on its way to main, 88 merged in 24 hours."
+    assert sentence(tmp_path, *work, pull(6)) == f"4 changes wait to get in, 3 of them need somebody, {IN}."
+    assert sentence(tmp_path, work[0], merged_day=None) == "1 change waits to get in, 1 of them needs somebody."
+
+
+def test_the_sentence_says_the_number_every_tab_counts(tmp_path):
+    truth = {"waiting": {"all": 12, "needs": 3, "left": 1}, "merged_day": 59, "to_main_minutes": 13}
+    assert sentence(tmp_path, pull(1), truth=truth) == (
+        "12 changes wait to get in, 3 of them need somebody, 1 left for days, 59 got in within 24 hours."
     )
 
 
-def test_a_red_main_and_a_hold_come_first(tmp_path):
+def test_a_program_that_fails_its_tests_and_a_hold_come_first(tmp_path):
     blocked = [pull(1, "main"), pull(2, "main"), pull(3)]
     assert sentence(tmp_path, *blocked, main=RED, merged_day=0) == (
-        "Main is red, 2 pull requests wait for its repair, 1 more is on its way to main, nothing merged in 24 hours."
+        "The program does not pass its tests, 3 changes wait to get in, nothing got in within 24 hours."
     )
     held = RED | {"held": "merge freeze is on"}
     assert sentence(tmp_path, *blocked, main=held, merged_day=5) == (
-        "Main is red, all merges are held, 3 pull requests wait, 5 merged in 24 hours."
+        "The program does not pass its tests, nothing gets in now, 3 changes wait to get in, 5 got in within 24 hours."
+    )
+    assert sentence(tmp_path, *blocked, merged_day=None) == (
+        "The program has to be tested again first, 3 changes wait to get in, nobody has to do anything."
     )
 
 
-def test_nothing_stuck_nothing_waiting_and_nobody_knows(tmp_path):
-    assert sentence(tmp_path, pull(1, "queue"), pull(2)) == (
-        "Nothing is stuck, 2 pull requests are on their way to main, 88 merged in 24 hours."
+def test_nothing_waiting_and_nobody_knows(tmp_path):
+    assert sentence(tmp_path) == f"Nothing waits to get in, {IN}."
+    assert sentence(tmp_path, main=None, merged_day=None) == (
+        "Nothing waits to get in, nobody can say whether the program passes its tests."
     )
-    assert sentence(tmp_path) == "Nothing waits to merge, 88 merged in 24 hours."
-    assert sentence(tmp_path, main=None, merged_day=None) == "Nothing waits to merge, nobody can say how main is."
 
 
 def test_what_takes_three_times_the_usual_time_is_named(tmp_path):
     slow = pull(7, waited_minutes=86)
-    assert "Core #7 for longer than usual" in sentence(tmp_path, slow, pull(8, waited_minutes=29))
-    assert "usual" not in sentence(tmp_path, slow, usual_minutes=None)
-    assert "usual" not in sentence(tmp_path, slow, usual_minutes=40)
+    assert "1 takes longer than usual" in sentence(tmp_path, slow, pull(8, waited_minutes=29))
+    assert "usual" not in sentence(tmp_path, slow, to_main_minutes=None)
+    assert "usual" not in sentence(tmp_path, slow, to_main_minutes=40)
 
 
 def test_what_is_old_is_no_news(tmp_path):
-    old = pull(9, "builder", "work", is_idle=True, queued_days=12, says="conflicts with main")
-    assert sentence(tmp_path, old).startswith("Nothing waits to merge")
-    assert run(tmp_path, "out = m.says(page.pulls[0], now);", old) == "Core #9, conflicts with main, queued 12 days ago"
+    old = pull(9, "builder", "work", is_idle=True, queued_days=12, says="changes the same lines")
+    said = sentence(tmp_path, old)
+    assert said.startswith("1 change waits to get in, 1 left for days")
+    assert "somebody" not in said
     assert (
-        run(tmp_path, "out = m.rowsWords(page.pulls);", old) == "1 pull request with sm's own reasons, 1 from days ago."
+        run(tmp_path, "out = m.says(page.pulls[0], now);", old) == "Core #9, changes the same lines, queued 12 days ago"
     )
+    rows = run(tmp_path, "out = m.rowsWords(page.pulls);", old)
+    assert rows == "Why each one waits, in sm's own words; 1 left for days."
 
 
 def test_every_underlined_word_opens_what_it_counts(tmp_path):
-    pulls = [WAITS, pull(1, "review", "work"), pull(2, "builder", "work"), pull(3, "builder", "work"), pull(4), pull(5)]
+    old = pull(9, "builder", "work", is_idle=True)
+    pulls = [WAITS, pull(1, "review", "work"), pull(2, "builder", "work"), pull(3), pull(5, waited_minutes=90), old]
     steps = """out = m.headline(page).filter((part) => part.opens?.type === "pulls").map((part) =>
       [part.words, m.listed(page.pulls, part.opens.key, 10).found.length]);"""
-    assert run(tmp_path, steps, *pulls) == [["2 pull requests", 2], ["2 more", 2]]
+    assert run(tmp_path, steps, *pulls) == [
+        ["6 changes", 6],
+        ["2 of them need somebody", 2],
+        ["1 left for days", 1],
+        ["1 waits for a Mac", 1],
+        ["1", 1],
+    ]
 
 
 def test_the_story_says_why_how_long_and_who_moves(tmp_path):
     steps = "out = m.story(page.pulls[1], page.pulls, page.macs_do, now);"
     assert run(tmp_path, steps, pull(2), WAITS, macs_do=["a release", "main"]) == [
-        "Core #1505 is number 2 of 2 in the merge queue.",
+        "Core #1505 is number 2 of the 2 that get in by themselves.",
         "It waits for a Mac, for 40 min now.",
         "6 jobs are before it.",
         "The Macs work for a release and main now.",
         "Nobody has to do anything: it goes on when a Mac is free.",
     ]
-    green = pull(3, "main", says="waits until main is green again", waited_minutes=22, is_green=True)
+    green = pull(3, "main", says="waits until the program is tested again", waited_minutes=22, is_green=True)
     assert run(tmp_path, steps, pull(2), green)[1:3] == [
-        "It waits until main is green again.",
-        "Its own checks have been green for 22 min.",
+        "It waits until the program is tested again.",
+        "Its own tests have been fine for 22 min.",
     ]
 
 
 def test_the_line_under_a_title(tmp_path):
     steps = "out = page.pulls.map((pull) => m.says(pull, now));"
-    due = pull(2, says="1 check is still running", expected="2026-01-15T10:42:00Z")
+    due = pull(2, says="1 test still runs", expected="2026-01-15T10:42:00Z")
     assert run(tmp_path, steps, WAITS, due, due | {"expected": "2026-01-15T09:00:00Z"}) == [
         "Core #1505, waits for a Mac, 6 jobs before it, for 40 min",
-        "Core #2, 1 check is still running, on main about 10:42",
-        "Core #2, 1 check is still running",
+        "Core #2, 1 test still runs, gets in about 10:42",
+        "Core #2, 1 test still runs",
     ]
-    green = pull(3, "queue", says="the queue is updating it", waited_minutes=86, is_green=True)
-    assert run(tmp_path, steps, green) == ["Core #3, the queue is updating it, green for 86 min"]
+    green = pull(3, "queue", says="is being brought up to date", waited_minutes=86, is_green=True)
+    assert run(tmp_path, steps, green) == ["Core #3, is being brought up to date, green for 86 min"]
 
 
-def test_main_in_words(tmp_path):
+def test_the_program_in_words(tmp_path):
     steps = "out = [m.mainWords(page.main), m.mainStory(page.main).length];"
     assert run(tmp_path, steps, main=RED | {"held": "merge freeze"}) == [
-        "Red: Lint and CI OK failed. All merges are held.",
-        2,
+        "Does not pass its tests: Lint and CI OK failed. Nothing gets in now.",
+        3,
     ]
-    assert run(tmp_path, steps, main=None)[0] == "Not known: sm could not read its checks."
+    assert run(tmp_path, steps, main=None)[0] == "Not known: sm could not read its tests."
     running = GREEN | {"state": "running"}
-    assert run(tmp_path, steps, main=running)[0] == "Being checked: the run before was green."
+    assert run(tmp_path, steps, main=running)[0] == "Being tested: the last test passed."
 
 
 def test_a_day_is_24_hours_and_no_hour_is_invented(tmp_path):
@@ -141,9 +161,9 @@ out = [all.length, counts, m.total(all), ...[0, 1, 21, 22, 24].map((index) => m.
         25,
         [1, 0, 3, 1],
         5,
-        "1 merged yesterday between 10:05 and 11:00",
+        "1 got in yesterday between 10:05 and 11:00",
         "Nobody counted yesterday between 11:00 and 12:00",
-        "Nothing merged today between 07:00 and 08:00",
-        "3 merged today between 08:00 and 09:00",
-        "1 merged today since 10:00",
+        "Nothing got in today between 07:00 and 08:00",
+        "3 got in today between 08:00 and 09:00",
+        "1 got in today since 10:00",
     ]

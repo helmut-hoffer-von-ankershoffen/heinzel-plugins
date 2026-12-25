@@ -1,19 +1,18 @@
-// Where everything stands: plain maths from a flow and a width to positions in px. The river's width at a station
-// follows the time work spends there (square root, so three hours beside nine minutes still leave both readable).
+// Where everything stands: plain maths from a flow and a width to positions in px. The river is wide where many changes
+// are (square root, so three beside thirty still leave both readable), and what is drawn adds up to the station's number.
 import {matches, ORDER, time} from "./model.js";
 
 export const FULL = 12; // from here on a station shows a stack with a count
+const CROWD = 24; // from so many changes on the river does not get wider
 const clamp = (low, value, high) => Math.max(low, Math.min(high, value));
 const smooth = (from, to, value) => {
   const x = clamp(0, (value - from) / (to - from), 1);
   return x * x * (3 - 2 * x);
 };
 
-/** Shares of the length and the river's width per station; an unknown time gets the narrowest and says so. */
+/** Shares of the length and the river's width per station: both follow how many changes are there. */
 export function stretches(stations, length, {least, narrow, wide, train, calm}) {
-  const known = stations.map((station) => (station.id === "released" ? null : station.median_minutes));
-  const most = Math.max(1, ...known.filter((value) => value));
-  const share = known.map((value) => (value ? Math.sqrt(value / most) : 0));
+  const share = stations.map((station) => Math.sqrt(Math.min(station.count || 0, CROWD) / CROWD));
   const floor = stations.map((station) => (station.id === "candidate" || station.id === "released" ? Math.max(train, least) : least));
   const spare = Math.max(0, length - floor.reduce((a, b) => a + b, 0));
   const weight = share.map((value) => 0.5 + value);
@@ -21,9 +20,8 @@ export function stretches(stations, length, {least, narrow, wide, train, calm}) 
   let start = 0;
   return stations.map((station, index) => {
     const size = floor[index] + (spare * weight[index]) / total;
-    // Nothing there: the river runs calm and thin. A station with work is as wide as the time work spends in it.
-    const column = {id: station.id, start, size, middle: start + size / 2, unknown: known[index] === null || known[index] === undefined,
-      wide: station.count ? narrow + (wide - narrow) * share[index] : calm};
+    // Nothing there: the river runs calm and thin.
+    const column = {id: station.id, start, size, middle: start + size / 2, wide: station.count ? narrow + (wide - narrow) * share[index] : calm};
     start += size;
     return column;
   });
@@ -71,35 +69,38 @@ export function pack(count, {along, across, pitch}) {
 }
 export const room = ({along, across, pitch}) => Math.max(1, Math.floor(along / pitch)) * Math.max(1, Math.floor(across / pitch));
 
-/** The dots of one station: all of them, or the most interesting and a stack that counts the rest. */
-export function settle(items, area, isHit) {
-  const most = Math.min(FULL, room(area));
-  if (items.length <= most) {
+/** The dots of one station: all of them, or the most interesting and a stack that counts the rest. Dots and stack
+ *  together are `count`, the number over the station: it also knows the changes this page has no name for. */
+export function settle(items, area, isHit, count = items.length) {
+  const most = Math.min(FULL, room(area)), all = Math.max(items.length, count || 0);
+  if (items.length <= most && all === items.length) {
     const queue = [...items].sort((a, b) => time(a.since) - time(b.since) || (a.key < b.key ? -1 : 1));
     return {dots: pack(queue.length, area).map((spot, index) => ({item: queue[index], ...spot})), stack: null};
   }
   const front = byInterest(items, isHit).slice(0, most - 1);
   front.sort((a, b) => time(a.since) - time(b.since));
-  const spots = pack(most, area), last = spots[most - 1];
+  const spots = pack(front.length + 1, area), last = spots[front.length];
   const shown = new Set(front.map((item) => item.key));
   return {dots: front.map((item, index) => ({item, ...spots[index]})),
-    stack: {...last, items: items.filter((item) => !shown.has(item.key))}};
+    stack: {...last, count: all - front.length, items: items.filter((item) => !shown.has(item.key))}};
 }
 
 const newestFirst = (a, b) => time(b.began || b.at) - time(a.began || a.at);
-/** Which candidates stand where: under way at their station, passed at the end of the line, the last refused aside. */
+const riders = (flow, train) => flow.items.filter((item) => item.version === train.version && (train.holds || []).includes(item.key));
+/** Which test versions stand where: those under way first, then those that passed, the last refused one aside; one whose changes are released stands at the end of the line. */
 export function trains(flow, most = 4) {
-  const sorted = [...flow.candidates].sort(newestFirst);
-  const passed = sorted.filter((train) => train.state === "accepted");
+  const sorted = [...flow.candidates].sort(newestFirst), isOut = (train) => riders(flow, train).some((item) => item.station === "released");
+  const passed = sorted.filter((train) => train.state === "accepted" && !isOut(train));
   const refused = sorted.filter((train) => train.state === "rejected");
   const aside = refused[0] && (!passed[0] || time(refused[0].at) > time(passed[0].at)) ? [refused[0]] : [];
   return {under: sorted.filter((train) => train.state !== "accepted" && train.state !== "rejected").slice(0, 2), aside,
-    passed: passed.slice(0, most), earlier: passed.slice(most)};
+    passed: passed.slice(0, most), out: sorted.filter((train) => train.state === "accepted" && isOut(train)).slice(0, 2)};
 }
+/** How many at a station are in none of the trains drawn there. */
+const others = (flow, id, trainsHere) => Math.max(0, (flow.stations.find((station) => station.id === id)?.count || 0) - trainsHere.flatMap((train) => riders(flow, train)).filter((item) => item.station === id).length);
 
-const riders = (flow, train) => flow.items.filter((item) => item.version === train.version && (train.holds || []).includes(item.key));
-/** The trains and who sits in them; `line` holds the size of a train under way and of one that has passed. */
-function aboard(flow, line, dots, wagons, held) {
+/** The trains and who sits in them. */
+function aboard(flow, dots, wagons, held) {
   return (train, x, y, size, column, more = {}) => {
     const all = train.holds || [], inside = riders(flow, train);
     const total = train.state === "rejected" ? 0 : Math.max(inside.length, all.length);
@@ -109,7 +110,7 @@ function aboard(flow, line, dots, wagons, held) {
     shown.forEach((item, index) => dots.push({item, x: x + size.first + index * size.pitch, y: y + size.window, scale: size.scale, aboard: train.version}));
   };
 }
-/** A train of width `w`: name on top, then the windows; as many seats as fit. */
+/** A train of width `w`: name on top, then its changes; as many seats as fit. */
 function carriage(w, h, scale, pitch) {
   const seats = Math.max(2, Math.floor((w - 16) / pitch));
   return {w, h, scale, pitch, seats, first: -((seats - 1) * pitch) / 2 - 3, window: h * 0.19};
@@ -127,27 +128,29 @@ export function wide(flow, {width, height}, options = {}) {
     foot = 74 + 34 * k, room = Math.max(170, height - head - foot - 8);
   const centre = head + room / 2, train = clamp(112, width / 6.6, 190);
   const columns = stretches(flow.stations, width, {least: Math.min(104, width / 9.6), narrow: Math.min(room, 3 * pitch + 10), wide: room, train, calm: channel * 1.5});
-  const dots = [], stacks = [], wagons = [], held = new Set(), line = trains(flow, Math.max(1, Math.floor(room / (36 * k + 8))));
-  const seat = aboard(flow, line, dots, wagons, held);
+  const dots = [], stacks = [], wagons = [], held = new Set();
   const by = (id) => columns[ORDER.indexOf(id)];
   const here = by("candidate"), end = by("released");
-  const big = carriage(Math.min(here.size - 8, 190), 48 * k, 0.86 * k, 18.5 * k), small = carriage(Math.min(end.size - 10, 180), 34 * k, 0.6 * k, 13 * k);
-  const standing = [...line.under, ...line.aside], isTight = big.w < 150, gap = big.h + (isTight ? 44 : 30); // its words below take two lines then
-  standing.forEach((one, index) => seat(one, here.middle, centre + (index - (standing.length - 1) / 2) * gap, big, 6, {isBig: true, isTight, isAside: one.state === "rejected"}));
-  const step = small.h + 10;
-  line.passed.forEach((one, index) => seat(one, end.middle, centre + (index - (line.passed.length - 1) / 2) * step, small, 7));
+  const big = carriage(Math.min(here.size - 8, 190), 48 * k, 0.86 * k, 18.5 * k), small = carriage(Math.min(here.size - 8, 180), 34 * k, 0.6 * k, 13 * k);
+  const isTight = big.w < 150, gap = big.h + (isTight ? 44 : 30), step = small.h + 10; // the words below a big one take two lines then
+  const {under, aside} = trains(flow), standing = [...under, ...aside], free = room - standing.length * gap - 24;
+  const {passed, out} = trains(flow, clamp(standing.length ? 0 : 1, Math.floor(free / step), 4));
+  const seat = aboard(flow, dots, wagons, held), rest = others(flow, "candidate", [...standing, ...passed]);
+  // One column of trains: what is made now on top, below it what passed, the newest first.
+  const high = standing.length * gap + passed.length * step + (rest ? 24 : 0);
+  let y = centre - high / 2;
+  for (const one of standing) { seat(one, here.middle, y + big.h / 2, big, 6, {isBig: true, isTight, isAside: one.state === "rejected"}); y += gap; }
+  for (const one of passed) { seat(one, here.middle, y + small.h / 2, small, 6); y += step; }
+  const inEarlier = flow.items.filter((item) => item.station === "candidate" && !held.has(item.key));
+  if (rest) stacks.push({id: "candidate", x: here.middle, y: y + 8, count: rest, isPlain: true, items: inEarlier});
+  if (standing.length || passed.length) here.wide = Math.max(here.wide, Math.min(room, high));
+  out.forEach((one, index) => seat(one, end.middle, centre - ((out.length - 1) / 2 - index) * step, small, 7));
   for (const column of columns) {
-    const free = flow.items.filter((item) => item.station === column.id && !held.has(item.key));
-    if (column.id === "released") {
-      const rest = flow.items.filter((item) => item.station === "released" && !held.has(item.key));
-      if (rest.length) stacks.push({id: column.id, x: end.middle, y: centre + (line.passed.length * step) / 2 + 12, count: rest.length, isPlain: true, items: rest});
-      continue;
-    }
-    const isBusy = column.id === "candidate" && standing.length;
-    const {dots: spots, stack} = settle(free, {along: column.size * 0.84, across: Math.max(column.wide, 2 * pitch) - 8, pitch}, isHit);
-    const low = isBusy ? (standing.length * gap) / 2 + pitch / 2 : 0;
+    if (column === here) continue;
+    const own = flow.items.filter((item) => item.station === column.id && !held.has(item.key)), low = column === end && out.length ? (out.length * step) / 2 + pitch : 0;
+    const {dots: spots, stack} = settle(own, {along: column.size * 0.84, across: Math.max(column.wide - low, 2 * pitch) - 8, pitch}, isHit, others(flow, column.id, column === end ? out : []));
     for (const spot of spots) dots.push({item: spot.item, x: column.middle + spot.along, y: centre + spot.across + low, scale: k, aboard: null});
-    if (stack) stacks.push({id: column.id, x: column.middle + stack.along, y: centre + stack.across + low, count: stack.items.length, items: stack.items});
+    if (stack) stacks.push({id: column.id, x: column.middle + stack.along, y: centre + stack.across + low, count: stack.count, items: stack.items});
   }
   const heads = columns.map((column) => ({id: column.id, x: column.start + 2, y: 0, w: column.size - 4, h: head + room}));
   return {isDown: false, width, height, k, centre, channel, head, room, columns, heads, dots, stacks, wagons, river: river(columns, {channel, centre}),
@@ -158,38 +161,37 @@ export function wide(flow, {width, height}, options = {}) {
 export function tall(flow, {width}, options = {}) {
   const isHit = isHitOf(options), cell = 46, k = 1.4, channel = 26;
   const most = Math.min(200, width * 0.56), centre = most / 2 + 2, words = most + 14;
-  const line = trains(flow, 3), dots = [], stacks = [], wagons = [], held = new Set();
-  const seat = aboard(flow, line, dots, wagons, held);
+  const {under, aside, passed, out} = trains(flow, 3), dots = [], stacks = [], wagons = [], held = new Set();
+  const seat = aboard(flow, dots, wagons, held);
   const big = carriage(most - 8, 66, 1.05, 26), small = carriage(most - 8, 50, 0.8, 22);
-  const standing = [...line.under, ...line.aside];
+  const standing = [...under, ...aside], rest = others(flow, "candidate", [...standing, ...passed]);
   const known = stretches(flow.stations, 800, {least: 100, narrow: 2 * cell + 4, wide: most, train: 100, calm: 40});
-  // Only what sits in a train that is drawn leaves its station; an earlier train's changes stay in sight there.
-  const seated = new Set([...standing, ...line.passed].flatMap((train) => riders(flow, train)).map((item) => item.key));
+  const seated = new Set(out.flatMap((train) => riders(flow, train)).map((item) => item.key));
   const people = working(flow);
   let top = 0;
   const columns = known.map((column) => {
-    const free = flow.items.filter((item) => item.station === column.id && !seated.has(item.key));
+    const isTrains = column.id === "candidate", isEnd = column.id === "released", own = flow.items.filter((item) => item.station === column.id && !seated.has(item.key));
     const area = {along: 3 * cell, across: column.wide, pitch: cell};
-    const settled = column.id === "released" ? {dots: [], stack: null} : settle(free, area, isHit);
+    const settled = isTrains ? {dots: [], stack: null} : settle(own, area, isHit, others(flow, column.id, isEnd ? out : []));
     const count = settled.dots.length + (settled.stack ? 1 : 0), across = Math.max(1, Math.floor(column.wide / cell));
-    const wagonsHigh = column.id === "candidate" ? standing.length * (big.h + 34) : column.id === "released" ? line.passed.length * (small.h + 12) + 44 : 0;
+    const wagonsHigh = isTrains ? standing.length * (big.h + 34) + passed.length * (small.h + 12) + (rest ? 32 : 0) : isEnd ? out.length * (small.h + 12) : 0;
     const size = Math.max(112 + (people.get(column.id) ? 46 : 0), Math.ceil(count / across) * cell + 34 + wagonsHigh);
-    const row = {...column, start: top, size, middle: top + size / 2, settled, wagonsHigh, wide: column.id === "candidate" && standing.length ? most : column.wide};
+    const row = {...column, start: top, size, middle: top + size / 2, settled, wagonsHigh, wide: wagonsHigh ? most : column.wide};
     top += size;
     return row;
   });
   for (const row of columns) {
     let y = row.start + 17;
-    if (row.id === "candidate") for (const one of standing) { seat(one, centre, y + big.h / 2, big, 6, {isBig: true, isAside: one.state === "rejected"}); y += big.h + 34; }
-    if (row.id === "released") {
-      for (const one of line.passed) { seat(one, centre, y + small.h / 2, small, 7); y += small.h + 12; }
-      const rest = flow.items.filter((item) => item.station === "released" && !held.has(item.key));
-      if (rest.length) stacks.push({id: row.id, x: centre, y: y + 14, count: rest.length, isPlain: true, items: rest});
+    if (row.id === "candidate") {
+      for (const one of standing) { seat(one, centre, y + big.h / 2, big, 6, {isBig: true, isAside: one.state === "rejected"}); y += big.h + 34; }
+      for (const one of passed) { seat(one, centre, y + small.h / 2, small, 6); y += small.h + 12; }
+      if (rest) stacks.push({id: row.id, x: centre, y: y + 10, count: rest, isPlain: true, items: flow.items.filter((item) => item.station === row.id && !held.has(item.key))});
       continue;
     }
+    if (row.id === "released") for (const one of out) { seat(one, centre, y + small.h / 2, small, 7); y += small.h + 12; }
     const middle = row.middle + row.wagonsHigh / 2;
     for (const spot of row.settled.dots) dots.push({item: spot.item, x: centre + spot.across, y: middle + spot.along, scale: k, aboard: null});
-    if (row.settled.stack) stacks.push({id: row.id, x: centre + row.settled.stack.across, y: middle + row.settled.stack.along, count: row.settled.stack.items.length, items: row.settled.stack.items});
+    if (row.settled.stack) stacks.push({id: row.id, x: centre + row.settled.stack.across, y: middle + row.settled.stack.along, count: row.settled.stack.count, items: row.settled.stack.items});
   }
   const heads = columns.map((row) => ({id: row.id, x: 0, y: row.start, w: width, h: row.size, words}));
   const down = columns.map((row) => ({id: row.id, middle: words + 22, size: width - words, y: row.start + 112 + 18}));

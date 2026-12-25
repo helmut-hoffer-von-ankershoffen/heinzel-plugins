@@ -7,7 +7,18 @@ from heinzel import CardWidget, GraphicWidget, ListWidget, ViewLet, WidgetLet
 from sm_fakes import FIXTURES, FakeRun
 
 from heinzel_sm import ROUTES, module, render
-from heinzel_sm._models import MainCi, Problem, Queue, QueueEta, QueueItem, Releases, Runners, SmSettings, Speed
+from heinzel_sm._models import (
+    MainCi,
+    Problem,
+    Queue,
+    QueueEta,
+    QueueItem,
+    Releases,
+    Runners,
+    SmSettings,
+    Speed,
+    Waiting,
+)
 from heinzel_sm._present import (
     clip,
     queue_page,
@@ -84,11 +95,11 @@ def test_the_queue_card_has_one_heading_a_count_the_blocker_and_each_pull_reques
     assert isinstance(card, ListWidget)
     assert card.title == "Merge queue"
     assert [entry.text for entry in card.items] == [
-        "2 queued · 1 idle",
+        "3 wait to get in, 1 left for days",
         "Main CI red",
         "Core #2041",
         "Plugins #87",
-        "5 merged in 24 h · median 48 min",
+        "5 changes got in within 24 h, usually in 48 min",
     ]
     assert card.items[2].detail == "Waiting for main"
     assert card.items[3].detail == "Waiting for CI"
@@ -126,7 +137,7 @@ def test_the_freeze_names_its_release_and_suppresses_speculative_merge_times():
     card = queue_widget(Queue(items=items, freeze=True, freeze_note=NOTE, eta=eta, main=MainCi(state="green")))
     texts = [entry.text for entry in card.items]
     assert texts[:3] == [
-        "1 queued · 1 needs work · 1 idle",
+        "3 wait to get in, 1 of them needs somebody, 1 left for days",
         "Merge freeze · 0.9.99rc5",
         "Core #5",
     ]
@@ -146,9 +157,17 @@ def test_idle_pull_requests_that_need_work_do_not_turn_the_queue_to_attention():
     assert (row.label, row.value) == ("Core #9", "idle")
 
 
+def test_the_queue_page_lists_as_many_as_it_counts():
+    one = QueueItem(key="x", state="queued", repo="o/heinzel", number=9)
+    page = queue_page(Queue(items=[one], main=MainCi(state="green"), waiting=Waiting(all=3, needs=0)))
+    rows = next(section for section in page.sections if section.title == "Pull requests").rows
+    assert page.headline.startswith("3 wait to get in")
+    assert [row.label for row in rows] == ["Core #9", "2 more"]
+
+
 def test_an_empty_queue_with_a_freeze_says_both():
     card = queue_widget(Queue(freeze=True, main=MainCi(state="green")))
-    assert [entry.text for entry in card.items] == ["0 queued", "Merge freeze is on"]
+    assert [entry.text for entry in card.items] == ["nothing waits to get in", "Merge freeze is on"]
 
 
 def test_the_queue_page_keeps_every_reason_whole(client):
@@ -157,7 +176,7 @@ def test_the_queue_page_keeps_every_reason_whole(client):
     page = queue_page(value.model_copy(update={"items": [*value.items, long]}))
     rows = next(section for section in page.sections if section.title == "Pull requests").rows
     assert rows[-1].detail == long.reason.strip() or rows[-1].detail == long.reason
-    assert page.headline == "3 queued · 1 idle · main CI red · merging held"
+    assert page.headline == "4 wait to get in, 1 left for days · main CI red · merging held"
     assert page.tone == "bad"
     main = next(section for section in page.sections if section.title == "main")
     assert [row.label for row in main.rows] == ["Run", "Failing", "Failing", "Merge freeze"]
@@ -170,7 +189,7 @@ def test_queue_tones():
     assert queue_page(Queue(main=MainCi(state="running", last_completed="green"))).headline.endswith(
         "main CI running (last green)"
     )
-    assert queue_page(Queue()).headline == "0 queued · main CI unknown"
+    assert queue_page(Queue()).headline == "nothing waits to get in · main CI unknown"
 
 
 def test_the_runners_card_and_page(client):

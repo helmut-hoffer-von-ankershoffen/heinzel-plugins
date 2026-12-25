@@ -53,7 +53,9 @@ from heinzel_sm import (
     _read,
     _snapshot,
     _stage,
+    _today,
     _trains,
+    _truth,
 )
 from heinzel_sm._facts import MINUTE, Reading, words
 from heinzel_sm._flow_page import FlowDocument, FlowPage
@@ -83,6 +85,7 @@ from heinzel_sm._sm import (
     missing,
 )
 from heinzel_sm._trains import ReleasesPage
+from heinzel_sm._truth import Facts
 
 module = Module("sm", "Watch Heinzel releases, merge queue, activity and CI runners through sm.")
 module.settings(SmSettings)
@@ -96,6 +99,10 @@ def _keeper(settings: SmSettings) -> Callable[[tuple[str, ...], Answer], None]:
             _snapshot.save(_snapshot.directory(settings), args, answer.data, answer.problem, answer.read_at)
 
     return keep
+
+
+TOLD = (("queue", "list"), ("why",), ("why", "main"), ("status", "--runners"), ("status", "--activity"))
+"""What the numbers of more than one tab are made of, besides the flow."""
 
 
 class SmService:
@@ -157,10 +164,26 @@ class SmService:
         answer = self.client.read(*_measures.ARGS)
         if answer.problem is not None and answer.problem.kind == "outdated":
             return None
-        return _measures.build(Reading("Release measures", _measures.COMMAND, answer, stamp, self._stats_minutes()))
+        found = _measures.build(Reading("Release measures", _measures.COMMAND, answer, stamp, self._stats_minutes()))
+        return found.model_copy(update={"parts": _truth.parts(self._flow_read())})
+
+    def facts(self) -> Facts:
+        """The answers more than one tab is made of, read at the same time and made to agree."""
+        self._warm(_flow_page.ARGS)
+        return _truth.agree(self._flow_read(), self._queue_read(), self.runners(), self._activity_read(), now())
+
+    def _warm(self, *more: tuple[str, ...]) -> None:
+        """Ask all at once: an sm that is called for every answer needs seconds for each."""
+        if self.snapshots is None:
+            with ThreadPoolExecutor(max_workers=len(TOLD) + len(more)) as pool:
+                for read in [pool.submit(self.client.read, *args) for args in (*TOLD, *more)]:
+                    read.result()
 
     def queue(self) -> Queue:
-        """The merge queue, its reasons and main's CI."""
+        """The merge queue, its reasons and main's CI; without what has just got in."""
+        return self.facts().queue
+
+    def _queue_read(self) -> Queue:
         stamp = now()
         result = self._stale(_read.queue(self.client, as_of=stamp))
         if _present.is_stale(result.read_at, stamp, result.stale_minutes):
@@ -176,6 +199,10 @@ class SmService:
 
     def activity(self) -> Activity:
         """Pull request and issue statistics and the 14-day trend."""
+        value = self._activity_read()
+        return value if value.problem else value.model_copy(update={"waiting": self.facts().truth.waiting})
+
+    def _activity_read(self) -> Activity:
         return _read.activity(self.client).model_copy(update={"stale_minutes": self._stats_minutes()})
 
     def overview(self) -> Overview:
@@ -184,26 +211,36 @@ class SmService:
 
     def flow(self) -> FlowPage:
         """Every change under way, where it stands and where it was in the window."""
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            reads = [
-                pool.submit(self.client.read, *args) for args in (_flow_page.ARGS, _flow_past.HOURS, _flow_past.DAYS)
-            ]
-            answer, hours, days = (read.result() for read in reads)
+        own = (_flow_page.ARGS, _flow_past.HOURS, _flow_past.DAYS)
+        self._warm(*own, _performance.ARGS, _measures.ARGS)
+        answer, hours, days = (self.client.read(*args) for args in own)
         page = _flow_page.build(answer, now(), self.settings.stale_minutes)
         if page.problem is not None and page.problem.kind == "outdated":
             return page.model_copy(update={"overview": self.overview()})
         if page.flow is None:
             return page
-        return page.model_copy(update={"history": _flow_past.build(hours, days, page.flow)})
+        reports = self._queue_read(), self.runners(), self._activity_read()
+        facts = _truth.agree(page.flow, *reports, now())
+        flow, history = facts.flow or page.flow, _flow_past.build(hours, days, facts.flow or page.flow)
+        measures = self._measures(now())
+        known = _today.Known(
+            main=_pulls.main(facts.queue),
+            history=history,
+            problems=[report.problem for report in reports],
+            macs=self.performance().hosts,
+            channels=measures.channels if measures else (),
+        )
+        today = _today.build(flow, facts.truth, known)
+        return page.model_copy(update={"flow": flow, "truth": facts.truth, "today": today, "history": history})
 
-    def flow_now(self) -> FlowDocument | None:
-        """The flow while it is fresh, for a page that only ties its own facts to a change; None without one."""
+    def _flow_read(self) -> FlowDocument | None:
+        """The flow while it is fresh: an old one no longer fits what the other reports say now."""
         page = _flow_page.build(self.client.read(*_flow_page.ARGS), now(), self.settings.stale_minutes)
         return None if page.is_stale else page.flow
 
     def control(self) -> ControlPlane:
         """The Fleet: the VM slots per host and whether each part answers."""
-        return _control.build(self.client, self.settings, now())
+        return _control.build(self.client, self.settings, now(), self.facts().truth.waiting)
 
     def performance(self) -> Performance:
         """The Performance page: response times, memory and CPU of hz per host, over time."""
@@ -309,7 +346,7 @@ def _measure_rows(measures: ReleaseMeasures, table: Table) -> None:
             channel.name, " · ".join(filter(None, (channel.version or "none yet", channel.age, channel.note)))
         )
     table.add_row("[bold]Results[/bold]", measures.verdict.sentence)
-    for title, group in (("", measures.results), ("Levers", measures.levers)):
+    for title, group in (("", measures.results), ("What moves them", measures.levers)):
         if title and group:
             table.add_row(f"[bold]{title}[/bold]", "")
         for m in group:
@@ -471,13 +508,17 @@ def render_flow(value: FlowPage) -> Table:
             table.add_row("Fix", escape(value.problem.fix))
         return table
     table = Table("Flow", f"as of {flow.as_of:%d %b %H:%M %Z}")
+    if value.today is not None:
+        table.add_row(escape(value.today.says), escape(f"{value.today.why} {value.today.but}".strip()))
+        for need in value.today.needs:
+            table.add_row("Needs you", escape(" ".join(filter(None, (need.says, need.how)))))
     for station in flow.stations:
         usual = "time unknown" if station.median_minutes is None else f"usually {words(station.median_minutes)}"
         count = "count unknown" if station.count is None else f"{station.count}"
         table.add_row(escape(station.title), count + ("" if station.id == "released" else f" · {usual}"))
     for item in flow.items:
         if item.stuck:
-            table.add_row("Stuck", escape(f"{item.title}: {item.stuck}"))
+            table.add_row("Needs somebody", escape(f"{item.title}: {item.stuck}"))
     for gap in flow.gaps:
         table.add_row("Missing", escape(gap))
     return table
@@ -627,15 +668,22 @@ def releases_page(service: SmService) -> ReleasesPage:
     over = service.overview()
     # The measures replace the older galleries: two definitions of one number never stand on the same page.
     tiles = [] if page.measures else [tile for tile in over.tiles if tile.key != "quality"]
-    shown = {"tiles": tiles, "next": over.next, "delivery": over.delivery}
-    return _trains.build(value, page.model_copy(update=shown), over.next, service.flow_now(), now())
+    facts = service.facts()
+    measures = _measures.apart(page.measures) if page.measures and facts.flow else page.measures
+    shown = {"tiles": tiles, "next": over.next, "delivery": over.delivery, "measures": measures}
+    return _trains.build(value, page.model_copy(update=shown), over.next, facts.flow, now()).model_copy(
+        update={"truth": facts.truth}
+    )
 
 
 @module.operation(audience="expert")
 def queue_page(service: SmService) -> PullsPage:
     """The Pull requests tab as data: what waits to merge and why, how main is, and the merges of a day."""
-    page = _present.queue_page(value := service.queue())
-    return _pulls.build(value, page, service.runners(), service.flow_now(), now())
+    facts = service.facts()
+    page = _present.queue_page(facts.queue)
+    return _pulls.build(facts.queue, facts.pulls, page, facts.flow, now()).model_copy(
+        update={"truth": facts.truth, "macs_do": _pulls.doing(service.runners(), now())}
+    )
 
 
 @module.operation(audience="expert")
@@ -649,14 +697,14 @@ def runners_page(service: SmService) -> Page:
 @module.operation(name="machines-page", audience="expert")
 def machines_page(service: SmService) -> MachinesPage:
     """The Machines tab as data: Macs, VM slots and jobs, coordination, what went live, and how fast hz answers."""
-    over, value = service.overview(), service.runners()
+    over, value, facts = service.overview(), service.runners(), service.facts()
     around = Around(
         services=service.control(),
         events=over.events,
         event_sources=over.sources,
         performance=service.performance(),
     )
-    return _machines.build(value, _present.runners_page(value).sections, service.flow_now(), now(), around)
+    return _machines.build(value, _present.runners_page(value).sections, facts.flow, now(), around)
 
 
 @module.widget(

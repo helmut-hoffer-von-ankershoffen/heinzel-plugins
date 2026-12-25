@@ -88,8 +88,8 @@ export default function createFrame(React) {
   }
 
   /** How it goes in one sentence; what it counts or names is underlined and opens. Parts are `{words, opens, rest}`. */
-  function Sentence({parts, onOpen, lead = "", isLive = true, minHeight}) {
-    return h("p", {role: isLive ? "status" : undefined, style: {margin: 0, flex: "1 1 24rem", minWidth: 0, minHeight, fontSize: "1.375rem", lineHeight: 1.35, fontWeight: 620, textWrap: "balance"}}, lead ? h("span", {style: {color: MUTED}}, `${lead} `) : null,
+  function Sentence({parts, onOpen, lead = "", isLive = true, minHeight, size = "1.375rem"}) {
+    return h("p", {role: isLive ? "status" : undefined, style: {margin: 0, flex: "1 1 24rem", minWidth: 0, minHeight, fontSize: size, lineHeight: 1.35, fontWeight: size === "1.375rem" ? 620 : 400, textWrap: "balance"}}, lead ? h("span", {style: {color: MUTED}}, `${lead} `) : null,
       parts.map((part, index) => {
         const stop = index < parts.length - 1 ? "," : ".";
         return h(React.Fragment, {key: index}, index ? " " : null, part.opens ? h("span", {style: {whiteSpace: "nowrap"}}, h("button", {type: "button", className: "sm-flow-open", onClick: () => onOpen(part.opens)}, part.words), part.rest ? null : stop) : part.words, part.rest, part.opens && !part.rest ? null : stop);

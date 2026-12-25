@@ -18,37 +18,30 @@ Pull requests
 Releases
 Machines
 
-15 of 28 cores work, a slot on the Mini waits for memory, the Air is off.
+3 test machines are at work, a place on the Mini waits for memory, the Air is off.
 
 Mini
-1 of 2 slots works
-9 jobs in 24 h, 1 failed
+1 of 2 in use
+9 jobs in 24 hours, 1 failed
 A quiet hour for all notices
 Browser tests, 16 min
 Waits for memory
 6 GB free, needs 12 GB
 
-▲ New VMs still start from image v6; the newest is v7.
+▲ New test machines still start with the system v6; the newest is v7.
 
 Pro
-full
-14 jobs in 24 h
+all in use
+14 jobs in 24 hours
 Answer a mail in one line
 macOS tests, 9 min
 Night mode flashes white at the start
 Installer tests, 44 min
 Air
 off
-
-The Air is off: its runner service is stopped, so it takes no jobs.
-
-The last 24 hours
-at work
-VM without a job
-slot open
-processor in %
-memory short
-nearly used up
+Test machines at work on each Mac, the last 24 hours
+in use
+open, but empty
 Mini
 Pro
 11:15
@@ -56,12 +49,9 @@ Pro
 23:15
 05:15
 11:05
-
-The Air has no readings while it is off.
-
 Details
 Jobs41 jobs in the last 24 hours, 3 failed. 2 wait for a Mac at GitHub.
-CoordinationThe Mini leads. Merge queue: blocked, merge freeze is on.
+Behind the scenesThe Mini leads the queue and the releases, and every part answers.
 How fast hz answersNo figure is 10 % or more higher than on the previous version.
 What went liveCore v1.4.3rc28 released, today at 11:00.
 v0.9.98
@@ -69,6 +59,6 @@ Updates are off here, off
 0
 System health, warning
 ?
-sm: 3 to check, error
+sm: 2 to check, error
 Background service not installed, off
 Audio

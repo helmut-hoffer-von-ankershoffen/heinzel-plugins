@@ -21,7 +21,7 @@ from pydantic import (
 
 from heinzel_sm._flow_past import FlowHistory
 from heinzel_sm._flow_wire import VERSION
-from heinzel_sm._models import Overview, Problem, plugin_version
+from heinzel_sm._models import Overview, Problem, Today, Truth, plugin_version
 from heinzel_sm._sm import Answer
 
 ARGS = ("flow",)
@@ -31,16 +31,16 @@ MOST = 200
 """How many changes sm may send, and how many this page draws."""
 type StationId = Literal["asked", "building", "review", "checks", "queue", "main", "candidate", "released"]
 STATIONS: dict[StationId, str] = {
-    "asked": "Asked",
-    "building": "Building",
-    "review": "Review",
-    "checks": "Checks",
-    "queue": "Merge queue",
-    "main": "On main",
-    "candidate": "Release candidate",
+    "asked": "Asked for",
+    "building": "Being built",
+    "review": "In review",
+    "checks": "Being tested",
+    "queue": "In line",
+    "main": "Next version",
+    "candidate": "Test version",
     "released": "Released",
 }
-"""The stations in the order of the line, with a title for one sm does not name."""
+"""The stations in the order of the line, by the one name every tab uses; sm's own titles are for those who run it."""
 
 _UNLISTED = re.compile(r"(\d+) more changes? (?:is|are) counted at their station but not listed\.")
 """How an sm without a history tells the number that is `unlisted` now; nobody can do anything about it: no gap here."""
@@ -82,7 +82,7 @@ class FlowStation(_Row):
     """One station of the line and the time work spends there."""
 
     id: StationId
-    title: Line
+    title: Line = ""
     count: int | None = Field(default=None, ge=0, description="Changes there now; None is unknown, not zero.")
     oldest_minutes: float | None = Field(default=None, ge=0)
     median_minutes: float | None = Field(default=None, ge=0, description="Time spent there by what left in the window.")
@@ -111,7 +111,8 @@ class FlowItem(_Row):
     repo: Literal["core", "plugins", "sm", "apple", "management"] | None = None
     station: StationId
     since: AwareDatetime
-    stuck: Line | None = None
+    stuck: Line | None = Field(default=None, description="Why it does not go on until somebody does something.")
+    waits: Line | None = Field(default=None, description="Why it waits, though nobody has to do anything.")
     bead: Key | None = None
     branch: Key | None = None
     pr: int | None = Field(default=None, gt=0)
@@ -122,7 +123,19 @@ class FlowItem(_Row):
     trail: list[FlowStep] = Field(default_factory=list[FlowStep])
 
     _optional = field_validator(
-        "kind", "priority", "repo", "stuck", "bead", "branch", "pr", "sha", "version", "worker", "asked_by", mode="wrap"
+        "kind",
+        "priority",
+        "repo",
+        "stuck",
+        "waits",
+        "bead",
+        "branch",
+        "pr",
+        "sha",
+        "version",
+        "worker",
+        "asked_by",
+        mode="wrap",
     )(_or_unknown)
 
 
@@ -226,6 +239,8 @@ class FlowPage(BaseModel):
     is_stale: bool = False
     problem: Problem | None = None
     flow: FlowDocument | None = None
+    truth: Truth = Field(default_factory=Truth, description="The numbers that stand on other tabs too.")
+    today: Today | None = Field(default=None, description="How the day goes, and what is there for a person.")
     history: FlowHistory | None = Field(default=None, description="The same numbers over time, once sm can tell them.")
     overview: Overview | None = Field(default=None, description="Shown instead while sm cannot tell the flow.")
     commands: list[str] = Field(default_factory=lambda: [COMMAND])
@@ -252,7 +267,7 @@ def _one[R: _Row](model: type[R], value: object) -> R | None:
 
 
 def _stations(value: object) -> list[FlowStation]:
-    found = {row.id: row for row in _rows(FlowStation, value)[0]}
+    found = {row.id: row.model_copy(update={"title": STATIONS[row.id]}) for row in _rows(FlowStation, value)[0]}
     return [found.get(name) or FlowStation(id=name, title=title) for name, title in STATIONS.items()]
 
 

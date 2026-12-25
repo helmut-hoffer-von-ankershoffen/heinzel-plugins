@@ -8,7 +8,18 @@ import pytest
 from sm_fakes import FIXTURES
 
 import heinzel_sm
-from heinzel_sm import ROUTES, TABS, _control, _metrics, _overview, _performance, _read, health_item, render_control
+from heinzel_sm import (
+    ROUTES,
+    TABS,
+    _control,
+    _metrics,
+    _overview,
+    _performance,
+    _read,
+    _truth,
+    health_item,
+    render_control,
+)
 from heinzel_sm._models import Host, HostPoint, HostUsage, Problem, SmSettings, host_image, newest_image
 from heinzel_sm._routes import RENAMED
 from heinzel_sm._sm import Answer
@@ -210,10 +221,10 @@ def test_quality_counts_bugs_under_one_rule_and_accepted_releases():
     bugs = slide(page, "quality", "Bugs")
     assert bugs.value == "7 bugs not closed"  # the bars count the same bugs
     assert [(m.label, m.value) for m in bugs.meters] == [
-        ("P0", 1),
-        ("P1", 2),
-        ("P2", 3),
-        ("P3", 1),
+        ("At once", 1),
+        ("Next", 2),
+        ("Later", 3),
+        ("Some day", 1),
         ("Releases accepted", 3),
     ]
     assert bugs.meters[-1].text == "3 of 4"
@@ -583,8 +594,8 @@ def test_detail_tabs_share_relevant_tiles_and_machines_holds_the_four_former_tab
         def control(self):
             return control()
 
-        def flow_now(self):
-            return None
+        def facts(self):
+            return _truth.agree(None, self.queue(), self.runners(), self.activity(), NOW)
 
         def performance(self):
             return _performance.build(_performance.reading(Stub().read("status", "--performance"), NOW, 15))
@@ -748,12 +759,14 @@ def test_the_quality_card_has_a_bug_history_per_priority_for_each_range():
     for label, days in (("7 d", 7), ("30 d", 30), ("90 d", 90)):
         chart = slide(page, "quality", "Bug history", label)
         assert len(chart.bars) == days
-        assert [layer.label for layer in chart.layers] == ["P0", "P1", "P2", "P3"]
+        assert [layer.label for layer in chart.layers] == ["At once", "Next", "Later", "Some day"]
         assert all(len(layer.values) == days for layer in chart.layers)
         assert len(chart.bar_titles) == days
         assert chart.bars[-1] == sum(layer.values[-1] for layer in chart.layers)
     last = slide(page, "quality", "Bug history", "7 d").bar_titles[-1]
-    assert re.match(r"^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}: P0 \d, P1 \d+, P2 \d+, P3 \d \(\d+ not closed\)$", last)
+    assert re.match(
+        r"^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}: At once \d, Next \d+, Later \d+, Some day \d \(\d+ not closed\)$", last
+    )
     assert "tracker" in slide(page, "quality", "Bug history").lines[0]
 
 
@@ -819,7 +832,12 @@ def test_bugs_that_are_all_in_progress_are_counted_with_the_split_and_the_tracke
     page = _overview.build(Beads(_all_in_progress), SmSettings(), NOW)
     bugs = slide(page, "quality", "Bugs")
     assert bugs.value == "40 bugs not closed"
-    assert [(m.label, m.value) for m in bugs.meters][:4] == [("P0", 13), ("P1", 20), ("P2", 7), ("P3", 0)]
+    assert [(m.label, m.value) for m in bugs.meters][:4] == [
+        ("At once", 13),
+        ("Next", 20),
+        ("Later", 7),
+        ("Some day", 0),
+    ]
     assert bugs.lines[0] == "Open 0, in progress 40, from the issue tracker (beads)."
     assert "the same in every range" in bugs.lines[1]
     assert bugs.lines[1].endswith("In the last 7 d: 9 bugs opened, 0 closed.")  # six days of 1 and today's 3
@@ -833,7 +851,7 @@ def test_an_unread_tracker_shows_unknown_never_zero_bugs():
     page = _overview.build(Beads(unread, ["beads: the tracker refused (list --status, exit 1)"]), SmSettings(), NOW)
     bugs = slide(page, "quality", "Bugs")
     assert (bugs.value, bugs.state) == ("unknown", "unknown")
-    assert [m.label for m in bugs.meters] == ["Releases accepted"]  # no P0 to P3 bars of 0
+    assert [m.label for m in bugs.meters] == ["Releases accepted"]  # no bars of 0 for the bugs
     assert "the tracker refused" in bugs.lines[0]
     assert "wrong 0" in bugs.lines[0]
     assert slide(page, "quality", "Bug history").state == "unknown"

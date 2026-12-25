@@ -6,6 +6,7 @@
 // Every tab reads the same `Page` data (see _models.py); the plugin writes nothing.
 // Phone first: one column, values wrap instead of being cut, the page owns its scroll.
 // No bundler: plain ES module over the host's versioned SDK; styles use the host theme's CSS variables only.
+import createAbout from "./about.js";
 import createFlow from "./flow/flow.js";
 import createMachines from "./machines/machines.js";
 import createPulls from "./pulls/pulls.js";
@@ -25,6 +26,7 @@ const REPO = "https://github.com/helmut-hoffer-von-ankershoffen/steuermaschine";
 const WRAP = {overflowWrap: "anywhere", minWidth: 0};
 const MUTED = {color: "var(--color-muted-foreground)", fontSize: "var(--text-ui-sm, 0.875rem)"};
 const CARD = {
+  position: "relative", // for its (i), see about.js
   background: "var(--color-card)",
   border: "1px solid var(--color-border)",
   borderRadius: "var(--radius-xl, 0.75rem)",
@@ -36,7 +38,7 @@ export default function createView(sdk) {
   const React = sdk.React;
   const h = React.createElement;
   const {useLocation, useNavigate} = sdk.router;
-  const Flow = createFlow(sdk), Machines = createMachines(sdk), Pulls = createPulls(sdk), Releases = createReleases(sdk);
+  const About = createAbout(React), Flow = createFlow(sdk), Machines = createMachines(sdk), Pulls = createPulls(sdk), Releases = createReleases(sdk);
 
   function Tone({tone, label}) {
     const t = TONES[tone] || TONES.neutral;
@@ -139,14 +141,8 @@ export default function createView(sdk) {
   // The Overview: verdict, three numbers, delivery matrix, runner squares, next and events. Read only: nothing here acts.
   const FACT = {known: "inherit", unknown: "var(--color-warn)", placeholder: "var(--color-muted-foreground)"};
   const FRESH = {fresh: ["ok", "fresh"], stale: ["warn", "stale"], missing: ["bad", "not read"]};
-  // Unchanging text (definitions, legends) sits behind a button, never in front.
-  function Info({title, children}) {
-    return h("details", {style: {position: "relative", fontWeight: 400}},
-      h("summary", {"aria-label": `What is behind ${title}`, // a finger wide without moving what stands beside it
-        style: {cursor: "pointer", listStyle: "none", ...MUTED, width: "2.75rem", height: "2.75rem", margin: "-0.75rem -0.5rem", display: "grid", placeItems: "center"}}, "ⓘ"),
-      h("div", {style: {...MUTED, position: "absolute", right: 0, zIndex: 2, width: "min(18rem, 70vw)", margin: "0.25rem 0 0", padding: "0.5rem 0.75rem",
-        background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: "0.5rem"}}, children));
-  }
+  // Unchanging text (definitions, legends) sits behind the (i) in the corner of a card, never in front. The gap keeps the title clear of it.
+  const Info = ({title, children}) => h(React.Fragment, null, h("span", {"aria-hidden": "true", style: {flex: "none", width: "1.75rem"}}), h(About, {of: title}, children));
 
   function Arrow({to, title}) {
     const go = useGo();
@@ -988,11 +984,10 @@ export default function createView(sdk) {
     const timed = parts.filter((part) => part.minutes > 0);
     if (!timed.length) return null;
     const shade = (part) => part.longest ? "var(--color-foreground)" : "color-mix(in srgb, var(--color-foreground) 32%, transparent)";
-    return h("section", {"aria-label": "Where the time of a build goes", style: CARD},
+    return h("section", {"aria-label": "Where the time goes", style: CARD},
       h("div", {style: {display: "flex", alignItems: "flex-start", gap: 6}},
-        h("h3", {style: {...WRAP, fontWeight: 600, margin: 0, flex: 1}}, "Where the time of a build goes"),
-        h(Info, {title: "the parts"}, "Median minutes of each part over the last 7 days, in order. The first two are counted per pull request, the others per build, "
-          + "so together they are not exactly the lead time.")),
+        h("h3", {style: {...WRAP, fontWeight: 600, margin: 0, flex: 1}}, "Where the time goes"),
+        h(Info, {title: "the parts"}, "How long a change usually stays at each step: half of those that left it in the last 24 hours stayed less. The same steps stand on Flow.")),
       h("div", {role: "img", "aria-label": parts.map((part) => `${part.name} ${part.text}`).join(", "),
         style: {display: "flex", gap: 2, height: "1.5rem", margin: "0.5rem 0"}},
         timed.map((part) => h("div", {key: part.name, title: `${part.name}: ${part.text}`, style: {flex: `${part.minutes} 1 0`, minWidth: 2, borderRadius: 2, background: shade(part)}}))),
@@ -1058,8 +1053,8 @@ export default function createView(sdk) {
     const {measures: m, sections, next, delivery, tiles, chart} = page.more;
     return h(Releases, {page, part, bodies: {
       targets: () => h(React.Fragment, null, m.verdict.details.map((line, i) => h("p", {key: i, style: {...WRAP, color: TONES.warn.color, margin: 0}}, line)),
-        m.problem?.fix ? h("p", {style: {...WRAP, margin: 0}}, m.problem.fix) : null, m.results.length ? h(MeasureTiles, {measures: m.results, marks: m.marks}) : null, h("div", null, h(Chips, {sources: [m.source]}))),
-      time: () => h(TimeBar, {parts: m.parts}), levers: () => h(MeasureTiles, {measures: m.levers, marks: m.marks}), tokens: () => h(TokenUse, {tokens: m.tokens, marks: m.marks}),
+        m.problem?.fix ? h("p", {style: {...WRAP, margin: 0}}, m.problem.fix) : null, m.results.length ? h(MeasureTiles, {measures: m.results, marks: m.marks}) : null, m.levers.length ? h(MeasureTiles, {measures: m.levers, marks: m.marks}) : null, h("div", null, h(Chips, {sources: [m.source]}))),
+      time: () => h(TimeBar, {parts: m.parts}), tokens: () => h(TokenUse, {tokens: m.tokens, marks: m.marks}),
       steps: () => h(React.Fragment, null, next.length ? h(Upcoming, {rows: next}) : null, sections.map((section) => h(Section, {key: section.title, section}))),
       products: () => h(Delivery, {rows: delivery}), older: () => h(React.Fragment, null, chart ? h(Chart, {chart}) : null, h(Galleries, {tiles}))}});
   }

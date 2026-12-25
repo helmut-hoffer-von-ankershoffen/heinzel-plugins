@@ -244,6 +244,16 @@ class QueueStats(_Loose):
     blockers: list[str] = Field(default_factory=list[str])
 
 
+class Waiting(_Frozen):
+    """The changes that are finished and wait to get in."""
+
+    all: int = Field(description="Every one of them, a combined pull request never counted beside its parts.")
+    needs: int = Field(description="Those that go on only when somebody does something, without the left ones.")
+    left: int = Field(
+        default=0, description="Those that needed it days ago and that nobody took up: no news, no alarm."
+    )
+
+
 class Queue(_Frozen):
     """The merge queue: what is in it and why it does not merge."""
 
@@ -258,7 +268,34 @@ class Queue(_Frozen):
     advice: list[str] = Field(default_factory=list[str], description="The main-red advice, when there is one.")
     eta: QueueEta | None = None
     stats: QueueStats | None = None
+    waiting: Waiting | None = Field(default=None, description="The changes that wait to get in, as every tab counts.")
+    next_minutes: float | None = Field(
+        default=None, description="Until the next pull request gets in, one that carries several changes included."
+    )
     this_host: ThisHost | None = None
+
+
+class Slowest(_Frozen):
+    """The step on which a change spends the most time."""
+
+    station: str
+    title: str
+    minutes: float
+    share: float = Field(ge=0, le=1, description="Its part of the usual time of the whole way.")
+
+
+class Truth(_Frozen):
+    """Every number that stands on more than one page; `_truth.agree` makes it, and the views print nothing else."""
+
+    waiting: Waiting | None = None
+    slowest: Slowest | None = None
+    to_main_minutes: float | None = Field(
+        default=None, description="How long a change whose tests are green usually waits until it is in."
+    )
+    merged_day: int | None = Field(default=None, description="Changes that got in within 24 hours.")
+    merged_week: int | None = Field(
+        default=None, description="Pull requests merged in 7 days; one can carry several changes."
+    )
 
 
 class Runner(BaseModel):
@@ -315,6 +352,7 @@ class Runners(_Frozen):
     jobs_succeeded: int = 0
     jobs_failed: int = 0
     jobs_cancelled: int = 0
+    jobs_dropped: int = Field(default=0, description="Cancelled before a Mac took them; in none of the counts above.")
     recent: list[Job] = Field(default_factory=list[Job], description="Jobs of the last 24 hours, newest first.")
     macos_queued: int | None = None
     macos_wait_median: float | None = None
@@ -608,6 +646,7 @@ class Activity(_Frozen):
     pending: int = 0
     held: int = 0
     drafts: int = 0
+    waiting: Waiting | None = Field(default=None, description="The changes that wait to get in, as every tab counts.")
     prs_complete: bool = True
     beads_opened_today: int = 0
     beads_closed_today: int = 0
@@ -1031,6 +1070,7 @@ class Measure(_Frozen):
     name: str
     text: str = Field(description="The value with its unit, or that there is none.")
     known: bool = Field(description="Whether there is a value.")
+    value: float | None = Field(default=None, description="The value as sm sent it, to compare it with the target.")
     window: str = Field(default="", description="What the value covers, e.g. `24 h`, with the number of cases.")
     slowest: str = Field(default="", description="The slowest tenth, for a median; empty under ten cases.")
     target: str = Field(default="", description="The target in words; empty without one.")
@@ -1057,6 +1097,37 @@ class ChannelNow(_Frozen):
     age: str = ""
     note: str = ""
     href: str | None = None
+
+
+class MacNow(_Frozen):
+    """A Mac and the version of hz it had when sm looked last."""
+
+    name: str
+    version: str
+    channel: str = ""
+    at: AwareDatetime | None = None
+
+
+class Need(_Frozen):
+    """Something that goes on only when the owner does it."""
+
+    says: str
+    how: str = ""
+
+
+type Mood = Literal["good", "mixed", "bad", "unknown"]
+
+
+class Today(_Frozen):
+    """How the day goes, in one sentence and why, and what is there for a person."""
+
+    mood: Mood = "unknown"
+    says: str = ""
+    why: str = ""
+    but: str = Field(default="", description="What goes worse on a day that is good all the same.")
+    needs: list[Need] = Field(default_factory=list[Need])
+    macs: list[MacNow] = Field(default_factory=list[MacNow])
+    stable: ChannelNow | None = Field(default=None, description="The version everybody has, and how old it is.")
 
 
 class TimePart(_Frozen):

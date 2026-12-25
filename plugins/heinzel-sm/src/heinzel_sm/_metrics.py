@@ -22,6 +22,7 @@ from heinzel_sm._facts import (
     list_of,
     short_repo,
     time_of,
+    urgency,
     words,
 )
 from heinzel_sm._models import Layer, Mark, Meter, Slide, TailRow, Tile, TileView, Tone
@@ -519,16 +520,21 @@ def _bug_slides(activity: Reading, days: int) -> tuple[Slide, Slide]:
         value=f"{total} bugs not closed",
         lines=[
             _split(beads, tracker),
-            f"Bars: the bugs not closed now, by priority; the same in every range.{_window(history, days)}",
+            f"Bars: the bugs not closed now, by how urgent they are; the same in every range.{_window(history, days)}",
         ],
         meters=[
-            Meter(label=name, value=n, text=str(n), tone=BUG_TONES[name] if n else "neutral") for name, n in counts
+            Meter(label=urgency(name).capitalize(), value=n, text=str(n), tone=BUG_TONES[name] if n else "neutral")
+            for name, n in counts
         ],
     )
     if not history:
         return bugs, _empty("Bug history", "This sm does not report the bug history; update sm.")
     layers = [
-        Layer(label=name, values=[float(int_of(day.get(name)) or 0) for day in history], tone=BUG_TONES[name])
+        Layer(
+            label=urgency(name).capitalize(),
+            values=[float(int_of(day.get(name)) or 0) for day in history],
+            tone=BUG_TONES[name],
+        )
         for name in BUG_TONES
     ]
     totals = [sum(layer.values[i] for layer in layers) for i in range(len(history))]
@@ -542,7 +548,7 @@ def _bug_slides(activity: Reading, days: int) -> tuple[Slide, Slide]:
     chart = Slide(
         name="Bug history",
         value=f"{last} bugs not closed, {'+' if last >= first else ''}{last - first} in {len(history)} days",
-        lines=[f"Bugs not closed at the end of each day, by priority, P0 at the bottom. {note}".strip()],
+        lines=[f"Bugs not closed at the end of each day, the most urgent at the bottom. {note}".strip()],
         bars=totals,
         bar_labels=[str(history[0].get("date"))[5:], str(history[-1].get("date"))[5:]],
         bar_titles=titles,
@@ -560,9 +566,9 @@ def _date_words(text: str) -> str:
 
 def quality(releases: Reading, activity: Reading, rows: Sequence[TailRow]) -> Tile:
     definition = (
-        "Bugs not closed (open, in progress or blocked) by priority now, from the issue tracker (beads); the range "
-        "sets the days of the bug history and of the bugs opened and closed. Releases accepted (from sm release) and "
-        "issues closed per day. The bug history is rebuilt from the tracker's created and closed times."
+        "From: the list of issues and sm's record of the releases. Counted: every bug that is not closed, by how "
+        "urgent it is. The buttons choose how many days the curves go back. How: the days before "
+        "today are worked out from when each bug was opened and closed."
     )
     closed: Slide
     gone = _tracker_gone(activity, dict_of(activity.data.get("beads"))) if activity.usable else None

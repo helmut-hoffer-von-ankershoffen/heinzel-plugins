@@ -7,7 +7,7 @@ from typing import Any, cast
 from pydantic import ValidationError
 
 from heinzel_sm._flow_wire import version as candidate_version
-from heinzel_sm._models import Freshness, Source, TailRow
+from heinzel_sm._models import Freshness, Source, TailRow, Waiting
 from heinzel_sm._sm import Answer
 
 MINUTE = 60
@@ -27,6 +27,14 @@ def list_of(value: object) -> list[Any]:
 
 def int_of(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+URGENCY = {"P0": "at once", "P1": "next", "P2": "later", "P3": "some day"}
+"""What a priority asks for, in words: a reader need not know the codes."""
+
+
+def urgency(name: str) -> str:
+    return URGENCY.get(name, name)
 
 
 def bug_totals(beads: dict[str, Any]) -> dict[str, int | None]:
@@ -67,6 +75,15 @@ PRODUCTS = {"heinzel": "Core", "steuermaschine": "sm", "heinzel-plugins": "Plugi
 
 def needs_work(count: int) -> str:
     return f"{count} needs work" if count == 1 else f"{count} need work"
+
+
+def waiting_words(waiting: Waiting) -> str:
+    """How many changes wait to get in, by the one wording of every card, footer and terminal view."""
+    if not waiting.all:
+        return "nothing waits to get in"
+    needs = f", {waiting.needs} of them {'needs' if waiting.needs == 1 else 'need'} somebody" if waiting.needs else ""
+    left = f", {waiting.left} left for days" if waiting.left else ""
+    return f"{waiting.all} {'waits' if waiting.all == 1 else 'wait'} to get in{needs}{left}"
 
 
 def short_repo(repo: str) -> str:

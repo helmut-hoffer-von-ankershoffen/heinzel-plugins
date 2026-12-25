@@ -66,6 +66,11 @@ def minutes_for(value: Queue, item: QueueItem) -> float | None:
     return minutes
 
 
+def soonest(value: Queue) -> float | None:
+    """How long until the next pull request gets in, whichever it is."""
+    return min((minutes for item in value.items if (minutes := minutes_for(value, item)) is not None), default=None)
+
+
 def deadline(value: Queue, item: QueueItem, now: datetime) -> datetime | None:
     minutes = minutes_for(value, item)
     return now + timedelta(minutes=minutes) if minutes is not None else None

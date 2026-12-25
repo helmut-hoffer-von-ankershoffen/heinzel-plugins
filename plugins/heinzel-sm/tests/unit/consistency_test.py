@@ -280,15 +280,15 @@ def test_7_the_release_rate_is_per_product_never_a_sum():
     assert value.startswith("Core 3.6, sm 8.6, Plugins 3.1 per day")
 
 
-# 8. P0 tickets beside P0 bugs say which is which
+# 8. Urgent issues beside urgent bugs say which is which
 
 
 def test_8_p0_tickets_are_not_read_as_bugs():
     page = activity_page(Activity(open_by_priority={"P0": 23}, open_bugs_by_priority={"P0": 0}))
-    assert "23 open P0 issues of any kind, not only bugs" in page.headline
+    assert "23 open issues to do at once, of any kind, not only bugs" in page.headline
     fewer = activity_page(Activity(open_by_priority={"P0": 0, "P1": 3}, open_bugs_by_priority={"P0": 1, "P1": 2}))
-    row = next(row for section in fewer.sections for row in section.rows if row.label == "Open by priority")
-    assert row.detail == "Status open only; bugs in progress or blocked count too in Bugs (P0 1)"
+    row = next(row for section in fewer.sections for row in section.rows if row.label == "Open, by urgency")
+    assert row.detail == "Status open only; bugs in progress or blocked count too in Bugs (at once 1)"
 
 
 # From the gallery captures (V1): the Queue page, the footer and the age words

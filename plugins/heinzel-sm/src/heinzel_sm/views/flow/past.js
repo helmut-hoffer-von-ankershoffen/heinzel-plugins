@@ -1,6 +1,6 @@
 // The numbers over time in plain functions: which periods can be chosen, and each number as a row of points with its
 // words. No React, no DOM. The input is `history` of the page; null is a time nobody recorded and stays a gap.
-import {amount, isBetter, isSame, MEASURES, plural, targetWords, time} from "./model.js";
+import {amount, isBetter, isSame, MEASURES, plural, shortOf, targetWords, time} from "./model.js";
 
 const HOUR = 3_600_000;
 const clock = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit"});
@@ -57,7 +57,7 @@ function series(period, past, about, values, cases, target) {
   const from = start >= 0 && start < points.length - 1 ? points[start] : null;
   const hasEnds = from !== null && last.value !== null, same = hasEnds && isSame(last.value, from.value, about.unit);
   return {...about, points, target: isKnown(target) ? target : null, targetText: targetWords(target, about.unit, about.up),
-    better: hasEnds ? isBetter(last.value, from.value, about.up, about.unit) : null, isMore: hasEnds && last.value > from.value,
+    short: shortOf(last.value, target, about.unit, about.up), better: hasEnds ? isBetter(last.value, from.value, about.up, about.unit) : null, isMore: hasEnds && last.value > from.value,
     // The first value and its day, and since when there are records if that is later than the chosen time.
     first: from ? `${isHours ? "at" : "on"} ${from.short} ${same ? "it was about the same" : `${counted(from, about.unit)} ${from.text}`}.` : "",
     gap: known.length > 1 || (known.length === 1 && from) ? start > 0 ? `No records before ${from.short}.` : "" : about.once || (last.value === null ? "Nothing is recorded for it yet." : "Recorded from now on: the curve begins with the next point.")};

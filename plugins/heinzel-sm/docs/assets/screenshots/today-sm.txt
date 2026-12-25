@@ -13,12 +13,12 @@ Today
 1
 Issues
 
-7 open PRs
+12 waiting
 
-3 ready · 2 need work · 1 held · 1 draft
+to get in, 1 needs somebody
 
 Merged today
-4
+48
 Open bugs
 9
 Heinzel releases
@@ -38,19 +38,18 @@ The first Beta has not been published yet.
 Stable
 1.4.2
 1 d
-Lead time
+From in to Dev
 24 min
 target 15 min
 Merge to build, median, 24 h, n 18; better than in the 7 days before
 Merge queue · under 1 min ago
-2 queued · 2 idle
-Main CI red
-End-to-end web-3 (ubuntu-24.04), CI OK
+12 wait to get in, 1 of them needs somebody, 2 left for days
+Next merge in about 31 min
 Core #2041
-Waiting for main
+Auto-merge on
 Plugins #87
 Waiting for CI
-5 merged in 24 h · median 48 min
+100 changes got in within 24 h, usually in 10 min
 Registered runners
 
 2 of 3 online
@@ -71,6 +70,6 @@ Updates are off here, off
 0
 System health, warning
 ?
-sm: 3 to check, error
+sm: 2 to check, error
 Background service not installed, off
 Audio
