@@ -558,6 +558,7 @@
    "state": "building",
    "at": "2026-01-15T09:54:00Z",
    "began": "2026-01-15T09:54:00Z",
+   "published": null,
    "holds": [
     "b:exvfu"
    ]
@@ -567,6 +568,7 @@
    "state": "accepted",
    "at": "2026-01-15T03:59:42Z",
    "began": "2026-01-15T03:14:00Z",
+   "published": "2026-01-15T03:33:07Z",
    "holds": [
     "b:exrfu",
     "b:exufu"
@@ -577,6 +579,7 @@
    "state": "accepted",
    "at": "2026-01-14T21:13:40Z",
    "began": "2026-01-14T20:34:00Z",
+   "published": "2026-01-14T20:50:35Z",
    "holds": [
     "b:exkfu",
     "b:expfu"
@@ -587,6 +590,7 @@
    "state": "accepted",
    "at": "2026-01-14T14:38:28Z",
    "began": "2026-01-14T13:54:00Z",
+   "published": "2026-01-14T14:11:01Z",
    "holds": [
     "b:excfu",
     "b:exffu"
@@ -774,61 +778,71 @@
   "lead_time": {
    "now": 376,
    "before": 402,
-   "target": 240,
-   "unit": "min"
+   "target": null,
+   "unit": "min",
+   "cases": 7
   },
   "ask_to_candidate": {
-   "now": 323,
-   "before": 351,
-   "target": 180,
-   "unit": "min"
+   "now": 489,
+   "before": 535,
+   "target": null,
+   "unit": "min",
+   "cases": 5
   },
   "candidates_per_hour": {
    "now": 0.15,
    "before": 0.55,
-   "target": 1,
-   "unit": "per hour"
+   "target": 2,
+   "unit": "per hour",
+   "cases": 2
   },
   "first_try_green": {
    "now": 0.81,
    "before": 0.72,
    "target": 0.9,
-   "unit": "share"
+   "unit": "share",
+   "cases": 58
   },
   "reruns_per_merge": {
-   "now": 0.4,
-   "before": 0.7,
-   "target": 0.2,
-   "unit": "per merge"
+   "now": null,
+   "before": null,
+   "target": null,
+   "unit": "per merge",
+   "cases": null
   },
   "bugs_open": {
    "now": 2,
    "before": 6,
-   "target": 0,
-   "unit": "bugs"
+   "target": null,
+   "unit": "bugs",
+   "cases": null
   },
   "bugs_found_by_owner": {
    "now": 3,
-   "before": 5,
-   "target": 0,
-   "unit": "bugs"
+   "before": 1.7,
+   "target": null,
+   "unit": "bugs",
+   "cases": null
   },
   "agents_busy": {
    "now": 0,
-   "before": 4,
+   "before": null,
    "target": null,
-   "unit": "agents"
+   "unit": "agents",
+   "cases": null
   },
   "vms_busy": {
    "now": 0,
-   "before": 3,
-   "target": 6,
-   "unit": "VMs"
+   "before": null,
+   "target": null,
+   "unit": "VMs",
+   "cases": null
   }
  },
  "slowest": {
   "station": "main",
   "share": 0.49
  },
+ "unlisted": 0,
  "gaps": []
 }

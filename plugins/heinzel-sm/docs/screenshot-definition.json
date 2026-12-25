@@ -8,7 +8,7 @@
       "surface": "ui",
       "route": "/plugins/sm/flow",
       "appearance": "dark",
-      "caption": "The Flow tab: every change from asked for to released, the slowest stretch, workers and release candidates \u2014 a made-up day",
+      "caption": "The Flow tab: every change from asked for to released, the slowest stretch, workers and release candidates — a made-up day",
       "viewport": {
         "width": 1440,
         "height": 1440
@@ -16,7 +16,7 @@
       "steps": [
         {
           "action": "wait",
-          "text": "Asked to released"
+          "text": "From first work to ready to install"
         },
         {
           "action": "wait",
@@ -37,10 +37,62 @@
       ]
     },
     {
+      "name": "flow-over-time",
+      "surface": "ui",
+      "route": "/plugins/sm/flow",
+      "appearance": "dark",
+      "caption": "The numbers of Flow over time: every one as a curve, with its target and its gaps — a made-up month",
+      "viewport": {
+        "width": 1440,
+        "height": 1440
+      },
+      "steps": [
+        {
+          "action": "wait",
+          "text": "From first work to ready to install"
+        },
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "sm: 3 to check, error"
+        },
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "Background service not installed, off"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        },
+        {
+          "action": "click",
+          "role": "radio",
+          "name": "Over time"
+        },
+        {
+          "action": "click",
+          "role": "radio",
+          "name": "30 days"
+        },
+        {
+          "action": "wait",
+          "text": "The stations of the picture"
+        },
+        {
+          "action": "hover",
+          "role": "slider",
+          "name": "Bugs you found, over time"
+        }
+      ]
+    },
+    {
       "name": "flow-story",
       "surface": "ui",
       "route": "/plugins/sm/flow",
-      "caption": "One click opens the story of a change: its way, the time of each step against the usual one, and its links \u2014 a made-up day",
+      "caption": "One click opens the story of a change: its way, the time of each step against the usual one, and its links — a made-up day",
       "viewport": {
         "width": 1440,
         "height": 900
@@ -48,7 +100,7 @@
       "steps": [
         {
           "action": "wait",
-          "text": "Asked to released"
+          "text": "From first work to ready to install"
         },
         {
           "action": "wait",
@@ -78,76 +130,10 @@
       ]
     },
     {
-      "name": "flow-arrows",
-      "surface": "ui",
-      "route": "/plugins/sm/flow",
-      "appearance": "dark",
-      "caption": "On a tablet, by keyboard alone: arrows go along the line and into a station, Enter opens \u2014 a made-up day",
-      "viewport": {
-        "width": 820,
-        "height": 1180
-      },
-      "steps": [
-        {
-          "action": "wait",
-          "text": "Asked to released"
-        },
-        {
-          "action": "wait",
-          "role": "button",
-          "name": "sm: 3 to check, error"
-        },
-        {
-          "action": "wait",
-          "role": "button",
-          "name": "Background service not installed, off"
-        },
-        {
-          "action": "click",
-          "role": "button",
-          "name_regex": "^Dismiss Doctor",
-          "optional": true
-        },
-        {
-          "action": "click",
-          "role": "searchbox",
-          "name": "Search changes by words, number or version"
-        },
-        {
-          "action": "press",
-          "key": "Tab"
-        },
-        {
-          "action": "press",
-          "key": "ArrowRight"
-        },
-        {
-          "action": "press",
-          "key": "ArrowRight"
-        },
-        {
-          "action": "press",
-          "key": "ArrowRight"
-        },
-        {
-          "action": "press",
-          "key": "ArrowDown"
-        },
-        {
-          "action": "press",
-          "key": "Enter"
-        },
-        {
-          "action": "wait",
-          "text": "The line on each bar marks the usual time."
-        }
-      ]
-    },
-    {
       "name": "phone-flow",
       "surface": "ui",
       "route": "/plugins/sm/flow",
-      "caption": "On a phone the line runs down, and a tap opens the story from below \u2014 a made-up day",
+      "caption": "On a phone the line runs down, and a tap opens the story from below — a made-up day",
       "viewport": {
         "width": 390,
         "height": 1400
@@ -155,7 +141,7 @@
       "steps": [
         {
           "action": "wait",
-          "text": "Asked to released"
+          "text": "From first work to ready to install"
         },
         {
           "action": "wait",
@@ -189,7 +175,7 @@
       "name": "releases-tab",
       "surface": "ui",
       "route": "/plugins/sm/releases",
-      "caption": "The Releases tab: what is on its way, the version on each channel, and the release candidates of a day \u2014 fictional sm answers",
+      "caption": "The Releases tab: what is on its way, the version on each channel, and the release candidates of a day — fictional sm answers",
       "viewport": {
         "width": 1280,
         "height": 1120
@@ -222,7 +208,7 @@
       "surface": "ui",
       "route": "/",
       "appearance": "dark",
-      "caption": "Releases, merge queue, CI runners and issues on Today \u2014 fictional sm answers",
+      "caption": "Releases, merge queue, CI runners and issues on Today — fictional sm answers",
       "steps": [
         {
           "action": "wait",
@@ -251,7 +237,7 @@
       "surface": "ui",
       "route": "/plugins/sm/machines",
       "appearance": "dark",
-      "caption": "The Machines tab: how many cores work, the job in each VM slot, why one waits, and the last 24 hours \u2014 fictional sm answers",
+      "caption": "The Machines tab: how many cores work, the job in each VM slot, why one waits, and the last 24 hours — fictional sm answers",
       "steps": [
         {
           "action": "wait",
@@ -282,7 +268,7 @@
     {
       "name": "cli-queue",
       "surface": "cli",
-      "caption": "The merge queue in the terminal, read only from sm's JSON \u2014 fictional sm answers",
+      "caption": "The merge queue in the terminal, read only from sm's JSON — fictional sm answers",
       "command": [
         "sm",
         "queue"

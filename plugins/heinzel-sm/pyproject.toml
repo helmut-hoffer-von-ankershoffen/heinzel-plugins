@@ -1,6 +1,6 @@
 [project]
 name = "heinzel-sm"
-version = "0.10.2"
+version = "0.10.3"
 description = "Heinzel's changes on one living line, with releases, merge queue and machines, from the local steuermaschine (sm)."
 readme = "README.md"
 license = "MIT"
@@ -148,14 +148,14 @@ surface = "ui"
 caption = "The Flow tab: every change from asked for to released, the slowest stretch, workers and release candidates — a made-up day"
 
 [[tool.heinzel.catalog.screenshots]]
+path = "docs/assets/screenshots/flow-over-time.png"
+surface = "ui"
+caption = "The numbers of Flow over time: every one as a curve, with its target and its gaps — a made-up month"
+
+[[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/flow-story.png"
 surface = "ui"
 caption = "One click opens the story of a change: its way, the time of each step against the usual one, and its links — a made-up day"
-
-[[tool.heinzel.catalog.screenshots]]
-path = "docs/assets/screenshots/flow-arrows.png"
-surface = "ui"
-caption = "On a tablet, by keyboard alone: arrows go along the line and into a station, Enter opens — a made-up day"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/phone-flow.png"

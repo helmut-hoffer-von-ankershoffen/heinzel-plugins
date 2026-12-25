@@ -36,35 +36,34 @@ and 71 more
 Asked
 7
 usually 59 min
-▼ was 2 h
+▼ faster
 Building
 7
 usually 50 min
-▼ was 58 min
+▼ faster
 Review
 2
 usually 15 min
-as before
 Checks
 7
 usually 96 min
-slowest: 30 % of the time
-▲ was 81 min
+longest stay
+▲ slower
 Merge queue
 1
 usually 10 min
-▼ was 14 min
+▼ faster
 On main
 0
 usually 38 min
-▼ was 41 min
+▼ faster
 Release candidate
 8
 usually 49 min
-▼ was 52 min
+▼ faster
 Released
 88
-in this window
+in the last 24 hours
 VM slots
 Pro
 1 free
@@ -82,60 +81,64 @@ agent
 VM
 hosted runner
 wide river = much time
-usually: last 24 hours, was: the 7 days before
-Asked to released
-24 h
+Big number: changes there now. Time: half of the changes that left in the last 24 hours stayed less; faster or slower than in the 7 days before.
+The numbers
+Now
+Over time
+From first work to ready to install
 5 h 16 min
 ▼ better
-was 6 h 42 min (7 days before)
-target 4 h
-Asked to release candidate
-24 h
-4 h 32 min
+
+Half of the 101 changes that went into a test version or a release in the last 24 hours were faster.
+
+Faster than in the 7 days before: 6 h 42 min.
+From request to ready to install
+6 h 51 min
 ▼ better
-was 5 h 51 min (7 days before)
-target 3 h
-Release candidates
-24 h
-0.7 per hour
+
+Half of the 71 requested changes of the last 24 hours were faster; the wait before the work counts too.
+
+Faster than in the 7 days before: 8 h 55 min.
+New test versions
+0.7 an hour
 ▲ better
-was 0.6 per hour (7 days before)
-target 1 per hour
-Checks green at the first try
-24 h
+
+Release candidates published per hour between 7:00 and 23:00, in the last 24 hours.
+
+More than in the 7 days before: 0.6 an hour.
+Target: at least 2 an hour.
+Tests passed at the first try
 81 %
 ▲ better
-was 72 % (7 days before)
-target 90 %
-Checks run again
-24 h
-0.4 per merge
-▼ better
-was 0.7 per merge (7 days before)
-target 0.2 per merge
+
+Of the 58 changes tested yesterday and today, this share needed no second try.
+
+More than in the 7 days before: 72 %.
+Target: at least 90 %.
 Open bugs
-now
 13 bugs
 ▼ better
-was 17 bugs (7 days before)
-target 0 bugs
+
+Known and not yet repaired, right now.
+
+Fewer than 7 days ago: 17 bugs.
 Bugs you found
-24 h
 3 bugs
-▼ better
-was 5 bugs (7 days before)
-target 0 bugs
+▲ worse
+
+Reported by you in the last 24 hours.
+
+More than in the 7 days before: about 2 bugs a day.
 Agents at work
-now
 6 agents
-▲ more
-was 4 agents (7 days before)
-VMs at work
-now
-4 VMs
-▲ more
-was 3 VMs (7 days before)
-target 6 VMs
+
+AI agents that did something in the last 10 minutes.
+
+Virtual machines at work
+4 machines
+
+Machines inside your Macs that run a test right now.
+
 v0.9.98
 Updates are off here, off
 0

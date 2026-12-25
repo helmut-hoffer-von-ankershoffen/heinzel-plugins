@@ -1,6 +1,7 @@
-// What stands around the picture: filters and search, the legend and the VM slots, the replay, the measures.
-import {amount, clock, measures, plural, time, when, windowWords} from "./model.js";
+// What stands around the picture: filters and search, the legend and the VM slots, the replay.
+import {clock, plural, time, when, windowWords} from "./model.js";
 import {hosts} from "./layout.js";
+import createFrame from "./frame.js";
 import createMarks, {mix, MUTED, SMALL, WATER} from "./marks.js";
 
 export const FILTERS = [["all", "All"], ["mine", "Mine"], ["bugs", "Bugs"], ["stuck", "Stuck"]];
@@ -8,21 +9,12 @@ export const SPEEDS = [60, 600];
 
 export default function createAround(sdk) {
   const React = sdk.React, h = React.createElement;
-  const {Icon, Person} = createMarks(React);
+  const {Icon, Person} = createMarks(React), {Segments} = createFrame(React);
 
   function Filters({options, onChange, count, total}) {
     const isFiltered = options.filter !== "all" || options.search;
-    const move = (event) => {
-      const step = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[event.key];
-      if (!step) return;
-      event.preventDefault();
-      const index = (FILTERS.findIndex(([id]) => id === options.filter) + step + FILTERS.length) % FILTERS.length;
-      onChange({...options, filter: FILTERS[index][0]});
-      event.currentTarget.querySelectorAll("[role=radio]")[index]?.focus();
-    };
     return h("div", {style: {display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem", minWidth: 0}},
-      h("div", {role: "radiogroup", "aria-label": "Show", onKeyDown: move, className: "sm-flow-segments"}, FILTERS.map(([id, label]) => h("button", {key: id, type: "button", role: "radio", "aria-checked": options.filter === id, tabIndex: options.filter === id ? 0 : -1,
-        onClick: () => onChange({...options, filter: id})}, label))),
+      h(Segments, {label: "Show", options: FILTERS, value: options.filter, onChange: (filter) => onChange({...options, filter})}),
       h("input", {type: "search", value: options.search, placeholder: "Words, number or version", "aria-label": "Search changes by words, number or version", className: "sm-flow-search", onChange: (event) => onChange({...options, search: event.target.value})}),
       h("span", {role: "status", style: {color: MUTED, fontSize: SMALL, whiteSpace: "nowrap"}}, isFiltered ? (count ? `${count} of ${plural(total, "change")}` : "Nothing matches") : ""));
   }
@@ -44,7 +36,8 @@ export default function createAround(sdk) {
       entry(h(Icon, {kind: "bug", size: 18}), "bug"), entry(h(Icon, {kind: "feature", size: 18}), "feature"), entry(h(Icon, {kind: "chore", size: 18}), "chore"), entry(h(Icon, {kind: null, size: 18}), "kind unknown"),
       entry(h("svg", {width: 18, height: 18, viewBox: "-12 -12 24 24"}, h("circle", {r: 10, fill: "none", stroke: "var(--color-foreground)", strokeWidth: 1.4})), "yours"),
       entry(h("svg", {width: 14, height: 14, viewBox: "-6 -6 12 12"}, h("circle", {r: 5, fill: "var(--color-warn)"}), h("path", {d: "M0 -2.4V0.5M0 2.3V2.4", stroke: "var(--color-card)", strokeWidth: 1.5, strokeLinecap: "round"})), "stuck"),
-      entry(h(Person, {kind: "agent", size: 18}), "agent"), entry(h(Person, {kind: "vm", size: 18}), "VM"), entry(h(Person, {kind: "hosted", size: 18}), "hosted runner"), h("span", {style: {whiteSpace: "nowrap"}}, "wide river = much time"), h("span", null, `usually: ${windowWords(flow)}, was: the 7 days before`));
+      entry(h(Person, {kind: "agent", size: 18}), "agent"), entry(h(Person, {kind: "vm", size: 18}), "VM"), entry(h(Person, {kind: "hosted", size: 18}), "hosted runner"), h("span", {style: {whiteSpace: "nowrap"}}, "wide river = much time"),
+      h("span", {style: {flexBasis: "100%", textAlign: isNarrow ? "left" : "right"}}, `Big number: changes there now. Time: half of the changes that left in the ${windowWords(flow)} stayed less; faster or slower than in the 7 days before.`));
   }
 
   // The window as a strip: what reached main per hour, a mark per release candidate; the slider lies over it.
@@ -73,23 +66,5 @@ export default function createAround(sdk) {
           moment === null ? null : h("button", {type: "button", className: "sm-flow-quiet", onClick: () => onMoment(null)}, "To now"))));
   }
 
-  // Now, before, target, direction: one bar for now, a hollow mark for the 7 days before, a line for the target.
-  function Measures({flow}) {
-    const rows = measures(flow);
-    if (!rows.length) return null;
-    return h("section", {"aria-label": "Measures"}, h("ul", {role: "list", style: {listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(11.5rem, 46%), 1fr))", gap: "0.75rem"}}, rows.map((row) => {
-      const most = Math.max(row.now || 0, row.before || 0, row.target || 0) * 1.08 || 1, share = (value) => `${Math.min(100, (value / most) * 100)}%`;
-      const tone = row.better === null ? MUTED : row.better ? "var(--color-ok)" : "var(--color-warn)";
-      return h("li", {key: row.key, style: {background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: "var(--radius-xl, 0.75rem)", padding: "0.625rem 0.75rem", minWidth: 0, display: "grid", gap: 2, gridTemplateRows: "1fr auto auto auto"}},
-        h("div", {style: {display: "flex", justifyContent: "space-between", gap: 6, color: MUTED, fontSize: SMALL, lineHeight: 1.3}}, h("span", null, row.label), h("span", {style: {whiteSpace: "nowrap"}}, row.window === "now" ? "now" : row.window.replace("last ", "").replace(" hours", " h"))),
-        h("div", {style: {display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "0 8px"}}, h("strong", {style: {fontSize: row.now === null ? "1rem" : "1.375rem", fontWeight: 620, color: row.now === null ? MUTED : "inherit", whiteSpace: "nowrap"}}, row.text),
-          row.direction ? h("span", {style: {color: tone, fontSize: SMALL, whiteSpace: "nowrap"}}, row.direction === "as before" ? "as before" : h(React.Fragment, null, h("span", {"aria-hidden": "true"}, row.direction === "up" ? "▲ " : "▼ "), row.better === null ? row.direction === "up" ? "more" : "fewer" : row.better ? "better" : "worse")) : null),
-        h("div", {"aria-hidden": "true", style: {position: "relative", height: 8, margin: "5px 0 4px", borderRadius: 4, background: "var(--color-muted)"}},
-          row.now === null ? null : h("div", {style: {width: share(row.now), height: "100%", borderRadius: 4, background: row.reached ? "var(--color-ok)" : WATER}}),
-          row.before === null ? null : h("div", {style: {position: "absolute", left: share(row.before), top: -1, width: 10, height: 10, marginLeft: -5, borderRadius: 5, border: "2px solid var(--color-foreground)", background: "var(--color-card)", boxSizing: "border-box"}}),
-          row.target === null ? null : h("div", {style: {position: "absolute", left: share(row.target), top: -4, bottom: -4, width: 2, background: "var(--color-ok)"}})),
-        h("div", {style: {color: MUTED, fontSize: 12, lineHeight: 1.35}}, [row.before === null ? "no value for the 7 days before" : `was ${amount(row.before, row.unit)} (7 days before)`, row.targetText].filter(Boolean).map((line) => h("div", {key: line}, line))));
-    })));
-  }
-  return {Filters, Hosts, Legend, Replay, Measures};
+  return {Filters, Hosts, Legend, Replay};
 }

@@ -1,0 +1,348 @@
+Skip to content
+Heinzelmännchen
+Contracts
+Team graph
+Organisation
+Team roster
+Steuermaschine
+M
+Mira
+· EM
+Flow
+
+Steuermaschine
+
+Flow
+Issues
+Pull requests
+Releases
+Machines
+
+25 changes are under way, 1 is stuck, RC48 is being built.
+
+All
+Mine
+Bugs
+Stuck
++4
+6 Builders
++2
+4 VMs
+2 Hosted runners
+RC48
++5
+is being built, 11 min
+RC47
+50 min ago
+RC46
+2 h 10 min ago
++4
+RC44
+4 h 47 min ago
+RC43
+6 h 10 min ago
+RC42
+7 h 29 min ago
++4
+RC41
+8 h 55 min ago
+RC40
+10 h ago
++5
+RC39
+12 h ago
+and 42 more
+Asked
+7
+usually 59 min
+▼ faster than in the 7 days before
+Building
+7
+usually 50 min
+▼ faster than in the 7 days before
+Review
+2
+usually 15 min
+the same as in the 7 days before
+Checks
+7
+usually 96 min
+longest stay: 30 % of the way
+▲ slower than in the 7 days before
+Merge queue
+1
+usually 10 min
+▼ faster than in the 7 days before
+On main
+0
+usually 38 min
+▼ faster than in the 7 days before
+Release candidate
+8
+usually 49 min
+▼ faster than in the 7 days before
+Released
+88
+in the last 24 hours
+VM slots
+Pro
+1 free
+Mini
+1 free
+Air
+1 free
+bug
+feature
+chore
+kind unknown
+yours
+stuck
+agent
+VM
+hosted runner
+wide river = much time
+Big number: changes there now. Time: half of the changes that left in the last 24 hours stayed less; faster or slower than in the 7 days before.
+11:05
+changes on main per hour
+11:05
+Now
+60×
+The numbers
+Now
+Over time
+24 hours
+7 days
+30 days
+Since 28 Nov
+From first work to ready to install
+
+For each day: half of the changes that went into a test version or a release were faster.
+
+5 h 16 min
+the last 24 hours, of 101 changes
+16 Dec
+now
+▲ worse: on 30 Dec it was 4 h 39 min.
+No records before 30 Dec.
+From request to ready to install
+
+For each day: half of the requested changes were faster; the wait before the work counts too.
+
+6 h 51 min
+the last 24 hours, of 71 changes
+16 Dec
+now
+▼ better: on 30 Dec it was 7 h 46 min.
+No records before 30 Dec.
+New test versions
+
+For each day: release candidates published per hour between 7:00 and 23:00.
+
+0.7 an hour
+the last 24 hours
+16 Dec
+now
+On 30 Dec it was about the same.
+No records before 30 Dec.
+Target: at least 2 an hour.
+Tests passed at the first try
+
+For each day: the share of the tested changes that needed no second try.
+
+81 %
+yesterday and today, of 58 changes
+16 Dec
+now
+▼ worse: on 2 Jan it was 100 %.
+No records before 2 Jan.
+Target: at least 90 %.
+Open bugs
+
+Known and not yet repaired at the end of each day.
+
+13 bugs
+right now
+16 Dec
+now
+▼ better: on 16 Dec there were 29 bugs.
+Bugs you found
+
+Reported by you, for each day.
+
+4 bugs
+Wed 31 Dec
+16 Dec
+now
+On 16 Dec it was about the same.
+Agents at work
+
+AI agents at work at the same time, the average of each day.
+
+6 agents
+right now
+16 Dec
+now
+On 13 Jan there were about 8 agents.
+No records before 13 Jan.
+Virtual machines at work
+
+Machines inside your Macs that ran tests at the same time, the average of each day.
+
+4 machines
+right now
+16 Dec
+now
+On 13 Jan there were about 3 machines.
+No records before 13 Jan.
+The stations of the picture
+Asked
+
+How many were there, the average of each day
+
+7 changes
+right now
+16 Dec
+now
+On 30 Dec there were about 8 changes.
+No records before 30 Dec.
+
+How long they usually stayed, half of what left on each day was faster
+
+59 min
+the last 24 hours, of 94 changes
+16 Dec
+now
+▲ worse: on 30 Dec it was 42 min.
+No records before 30 Dec.
+Building
+
+How many were there, the average of each day
+
+7 changes
+right now
+16 Dec
+now
+On 30 Dec there were about 19 changes.
+No records before 30 Dec.
+
+How long they usually stayed, half of what left on each day was faster
+
+50 min
+the last 24 hours, of 92 changes
+16 Dec
+now
+▲ worse: on 30 Dec it was 38 min.
+No records before 30 Dec.
+Review
+
+How many were there, the average of each day
+
+2 changes
+right now
+16 Dec
+now
+On 30 Dec there were about 3 changes.
+No records before 30 Dec.
+
+How long they usually stayed, half of what left on each day was faster
+
+15 min
+the last 24 hours, of 93 changes
+16 Dec
+now
+▼ better: on 30 Dec it was 16 min.
+No records before 30 Dec.
+Checks
+
+How many were there, the average of each day
+
+7 changes
+right now
+16 Dec
+now
+On 30 Dec there were about 15 changes.
+No records before 30 Dec.
+
+How long they usually stayed, half of what left on each day was faster
+
+96 min
+the last 24 hours, of 93 changes
+16 Dec
+now
+▼ better: on 30 Dec it was 1 h 59 min.
+No records before 30 Dec.
+Merge queue
+
+How many were there, the average of each day
+
+1 change
+right now
+16 Dec
+now
+On 30 Dec it was about the same.
+No records before 30 Dec.
+
+How long they usually stayed, half of what left on each day was faster
+
+10 min
+the last 24 hours, of 95 changes
+16 Dec
+now
+▼ better: on 30 Dec it was 21 min.
+No records before 30 Dec.
+On main
+
+How many were there, the average of each day
+
+0 changes
+right now
+16 Dec
+now
+On 30 Dec it was about the same.
+No records before 30 Dec.
+
+How long they usually stayed, half of what left on each day was faster
+
+38 min
+the last 24 hours, of 101 changes
+16 Dec
+now
+▲ worse: on 30 Dec it was 36 min.
+No records before 30 Dec.
+Release candidate
+
+How many were there, the average of each day
+
+8 changes
+right now
+16 Dec
+now
+On 30 Dec it was about the same.
+No records before 30 Dec.
+
+How long they usually stayed, half of what left on each day was faster
+
+49 min
+the last 24 hours, of 93 changes
+16 Dec
+now
+▲ worse: on 30 Dec it was 37 min.
+No records before 30 Dec.
+Released
+
+How many were released, on each day
+
+88 changes
+the last 24 hours
+16 Dec
+now
+On 30 Dec there were 150 changes.
+No records before 30 Dec.
+v0.9.98
+Updates are off here, off
+0
+System health, warning
+?
+sm: 3 to check, error
+Background service not installed, off
+Audio

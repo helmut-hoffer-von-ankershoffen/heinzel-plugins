@@ -111,12 +111,18 @@ export function matches(item, filter = "all", search = "") {
 
 const TRAIN = {open: "is under way", building: "is being built", published: "is being tested", accepted: "passed", rejected: "did not pass"};
 export const trainState = (train) => TRAIN[train.state] || "is under way";
+/** How many are under way: when some are counted at a station but not named, the stations know more than the list. */
+export function underWay(flow, named) {
+  const counts = flow.live === false || !flow.cut ? [] : flow.stations.filter((station) => UNDER_WAY.has(station.id)).map((station) => station.count);
+  return counts.length && counts.every(Number.isInteger) ? Math.max(named, counts.reduce((a, b) => a + b, 0)) : named;
+}
 /** How it goes, in one sentence from the data: parts, some of which open what they speak of. */
 export function headline(flow) {
   const under = flow.items.filter((item) => UNDER_WAY.has(item.station));
   const asked = flow.items.filter((item) => item.station === "asked").length;
   const parts = [], add = (words, opens = null, rest = "") => parts.push({words, opens, rest});
-  if (under.length) add(`${flow.isPartial ? "At least " : ""}${plural(under.length, "change")}`, {type: "list", key: "under-way"}, ` ${under.length === 1 ? "is" : "are"} under way`);
+  const all = underWay(flow, under.length), isLeast = flow.isPartial && all === under.length;
+  if (under.length) add(`${isLeast ? "At least " : ""}${plural(all, "change")}`, {type: "list", key: "under-way"}, ` ${all === 1 ? "is" : "are"} under way`);
   else if (asked && !flow.isPartial) add(`Nothing is under way, ${asked} ${asked === 1 ? "waits" : "wait"} to be begun`);
   else add(flow.isPartial ? "Nobody recorded what was under way" : "Nothing is under way");
   const stuck = under.filter((item) => item.stuck), queue = under.filter((item) => item.station === "queue");
@@ -138,14 +144,15 @@ export function listed(flow, key) {
   return test ? flow.items.filter(test).sort((a, b) => ORDER.indexOf(b.station) - ORDER.indexOf(a.station) || time(a.since) - time(b.since)) : [];
 }
 
-/** What a station says about its time: usual, and against the days before. */
-export function pace(station, isShort = false) {
+/** What a station says about its time: how long work usually stays, and against the 7 days before; `word` where there is little room. */
+export function pace(station) {
   const now = station.median_minutes, before = station.median_before;
-  if (now === null || now === undefined) return {usual: "time unknown", change: "", better: null};
-  const usual = isShort ? span(now) : `usually ${span(now)}`;
-  if (before === null || before === undefined || !before) return {usual, change: "", better: null};
-  if (Math.abs(now - before) / before < 0.05) return {usual, change: "as before", better: null};
-  return {usual, change: `was ${span(before)}`, better: now < before};
+  if (now === null || now === undefined) return {usual: "time unknown", change: "", word: "", better: null};
+  const usual = `usually ${span(now)}`;
+  if (before === null || before === undefined || !before) return {usual, change: "", word: "", better: null};
+  if (Math.abs(now - before) / before < 0.05) return {usual, change: "the same as in the 7 days before", word: "", better: null};
+  const word = now < before ? "faster" : "slower";
+  return {usual, change: `${word} than in the 7 days before`, word, better: now < before};
 }
 
 const hourOf = new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit"});
@@ -238,9 +245,15 @@ export function whereabouts(item, flow) {
 /** The same after its kind and title: one line for a list and a screen reader. */
 export const brief = (item, flow) => `${KINDS[item.kind] || "Change"}: ${item.title}. ${whereabouts(item, flow)}`;
 
-/** Over which time "usually" and "was" are measured. */
-export const usualWords = (station, flow) => (station.median_minutes === null || station.median_minutes === undefined ? "" :
-  `Usually: the middle value of ${Number.isInteger(station.left) ? `the ${station.left} that` : "what"} left in the ${windowWords(flow)}. Was: the same over the 7 days before.`);
+/** What "usually" means at a station, in one sentence, with the time it is measured over. */
+export function usualWords(station, flow) {
+  const now = station.median_minutes, before = station.median_before;
+  if (now === null || now === undefined) return "";
+  const left = Number.isInteger(station.left) ? station.left === 1 ? "The one change that" : `Half of the ${station.left} changes that` : "Half of the changes that";
+  return `${left} left here in the ${windowWords(flow)} stayed ${station.left === 1 ? "" : "less than "}${span(now)}${before ? `; in the 7 days before it was ${span(before)}` : ""}.`;
+}
+/** Why a list is shorter than its number, and what is on it. */
+export const absent = (count, flow) => `${plural(count, "more change")} ${count === 1 ? "is" : "are"} not listed: this page knows by name only what is under way or was released in the ${windowWords(flow)}, 200 at most.`;
 
 /** What a station is and how it does, in sentences. */
 export function stationStory(station, flow) {
@@ -259,7 +272,7 @@ export function stationStory(station, flow) {
 }
 export const windowWords = (flow) => {
   const hours = Math.round(minutesBetween(time(flow.since), time(flow.as_of)) / 60);
-  return Number.isFinite(hours) && hours > 0 ? `last ${hours} hours` : "window";
+  return Number.isFinite(hours) && hours > 1 ? `last ${hours} hours` : "last hour";
 };
 
 /** Where a release candidate is published: one with an rc number on Dev, one with a plain number on Beta. */
@@ -308,33 +321,66 @@ export function since(flow, moment) {
   return parts.length ? parts.join(", ") : null;
 }
 
+// Every number says what it counts and over which time, for somebody who never saw sm. `up`: more is better; null: neither.
+// `now` and `then` are its sentence for now and for the days or hours before; `kind` says what a point of the past is:
+// what happened in that time, how it was at its end, or its average.
+const many = (count, words) => (Number.isInteger(count) && count > 1 ? `Half of the ${count} ${words}` : `Half of the ${words}`);
 const MEASURES = [
-  ["lead_time", "Asked to released", false], ["ask_to_candidate", "Asked to release candidate", false],
-  ["candidates_per_hour", "Release candidates", true], ["first_try_green", "Checks green at the first try", true],
-  ["reruns_per_merge", "Checks run again", false], ["bugs_open", "Open bugs", false],
-  ["bugs_found_by_owner", "Bugs you found", false], ["agents_busy", "Agents at work", null], ["vms_busy", "VMs at work", null],
+  {key: "lead_time", label: "From first work to ready to install", up: false, kind: "during", slower: true,
+    now: (count, hours) => `${many(count, "changes")} that went into a test version or a release in the ${hours} were faster.`,
+    then: (each) => `For each ${each}: half of the changes that went into a test version or a release were faster.`},
+  {key: "ask_to_candidate", label: "From request to ready to install", up: false, kind: "during", slower: true,
+    now: (count, hours) => `${many(count, "requested changes")} of the ${hours} were faster; the wait before the work counts too.`,
+    then: (each) => `For each ${each}: half of the requested changes were faster; the wait before the work counts too.`},
+  {key: "candidates_per_hour", label: "New test versions", up: true, kind: "during",
+    now: (_, hours) => `Release candidates published per hour between 7:00 and 23:00, in the ${hours}.`,
+    then: (each) => `For each ${each}: release candidates published per hour between 7:00 and 23:00.`},
+  {key: "first_try_green", label: "Tests passed at the first try", up: true, kind: "during", span: "yesterday and today",
+    now: (count) => `${Number.isInteger(count) ? `Of the ${plural(count, "change")}` : "Of the changes"} tested yesterday and today, this share needed no second try.`,
+    then: () => "For each day: the share of the tested changes that needed no second try."},
+  {key: "bugs_open", label: "Open bugs", up: false, kind: "end",
+    now: () => "Known and not yet repaired, right now.", then: (each) => `Known and not yet repaired at the end of each ${each}.`},
+  {key: "bugs_found_by_owner", label: "Bugs you found", up: false, kind: "during",
+    now: (_, hours) => `Reported by you in the ${hours}.`, then: (each) => `Reported by you, for each ${each}.`},
+  {key: "agents_busy", label: "Agents at work", up: null, kind: "average",
+    now: () => "AI agents that did something in the last 10 minutes.", then: (each) => `AI agents at work at the same time, the average of each ${each}.`},
+  {key: "vms_busy", label: "Virtual machines at work", up: null, kind: "average",
+    now: () => "Machines inside your Macs that run a test right now.", then: (each) => `Machines inside your Macs that ran tests at the same time, the average of each ${each}.`},
 ];
-const RIGHT_NOW = new Set(["bugs_open", "agents_busy", "vms_busy"]);
-/** A figure short enough to read; what is not nothing never prints as 0, what is not all never as 100 %. */
+const THINGS = {bugs: "bug", agents: "agent", VMs: "machine", changes: "change"};
+/** A figure short enough to read; what is not nothing never prints as 0, what is not all never as 100 %. Things are whole. */
 export function amount(value, unit) {
   if (value === null || value === undefined) return "unknown";
   if (unit === "min") return span(value);
   if (unit === "share") return value > 0 && value < 0.01 ? "under 1 %" : value < 1 && value > 0.99 ? "over 99 %" : `${Math.round(value * 100)} %`;
-  const size = Math.abs(value);
-  const number = Number.isInteger(value) ? String(value) : size < 0.001 ? "under 0.001" : size < 0.1 ? String(Number(value.toPrecision(2))) : value.toFixed(size < 10 ? 1 : 0);
-  return `${number} ${value === 1 ? unit.replace(/^(bug|agent|VM)s$/, "$1") : unit}`;
+  if (THINGS[unit]) return Number.isInteger(value) ? plural(value, THINGS[unit]) : value < 1 ? `less than 1 ${THINGS[unit]}` : `about ${plural(Math.round(value), THINGS[unit])}`;
+  const size = Math.abs(value), number = Number.isInteger(value) ? String(value) : size < 0.001 ? "under 0.001" : size < 0.1 ? String(Number(value.toPrecision(2))) : value.toFixed(size < 10 ? 1 : 0);
+  return unit === "per hour" ? `${number} an hour` : `${number} ${unit}`;
 }
-/** The measures that say anything, each with its words: value, change against the 7 days before, target, window. */
+const isKnown = (value) => value !== null && value !== undefined;
+/** Whether two figures are the same to a reader: within 3 %, or printed alike; "about 3 bugs" is the same as 3. */
+export const isSame = (a, b, unit) => Math.abs(a - b) <= Math.abs(b) * 0.03 || amount(a, unit) === amount(b, unit) || (Boolean(THINGS[unit]) && Math.round(a) === Math.round(b));
+export const isBetter = (now, before, up, unit) => (up === null || !isKnown(now) || !isKnown(before) || isSame(now, before, unit) ? null : now > before === up);
+export const targetWords = (target, unit, up) => (isKnown(target) ? `Target: ${up === null ? "" : up ? "at least " : "at most "}${amount(target, unit)}` : "");
+
+/** How a number of now stands against the 7 days before, in one sentence. */
+function against({key, up, kind, slower}, {now, before, unit}, hours) {
+  if (!isKnown(now) || !isKnown(before)) return "";
+  const same = isSame(now, before, unit), days = "in the 7 days before";
+  if (kind === "end") return same ? "As many as 7 days ago." : `${now > before ? "More" : "Fewer"} than 7 days ago: ${amount(before, unit)}.`;
+  if (slower) return same ? `About the same as ${days}.` : `${now > before ? "Slower" : "Faster"} than ${days}: ${amount(before, unit)}.`;
+  const usual = key === "bugs_found_by_owner" ? `${amount(before, unit)} ${hours === "last 24 hours" ? "a day" : "in as many hours"}` : amount(before, unit);
+  return `${same ? unit === "share" ? "About the same as" : "As many as" : now > before ? "More than" : unit === "share" ? "Less than" : "Fewer than"} ${days}: ${usual}.`;
+}
+/** The measures of now, each with its words: the value, what it counts, how it was before, its target. */
 export function measures(flow) {
-  return MEASURES.filter(([key]) => flow.measures?.[key]).map(([key, label, up]) => {
-    const {now, before, target, unit} = flow.measures[key];
-    const known = now !== null && now !== undefined, had = before !== null && before !== undefined;
-    const same = known && had && Math.abs(now - before) <= Math.abs(before) * 0.03;
-    const better = !known || !had || same || up === null ? null : now > before === up;
-    const reached = !known || target === null || target === undefined || up === null ? null : up ? now >= target : now <= target;
-    return {key, label, now: known ? now : null, before: had ? before : null, target: target ?? null, text: known ? amount(now, unit) : "not measured", unit,
-      direction: !known || !had ? "" : same ? "as before" : now > before ? "up" : "down", better, reached,
-      beforeText: had ? `${amount(before, unit)} in the 7 days before` : "", targetText: target === null || target === undefined ? "" : `target ${amount(target, unit)}`,
-      window: RIGHT_NOW.has(key) ? "now" : windowWords(flow)};
+  const hours = windowWords(flow);
+  return MEASURES.filter(({key}) => flow.measures?.[key]).map((measure) => {
+    const {key, label, up} = measure, {target, unit, cases} = flow.measures[key];
+    const now = flow.measures[key].now ?? null, before = flow.measures[key].before ?? null;
+    return {key, label, unit, now, before, target: target ?? null, text: amount(now, unit), better: isBetter(now, before, up, unit), isMore: now !== null && before !== null && now > before,
+      reached: now === null || !isKnown(target) || up === null ? null : up ? now >= target : now <= target,
+      says: now === null ? "Nothing is recorded for it yet." : measure.now(cases, hours), against: against(measure, {now, before, unit}, hours), targetText: targetWords(target, unit, up)};
   });
 }
+export {MEASURES};

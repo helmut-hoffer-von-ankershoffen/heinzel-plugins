@@ -2,7 +2,8 @@
 
 `flow(scene, now)` returns the document of the contract (format 1). A small simulation lets changes travel from "asked"
 to "released", so times, medians, release candidates and the hours agree with each other. The same scene and time give
-the same document. From a shell: `python docs/flow_fixture.py busy > flow.json`.
+the same document; `history(scene, now, days)` tells how its numbers went. From a shell:
+`python docs/flow_fixture.py busy > flow.json`, `python docs/flow_fixture.py busy 90 > history.json`.
 """
 
 import json
@@ -10,8 +11,10 @@ import random
 import sys
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from statistics import median
 from typing import Any
+from zoneinfo import ZoneInfo
 
 SCENES = ("busy", "quiet", "broken", "empty", "crowd")
 STATIONS = (
@@ -26,6 +29,7 @@ STATIONS = (
 )
 ORDER = [name for name, _ in STATIONS]
 WINDOW = timedelta(hours=24)
+BERLIN = ZoneInfo("Europe/Berlin")
 MOST = 200
 _THINGS = (
     ("bug", "The meeting card shows yesterday's room"),
@@ -291,24 +295,28 @@ def _spent(changes: list[_Change], since: datetime) -> dict[str, list[float]]:
     return spent
 
 
-def _measure(now: float | None, before: float | None, target: float | None, unit: str) -> dict[str, Any]:
-    return {"now": now, "before": before, "target": target, "unit": unit}
+def _measure(
+    now: float | None, before: float | None, target: float | None, unit: str, cases: int | None = None
+) -> dict[str, Any]:
+    return {"now": now, "before": before, "target": target, "unit": unit, "cases": cases}
 
 
-def _measures(day: Scene, items: list[dict[str, Any]], workers: list[dict[str, Any]], lead: float) -> dict[str, Any]:
+def _measures(
+    day: Scene, items: list[dict[str, Any]], workers: list[dict[str, Any]], lead: float, ready: int
+) -> dict[str, Any]:
     trouble = 0.52 if day.held else 0.81
     busy = {kind: sum(row["kind"] == kind and row["state"] == "busy" for row in workers) for kind in ("agent", "vm")}
     bugs = sum(item["kind"] == "bug" and item["station"] != "released" for item in items)
     return {
-        "lead_time": _measure(round(lead), 402, 240, "min"),
-        "ask_to_candidate": _measure(round(lead * 0.86), 351, 180, "min"),
-        "candidates_per_hour": _measure(round(60 / day.cut, 2), 0.55, 1, "per hour"),
-        "first_try_green": _measure(trouble, 0.72, 0.9, "share"),
-        "reruns_per_merge": _measure(1.9 if day.held else 0.4, 0.7, 0.2, "per merge"),
-        "bugs_open": _measure(bugs, bugs + 4, 0, "bugs"),
-        "bugs_found_by_owner": _measure(3, 5, 0, "bugs"),
-        "agents_busy": _measure(busy["agent"], 4, None, "agents"),
-        "vms_busy": _measure(busy["vm"], 3, 6, "VMs"),
+        "lead_time": _measure(round(lead), 402, None, "min", ready),
+        "ask_to_candidate": _measure(round(lead * 1.3), 535, None, "min", round(ready * 0.7)),
+        "candidates_per_hour": _measure(round(60 / day.cut, 2), 0.55, 2, "per hour", round(16 * 60 / day.cut)),
+        "first_try_green": _measure(trouble, 0.72, 0.9, "share", 58),
+        "reruns_per_merge": _measure(None, None, None, "per merge"),
+        "bugs_open": _measure(bugs, bugs + 4, None, "bugs"),
+        "bugs_found_by_owner": _measure(3, 1.7, None, "bugs"),
+        "agents_busy": _measure(busy["agent"], None, None, "agents"),
+        "vms_busy": _measure(busy["vm"], None, None, "VMs"),
     }
 
 
@@ -347,6 +355,7 @@ def _nothing(now: datetime) -> dict[str, Any]:
         "hours": [],
         "measures": {name: _measure(None, None, None, unit) for name, unit in zip(names.split(), units, strict=True)},
         "slowest": None,
+        "unlisted": 0,
         "gaps": [],
     }
 
@@ -395,9 +404,99 @@ def flow(scene: str, now: datetime) -> dict[str, Any]:
             for train in reversed(recent)
         ],
         "hours": _hours(changes, trains, now, dice),
-        "measures": _measures(day, items, workers, lead),
+        "measures": _measures(day, items, workers, lead, len(spent["main"])),
         "slowest": {"station": slowest, "share": round((usual[slowest] or 0) / lead, 2)} if slowest else None,
+        "unlisted": max(0, len(shown) - MOST),
         "gaps": list(day.gaps),
+    }
+
+
+_KNOWN = {"bugs_open": 48, "bugs_found_by_owner": 48, "first_try_green": 13, "agents_busy": 2, "vms_busy": 2}
+"""How many days ago the records of a measure begin; the others are as old as the record of the changes."""
+_RECORD = 16
+_LOST = 6
+"""This many days ago nobody recorded anything."""
+
+
+def _slots(now: datetime, days: int) -> list[tuple[datetime, datetime]]:
+    if days == 1:
+        marks = [now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=hours) for hours in range(23, -1, -1)]
+        return [*((mark - timedelta(hours=1), mark) for mark in marks), (marks[-1], now)]
+    midnight = now.astimezone(BERLIN).replace(hour=0, minute=0, second=0, microsecond=0)
+    begins = [midnight - timedelta(days=back) for back in range(days, -1, -1)]
+    return [*pairwise(begins), (now - WINDOW, now)]
+
+
+def _went(now: float | None, size: int, known: int, dice: random.Random, *, lost: int | None, step: float) -> list[Any]:
+    """The values that led to `now`: a walk backwards, empty before the records begin and in the gap."""
+    values: list[float | None] = [now]
+    value = float(now or 0)
+    for back in range(1, size):
+        value = max(0.0, value * dice.uniform(1 - step, 1 + step * 1.25))
+        values.append(None if now is None or back > known or back == lost else value)
+    return values[::-1]
+
+
+def history(scene: str, now: datetime, days: int) -> dict[str, Any]:
+    """The document `sm --format json flow --history --days DAYS` would print on such a day."""
+    document, slots = flow(scene, now), _slots(now, days)
+    dice, size, hourly = random.Random(days + 5), len(slots), days == 1  # noqa: S311 - made-up days, not a secret
+    whole = {"lead_time", "ask_to_candidate", "bugs_open", "bugs_found_by_owner"}
+
+    def row(now_: float | None, known: int, step: float, digits: int | None) -> list[Any]:
+        found = _went(now_, size, 9 if hourly and known <= 2 else 99 if hourly else known, dice,  # noqa: PLR2004
+                      lost=None if hourly or known > _RECORD else _LOST, step=step)  # fmt: skip
+        return [
+            value if value is None or index == size - 1 else round(value, digits) for index, value in enumerate(found)
+        ]
+
+    measures: dict[str, Any] = {}
+    for name, card in document["measures"].items():
+        if name == "reruns_per_merge":
+            continue
+        known = 0 if hourly and name == "first_try_green" else _KNOWN.get(name, _RECORD)
+        values = row(
+            card["now"], known, 0.05 if hourly else 0.16, None if name in whole else 1 if name.endswith("busy") else 2
+        )
+        if name == "first_try_green":
+            values = [value if value is None else min(1, value) for value in values]
+        if known == 0:
+            values = [*[None] * (size - 1), card["now"]]
+        cases = [
+            None if value is None or card["cases"] is None else max(1, round(card["cases"] * dice.uniform(0.6, 1.3)))
+            for value in values
+        ]
+        first = next((index for index, value in enumerate(values) if value is not None), None)
+        measures[name] = {
+            "unit": card["unit"],
+            "target": card["target"],
+            "since": None if first is None else _stamp(slots[first][0]),
+            "values": values,
+            "cases": [*cases[:-1], card["cases"]],
+        }
+    stations = []
+    for station in document["stations"]:
+        counts = row(station["count"], _RECORD, 0.12, 0 if station["id"] == "released" else 1)
+        minutes = row(station["median_minutes"], _RECORD, 0.14, None)
+        left = [None if value is None else max(1, round(station["left"] * dice.uniform(0.6, 1.3))) for value in counts]
+        stations.append(
+            {
+                "id": station["id"],
+                "title": station["title"],
+                "counts": counts,
+                "minutes": minutes,
+                "left": [*left[:-1], station["left"]],
+            }
+        )
+    return {
+        "format": 1,
+        "as_of": _stamp(now),
+        "days": days,
+        "bucket": "hour" if hourly else "day",
+        "since": _stamp(now - timedelta(days=_RECORD)),
+        "slots": [{"since": _stamp(since), "until": _stamp(until)} for since, until in slots],
+        "measures": measures,
+        "stations": stations,
     }
 
 
@@ -405,4 +504,6 @@ if __name__ == "__main__":
     chosen = sys.argv[1] if len(sys.argv) > 1 else "busy"
     if chosen not in SCENES:
         sys.exit(f"Choose one of: {', '.join(SCENES)}")
-    json.dump(flow(chosen, datetime.now(UTC).replace(microsecond=0)), sys.stdout, indent=1)
+    at = datetime.now(UTC).replace(microsecond=0)
+    days = int(sys.argv[2]) if len(sys.argv) > 2 else 0  # noqa: PLR2004 - the second word: so many days of history
+    json.dump(history(chosen, at, days) if days else flow(chosen, at), sys.stdout, indent=1)

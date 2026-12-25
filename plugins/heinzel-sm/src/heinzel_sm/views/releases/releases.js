@@ -1,6 +1,6 @@
 // The Releases tab: one line from "On its way" to Stable with the version at each stop, then the release candidates of
 // the day, then the figures behind them, folded behind one sentence each. The words come from model.js.
-import {at, release, time} from "../flow/model.js";
+import {absent, at, release, time} from "../flow/model.js";
 import createFrame from "../flow/frame.js";
 import {mix, MUTED, trainColor} from "../flow/marks.js";
 import {tie} from "../flow/panel.js";
@@ -33,7 +33,7 @@ export default function createReleases(sdk) {
       const has = channels.filter((channel) => channel.version === train.version);
       return {over: train.is_release ? "Release" : "Release candidate", icon: h(Sign, {train}), title: train.version, body: h(React.Fragment, null, lines([...story(train, flow.now), ...more(train, trains, flow.now)]),
         train.blockers.length ? h("p", {style: {...text, color: "var(--color-warn)", fontWeight: 600}}, h("span", {"aria-hidden": "true"}, "▲ "), `Blocked: ${train.blockers.join("; ")}.`) : null,
-        held.length ? h(Changes, {items: held, flow, onGo}) : null, missing > 0 ? h("p", {style: quiet}, `${missing} more ${missing === 1 ? "is" : "are"} no longer in this window.`) : null,
+        held.length ? h(Changes, {items: held, flow, onGo}) : null, missing > 0 ? h("p", {style: quiet}, absent(missing, flow)) : null,
         has.length ? box(has.map((channel) => h(Row, {key: channel.name, icon: h(Stop, {isFull: true}), title: `It is on ${channel.name}`, note: channel.age ? `${channel.age} old` : "", onClick: () => onGo({type: "channel", key: channel.name})}))) : null,
         train.state === "building" ? null : h(Links, {found: release(train.version)}))};
     }

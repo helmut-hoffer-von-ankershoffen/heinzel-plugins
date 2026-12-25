@@ -30,6 +30,8 @@ READ_ONLY: frozenset[tuple[str, ...]] = frozenset(
     {
         *_flow_wire.REPORTS,
         ("flow",),
+        ("flow", "--history", "--days", "1"),
+        ("flow", "--history", "--days", "90"),
         ("release",),
         ("why",),
         ("why", "main"),
@@ -56,7 +58,7 @@ EXTRA_PATH = ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin")
 """Where uv tools and Homebrew put sm, uvx and gh; a launchd service's PATH often lacks them."""
 SIGNED_OUT = re.compile(r"gh auth login|not logged in|authentication required|bad credentials|HTTP 401", re.IGNORECASE)
 MISSING_OPTION = re.compile(
-    r"no such option:? '?(--runners|--host|--activity|--metrics|--performance|--releases)", re.IGNORECASE
+    r"no such option:? '?(--runners|--host|--activity|--metrics|--performance|--releases|--history)", re.IGNORECASE
 )
 MISSING_FLOW = re.compile(r"no such command '?(flow)\b", re.IGNORECASE)
 NO_PROJECT = re.compile(r"no such command '?(status|why|queue|work|release)\b|plugin: none|not loaded", re.IGNORECASE)

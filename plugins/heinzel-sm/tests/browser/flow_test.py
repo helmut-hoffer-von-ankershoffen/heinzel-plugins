@@ -62,8 +62,8 @@ def address(tmp_path_factory):
     root = tmp_path_factory.mktemp("hz")
     sm, made_up = root / "sm", root / "made-up"
     shutil.copytree(FIXTURES, made_up)
-    flow = made_up / "flow.json"
-    flow.write_text(as_of_now(flow.read_text()))
+    for name in ("flow.json", "flow-history-1.json", "flow-history-90.json"):
+        (made_up / name).write_text(as_of_now((made_up / name).read_text()))
     answers = json.dumps({" ".join(key): value for key, value in ANSWERS.items()})
     sm.write_text(FAKE_SM.format(python=sys.executable, answers=answers, fixtures=str(made_up)))
     sm.chmod(0o755)
@@ -318,3 +318,48 @@ def test_on_a_phone_every_fold_and_tile_is_a_finger_high(open_tab, tab):
       .filter((node) => node.checkVisibility() && node.getBoundingClientRect().height < 44)
       .map((node) => `${node.textContent} ${node.getBoundingClientRect().height}`)""")
     assert small == []
+
+
+def test_the_numbers_go_from_now_to_over_time_and_the_choice_stays(open_flow):
+    page = open_flow()
+    numbers = page.get_by_role("region", name="The numbers")
+    expect(numbers.locator("[data-measure]")).to_have_count(8)
+    expect(numbers.get_by_role("slider")).to_have_count(0)
+    numbers.get_by_role("radio", name="Now").focus()
+    page.keyboard.press("ArrowRight")  # one switch, the arrow keys go through it
+    expect(numbers.get_by_role("radio", name="Over time")).to_be_focused()
+    curve = numbers.get_by_role("slider").first
+    curve.focus()
+    last = curve.get_attribute("aria-valuetext")
+    assert last.startswith("the last 24 hours: ")
+    page.keyboard.press("ArrowLeft")
+    assert curve.get_attribute("aria-valuetext") != last
+    page.keyboard.press("Escape")
+    assert curve.get_attribute("aria-valuetext") == last
+    curve.scroll_into_view_if_needed()
+    box = curve.bounding_box()
+    assert box is not None
+    page.mouse.move(box["x"] + 6, box["y"] + box["height"] / 2)
+    until(page, "document.querySelector('.sm-flow-curve').getAttribute('aria-valuenow') === '0'")
+    numbers.get_by_role("radio", name="24 hours").click()
+    page.reload()
+    expect(page.get_by_role("radio", name="Over time")).to_be_checked(timeout=30_000)
+    expect(page.get_by_role("radio", name="24 hours")).to_be_checked()
+
+
+def test_on_a_phone_a_finger_reads_a_curve(open_flow):
+    page = open_flow(390, 844, has_touch=True, is_mobile=True)
+    numbers = page.get_by_role("region", name="The numbers")
+    numbers.get_by_role("radio", name="Over time").tap()
+    assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+    curve = numbers.get_by_role("slider").first
+    curve.scroll_into_view_if_needed()
+    box = curve.bounding_box()
+    assert box is not None
+    assert box["height"] >= 44  # a finger high
+    page.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    assert int(curve.get_attribute("aria-valuenow")) < int(curve.get_attribute("aria-valuemax"))
+    for button in numbers.get_by_role("radio").all():
+        size = button.bounding_box()
+        assert size is not None
+        assert min(size["width"], size["height"]) >= 44

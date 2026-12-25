@@ -170,7 +170,10 @@ def test_a_station_says_its_usual_time_and_over_which_window(tmp_path):
             "1 change is here now, the longest for 1 h 50 min. Work usually stays 90 min, slower than 60 min in the "
             "7 days before. 9 left in the last 24 hours. This is the slowest stretch: 31 % of the whole way."
         ),
-        "Usually: the middle value of the 9 that left in the last 24 hours. Was: the same over the 7 days before.",
+        (
+            "Half of the 9 changes that left here in the last 24 hours stayed less than 90 min; in the 7 days before "
+            "it was 60 min."
+        ),
     ]
 
 
@@ -185,36 +188,112 @@ out = [of({pr: 41}), of({version: "1.5.0rc8"}), of({pr: "41/../x"}), of({repo: "
     ]  # fmt: skip
 
 
-def test_a_measure_has_its_unit_its_window_and_its_direction(tmp_path):
+def test_a_station_compares_its_time_with_the_seven_days_before(tmp_path):
+    steps = """
+const say = (now, before) => {
+  const {usual, change, word, better} = model.pace({median_minutes: now, median_before: before});
+  return [usual, change, word, better];
+};
+out = [say(17, 20), say(20, 17), say(19, 19), say(19, null), say(null, 19)];"""
+    assert run(tmp_path, steps) == [
+        ["usually 17 min", "faster than in the 7 days before", "faster", True],
+        ["usually 20 min", "slower than in the 7 days before", "slower", False],
+        ["usually 19 min", "the same as in the 7 days before", "", None],
+        ["usually 19 min", "", "", None],
+        ["time unknown", "", "", None],
+    ]
+
+
+def test_a_measure_says_what_it_counts_and_over_which_time(tmp_path):
     figures = {
-        "lead_time": {"now": 300, "before": 420, "target": 240, "unit": "min"},
-        "first_try_green": {"now": 0.5, "before": 0.7, "target": 0.9, "unit": "share"},
+        "lead_time": {"now": 300, "before": 420, "target": None, "unit": "min", "cases": 47},
+        "ask_to_candidate": {"now": 400, "before": 401, "target": 240, "unit": "min"},
+        "candidates_per_hour": {"now": 0.5, "before": 0.8, "target": 2, "unit": "per hour", "cases": 8},
+        "first_try_green": {"now": 0.93, "before": 0.7, "target": 0.9, "unit": "share", "cases": 58},
         "bugs_open": {"now": 1, "before": None, "target": None, "unit": "bugs"},
-        "reruns_per_merge": {"now": None, "before": 0.4, "target": 0.2, "unit": "per merge"},
+        "bugs_found_by_owner": {"now": 4, "before": 3.3, "target": None, "unit": "bugs"},
+        "agents_busy": {"now": None, "before": None, "target": None, "unit": "agents"},
+        "reruns_per_merge": {"now": None, "before": None, "target": None, "unit": "per merge"},
     }
-    steps = (
-        "out = model.measures(flow).map((row) => [row.text, row.targetText, row.window, row.direction, row.better]);"
-    )
+    steps = "out = model.measures(flow).map((row) => [row.text, row.says, row.against, row.targetText, row.better]);"
     assert run(tmp_path, steps, flow(measures=figures)) == [
-        ["5 h", "target 4 h", "last 24 hours", "down", True],
-        ["50 %", "target 90 %", "last 24 hours", "down", False],
-        ["not measured", "target 0.2 per merge", "last 24 hours", "", None],
-        ["1 bug", "", "now", "", None],
+        [
+            "5 h",
+            "Half of the 47 changes that went into a test version or a release in the last 24 hours were faster.",
+            "Faster than in the 7 days before: 7 h.", "", True,
+        ],
+        [
+            "6 h 40 min",
+            "Half of the requested changes of the last 24 hours were faster; the wait before the work counts too.",
+            "About the same as in the 7 days before.", "Target: at most 4 h", None,
+        ],
+        [
+            "0.5 an hour", "Release candidates published per hour between 7:00 and 23:00, in the last 24 hours.",
+            "Fewer than in the 7 days before: 0.8 an hour.", "Target: at least 2 an hour", False,
+        ],
+        [
+            "93 %", "Of the 58 changes tested yesterday and today, this share needed no second try.",
+            "More than in the 7 days before: 70 %.", "Target: at least 90 %", True,
+        ],
+        ["1 bug", "Known and not yet repaired, right now.", "", "", None],
+        [
+            "4 bugs", "Reported by you in the last 24 hours.",
+            "More than in the 7 days before: about 3 bugs a day.", "", False,
+        ],
+        ["unknown", "Nothing is recorded for it yet.", "", "", None],
+    ]  # fmt: skip
+
+
+def test_open_bugs_stand_against_a_week_ago_and_whole_things_stay_whole(tmp_path):
+    figures = {
+        "bugs_open": {"now": 4, "before": 8, "target": None, "unit": "bugs"},
+        "bugs_found_by_owner": {"now": 3, "before": 3.3, "target": None, "unit": "bugs"},
+    }
+    steps = "out = model.measures(flow).map((row) => [row.against, row.better]);"
+    assert run(tmp_path, steps, flow(measures=figures)) == [
+        ["Fewer than 7 days ago: 8 bugs.", True],
+        ["As many as in the 7 days before: about 3 bugs a day.", None],
+    ]
+    figures["bugs_open"] |= {"before": 4}
+    figures["bugs_found_by_owner"] |= {"now": 1, "before": 0.3}
+    assert run(tmp_path, steps, flow(measures=figures)) == [
+        ["As many as 7 days ago.", None],
+        ["More than in the 7 days before: less than 1 bug a day.", False],
+    ]
+
+
+def test_what_is_counted_but_not_named_is_in_the_sentence_and_in_the_list(tmp_path):
+    data = flow(BUG, cut=3)
+    data["stations"][4] |= {"count": 3}
+    steps = "out = [model.sentence(flow), model.underWay(flow, 1), model.absent(3, flow), model.absent(1, flow)];"
+    assert run(tmp_path, steps, data) == [
+        "4 changes are under way, 1 is stuck.",
+        4,
+        (
+            "3 more changes are not listed: this page knows by name only what is under way or was released in the last "
+            "24 hours, 200 at most."
+        ),
+        (
+            "1 more change is not listed: this page knows by name only what is under way or was released in the last "
+            "24 hours, 200 at most."
+        ),
     ]
 
 
 @pytest.mark.parametrize(
     ("value", "unit", "words"),
     [
-        (1 / 24, "per hour", "0.042 per hour"),
+        (1 / 24, "per hour", "0.042 an hour"),
         (0.04, "per merge", "0.04 per merge"),
-        (0.00001, "per hour", "under 0.001 per hour"),
+        (0.00001, "per hour", "under 0.001 an hour"),
         (0.004, "share", "under 1 %"),
         (0.996, "share", "over 99 %"),
         (0, "share", "0 %"),
         (0, "per merge", "0 per merge"),
-        (1.25, "per hour", "1.3 per hour"),
-        (12.4, "agents", "12 agents"),
+        (1.25, "per hour", "1.3 an hour"),
+        (12.4, "agents", "about 12 agents"),
+        (0.3, "VMs", "less than 1 machine"),
+        (1, "bugs", "1 bug"),
     ],
 )
 def test_a_small_figure_never_prints_as_nothing(tmp_path, value, unit, words):

@@ -1,6 +1,6 @@
 // The picture: a drawing nobody has to read, and over it the same as a list of real buttons (station by station), so
 // mouse, touch, keyboard and screen reader use one thing. A button stands where its mark stands.
-import {brief, ORDER, pace, shortVersion, span, stationStory, time, minutesBetween, trainState, trainStory, usualWords, workerStory, matches} from "./model.js";
+import {brief, ORDER, pace, shortVersion, span, stationStory, time, minutesBetween, trainState, trainStory, usualWords, windowWords, workerStory, matches} from "./model.js";
 import createMarks, {mix, MUTED, SMALL, WATER} from "./marks.js";
 
 export const GLIDE = 1500;
@@ -67,16 +67,16 @@ export default function createPicture(sdk) {
     return {pulses, hold: (key) => (node) => { if (node) nodes.current.set(key, node); else nodes.current.delete(key); }};
   }
 
-  function Head({station, plan, isSlow, slow}) {
-    const isShort = !plan.isDown && plan.width < 880, rate = pace(station, isShort), isEnd = station.id === "released";
+  function Head({station, flow, plan, isSlow, slow}) {
+    const isShort = !plan.isDown && plan.width < 880, isBrief = isShort || plan.isDown, rate = pace(station), change = isBrief ? rate.word : rate.change, isEnd = station.id === "released";
     const tone = rate.better ? "var(--color-ok)" : rate.better === false ? "var(--color-warn)" : MUTED;
-    const line = {fontSize: isShort ? 11.5 : 12, lineHeight: 1.3, color: MUTED, whiteSpace: "nowrap"};
+    const line = {fontSize: isShort ? 11.5 : 12, lineHeight: 1.3, color: MUTED, textWrap: "balance"};
     return h(React.Fragment, null,
-      h("span", {style: {whiteSpace: "nowrap", fontSize: plan.isDown ? 15 : isShort ? 12 : SMALL, color: plan.isDown ? "inherit" : MUTED, fontWeight: plan.isDown ? 600 : 400, lineHeight: 1.2}}, station.title),
+      h("span", {style: {whiteSpace: plan.isDown ? "normal" : "nowrap", fontSize: plan.isDown ? 15 : isShort ? 12 : SMALL, color: plan.isDown ? "inherit" : MUTED, fontWeight: plan.isDown ? 600 : 400, lineHeight: 1.2}}, station.title),
       h("span", {style: {fontSize: 28, fontWeight: 620, fontVariantNumeric: "tabular-nums", lineHeight: 1.15, color: station.count ? "inherit" : MUTED}}, station.count === null || station.count === undefined ? "–" : `${station.count}${station.isLeast ? "+" : ""}`),
-      h("span", {style: {...line, ...(isSlow ? {color: "var(--color-warn)", fontWeight: 650} : {})}}, isEnd ? "in this window" : rate.usual),
-      isSlow ? h("span", {style: {...line, color: "var(--color-warn)", fontWeight: 650}}, `slowest: ${Math.round(slow.share * 100)} %${isShort ? "" : " of the time"}`) : null,
-      !isEnd && rate.change ? h("span", {style: {...line, color: tone}}, rate.better === null ? "" : h("span", {"aria-hidden": "true"}, rate.better ? "▼ " : "▲ "), rate.change) : null);
+      h("span", {style: {...line, ...(isSlow ? {color: "var(--color-warn)", fontWeight: 650} : {})}}, isEnd ? flow.live === false ? "by then" : `in the ${windowWords(flow)}` : isShort ? rate.usual.replace("usually ", "") : rate.usual),
+      isSlow ? h("span", {style: {...line, color: "var(--color-warn)", fontWeight: 650}}, isBrief ? "longest stay" : `longest stay: ${Math.round(slow.share * 100)} % of the way`) : null,
+      !isEnd && change ? h("span", {style: {...line, color: tone}}, rate.better === null ? "" : h("span", {"aria-hidden": "true"}, rate.better ? "▼ " : "▲ "), change) : null);
   }
 
   // What the pointer or the keyboard is on, in words, next to it.
@@ -166,7 +166,7 @@ export default function createPicture(sdk) {
       h("ol", {role: "list", style: {listStyle: "none", margin: 0, padding: 0}}, lists.map(({column, station, entries, head}) => h("li", {key: column.id},
         h("button", {...button(`s:${column.id}`, {type: "station", key: column.id}, `${station.title}: ${stationStory(station, flow).join(" ")}`, {x: head.x + head.w / 2}), title: usualWords(station, flow) || undefined,
           style: {position: "absolute", left: head.x, top: head.y, width: head.w, height: head.h, display: "flex", flexDirection: "column", alignItems: plan.isDown ? "flex-start" : "center", justifyContent: "flex-start", textAlign: plan.isDown ? "left" : "center",
-            padding: plan.isDown ? `14px 0 0 ${head.words}px` : "4px 0 0"}}, h(Head, {station, plan, isSlow: slow === column, slow: flow.slowest})),
+            padding: plan.isDown ? `14px 0 0 ${head.words}px` : "4px 0 0"}}, h(Head, {station, flow, plan, isSlow: slow === column, slow: flow.slowest})),
         entries.length ? h("ul", {role: "list", "aria-label": `In ${station.title}`, style: {listStyle: "none", margin: 0, padding: 0}}, entries.map((entry) => h("li", {key: entry.id},
           h("button", {...button(entry.id, entry.opens, entry.label, entry), ...nearBy(entry), style: {position: "absolute", left: entry.x - entry.w / 2, top: entry.y - entry.h / 2, width: entry.w, height: entry.h}})))) : null))),
       near && !plan.isDown ? h(Label, {spot: {...near, y: near.y - (near.id.startsWith("t:") ? near.h / 2 - 8 : 0)}, plan, text: near.says}) : null);

@@ -538,6 +538,7 @@ def _bug_slides(activity: Reading, days: int) -> tuple[Slide, Slide]:
         titles.append(f"{_date_words(str(day.get('date')))}: {said} ({totals[index]:.0f} not closed)")
     first, last = int(totals[0]), int(totals[-1])
     note = str(beads.get("bug_history_note") or "")
+    note = note[:1].upper() + note[1:]  # sm says it without a capital; here it follows a full stop
     chart = Slide(
         name="Bug history",
         value=f"{last} bugs not closed, {'+' if last >= first else ''}{last - first} in {len(history)} days",
