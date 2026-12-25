@@ -488,6 +488,8 @@ def runners(client: SmClient, label: str) -> Runners:
         now = []
         machines = []
     queued = _number(hosted.get("queued"))
+    # A job that was cancelled before a Mac took it ran nowhere: with it, the Macs would never add up to the total.
+    dropped = sum(not job.host and not job.runner and job.conclusion == "cancelled" for job in recent)
     labels = (label, f"{label}-ci", f"{label}-release")
     return Runners(
         read_at=answer.read_at,
@@ -507,10 +509,11 @@ def runners(client: SmClient, label: str) -> Runners:
         if isinstance(data.get("jobs_waiting"), list) and not jobs_gap
         else None,
         this_host=_this_host(data) or _this_host(client.read("queue", "list").data or {}),
-        jobs_total=int(total) if total is not None else len(recent),
+        jobs_total=(int(total) if total is not None else len(recent)) - dropped,
         jobs_succeeded=int(_number(day.get("succeeded")) or 0),
         jobs_failed=int(_number(day.get("failed")) or 0),
-        jobs_cancelled=int(_number(day.get("cancelled")) or 0),
+        jobs_cancelled=max(0, int(_number(day.get("cancelled")) or 0) - dropped),
+        jobs_dropped=dropped,
         recent=sorted(recent, key=lambda job: job.started, reverse=True),
         macos_queued=int(queued) if queued is not None else None,
         macos_wait_median=_number(hosted.get("wait_minutes_median")),

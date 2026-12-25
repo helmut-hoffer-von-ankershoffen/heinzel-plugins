@@ -19,7 +19,7 @@ from heinzel import (
 
 from heinzel_sm import _forecast
 from heinzel_sm._control import HOST_PROBE_UNKNOWN, host_offline
-from heinzel_sm._facts import needs_work, proof_words, short_repo, time_of, words
+from heinzel_sm._facts import proof_words, short_repo, time_of, urgency, waiting_words, words
 from heinzel_sm._models import (
     Activity,
     Candidate,
@@ -42,6 +42,7 @@ from heinzel_sm._models import (
     ThisHost,
     Tone,
     Wait,
+    Waiting,
     host_image,
     image_note,
     newest_image,
@@ -257,7 +258,7 @@ def _measures_widget(value: Releases, measures: ReleaseMeasures) -> GraphicWidge
         target = lead.target.removeprefix("at most ")
         rows.append(
             GraphicRow(
-                label="Lead time",
+                label="From in to Dev",
                 value=clip(lead.text, VALUE),
                 detail=clip(f"target {target}", VALUE) if target else None,
                 hint=clip(f"Merge to build, median, {lead.window}; {lead.trend_text}".removesuffix("; "), TEXT),
@@ -653,11 +654,11 @@ def _stats_words(value: Queue) -> str | None:
     if stats is None:
         return None
     median = (
-        f" · median {_minutes(stats.queued_to_merged_median_minutes)} queued to merged"
+        f" · {_minutes(stats.queued_to_merged_median_minutes)} as a rule once its tests are green"
         if stats.queued_to_merged_median_minutes
         else ""
     )
-    return f"{stats.merged_24h} in 24 h, {stats.merged_7d} in 7 days{median}"
+    return f"{stats.merged_24h} changes in 24 h, {stats.merged_7d} pull requests in 7 days{median}"
 
 
 def _eta_of(value: Queue, item: QueueItem) -> str:
@@ -745,13 +746,10 @@ def _badge(item: QueueItem) -> tuple[str, Tone]:
 
 
 def _counts(value: Queue) -> str:
-    """How many are queued and how many need work; idle ones are named apart and never counted as work to do."""
-    queued = sum(item.state == "queued" for item in value.items)
-    idle = sum(is_idle(item) for item in value.items)
-    needs = len(_needs_work(value)) - idle
-    return " · ".join(
-        [f"{queued} queued"] + ([needs_work(needs)] if needs else []) + ([f"{idle} idle"] if idle else [])
-    )
+    """How many changes wait to get in, need somebody or were left: what every tab counts, else what the queue says."""
+    left = sum(is_idle(item) for item in value.items)
+    alone = Waiting(all=len(value.items), needs=len(_needs_work(value)) - left, left=left)
+    return waiting_words(value.waiting or alone)
 
 
 FREEZE_SINCE = re.compile(r"since \d\d-\d\d (?P<time>\d\d:\d\d)")
@@ -772,7 +770,7 @@ def freeze_words(value: Queue) -> str:
 
 
 def _next_merge(value: Queue) -> str | None:
-    earliest = min((m for item in value.items if (m := _forecast.minutes_for(value, item)) is not None), default=None)
+    earliest = value.next_minutes if value.next_minutes is not None else _forecast.soonest(value)
     return f"Next merge in about {_minutes(earliest)}" if earliest is not None else None
 
 
@@ -900,8 +898,8 @@ def queue_widget(value: Queue) -> ListWidget | CardWidget:
         entries.append(work)
     if value.stats is not None and len(entries) < LIST_ITEMS:
         median = value.stats.queued_to_merged_median_minutes
-        line = f"{value.stats.merged_24h} merged in 24 h"
-        entries.append(ListEntry(text=clip(f"{line} · median {_minutes(median)}" if median else line, TEXT)))
+        line = f"{value.stats.merged_24h} changes got in within 24 h"
+        entries.append(ListEntry(text=clip(f"{line}, usually in {_minutes(median)}" if median else line, TEXT)))
     return ListWidget(title=QUEUE, size="medium", items=entries[:LIST_ITEMS])
 
 
@@ -996,6 +994,9 @@ def queue_page(value: Queue) -> Page:
     attention = [item for item in _needs_work(value) if not is_idle(item)]
     remaining = [item for item in value.items if item.state == "queued" or is_idle(item)]
     waiting = sum(_main_wait(item) for item in value.items)
+    rows = [_pr_row(value, item) for item in [*attention, *remaining]]
+    if value.waiting and (more := value.waiting.all - len(value.items)) > 0:  # the number above counts them too
+        rows.append(PageRow(label=f"{more} more", value="not in sm's queue yet; the tab Pull requests names them"))
     return Page(
         title=QUEUE,
         headline=f"{_counts(value)} · {_main_line(value)}" + (" · merging held" if held else ""),
@@ -1006,10 +1007,10 @@ def queue_page(value: Queue) -> Page:
         sections=[
             PageSection(
                 title="Pull requests",
-                rows=[_pr_row(value, item) for item in [*attention, *remaining]],
+                rows=rows,
                 empty="Nothing is queued.",
             ),
-            *([PageSection(title="Queue history and estimates", rows=rows)] if (rows := _eta_rows(value)) else []),
+            *([PageSection(title="Queue history and estimates", rows=told)] if (told := _eta_rows(value)) else []),
             PageSection(title="main", rows=_main_rows(value)),
             *([PageSection(title="Main-red advice", rows=advice)] if advice else []),
         ],
@@ -1140,9 +1141,10 @@ def _wait_row(label: str, wait: Wait | None) -> PageRow:
 
 def _job_counts(value: Runners) -> str:
     """The outcomes, adding up to the total: an older sm also counts jobs that were skipped or have no outcome."""
+    dropped = f"; {value.jobs_dropped} more were cancelled before a Mac took them" if value.jobs_dropped else ""
     text = f"{value.jobs_succeeded} succeeded, {value.jobs_failed} failed, {value.jobs_cancelled} cancelled"
     rest = value.jobs_total - value.jobs_succeeded - value.jobs_failed - value.jobs_cancelled
-    return f"{text}, {rest} skipped or without a result" if rest > 0 else text
+    return (f"{text}, {rest} skipped or without a result" if rest > 0 else text) + dropped
 
 
 def _job_row(job: Job) -> PageRow:
@@ -1344,7 +1346,7 @@ def _p(value: Activity, priority: str) -> int:
 def _bugs_beyond(value: Activity) -> str | None:
     """Bugs are issues; more bugs than open issues of a priority means the two count different states. Say so."""
     over = [
-        f"{name} {count}"
+        f"{urgency(name)} {count}"
         for name, count in sorted(value.open_bugs_by_priority.items())
         if count > value.open_by_priority.get(name, 0)
     ]
@@ -1364,7 +1366,7 @@ def _urgent_line(value: Activity) -> str | None:
     if urgent is None:
         return None
     age = f" · {urgent.age_days:.0f} d" if urgent.age_days is not None else ""
-    return f"Oldest P{urgent.priority} issue: {urgent.title or urgent.id}{age}"
+    return f"Oldest issue to do {urgency(f'P{urgent.priority}')}: {urgent.title or urgent.id}{age}"
 
 
 def _daily(name: str, values: list[float | None]) -> Sparkline | None:
@@ -1389,23 +1391,15 @@ def _bug_row(value: Activity) -> GraphicRow:
 
 
 def activity_widget(value: Activity) -> GraphicWidget | CardWidget:
-    """Open pull requests by state, today's merges and the outstanding bug count."""
+    """What waits to get in, today's merges and the outstanding bug count."""
     if value.problem is not None:
         return problem_card(ACTIVITY, value.problem)
-    groups = [
-        (value.ready, "ready"),
-        (value.needs_work, "needs work" if value.needs_work == 1 else "need work"),
-        (value.pending, "in CI"),
-        (value.held, "held"),
-        (value.drafts, "draft"),
-    ]
-    total = sum(n for n, _ in groups)
-    title = f"{total} open PR" + ("" if total == 1 else "s")
-    states = " · ".join(f"{n} {state}" for n, state in groups if n)
+    now = value.waiting if value.prs_complete else None
+    needs = f"to get in, {now.needs} need{'s' if now.needs == 1 else ''} somebody" if now and now.needs else "to get in"
     return GraphicWidget(
         label=ACTIVITY,
-        value=clip(title, VALUE) if value.prs_complete else "PRs unknown",
-        caption=(states or None) if value.prs_complete else "Partial PR data",
+        value=clip(f"{now.all} waiting", VALUE) if now else "PRs unknown",
+        caption=needs if now else "Partial PR data",
         rows=[
             GraphicRow(
                 label="Merged today",
@@ -1423,21 +1417,17 @@ def _repo_line(row: RepoActivity, *, tickets_read: bool, prs_read: bool) -> str 
     prs = [
         f"{n} {name}"
         for n, name in (
-            (row.opened_today, "opened today"),
-            (row.ready, "ready"),
-            (row.pending, "in CI"),
-            (row.held, "held"),
+            (row.merged_today, "merged since midnight"),
+            (row.opened_today, "opened since midnight"),
         )
         if n
     ]
-    if row.needs_work:
-        prs.append(needs_work(row.needs_work))
     tickets = [
         f"{n} {name}"
         for n, name in (
             (row.beads_open, "open"),
-            (row.beads_opened_today, "opened today"),
-            (row.beads_closed_today, "closed today"),
+            (row.beads_opened_today, "opened since midnight"),
+            (row.beads_closed_today, "closed since midnight"),
         )
         if n
     ]
@@ -1494,6 +1484,16 @@ def _activity_chart(value: Activity) -> Chart | None:
     )
 
 
+def _waiting_rows(value: Activity) -> list[PageRow]:
+    """What waits to get in, in the words of every tab; which ones and why stands on Pull requests."""
+    if value.waiting is None:
+        return []
+    needs = value.waiting.needs
+    tone: Tone = "warn" if needs else "ok"
+    said = waiting_words(value.waiting)
+    return [PageRow(label="Now", value=said[:1].upper() + said[1:], tone=tone, href=ROUTES["pull-requests"])]
+
+
 def activity_page(value: Activity) -> Page:
     """Per-repository counts, the 14-day trend and the open pull requests to tap through."""
     commands = ["sm status --activity"]
@@ -1502,14 +1502,19 @@ def activity_page(value: Activity) -> Page:
     urgent = value.oldest_urgent
     beads = [
         PageRow(
-            label="Opened", value=f"{value.beads_opened_today} today", detail=f"{value.beads_opened_week} in 7 days"
+            label="Opened",
+            value=f"{value.beads_opened_today} since midnight",
+            detail=f"{value.beads_opened_week} in 7 days",
         ),
         PageRow(
-            label="Closed", value=f"{value.beads_closed_today} today", detail=f"{value.beads_closed_week} in 7 days"
+            label="Closed",
+            value=f"{value.beads_closed_today} since midnight",
+            detail=f"{value.beads_closed_week} in 7 days",
         ),
         PageRow(
-            label="Open by priority",
-            value=" · ".join(f"{name} {count}" for name, count in sorted(value.open_by_priority.items())) or NONE,
+            label="Open, by urgency",
+            value=" · ".join(f"{urgency(name)} {count}" for name, count in sorted(value.open_by_priority.items()))
+            or NONE,
             detail=_bugs_beyond(value),
             tone="bad" if _p(value, "P0") else "neutral",
         ),
@@ -1526,7 +1531,7 @@ def activity_page(value: Activity) -> Page:
     elif urgent is not None:
         beads.append(
             PageRow(
-                label=f"Oldest P{urgent.priority} issue",
+                label=f"Oldest issue to do {urgency(f'P{urgent.priority}')}",
                 value=urgent.title or urgent.id,
                 detail=f"{urgent.id}" + (f" · {urgent.age_days:.0f} days open" if urgent.age_days is not None else ""),
                 tone="bad" if urgent.priority == 0 else "warn",
@@ -1534,13 +1539,13 @@ def activity_page(value: Activity) -> Page:
         )
     p0 = _p(value, "P0")
     headline = (
-        f"PRs today · {value.merged_today} merged · {value.opened_today} opened"
+        f"Pull requests since midnight: {value.merged_today} merged, {value.opened_today} opened"
         if value.prs_complete
-        else "PR counts incomplete"
+        else "Not every pull request could be read"
     )
     if p0:
         # Issues of every kind, not bugs: the Bugs chart counts only bugs, so its P0 can read 0 beside this
-        headline += f" · {p0} open P0 issue{'s' if p0 != 1 else ''} of any kind, not only bugs"
+        headline += f" · {p0} open issue{'s' if p0 != 1 else ''} to do at once, of any kind, not only bugs"
     return Page(
         title=ACTIVITY,
         headline=headline,
@@ -1554,15 +1559,16 @@ def activity_page(value: Activity) -> Page:
                 title="Pull requests",
                 rows=[
                     PageRow(
-                        label="Merged", value=f"{value.merged_today} today", detail=f"{value.merged_week} in 7 days"
+                        label="Merged",
+                        value=f"{value.merged_today} since midnight",
+                        detail=f"{value.merged_week} in 7 days",
                     ),
                     PageRow(
-                        label="Opened", value=f"{value.opened_today} today", detail=f"{value.opened_week} in 7 days"
+                        label="Opened",
+                        value=f"{value.opened_today} since midnight",
+                        detail=f"{value.opened_week} in 7 days",
                     ),
-                    PageRow(label="Ready", value=str(value.ready), tone="ok"),
-                    PageRow(label="In CI", value=str(value.pending)),
-                    PageRow(label="Needs work", value=str(value.needs_work), tone="warn" if value.needs_work else "ok"),
-                    PageRow(label="Held", value=str(value.held)),
+                    *_waiting_rows(value),
                 ]
                 if value.prs_complete
                 else [PageRow(label="PR totals", value="Incomplete", tone="warn")],
@@ -1574,7 +1580,7 @@ def activity_page(value: Activity) -> Page:
                 rows=[
                     PageRow(
                         label=short_repo(row.repo),
-                        value=f"{row.merged_today} merged today · {row.merged_week} in 7 days"
+                        value=f"{row.merged_today} merged since midnight · {row.merged_week} in 7 days"
                         if value.prs_complete
                         else "Partial PR data",
                         detail=_repo_line(row, tickets_read=value.tickets_unknown is None, prs_read=value.prs_complete),
@@ -1583,21 +1589,6 @@ def activity_page(value: Activity) -> Page:
                     if _says_something(row)
                 ],
                 empty="sm reports no repository.",
-            ),
-            PageSection(
-                title="Open pull requests",
-                preview=3,
-                rows=[
-                    PageRow(
-                        label=f"{short_repo(pr.repo)} #{pr.number}",
-                        value=pr.state or NONE,
-                        detail=" · ".join(part for part in (pr.title, pr.why) if part) or None,
-                        tone="ok" if pr.state == "ready" else "warn" if pr.state == "needs work" else "neutral",
-                        href=pr.url if pr.url.startswith("https://") else None,
-                    )
-                    for pr in value.open_prs
-                ],
-                empty="No open pull request." if value.prs_complete else "Open pull requests unavailable.",
             ),
         ],
     )

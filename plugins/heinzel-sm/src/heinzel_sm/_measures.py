@@ -65,7 +65,7 @@ DEFINITIONS = {
     "lead_time_stable": "From the merge of a change to the first release that contains it. Median. "
     "Also missed while a merged change waits longer than the target.",
     "candidates_released": "Of the release candidates that were decided, the share that became a release unchanged.",
-    "bugs_on_stable": "P0 and P1 bugs of the product that a person met on a release.",
+    "bugs_on_stable": "Bugs a person met on a release of the product, those to be repaired at once or next.",
     "stable_fix_hours": "From the report of such a bug to the release with its fix. "
     "Also missed while one has no release with the fix.",
     "open_bugs": "Open bugs of every priority at the end of each day.",
@@ -191,6 +191,32 @@ def _status(met: object, *, known: bool, target: float | None) -> tuple[str, Ton
     return ("met", "ok") if met is True else ("no target", "neutral")
 
 
+NAMES = {
+    "lead_time_dev": "From getting in to a test version",
+    "builds_per_hour": "Test versions per hour",
+    "lead_time_stable": "From getting in to the stable version",
+    "candidates_released": "Test versions that became the stable one",
+    "bugs_on_stable": "Bugs that reached the stable version",
+    "stable_fix_hours": "Until a bug is repaired in the stable version",
+    "hz_performance": "How fast hz starts",
+    "first_try": "Tests passed at the first try",
+    "tested_twice": "Time spent testing the same thing twice",
+    "runner_wait": "Wait for a free Mac",
+    "flaky_tests": "Tests that fail now and then without a fault",
+    "faults_before_build": "Faults found before a version is made",
+}
+"""sm's measures in the words of a reader who never saw sm; any other keeps its name."""
+ON_FLOW = {"builds_per_hour", "open_bugs", "first_try"}
+"""Measures the Flow tab shows over its own time; one number twice, over two times, would contradict itself."""
+
+
+def apart(measures: ReleaseMeasures) -> ReleaseMeasures:
+    """The measures without those the Flow tab shows."""
+    results = [one for one in measures.results if one.key not in ON_FLOW]
+    levers = [one for one in measures.levers if one.key not in ON_FLOW]
+    return measures.model_copy(update={"results": results, "levers": levers})
+
+
 def _measure(row: dict[str, Any]) -> Measure:
     unit, value = str(row.get("unit") or ""), _number(row.get("value"))
     target, slowest, n = _number(row.get("target")), _number(row.get("slowest_tenth")), int_of(row.get("n"))
@@ -207,7 +233,8 @@ def _measure(row: dict[str, Any]) -> Measure:
         window = f"{day.day} {day:%b}"
     return Measure(
         key=str(row.get("key") or ""),
-        name=str(row.get("name") or row.get("key") or ""),
+        name=NAMES.get(str(row.get("key")), str(row.get("name") or row.get("key") or "")),
+        value=value,
         text="no data" if value is None else shown(value, unit),
         known=value is not None,
         window=", ".join(part for part in (window, f"n {n}" if n and n != value else "") if part),

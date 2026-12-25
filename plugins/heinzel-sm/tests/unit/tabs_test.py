@@ -8,7 +8,7 @@ from heinzel import CardWidget, GraphicWidget, OperationLet, ViewLet
 from sm_fakes import FIXTURES, FakeRun
 
 from heinzel_sm import ROUTES, TABS, module
-from heinzel_sm._models import Activity, SmSettings, ThisHost
+from heinzel_sm._models import Activity, SmSettings, ThisHost, Waiting
 from heinzel_sm._present import (
     NONE,
     activity_page,
@@ -77,10 +77,10 @@ def test_an_sm_without_the_heinzel_project_says_so(client, run):
 
 
 def test_the_activity_card_and_tab(client):
-    value = activity(client)
+    value = activity(client).model_copy(update={"waiting": Waiting(all=7, needs=2)})
     card = activity_widget(value)
     assert isinstance(card, GraphicWidget)
-    assert (card.value, card.caption, card.detail) == ("7 open PRs", "3 ready · 2 need work · 1 held · 1 draft", None)
+    assert (card.value, card.caption, card.detail) == ("7 waiting", "to get in, 2 need somebody", None)
     assert [(row.label, row.value) for row in card.rows] == [
         ("Merged today", "4"),
         ("Open bugs", "8"),
@@ -92,12 +92,11 @@ def test_the_activity_card_and_tab(client):
     page = activity_page(value)
     assert page.chart is not None
     assert [series.name for series in page.chart.series] == ["Merged PRs", "Closed issues"]
-    assert [section.title for section in page.sections] == [
-        "Pull requests", "Issues", "Per repository", "Open pull requests",
-    ]  # fmt: skip
+    assert [section.title for section in page.sections] == ["Pull requests", "Issues", "Per repository"]
     plugins = next(row for row in page.sections[2].rows if row.label == "Plugins")
-    assert "issues: 7 open, 1 opened today, 1 closed today" in (plugins.detail or "")
-    assert page.sections[3].rows[0].href == "https://github.com/example-org/heinzel/pull/412"
+    assert "issues: 7 open, 1 opened since midnight, 1 closed since midnight" in (plugins.detail or "")
+    waiting = page.sections[0].rows[-1]
+    assert (waiting.value, waiting.href) == ("7 wait to get in, 2 of them need somebody", "/plugins/sm/pull-requests")
     assert page.sections[1].rows[-1].href is None
 
 
@@ -120,7 +119,7 @@ def test_an_unread_tracker_shows_unknown_tickets_never_zeros(client, run, unknow
     assert [series.name for series in page.chart.series] == ["Merged PRs"]
     assert "closed issues unknown" in page.chart.summary
     assert all("issues: unknown" in (row.detail or "") for row in page.sections[2].rows)
-    assert "P0" not in page.headline
+    assert "at once" not in page.headline
 
 
 def test_activity_problems_and_odd_shapes(client, run):
@@ -144,16 +143,13 @@ def test_activity_keeps_units_and_scope_even_with_a_large_backlog(client):
             "merged_week": 204,
             "open_by_priority": {"P0": 24, "P1": 136},
             "open_by_kind": {"feature": 150, "bug": 78},
-            "ready": 0,
-            "needs_work": 6,
-            "drafts": 0,
-            "held": 0,
+            "waiting": Waiting(all=136, needs=1),
         }
     )
     card = activity_widget(value)
-    assert card.value == "6 open PRs"
+    assert card.value == "136 waiting"
     assert card.tone == "neutral"
-    assert card.caption == "6 need work"
+    assert card.caption == "to get in, 1 needs somebody"
     assert card.rows[0].value == "17"
     assert card.rows[1].value == "78"
     assert card.rows[1].spark is None  # The last historical sample reports a different count.
@@ -225,7 +221,10 @@ def test_the_queue_keeps_this_mac_in_data_only_and_reports_estimate_inputs(clien
     assert page.summary is None
     rows = next(s for s in page.sections if s.title == "Queue history and estimates").rows
     assert not any(row.label == "Queue estimate" for row in rows)
-    assert rows[0].value == "5 in 24 h, 31 in 7 days \u00b7 median 48 min queued to merged"
+    assert (
+        rows[0].value
+        == "5 changes in 24 h, 31 pull requests in 7 days \u00b7 48 min as a rule once its tests are green"
+    )
     queued = next(s for s in page.sections if s.title == "Pull requests").rows
     assert queued[0].value == "Auto-merge off"
     assert queued[0].href == "https://github.com/example-org/heinzel/pull/2041"

@@ -32,11 +32,11 @@ One page with five tabs, each its own route under `/plugins/sm/`; each card's Op
 
 | Tab | Shows | Card on Today |
 | --- | --- | --- |
-| `flow` | The living picture: every change from asked for to released, who works on it, what is stuck, the last 24 hours to play back | the footer item: active problems, queue, release and Core pace |
+| `flow` | How today goes and why; what is being worked on, what needs you, what is on its way to you, what was finished since you looked; the living picture of every change; the numbers | the footer item: active problems, queue, release and Core pace |
 | `issues` | Per repository, a 14-day chart of merges and closed issues, open pull requests to tap through | Activity: open pull requests by state, merges today and open bugs |
-| `pull-requests` | What is stuck and who has to move; the line from work to the merge queue to main; the merges of the last 24 hours; behind one sentence each: how long it takes, main, every pull request with sm's own reasons | Merge queue: main's CI, linked numbers and the next action |
-| `releases` | What is on its way, the version on Dev, Beta and Stable, the release candidates of the last 24 hours; behind one sentence each: targets, where the time goes, levers, tokens, steps, products | Heinzel releases: phase, last-hour publications, stable and the latest accepted candidate |
-| `machines` | How many cores work and which Mac waits, and for what; the job in each VM slot; the last 24 hours of every Mac; behind one sentence each: jobs, coordination, how fast hz answers, what went live | CI runners: online and busy, jobs now, the last 24 hours |
+| `pull-requests` | What needs somebody and whom; the line from work to the program; what got in within the last 24 hours; behind one sentence each: how long it takes, main, every pull request with sm's own reasons | Merge queue: main's CI, linked numbers and the next action |
+| `releases` | What is on its way, the version on Dev, Beta and Stable, the test versions of the last 24 hours; behind one sentence each: goals, where the time goes, tokens, steps, products | Heinzel releases: phase, last-hour publications, stable and the latest accepted candidate |
+| `machines` | How many test machines work and which Mac waits, and for what; the test on each place; the last 24 hours of every Mac; behind one sentence each: jobs, what runs behind the scenes, how fast hz answers, what went live | CI runners: online and busy, jobs now, the last 24 hours |
 
 The former addresses `overview`, `deployments`, `runners`, `fleet` and `performance` lead to the tab, and the part of
 it, that took their place.
@@ -73,29 +73,41 @@ tests are left, none of them runs and no Mac is free; how many jobs are before i
 lists `jobs_waiting`. The Machines tab has one row per Mac of `hosts.toml` with the job in each of its VM slots. A job is
 named after the change it belongs to, where `sm flow` ties the VM to one (a worker with the key `vm:<VM name>`) or exactly
 one change has its pull request or branch. An empty slot says why it is empty, a Mac that did not answer says so, and a Mac
-whose VMs start from an older image than the newest is marked. The chart shows VM slots open, VMs up and VMs at work, the
-processor and short memory of every Mac over the last 24 hours.
+whose VMs start from an older image than the newest is marked. The page calls a VM a test machine and a slot a place. The
+chart shows the places open and in use on every Mac over the last 24 hours; "Details" says how busy its processor was and
+when memory was short.
 
 ## The flow
 
-The line runs from **Asked** over building, review, checks, merge queue, main and release candidate to **Released**.
-Each change is one mark: a bug looks like a bug, a feature is a disc, a chore a ring; a second ring means you asked for
-it, an exclamation mark that it is stuck. The river is as wide as the time work usually spends at a station, and the
-slowest stretch says so. Agents and VMs stand below the change they work on; a release candidate is a train with its
-changes aboard.
+The page begins with one sentence on how today goes, and why. **Bad** means that the program fails its tests, that every
+new test version failed, or that nothing got in while changes wait. **Mixed** means that the newest test version failed,
+that somebody holds everything back, or that it goes much slower than on a usual day, the middle one of the 7 days before.
+Four cards follow: what is being worked on (what you asked for first), what needs you (only what no program can do, such
+as a sign-in that ended), what is on its way to you and about when, and what was finished since you looked last.
+
+Below, the line runs from **Asked for** over being built, in review, being tested, in line and next version to **Test
+version** and **Released**. Each change is one mark: a bug looks like a bug, a feature is a disc, housekeeping a ring; an
+exclamation mark says that it needs somebody. The river is wide where many changes are, and the longest step says so.
+Agents and test machines stand below the change they work on; a test version is a train with its changes aboard.
+
+The same number on two tabs is the same function (`_truth.py`): how many changes wait, the longest step, how long it takes
+to get in, what got in, and the state of a test version. Where the queue and the flow disagree, the one that was there last
+is right: a change that got in no longer waits, and a pull request that only carries others is no change.
 
 - **Open anything** with a click, a tap or Enter: its story in sentences, the time of each step against the usual one,
-  why it is stuck, and its links. Escape closes.
-- **Play the past** with the slider or the button, at 60 or 600 times the speed. After a longer absence the page says
-  what happened since you looked and offers to play it.
-- **Filter** by yours, bugs or stuck; search by words, number or version. From twelve changes on, a station stacks the
+  why it needs somebody, and its links. Escape closes.
+- **The (i)** in the corner of a card says where its numbers come from and when they were read, what is counted, how it is
+  worked out and what is missing.
+- **Play the past** with the slider or the button, at 60 or 600 times the speed. "Play what happened" begins where you
+  looked last; the browser remembers that.
+- **Filter** by what you asked for, bugs or what needs somebody; search by words, number or version. From twelve changes on, a station stacks the
   rest behind a count that opens the list.
 - **Keyboard:** arrows go along the line and into a station, Home and End to its ends. A screen reader gets the same as
   a list with the same sentences. On a phone the line runs down and the story comes from below. With reduced motion
   nothing glides.
 
 - **The numbers** below say what they count and over which time. The switch **Now | Over time** shows them all as curves,
-  for the last 24 hours, 7, 30 or 90 days, as far back as sm has records; the stations follow, with how many changes
+  for the last 24 hours, 7, 30 or 90 days, as far back as sm has records; the steps of the picture follow, with how many changes
   were there and how long they stayed. Point, tap or use the arrow keys to read a day. A gap is a time nobody recorded.
   The browser remembers the choice. An sm without `sm flow --history` has no switch.
 
@@ -161,8 +173,8 @@ require a current green main, an eligible PR and a unique, unexpired forecast. R
 absolute deadline. The workflow briefly highlights selections, recorded links and changes to counts. The operating
 system's reduced motion preference disables these transitions.
 
-**Releases** shows the builds of the last hour, the channels Dev, Beta and Stable, eight results against their targets,
-where the time of a build goes and five levers, then the release stages. sm computes every number (`sm status --releases`);
+**Releases** shows the builds of the last hour, the channels Dev, Beta and Stable, the results against their goals
+and where the time goes, then the release stages. sm computes every number (`sm status --releases`);
 with an older sm the tab keeps the throughput, lead time and acceleration galleries. **Issues** contains
 quality history. Swipe or choose a dot to inspect other measures. Open a disclosure for the full list of jobs,
 PRs or events. **Machines** distinguishes a host's offered slots, VMs already in jobs and free capacity.
@@ -240,9 +252,9 @@ Under launchd hz's PATH is short: the plugin also looks in `~/.local/bin`, `/opt
 <!-- screenshots:start -->
 ## Screenshots
 
-<img src="docs/assets/screenshots/flow-tab.png" alt="The Flow tab: every change from asked for to released, the slowest stretch, workers and release candidates — a made-up day" width="960">
+<img src="docs/assets/screenshots/flow-tab.png" alt="The Flow tab: how the day goes, what is being worked on, what needs you, what comes next, and the way of every change — a made-up day" width="960">
 
-The Flow tab: every change from asked for to released, the slowest stretch, workers and release candidates — a made-up day
+The Flow tab: how the day goes, what is being worked on, what needs you, what comes next, and the way of every change — a made-up day
 
 <img src="docs/assets/screenshots/flow-over-time.png" alt="The numbers of Flow over time: every one as a curve, with its target and its gaps — a made-up month" width="960">
 
@@ -252,21 +264,21 @@ The numbers of Flow over time: every one as a curve, with its target and its gap
 
 One click opens the story of a change: its way, the time of each step against the usual one, and its links — a made-up day
 
-<img src="docs/assets/screenshots/phone-flow.png" alt="On a phone the line runs down, and a tap opens the story from below — a made-up day" width="960">
+<img src="docs/assets/screenshots/phone-flow.png" alt="On a phone the four answers come first, and a tap opens the story of a change from below — a made-up day" width="960">
 
-On a phone the line runs down, and a tap opens the story from below — a made-up day
+On a phone the four answers come first, and a tap opens the story of a change from below — a made-up day
 
-<img src="docs/assets/screenshots/releases-tab.png" alt="The Releases tab: what is on its way, the version on each channel, and the release candidates of a day — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/releases-tab.png" alt="The Releases tab: what is on its way, the version on each channel, and the test versions of a day — fictional sm answers" width="960">
 
-The Releases tab: what is on its way, the version on each channel, and the release candidates of a day — fictional sm answers
+The Releases tab: what is on its way, the version on each channel, and the test versions of a day — fictional sm answers
 
 <img src="docs/assets/screenshots/today-sm.png" alt="Releases, merge queue, CI runners and issues on Today — fictional sm answers" width="960">
 
 Releases, merge queue, CI runners and issues on Today — fictional sm answers
 
-<img src="docs/assets/screenshots/machines-tab.png" alt="The Machines tab: how many cores work, the job in each VM slot, why one waits, and the last 24 hours — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/machines-tab.png" alt="The Machines tab: what each Mac tests now, why one waits, and the last 24 hours — fictional sm answers" width="960">
 
-The Machines tab: how many cores work, the job in each VM slot, why one waits, and the last 24 hours — fictional sm answers
+The Machines tab: what each Mac tests now, why one waits, and the last 24 hours — fictional sm answers
 
 <details>
 <summary>Command line</summary>

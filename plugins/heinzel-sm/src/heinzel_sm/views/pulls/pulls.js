@@ -1,4 +1,4 @@
-// The Pull requests tab: one line from "Needs work" through the merge queue to main, then the merges of the day, then
+// The Pull requests tab: what needs somebody, what goes on by itself and how the program is, then what got in, then
 // sm's own rows, folded behind one sentence each. The words come from model.js.
 import {absent, at, KINDS, time} from "../flow/model.js";
 import createFrame from "../flow/frame.js";
@@ -20,7 +20,7 @@ export default function createPulls(sdk) {
   /** The mark of its change; an unknown one keeps the dashed ring. */
   function Sign({pull, flow, size = 24}) {
     const item = flow.items.find((entry) => entry.key === pull.item);
-    return h(Icon, {kind: item?.kind, isMine: item?.asked_by === "owner", isStuck: Boolean(item?.stuck), size});
+    return h(Icon, {kind: item?.kind, isStuck: Boolean(item?.stuck), size});
   }
 
   const Shell = createShell(sdk, ({text, quiet, Row, Links, Changes, Story}) => (chosen, {pulls, main, macs, usual, ...flow}, onGo) => {
@@ -35,12 +35,12 @@ export default function createPulls(sdk) {
       const {title, found} = listed(pulls, chosen.key, usual);
       return {over: "Pull requests", title, body: found.length ? h("div", {style: {margin: "0 -0.5rem"}}, found.map((pull) => h(Row, {key: pull.key, icon: h(Sign, {pull, flow}), title: titleOf(pull, flow), note: says(pull, flow.now), onClick: () => onGo({type: "pull", key: pull.key})}))) : h("p", {style: quiet}, "None at this moment.")};
     }
-    if (chosen.type === "main") return {over: "Branch of Core", title: "main", body: h(React.Fragment, null, lines(mainStory(main)), main?.failing.length > 1 ? h("ul", {style: {...quiet, paddingLeft: "1.125rem"}}, main.failing.map((name) => h("li", {key: name}, name))) : null,
+    if (chosen.type === "main") return {over: "Core", title: "The program now", body: h(React.Fragment, null, lines(mainStory(main)), main?.failing.length > 1 ? h("ul", {style: {...quiet, paddingLeft: "1.125rem"}}, main.failing.map((name) => h("li", {key: name}, name))) : null,
       h(Links, {found: main?.url ? [{label: "Its checks", href: main.url}] : []}))};
     if (chosen.type !== "merged") return undefined;
     const all = columns(flow, DAY), column = all.find((entry) => String(entry.at) === chosen.key), items = (column ? column.items : all.flatMap((entry) => entry.items)).map((entry) => entry.item).reverse(), count = column ? column.count : total(all);
-    return {over: "Merged", title: column ? hourWords(column, flow.now) : "The last 24 hours, newest first", body: h(React.Fragment, null, items.length ? h(Changes, {items, flow, onGo}) : null,
-      count > items.length ? h("p", {style: quiet}, absent(count - items.length, flow)) : items.length ? null : h("p", {style: quiet}, "Nothing merged in this time."))};
+    return {over: "Got in", title: column ? hourWords(column, flow.now) : "The last 24 hours, newest first", body: h(React.Fragment, null, items.length ? h(Changes, {items, flow, onGo}) : null,
+      count > items.length ? h("p", {style: quiet}, absent(count - items.length, flow)) : items.length ? null : h("p", {style: quiet}, "Nothing got in then."))};
   });
 
   function Line({page, flow, isNarrow, width, chosen, onOpen}) {
@@ -52,22 +52,22 @@ export default function createPulls(sdk) {
     const empty = (words) => h("p", {style: {margin: 0, color: MUTED}}, words);
     // The first of the queue is the one that merges next, unless main or a hold keeps all of them.
     const isMoving = Boolean(main) && main.state !== "red" && !main.held;
-    return h(Stops, {label: "From needs work to main", isNarrow, columns: "minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr)"},
-      h(Station, {name: "Needs work", isFull: work.length > 0, isNarrow}, work.length ? tiles(work, 3, () => "stuck", "work") : empty("Nothing."),
-        old ? h("button", {type: "button", className: "sm-flow-button", style: {justifySelf: "start"}, onClick: () => onOpen({type: "pulls", key: "work"})}, `${old} from days ago`) : null),
-      h(Station, {name: "Merge queue", isFull: queue.length > 0, isNarrow}, queue.length ? tiles(queue, 4, (pull, index) => (isStuck(pull) ? "stuck" : index === 0 && isMoving ? "busy" : "solid"), "queue") : empty("Nothing waits.")),
-      h(Station, {name: "Main", isLast: true, isFull: main?.state === "green", isNarrow}, h("div", {style: list},
-        h(Tile, {name: "main", title, note, look: LOOK[main?.state] || "quiet", isChosen: isOpen("main", "main"), label: `main: ${title}${note ? `, ${note}` : ""}.`, onClick: () => onOpen({type: "main", key: "main"})}),
-        main?.held ? h(Tile, {name: "held", title: "All merges are held", note: main.held, look: "stuck", label: `All merges are held: ${main.held}.`, onClick: () => onOpen({type: "main", key: "main"})}) : null)));
+    return h(Stops, {label: "The way in", isNarrow, columns: "minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr)"},
+      h(Station, {name: "Needs somebody", isFull: work.length > 0, isNarrow}, work.length ? tiles(work, 3, () => "stuck", "work") : empty("Nobody has to do anything."),
+        old ? h("button", {type: "button", className: "sm-flow-button", style: {justifySelf: "start"}, onClick: () => onOpen({type: "pulls", key: "left"})}, `${old} left for days`) : null),
+      h(Station, {name: "Goes on by itself", isFull: queue.length > 0, isNarrow}, queue.length ? tiles(queue, 4, (pull, index) => (isStuck(pull) ? "stuck" : index === 0 && isMoving ? "busy" : "solid"), "queue") : empty("Nothing waits.")),
+      h(Station, {name: "The program now", isLast: true, isFull: main?.state === "green", isNarrow}, h("div", {style: list},
+        h(Tile, {name: "main", title, note, look: LOOK[main?.state] || "quiet", isChosen: isOpen("main", "main"), label: `The program now: ${title}${note ? `, ${note}` : ""}.`, onClick: () => onOpen({type: "main", key: "main"})}),
+        main?.held ? h(Tile, {name: "held", title: "Nothing gets in now", note: main.held, look: "stuck", label: `Nothing gets in now: ${main.held}.`, onClick: () => onOpen({type: "main", key: "main"})}) : null)));
   }
 
   /** `bodies` draws sm's own rows behind the folds: pace, main, advice, rows. */
   return function Pulls({page, part, bodies}) {
     const flow = useMemo(() => (page.flow ? at(page.flow, null) : {...NOTHING, now: time(page.read_at)}), [page.flow, page.read_at]);
-    const folds = page.problem ? [] : [["pace", "How long it takes", paceWords(page), bodies.pace], ["main", "Main", mainWords(page.main), bodies.main],
+    const folds = page.problem ? [] : [["pace", "How long it takes", paceWords(page.truth), bodies.pace], ["main", "The program now", mainWords(page.main), bodies.main],
       page.advice.length && ["advice", "What sm advises", `${page.advice[0].replace(/\.$/, "")}.`, bodies.advice], ["rows", "Every pull request", rowsWords(page.pulls), bodies.rows]].filter(Boolean);
-    return h(Shell, {label: "The line to main", parts: headline({...page, merged_day: page.flow ? total(columns(flow, DAY)) : page.merged_day}), unknown: "Nobody can say what waits to merge now.", page, end: time(page.read_at), flow: {...flow, pulls: page.pulls, main: page.main, macs: page.macs_do, usual: page.usual_minutes}, folds, part,
+    return h(Shell, {label: "The way in", parts: headline(page), unknown: "Nobody can say what waits to get in now.", page, end: time(page.read_at), flow: {...flow, pulls: page.pulls, main: page.main, macs: page.macs_do, usual: page.truth.to_main_minutes}, folds, part,
       draw: ({open, chosen, isNarrow, width}) => (page.problem ? null : h(React.Fragment, null, h(Line, {page, flow, isNarrow, width, chosen, onOpen: open}),
-        h(Day, {flow, usual: page.usual_minutes, width, isNarrow, chosen, onOpen: open})))});
+        h(Day, {flow, truth: page.truth, width, isNarrow, chosen, onOpen: open})))});
   };
 }

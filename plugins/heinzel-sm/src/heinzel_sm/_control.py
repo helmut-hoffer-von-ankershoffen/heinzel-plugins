@@ -10,7 +10,7 @@ from typing import cast
 from pydantic import ValidationError
 
 from heinzel_sm import _overview, _pace
-from heinzel_sm._facts import MINUTE, Reading, proof_gap, proof_words, running_version, words
+from heinzel_sm._facts import MINUTE, Reading, proof_gap, proof_words, running_version, waiting_words, words
 from heinzel_sm._models import (
     ControlPlane,
     Host,
@@ -21,6 +21,7 @@ from heinzel_sm._models import (
     Tone,
     Verdict,
     VmOffer,
+    Waiting,
     host_image,
     newest_image,
     runner_host,
@@ -33,7 +34,7 @@ def _object(value: object) -> dict[str, object]:
     return cast("dict[str, object]", value) if isinstance(value, dict) else {}
 
 
-def _queue_state(queue: Reading, main_green: bool) -> tuple[str, Tone]:
+def _queue_state(queue: Reading, main_green: bool, waiting: Waiting | None) -> tuple[str, Tone]:
     """The merge queue in a clause and its tone; a blocker is named first."""
     if not queue.usable:
         return f"unknown, {queue.why_not}", "warn"
@@ -41,6 +42,8 @@ def _queue_state(queue: Reading, main_green: bool) -> tuple[str, Tone]:
     if isinstance(blockers, list) and blockers:
         first = str(cast("list[object]", blockers)[0])
         return f"blocked: {_overview.plain_blocker(first, main_green)}", "warn"
+    if waiting is not None:
+        return waiting_words(waiting), "ok"
     return _overview.queue_words(queue) or "nothing queued", "ok"
 
 
@@ -155,14 +158,14 @@ def _data_part(sources: list[Source]) -> PageRow:
     return PageRow(label="Readings", value=value, detail=", ".join(old) or None, tone=tone)
 
 
-def build(client: SmClient, settings: SmSettings, now: datetime) -> ControlPlane:
+def build(client: SmClient, settings: SmSettings, now: datetime, waiting: Waiting | None = None) -> ControlPlane:
     """The Fleet, aged against `now`; a part that cannot be read says unknown."""
     readings = _overview.read_sources(client, settings, now)
     releases, why, queue, _, runners = readings
     sources = [reading.source for reading in readings]
 
     driver = str(_object(queue.data.get("this_host") or runners.data.get("this_host")).get("driver") or "")
-    queued, queue_tone = _queue_state(queue, _overview.main_green(client.read("why", "main")))
+    queued, queue_tone = _queue_state(queue, _overview.main_green(client.read("why", "main")), waiting)
 
     headline = _overview.core_next(why, releases)[0]
     version, verified_at = _overview.core_live(releases)

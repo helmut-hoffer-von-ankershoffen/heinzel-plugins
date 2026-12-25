@@ -1,21 +1,16 @@
 ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
-┃ Merge queue                 ┃ 2 queued · 2 idle · main CI red · merging held                               ┃
+┃ Merge queue                 ┃ 12 wait to get in, 1 of them needs somebody, 2 left for days · main CI green ┃
 ┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
 │ Pull requests               │                                                                              │
-│ Core #2041                  │ Auto-merge off (checks green, unmerged for 22 min: waits until main is       │
-│                             │ fixed)                                                                       │
+│ Core #2041                  │ Auto-merge on · ETA 31 min                                                   │
 │ Plugins #87                 │ Auto-merge off (checks green, unmerged for 81 min: checks not settled)       │
 │ sm #12                      │ idle (behind main: update it, then ship the new head)                        │
 │ Plugins #88                 │ idle (Add a tides plugin)                                                    │
+│ 8 more                      │ not in sm's queue yet; the tab Pull requests names them                      │
 │ Queue history and estimates │                                                                              │
-│ Merged                      │ 5 in 24 h, 31 in 7 days · median 48 min queued to merged                     │
-│ Blocker                     │ merge freeze is on                                                           │
+│ Merged                      │ 100 changes in 24 h, 336 pull requests in 7 days · 10 min as a rule once its │
+│                             │ tests are green                                                              │
 │ main                        │                                                                              │
 │ Run                         │ open on GitHub (commit fedcba98)                                             │
-│ Failing                     │ End-to-end web-3 (ubuntu-24.04)                                              │
-│ Failing                     │ CI OK                                                                        │
-│ Merge freeze                │ on                                                                           │
-│ Main-red advice             │                                                                              │
-│ Advice                      │ no override: main's failing job End-to-end web-3 (ubuntu-24.04) is not       │
-│                             │ infrastructure                                                               │
+│ Merge freeze                │ off                                                                          │
 └─────────────────────────────┴──────────────────────────────────────────────────────────────────────────────┘

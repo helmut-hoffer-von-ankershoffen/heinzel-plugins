@@ -1,9 +1,9 @@
 // The flow in plain functions: the past at a moment, the sentence, the stories, the filters. No React, no DOM, so the
 // unit tests run them in Node. The input is the document of `sm --format json flow`; unknown is null, never a guess.
 export const ORDER = ["asked", "building", "review", "checks", "queue", "main", "candidate", "released"];
-const UNDER_WAY = new Set(ORDER.slice(1, 7));
+const UNDER_WAY = new Set(ORDER.slice(1, 5)); // what got in is done: it only waits for a version
 const MINUTE = 60_000;
-export const KINDS = {bug: "Bug", feature: "Feature", chore: "Chore", release: "Release"};
+export const KINDS = {bug: "Bug", feature: "Feature", chore: "Housekeeping", release: "Release"};
 const GITHUB = "https://github.com/helmut-hoffer-von-ankershoffen/";
 const REPOS = {core: "heinzel", plugins: "heinzel-plugins", sm: "steuermaschine", management: "heinzel-management"};
 
@@ -109,8 +109,15 @@ export function matches(item, filter = "all", search = "") {
   return search.toLowerCase().split(/\s+/).filter(Boolean).every((word) => text.includes(word));
 }
 
-const TRAIN = {open: "is under way", building: "is being built", published: "is being tested", accepted: "passed", rejected: "did not pass"};
+const TRAIN = {open: "is under way", building: "is being built", published: "is being tested", testing: "is being tested", accepted: "passed its tests", rejected: "failed its tests"};
 export const trainState = (train) => TRAIN[train.state] || "is under way";
+/** "passed its tests 67 min ago", "is being tested for 12 min": how a test version stands, in the one wording of every tab. */
+export function trainWords(train, now) {
+  const isDone = train.state === "accepted" || train.state === "rejected", isTested = train.state === "published" || train.state === "testing";
+  const since = time(isDone ? train.at : isTested ? train.published || train.at || train.began : train.began || train.at);
+  if (!Number.isFinite(since)) return trainState(train);
+  return isDone ? `${trainState(train)} ${span(minutesBetween(since, now))} ago` : `${trainState(train)} for ${span(minutesBetween(since, now))}`;
+}
 /** How many are under way: when some are counted at a station but not named, the stations know more than the list. */
 export function underWay(flow, named) {
   const counts = flow.live === false || !flow.cut ? [] : flow.stations.filter((station) => UNDER_WAY.has(station.id)).map((station) => station.count);
@@ -122,18 +129,14 @@ export function headline(flow) {
   const asked = flow.items.filter((item) => item.station === "asked").length;
   const parts = [], add = (words, opens = null, rest = "") => parts.push({words, opens, rest});
   const all = underWay(flow, under.length), isLeast = flow.isPartial && all === under.length;
-  if (under.length) add(`${isLeast ? "At least " : ""}${plural(all, "change")}`, {type: "list", key: "under-way"}, ` ${all === 1 ? "is" : "are"} under way`);
-  else if (asked && !flow.isPartial) add(`Nothing is under way, ${asked} ${asked === 1 ? "waits" : "wait"} to be begun`);
-  else add(flow.isPartial ? "Nobody recorded what was under way" : "Nothing is under way");
+  if (under.length) add(`${isLeast ? "At least " : ""}${plural(all, "change")}`, {type: "list", key: "under-way"}, ` ${all === 1 ? "is" : "are"} being worked on`);
+  else if (asked && !flow.isPartial) add(`Nothing is being worked on, ${asked} ${asked === 1 ? "waits" : "wait"} to be begun`);
+  else add(flow.isPartial ? "Nobody recorded what was being worked on" : "Nothing is being worked on");
   const stuck = under.filter((item) => item.stuck), queue = under.filter((item) => item.station === "queue");
-  if (stuck.length) add(`${stuck.length} ${stuck.length === 1 ? "is" : "are"} stuck`, stuck.length === 1 ? {type: "item", key: stuck[0].key} : {type: "list", key: "stuck"});
-  else if (queue.length) add(`${queue.length} ${queue.length === 1 ? "waits" : "wait"} for main`, {type: "station", key: "queue"});
+  if (stuck.length) add(`${stuck.length} ${stuck.length === 1 ? "needs" : "need"} somebody`, stuck.length === 1 ? {type: "item", key: stuck[0].key} : {type: "list", key: "stuck"});
+  else if (queue.length) add(`${queue.length} ${queue.length === 1 ? "waits" : "wait"} to get in`, {type: "station", key: "queue"});
   const newest = [...flow.candidates].sort((a, b) => time(b.began || b.at) - time(a.began || a.at))[0];
-  if (newest) {
-    const isSettled = newest.state === "accepted" || newest.state === "rejected";
-    const ago = isSettled ? ` ${span(minutesBetween(time(newest.at), flow.now ?? time(flow.as_of)))} ago` : "";
-    add(shortVersion(newest.version), {type: "train", key: newest.version}, ` ${trainState(newest)}${ago}`);
-  }
+  if (newest) add(shortVersion(newest.version), {type: "train", key: newest.version}, ` ${trainWords(newest, flow.now ?? time(flow.as_of))}`);
   return parts;
 }
 export const sentence = (flow) => `${headline(flow).map((part) => part.words + part.rest).join(", ")}.`;
@@ -190,10 +193,10 @@ export function steps(item, flow) {
   });
 }
 
-const DONE = {building: (t) => `built in ${t}`, review: (t) => `reviewed in ${t}`, checks: (t) => `checked in ${t}`,
-  queue: (t) => `waited ${t} for main`, main: (t) => `waited ${t} on main for a release candidate`, candidate: (t) => `tested for ${t}`};
-const HERE = {asked: "nobody has begun it yet", building: "being built", review: "in review", checks: "in the checks",
-  queue: "in the merge queue", main: "on main, waiting for the next release candidate", candidate: "in the release candidate"};
+const DONE = {building: (t) => `built in ${t}`, review: (t) => `reviewed in ${t}`, checks: (t) => `tested in ${t}`,
+  queue: (t) => `waited ${t} to get in`, main: (t) => `waited ${t} for a version`, candidate: (t) => `was in a test version for ${t}`};
+export const HERE = {asked: "nobody has begun it yet", building: "being built", review: "in review", checks: "being tested",
+  queue: "in line to get in", main: "waiting for the next version", candidate: "in a test version"};
 /** The story of one change in one or two sentences from its trail. */
 export function story(item, flow) {
   const rows = steps(item, flow), trail = item.trail || [];
@@ -212,35 +215,38 @@ export function story(item, flow) {
     parts.push(`released${version ? ` with ${version}` : ""} ${when(time(item.since), flow.now)}`);
     return `${parts.join(", ")}.`;
   }
-  const place = item.station === "candidate" && version ? `in ${version}` : HERE[item.station];
+  const place = item.station === "candidate" && version ? `in the test version ${version}` : HERE[item.station];
   const spent = here ? span(here.minutes) : span(minutesBetween(time(item.since), flow.now));
   return item.station === "asked" ? `${parts.join(", ")}. For ${spent} ${place}.` : `${parts.join(", ")}. Now ${place} for ${spent}.`;
 }
 
-/** Minutes until it is released if the rest goes as usual, for an unbegun one from its beginning on; null when it is stuck or a time is unknown. */
+/** Minutes until it is in a test version if the rest goes as usual, for an unbegun one from its beginning on; null when it needs somebody or a time is unknown. */
 export function remaining(item, flow) {
   const index = ORDER.indexOf(item.station);
-  if (item.stuck || index < 0 || item.station === "released") return null;
+  if (item.stuck || index < 0 || index > 5) return null;
   // What nobody has begun yet has its whole way before it, but not the time it waits to be begun.
   const isBegun = item.station !== "asked";
-  const usual = ORDER.slice(isBegun ? index : 1, 7).map((id) => flow.stations.find((station) => station.id === id)?.median_minutes);
+  const usual = ORDER.slice(isBegun ? index : 1, 6).map((id) => flow.stations.find((station) => station.id === id)?.median_minutes);
   if (usual.some((value) => value === null || value === undefined)) return null;
   const [here, ...later] = usual;
   return Math.max(0, here - (isBegun ? minutesBetween(time(item.since), flow.now) : 0)) + later.reduce((a, b) => a + b, 0);
 }
 export function outlook(item, flow) {
   if (item.station === "released") return "";
-  if (item.stuck) return "No forecast while it is stuck.";
+  if (item.station === "candidate") return "You can use it now with the test versions; everybody gets it with the next stable version.";
+  if (item.stuck) return "Nobody can say when it is ready while it needs somebody.";
   const left = remaining(item, flow);
-  if (left === null) return "No forecast: the usual time of a station is unknown.";
-  return item.station === "asked" ? `Once somebody begins, it usually takes about ${span(left)} to be released.` : `If the rest goes as usual, it is released in about ${span(left)}.`;
+  if (left === null) return "Nobody can say when it is ready: the usual time of a step is unknown.";
+  return item.station === "asked" ? `Once somebody begins, it is usually in a test version after about ${span(left)}.` : `If the rest goes as usual, it is in a test version in about ${span(left)}.`;
 }
 
-/** Where a change is, for how long, whose it is, and whether it is stuck. */
+/** "it waits for a Mac", "its tests run" as the rest of a sentence that begins with "it": what is no verb gets a "waits: ". */
+export const itWords = (words) => (/^(waits|changes|changed|gets|goes|has|is|needs) /.test(words) ? words : `waits: ${words}`);
+/** Where a change is, for how long, whose it is, and whether it needs somebody. */
 export function whereabouts(item, flow) {
   const station = flow.stations.find((entry) => entry.id === item.station);
   return [`${station?.title || item.station}, ${span(minutesBetween(time(item.since), flow.now))}`,
-    item.asked_by === "owner" ? "You asked for it" : "", item.stuck ? `Stuck: ${item.stuck}` : ""].filter(Boolean).join(". ");
+    item.asked_by === "owner" ? "You asked for it" : "", item.stuck ? `Needs somebody: ${item.stuck}` : item.waits ? `Nobody has to do anything: it ${itWords(item.waits)}` : ""].filter(Boolean).join(". ");
 }
 /** The same after its kind and title: one line for a list and a screen reader. */
 export const brief = (item, flow) => `${KINDS[item.kind] || "Change"}: ${item.title}. ${whereabouts(item, flow)}`;
@@ -262,12 +268,14 @@ export function stationStory(station, flow) {
   if (station.id === "released") return [count === null || count === undefined ? "Nobody told how many were released." : `${station.isLeast ? "At least " : ""}${plural(count, "change")} ${count === 1 ? "was" : "were"} released ${flow.live === false ? `since ${when(time(flow.since), flow.now)}` : `in the ${hours}`}.`];
   const lines = [count === null || count === undefined ? flow.live === false ? "Nobody recorded what was here then." : "Nobody told how many are here now."
     : count && station.isLeast ? `At least ${plural(count, "change")} ${count === 1 ? "is" : "are"} here; where some others were is not recorded.` : count ? `${plural(count, "change")} ${count === 1 ? "is" : "are"} here now${station.oldest_minutes ? `, the longest for ${span(station.oldest_minutes)}` : ""}.` : "Nothing is here now."];
-  if (now === null || now === undefined) lines.push(left === 0 ? `Nothing left it in the ${hours}, so the usual time is unknown.` : "Its usual time is unknown.");
+  // How long a change is in a test version says nothing of a step: it is there until the next stable version comes.
+  if (station.id === "candidate") lines.push("You can use them with the test versions; everybody gets them with the next stable version.");
+  else if (now === null || now === undefined) lines.push(left === 0 ? `Nothing left it in the ${hours}, so the usual time is unknown.` : "Its usual time is unknown.");
   else {
     const against = !before ? "" : now < before * 0.95 ? `, faster than ${span(before)} in the 7 days before` : now > before * 1.05 ? `, slower than ${span(before)} in the 7 days before` : ", as in the 7 days before";
-    lines.push(`Work usually stays ${span(now)}${against}.${Number.isInteger(left) ? ` ${left} left in the ${hours}.` : ""}`);
+    lines.push(`${station.id === "asked" ? "Those somebody began had usually waited" : "Work usually stays"} ${span(now)}${against}.${Number.isInteger(left) ? ` ${left} left in the ${hours}.` : ""}`);
   }
-  if (flow.slowest?.station === station.id) lines.push(`This is the slowest stretch: ${Math.round(flow.slowest.share * 100)} % of the whole way.`);
+  if (flow.slowest?.station === station.id) lines.push(`This is the longest step: ${Math.round(flow.slowest.share * 100)} % of the usual time from asked to released.`);
   return lines;
 }
 export const windowWords = (flow) => {
@@ -275,20 +283,20 @@ export const windowWords = (flow) => {
   return Number.isFinite(hours) && hours > 1 ? `last ${hours} hours` : "last hour";
 };
 
-/** Where a release candidate is published: one with an rc number on Dev, one with a plain number on Beta. */
+/** Where a test version is published: one with an rc number on Dev, one with a plain number on Beta. */
 export const channelOf = (version) => (/rc\d+$/.test(version || "") ? "Dev" : "Beta");
-const TESTED = {accepted: "passed its tests", rejected: "did not pass its tests"};
-/** What a release candidate is, since when, and what it holds. */
+const TESTED = {accepted: "passed its tests", rejected: "failed its tests"};
+/** What a test version is, since when, and what it holds. */
 export function trainStory(train, flow) {
   const began = time(train.began), reached = time(train.at), isDated = Number.isFinite(began) && began <= reached;
-  const cut = isDated ? `It was cut ${when(began, flow.now)}` : "", soFar = span(minutesBetween(reached, flow.now));
+  const cut = isDated ? `It was begun ${when(began, flow.now)}` : "", soFar = span(minutesBetween(reached, flow.now));
   const lines = [];
   if (TESTED[train.state]) lines.push(isDated ? `${cut} and ${TESTED[train.state]} ${span(minutesBetween(began, reached))} later.` : `It ${TESTED[train.state]} ${when(reached, flow.now)}.`);
   else if (train.state === "published") lines.push(isDated ? `${cut}.` : "", `It is published on ${channelOf(train.version)} and has been tested for ${soFar}.`);
-  else if (train.state === "open") lines.push(`It was cut ${when(reached, flow.now)} and has been under way for ${soFar}.`);
+  else if (train.state === "open") lines.push(`It was begun ${when(reached, flow.now)} and has been under way for ${soFar}.`);
   else lines.push(isDated ? `${cut} and is being built, for ${soFar} so far.` : `It is being built, for ${soFar} so far.`);
   const holds = (train.holds || []).length;
-  if (train.state === "rejected") lines.push(holds ? `It held ${plural(holds, "change")}; what it held went back to main and waits for the next one.` : "What it held went back to main and waits for the next one.");
+  if (train.state === "rejected") lines.push(holds ? `It held ${plural(holds, "change")}; ${holds === 1 ? "it goes" : "they go"} into the next one.` : "What it held goes into the next one.");
   else lines.push(holds ? `It holds ${plural(holds, "change")}.` : "Nobody recorded what it holds.");
   return lines.filter(Boolean);
 }
@@ -300,6 +308,7 @@ export function workerStory(worker, flow, isNamed = false) {
   const since = worker.since ? ` for ${span(minutesBetween(time(worker.since), flow.now))}` : "";
   const place = worker.place ? `${PLACES[worker.kind] || " on "}${worker.place}` : "";
   const who = `${worker.title}${place}`;
+  if (worker.kind === "machine") return `${worker.title}: ${worker.note || worker.state}.`;
   if (worker.state === "off") return `${who} is off${since}.`;
   if (worker.state === "idle") return `${who} is free${since}.`;
   return `${who} works${item ? isNamed ? ` on "${item.title}"` : " on this change" : ""}${since}${worker.note ? `: ${worker.note}` : ""}.`;
@@ -317,7 +326,7 @@ export function moments(flow) {
 export function since(flow, moment) {
   const reached = (station) => flow.items.filter((item) => way(item).some((entry) => entry.station === station && time(entry.at) > moment)).length;
   const main = reached("main"), out = reached("released"), asked = reached("asked");
-  const parts = [out ? `${plural(out, "change")} released` : "", main ? `${main} reached main` : "", asked ? `${asked} asked for` : ""].filter(Boolean);
+  const parts = [out ? `${plural(out, "change")} released` : "", main ? `${main} got in` : "", asked ? `${asked} asked for` : ""].filter(Boolean);
   return parts.length ? parts.join(", ") : null;
 }
 
@@ -325,27 +334,36 @@ export function since(flow, moment) {
 // `now` and `then` are its sentence for now and for the days or hours before; `kind` says what a point of the past is:
 // what happened in that time, how it was at its end, or its average.
 const many = (count, words) => (Number.isInteger(count) && count > 1 ? `Half of the ${count} ${words}` : `Half of the ${words}`);
+const RECORD = "sm's record of every change", MIDDLE = "The times stand in a row, and the one in the middle is shown", ISSUES = "The list of issues sm keeps";
 const MEASURES = [
   {key: "lead_time", label: "From first work to ready to install", up: false, kind: "during", slower: true,
     now: (count, hours) => `${many(count, "changes")} that went into a test version or a release in the ${hours} were faster.`,
-    over: (each) => `For each ${each}: half of the changes that went into a test version or a release were faster.`},
+    over: (each) => `For each ${each}: half of the changes that went into a test version or a release were faster.`,
+    source: RECORD, worked: `From the first work on a change until a version with it was published, nights included. ${MIDDLE}.`, missing: "Changes whose first work nobody recorded, and versions that failed."},
   {key: "ask_to_candidate", label: "From request to ready to install", up: false, kind: "during", slower: true,
     now: (count, hours) => `${many(count, "requested changes")} of the ${hours} were faster; the wait before the work counts too.`,
-    over: (each) => `For each ${each}: half of the requested changes were faster; the wait before the work counts too.`},
+    over: (each) => `For each ${each}: half of the requested changes were faster; the wait before the work counts too.`,
+    source: RECORD, worked: `From the moment somebody asked until a version with it was published, nights included. ${MIDDLE}.`, missing: "Changes nobody asked for in an issue."},
   {key: "candidates_per_hour", label: "New test versions", up: true, kind: "during",
-    now: (_, hours) => `Release candidates published per hour between 7:00 and 23:00, in the ${hours}.`,
-    over: (each) => `For each ${each}: release candidates published per hour between 7:00 and 23:00.`},
+    now: (_, hours) => `Test versions published per hour between 7:00 and 23:00, in the ${hours}.`,
+    over: (each) => `For each ${each}: test versions published per hour between 7:00 and 23:00.`,
+    source: RECORD, worked: "The test versions published between 7:00 and 23:00, divided by those hours. A published one counts even if it fails its tests later.", missing: "What is published at night."},
   {key: "first_try_green", label: "Tests passed at the first try", up: true, kind: "during", span: "yesterday and today",
     now: (count) => `${Number.isInteger(count) ? `Of the ${plural(count, "change")}` : "Of the changes"} tested yesterday and today, this share needed no second try.`,
-    over: () => "For each day: the share of the tested changes that needed no second try."},
+    over: () => "For each day: the share of the tested changes that needed no second try.",
+    source: "The tests GitHub ran for each pull request, counted per day", worked: "Pull requests whose first run of all tests passed, divided by all whose first run has ended.", missing: "Why a run failed: a slow machine counts like a fault."},
   {key: "bugs_open", label: "Open bugs", up: false, kind: "end",
-    now: () => "Known and not yet repaired, right now.", over: (each) => `Known and not yet repaired at the end of each ${each}.`},
+    now: () => "Known and not yet repaired, right now.", over: (each) => `Known and not yet repaired at the end of each ${each}.`,
+    source: ISSUES, worked: "Every bug that was written down and is not closed, small ones too; compared with how many were open 7 days ago.", missing: "Bugs nobody wrote down."},
   {key: "bugs_found_by_owner", label: "Bugs you found", up: false, kind: "during",
-    now: (_, hours) => `Reported by you in the ${hours}.`, over: (each) => `Reported by you, for each ${each}.`},
+    now: (_, hours) => `Reported by you in the ${hours}.`, over: (each) => `Reported by you, for each ${each}.`,
+    source: ISSUES, worked: "The bugs with you as the one who asked; of the 7 days before, the average of one day.", missing: "Bugs a Heinzel wrote down for you under its own name."},
   {key: "agents_busy", label: "Agents at work", up: null, kind: "average",
-    now: () => "AI agents that did something in the last 10 minutes.", over: (each) => `AI agents at work at the same time, the average of each ${each}.`},
-  {key: "vms_busy", label: "Virtual machines at work", up: null, kind: "average",
-    now: () => "Machines inside your Macs that run a test right now.", over: (each) => `Machines inside your Macs that ran tests at the same time, the average of each ${each}.`},
+    now: () => "AI agents that did something in the last 10 minutes.", over: (each) => `AI agents at work at the same time, the average of each ${each}.`,
+    source: "What sm sees of the AI programs on this Mac", worked: "Each session that ran a command in the last 10 minutes counts as one.", missing: "Agents on your other Macs, and those that only think or read."},
+  {key: "vms_busy", label: "Test machines at work", up: null, kind: "average",
+    now: () => "Machines inside your Macs that run a test right now.", over: (each) => `Machines inside your Macs that ran tests at the same time, the average of each ${each}.`,
+    source: "What sm reads from your Macs every few minutes", worked: "Each virtual machine that runs a job counts as one; the Machines tab shows them one by one.", missing: "Macs that are asleep or cannot be reached."},
 ];
 const THINGS = {bugs: "bug", agents: "agent", VMs: "machine", changes: "change"};
 /** A figure short enough to read; what is not nothing never prints as 0, what is not all never as 100 %. Things are whole. */
@@ -372,14 +390,18 @@ function against({key, up, kind, slower}, {now, before, unit}, hours) {
   const usual = key === "bugs_found_by_owner" ? `${amount(before, unit)} ${hours === "last 24 hours" ? "a day" : "in as many hours"}` : amount(before, unit);
   return `${same ? unit === "share" ? "About the same as" : "As many as" : now > before ? "More than" : unit === "share" ? "Less than" : "Fewer than"} ${days}: ${usual}.`;
 }
+/** Better, but not there yet: how far the target still is; empty when it is reached or there is none. */
+export const shortOf = (now, target, unit, up) => (!isKnown(now) || !isKnown(target) || up === null || (up ? now >= target : now <= target) ? "" : `, still ${up ? "short of" : "above"} ${amount(target, unit)}`);
+/** What stands behind a measure's (i): where it comes from and when it was read, how it was worked out, what is missing. */
+export const aboutMeasure = ({source, worked, missing}, flow) => ({source: `${source}, read ${when(time(flow.as_of), flow.now ?? time(flow.as_of))}.`, worked, missing});
 /** The measures of now, each with its words: the value, what it counts, how it was before, its target. */
 export function measures(flow) {
   const hours = windowWords(flow);
   return MEASURES.filter(({key}) => flow.measures?.[key]).map((measure) => {
     const {key, label, up} = measure, {target, unit, cases} = flow.measures[key];
     const now = flow.measures[key].now ?? null, before = flow.measures[key].before ?? null;
-    return {key, label, unit, now, before, target: target ?? null, text: amount(now, unit), better: isBetter(now, before, up, unit), isMore: now !== null && before !== null && now > before,
-      reached: now === null || !isKnown(target) || up === null ? null : up ? now >= target : now <= target,
+    return {key, label, unit, about: aboutMeasure(measure, flow), now, before, target: target ?? null, text: amount(now, unit), better: isBetter(now, before, up, unit), isMore: now !== null && before !== null && now > before,
+      short: shortOf(now, target, unit, up), reached: now === null || !isKnown(target) || up === null ? null : up ? now >= target : now <= target,
       says: now === null ? "Nothing is recorded for it yet." : measure.now(cases, hours), against: against(measure, {now, before, unit}, hours), targetText: targetWords(target, unit, up)};
   });
 }

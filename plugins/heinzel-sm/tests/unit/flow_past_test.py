@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from sm_fakes import FakeRun
 
-from heinzel_sm import SmService
+from heinzel_sm import TOLD, SmService, _measures, _performance
 from heinzel_sm._flow_page import build as page
 from heinzel_sm._flow_past import DAYS, HOURS, build
 from heinzel_sm._models import Problem, SmSettings
@@ -143,13 +143,15 @@ def service(tmp_path, run):
     return made
 
 
-def test_the_page_reads_the_hours_and_the_days_and_nothing_else(tmp_path):
+def test_the_page_reads_the_flow_its_past_and_what_other_tabs_know_and_each_only_once(tmp_path):
     run = FakeRun()
     seen = service(tmp_path, run).flow()
     assert seen.history is not None
     assert seen.history.hours is not None
     assert seen.history.days is not None
-    assert sorted(run.sm_calls()) == sorted([["flow"], list(HOURS), list(DAYS)])
+    assert sorted(run.sm_calls()) == sorted(
+        [["flow"], list(HOURS), list(DAYS), *map(list, (*TOLD, _performance.ARGS, _measures.ARGS))]
+    )
     assert allowed(HOURS)
     assert allowed(DAYS)
     assert not allowed(("flow", "--history"))

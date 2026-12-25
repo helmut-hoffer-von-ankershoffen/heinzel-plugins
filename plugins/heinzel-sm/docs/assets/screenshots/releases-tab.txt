@@ -18,27 +18,27 @@ Pull requests
 Releases
 Machines
 
-RC48 is being built with 8 changes aboard, 1.4.3 is in its checks, Dev has RC47, Stable has 1.4.2.
+RC48 is being built with 8 changes, 1.4.3 is in its first tests, RC47 passed its tests 50 min ago, Stable has 1.4.2.
 
 On its way
 RC48
-being built for 11 min, 8 changes aboard, through about 11:43
+being built for 11 min, 8 changes, through about 11:43
 1.4.3
-in its checks for 1 h 45 min, through about 11:19
+in its first tests for 1 h 45 min, through about 11:19
 Dev
 1.5.0rc47
-1 h 13 min old, 4 changes
+passed its tests 50 min ago, 4 changes
 Beta
 None yet
 The first Beta has not been published yet.
 Stable
 1.4.2
-1 d old
-The last 24 hours, 18 release candidates, 1 did not pass
+published 1 d ago
+From begun to tested, the last 24 hours, 18 test versions, 1 failed its tests
 light: being built
-passed
-✕ did not pass
-under way
+passed its tests
+✕ failed its tests
+being tested
 31
 32
 33
@@ -62,17 +62,16 @@ under way
 05:05
 11:05
 Details
-Targets1 of 5 targets met, 1 not measured yet. 3 of 4 builds in the last hour.
-Where the time goesPR checks take longest, 11 min.
-Levers2 of 3 targets missed: PR checks green at the first try, minutes testing the same tree twice.
+GoalsFurthest away: time spent testing the same thing twice, 38 min instead of 0 min. 2 more are not reached yet.
+Where the time goesThe longest step is "Being tested", usually 96 min.
 TokensTokens per closed issue: 1.4 M, approximate.
-Step by step1.4.3 is in its checks.
+Step by step1.4.3 is in its first tests.
 Every productCore 1.4.2, sm, Plugins.
 v0.9.98
 Updates are off here, off
 0
 System health, warning
 ?
-sm: 3 to check, error
+sm: 2 to check, error
 Background service not installed, off
 Audio

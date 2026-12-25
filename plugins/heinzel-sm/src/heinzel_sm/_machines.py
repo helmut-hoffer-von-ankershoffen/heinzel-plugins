@@ -83,6 +83,7 @@ class Mac(_Frozen):
 
     name: str
     state: MacState
+    says: str = Field(default="", description="Its state in a few words, the same on every tab: `waits for memory`.")
     roles: list[str] = Field(default_factory=list[str])
     holds: list[Hold] = Field(default_factory=list[Hold])
     slots: list[Slot] | None = Field(default=None, description="None is unknown.")
@@ -104,8 +105,9 @@ class Mac(_Frozen):
 class Day(_Frozen):
     """The jobs of the last 24 hours and who waits for a runner now."""
 
-    total: int | None = Field(default=None, description="None: not all were read.")
+    total: int | None = Field(default=None, description="Those a Mac took, so the Macs add up to it; None: not known.")
     failed: int | None = None
+    dropped: int = Field(default=0, description="Cancelled before a Mac took them; not in `total`.")
     waiting: int | None = Field(default=None, description="Jobs that wait for a hosted Mac now.")
 
 
@@ -247,12 +249,32 @@ def _image(name: str) -> str:
     return one_line(name)[:MOST_WORDS] if number is None else f"v{number}"
 
 
+def _says(state: MacState, slots: list[Slot] | None, holds: Sequence[Hold]) -> str:
+    """A Mac's state in two or three words, for its row and for the picture of the flow."""
+    if state in {"off", "silent"}:
+        return "off" if state == "off" else "not reached, it may be asleep"
+    if slots is None:
+        return "nobody told how many places it has"
+    busy, most = busy_slots(slots), len(slots)
+    if state == "waits":
+        return holds[0].words if holds else "waits"
+    if busy == most:
+        return "all in use"
+    return f"{busy} of {most} in use" if busy else "free"
+
+
+def busy_slots(slots: Sequence[Slot]) -> int:
+    """How many test machines work now: the one count behind every "N at work"."""
+    return sum(slot.state == "busy" for slot in slots)
+
+
 def mac(host: Host, jobs: dict[str, Job], flow: FlowDocument | None, latest: str) -> Mac:
     """One Mac as the page shows it; one that did not answer keeps its name and its roles only."""
     host = runner_host(host)
     roles = [ROLES.get(role, role) for role in host.roles]
     if host.error or host.availability == "offline":
-        return Mac(name=host.name, state="silent" if host.error else "off", roles=roles)
+        gone: MacState = "silent" if host.error else "off"
+        return Mac(name=host.name, state=gone, says=_says(gone, None, ()), roles=roles)
     slots = [_slot(host.name, number, vm, jobs, flow) for number, vm in enumerate(host.vms, 1)]
     most = host.slots
     is_full = most is not None and len(slots) >= most
@@ -264,13 +286,16 @@ def mac(host: Host, jobs: dict[str, Job], flow: FlowDocument | None, latest: str
             Slot(key=f"{host.name}/{number}", number=number, state=empty) for number in range(len(slots) + 1, most + 1)
         ]
     states = Counter(slot.state for slot in slots)
+    state: MacState = "works" if states["busy"] else "waits" if holds and not states["ready"] else "free"
+    known = slots if most is not None or slots else None
     newest, behind = image_number(latest), [vm for vm in host.vms if _is_older(vm.golden, latest)]
     return Mac(
         name=host.name,
-        state="works" if states["busy"] else "waits" if holds and not states["ready"] else "free",
+        state=state,
+        says=_says(state, known, holds),
         roles=roles,
         holds=holds,
-        slots=slots if most is not None or slots else None,
+        slots=known,
         cores=host.cores,
         vm_cores=host.vm_cpu,
         memory_gb=host.mem_gb,
@@ -321,8 +346,9 @@ def build(
         day=Day(
             total=value.jobs_total if value.history_complete and not value.problem else None,
             failed=value.jobs_failed if value.history_complete and not value.problem else None,
+            dropped=value.jobs_dropped,
             waiting=value.macos_queued,
         ),
-        jobs=sorted((found for found in sections if found.title in order), key=lambda found: order.index(found.title)),
+        jobs=sorted((one for one in sections if one.title in order), key=lambda one: order.index(one.title)),
         around=around,
     )

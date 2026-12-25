@@ -17,94 +17,129 @@ Issues
 Pull requests
 Releases
 Machines
+●Today goes well.
 
-25 changes are under way, 1 is stuck, RC48 is being built.
+16 of 17 new test versions passed their tests. 100 changes got into the program within 24 hours. A change can be installed sooner: after 5 h 16 min instead of 6 h 42 min.
+
+Being worked on: 17 changes
+Tests of the updater run side by side
+in line to get in for 1 min
+The map opens behind the window
+being tested for 81 min
+Night mode flashes white at the start
+being tested for 44 min
+The meeting card shows yesterday's room
+being tested for 20 min
+All 17
+Needs you
+
+Nothing here waits for you.
+
+The change that needs somebody needs the one who builds it, not you.
+
+On its way to you
+RC48 comes next, with 8 changes
+It is being built for 11 min and is usually ready about 11:43. In it: "Fewer reads of the calendar", "A long title pushes the buttons away" and 6 more.
+Pro has RC47
+That is the newest test version.
+Mini and Air have 1.4.2
+That is the newest stable version.
+8 changes wait for the next stable version
+Nobody has set a day for it. The one of now, 1.4.2, is 1 day old.
+Finished in the last 24 hours: 88 changes
+The meeting card shows yesterday's room
+in RC47, 93 min ago
+Search forgets the last word on a phone
+in RC47, 93 min ago
+Drag a document into the chat
+in RC47, 93 min ago
+Read a page aloud
+in RC47, 93 min ago
+All 88
+Play what happened
+The way of every change, now
+
+17 changes are being worked on, 1 needs somebody, RC48 is being built for 11 min.
 
 All
-Mine
+You asked for
 Bugs
-Stuck
+Needs somebody
 +4
-6 Builders
-+4
-4 VMs
-2 Hosted runners
+6 AI agents
++3
+5 test machines
 RC48
 +6
 is being built11 min
+RC45
+✕ failed its tests3 h 32 min
 RC47
 RC46
 +4
-RC44
-RC43
-RC42
-+4
-and 59 more
-Asked
++65
+Asked for
 7
-59 min
-▼ faster
-Building
+not begun yet
+Being built
 7
 50 min
 ▼ faster
-Review
+In review
 2
 15 min
-Checks
+Being tested
 7
 96 min
-longest stay
+longest step
 ▲ slower
-Merge queue
+In line
 1
 10 min
 ▼ faster
-On main
+Next version
 0
 38 min
 ▼ faster
-Release candidate
+Test version
 8
-49 min
-▼ faster
+wait for the next stable version
 Released
 88
 in the last 24 hours
-VM slots
-Pro
-1 free
+The Macs that test:
 Mini
-1 free
+1 of 2 in use
+Pro
+all in use
 Air
-1 free
+off
 bug
 feature
-chore
-kind unknown
-yours
-stuck
-agent
-VM
-hosted runner
-wide river = much time
-Big number: changes there now. Time: half of the changes that left in the last 24 hours stayed less; faster or slower than in the 7 days before.
+housekeeping
+other change
+needs somebody
+AI agent at work
+test machine
+test machine at GitHub
+test version passed
+test version failed
 Bug
 The microphone stays on after a call
 
-Asked for by an agent today at 06:41, built in 30 min, reviewed in 9 min. Now in the checks for 2 h 43 min.
+Asked for by an agent today at 06:41, built in 30 min, reviewed in 9 min. Now being tested for 2 h 43 min.
 
-▲ Stuck: a test failed twice: the updater on macOS.
+▲ Needs somebody: a test failed twice: the updater on macOS.
 
-No forecast while it is stuck.
+Nobody can say when it is ready while it needs somebody.
 
-Asked
+Asked for
 62 min, usually 59 min
-Building
+Being built
 30 min, usually 50 min
-Review
+In review
 9 min, usually 15 min
-Checks, now
+Being tested, now
 2 h 43 min, usually 96 min
 
 The line on each bar marks the usual time.
@@ -113,7 +148,7 @@ Pull request 1679 ↗
 Its checks ↗
 Details
 11:05
-changes on main per hour
+changes that got in, per hour
 11:05
 Now
 60×
@@ -136,15 +171,15 @@ Half of the 71 requested changes of the last 24 hours were faster; the wait befo
 Faster than in the 7 days before: 8 h 55 min.
 New test versions
 0.7 an hour
-▲ better
+▲ better, still short of 2 an hour
 
-Release candidates published per hour between 7:00 and 23:00, in the last 24 hours.
+Test versions published per hour between 7:00 and 23:00, in the last 24 hours.
 
 More than in the 7 days before: 0.6 an hour.
 Target: at least 2 an hour.
 Tests passed at the first try
 81 %
-▲ better
+▲ better, still short of 90 %
 
 Of the 58 changes tested yesterday and today, this share needed no second try.
 
@@ -169,8 +204,8 @@ Agents at work
 
 AI agents that did something in the last 10 minutes.
 
-Virtual machines at work
-4 machines
+Test machines at work
+3 machines
 
 Machines inside your Macs that run a test right now.
 
@@ -179,6 +214,6 @@ Updates are off here, off
 0
 System health, warning
 ?
-sm: 3 to check, error
+sm: 2 to check, error
 Background service not installed, off
 Audio

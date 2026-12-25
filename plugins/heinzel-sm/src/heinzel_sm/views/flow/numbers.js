@@ -1,6 +1,7 @@
 // The numbers under the picture: what they are now, or how they went. One switch for all of them; the choice is
 // remembered in this browser. An sm that cannot tell the past leaves the switch away.
-import {measures} from "./model.js";
+import createAbout from "../about.js";
+import {aboutMeasure, measures} from "./model.js";
 import {chosen, curve, measuresPast, nearest, periods, stationsPast} from "./past.js";
 import createFrame, {stepTo} from "./frame.js";
 import {tie} from "./panel.js";
@@ -20,16 +21,16 @@ export function remembered(text) {
 export default function createNumbers(sdk) {
   const React = sdk.React, h = React.createElement;
   const {useRef, useState} = React;
-  const {Segments} = createFrame(React);
-  const small = {color: MUTED, fontSize: 12, lineHeight: 1.4}, card = {background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: "var(--radius-xl, 0.75rem)", padding: "0.75rem 0.875rem", minWidth: 0};
+  const {Segments} = createFrame(React), About = createAbout(React);
+  const small = {color: MUTED, fontSize: 12, lineHeight: 1.4}, card = {position: "relative", background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: "var(--radius-xl, 0.75rem)", padding: "0.75rem 0.875rem", minWidth: 0};
   // Title, explanation, number and notes stand at the same height in all cards of a row.
   const lined = (rows) => ({...card, display: "grid", gridTemplateRows: "subgrid", gridRow: `span ${rows}`, rowGap: 4, alignContent: "start"});
   const grid = (least) => ({listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(min(${least}, 100%), 1fr))`, gap: "0.75rem"});
 
   /** Better or worse, said by an arrow and a word before the colour says it. */
-  function Verdict({better, isMore}) {
+  function Verdict({better, isMore, short}) {
     if (better === null) return null;
-    return h("span", {style: {color: better ? "var(--color-ok)" : "var(--color-warn)", fontSize: SMALL, fontWeight: 600, whiteSpace: "nowrap"}}, h("span", {"aria-hidden": "true"}, isMore ? "▲ " : "▼ "), better ? "better" : "worse");
+    return h("span", {style: {color: !better ? "var(--color-warn)" : short ? "inherit" : "var(--color-ok)", fontSize: SMALL, fontWeight: 600}}, h("span", {"aria-hidden": "true"}, isMore ? "▲ " : "▼ "), better ? `better${short}` : "worse");
   }
   const Value = ({text, isKnown}) => h("strong", {style: {fontSize: isKnown ? "1.375rem" : "1rem", fontWeight: 620, color: isKnown ? "inherit" : MUTED, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums"}}, text);
   // The marks of the bar stand again before the words they mean.
@@ -42,14 +43,14 @@ export default function createNumbers(sdk) {
       const most = Math.max(row.now || 0, row.before || 0, row.target || 0) * 1.08 || 1, share = (value) => `${Math.min(100, (value / most) * 100)}%`;
       const hasBar = row.now !== null && (row.before !== null || row.target !== null);
       return h("li", {key: row.key, "data-measure": row.key, style: lined(5)},
-        h("h3", {style: {margin: 0, fontSize: SMALL, fontWeight: 600, lineHeight: 1.3}}, row.label),
+        h("h3", {style: {margin: "0 2rem 0 0", fontSize: SMALL, fontWeight: 600, lineHeight: 1.3}}, row.label),
         h("div", {style: {display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "0 8px"}}, h(Value, {text: row.text, isKnown: row.now !== null}), h(Verdict, row)),
         h("p", {style: {...small, margin: 0}}, row.says),
         hasBar ? h("div", {"aria-hidden": "true", style: {position: "relative", height: 8, margin: "6px 0 4px", borderRadius: 4, background: "var(--color-muted)"}},
           h("div", {style: {width: share(row.now), height: "100%", borderRadius: 4, background: row.reached ? "var(--color-ok)" : WATER}}),
           row.before === null ? null : h(Before, {style: {position: "absolute", left: share(row.before), top: -1, marginLeft: -5}}),
           row.target === null ? null : h(Target, {style: {position: "absolute", left: share(row.target), top: -4, bottom: -4, height: "auto"}})) : h("div"),
-        h("div", {style: {display: "grid", gap: 2, alignContent: "start", ...small}}, row.against ? h(Note, {mark: h(Before)}, tie(row.against)) : null, row.targetText ? h(Note, {mark: h(Target)}, tie(`${row.targetText}${row.reached ? ", reached" : ""}.`)) : null));
+        h("div", {style: {display: "grid", gap: 2, alignContent: "start", ...small}}, row.against ? h(Note, {mark: h(Before)}, tie(row.against)) : null, row.targetText ? h(Note, {mark: h(Target)}, tie(`${row.targetText}${row.reached ? ", reached" : ""}.`)) : null), h(About, {about: row.about, of: row.label}));
     }));
   }
 
@@ -87,11 +88,11 @@ export default function createNumbers(sdk) {
   }
 
   function Past({flow, history, period}) {
-    const stations = stationsPast(history, period, flow.stations), title = {margin: 0, fontSize: SMALL, fontWeight: 600, lineHeight: 1.3};
+    const stations = stationsPast(history, period, flow.stations), title = {margin: "0 2rem 0 0", fontSize: SMALL, fontWeight: 600, lineHeight: 1.3};
     return h(React.Fragment, null,
       h("ul", {role: "list", style: grid("15.5rem")}, measuresPast(history, period).map((row) => h("li", {key: row.key, "data-measure": row.key, style: lined(5)},
-        h("h3", {style: title}, row.label), h("p", {style: {...small, margin: 0}}, row.says), h(Curve, {row, name: row.label})))),
-      stations.length ? h("h2", {style: {margin: "0.5rem 0 0", fontSize: "1.0625rem", fontWeight: 620}}, "The stations of the picture") : null,
+        h("h3", {style: title}, row.label), h("p", {style: {...small, margin: 0}}, row.says), h(Curve, {row, name: row.label}), h(About, {about: aboutMeasure(row, flow), of: row.label})))),
+      stations.length ? h("h2", {style: {margin: "0.5rem 0 0", fontSize: "1.0625rem", fontWeight: 620}}, "The steps of the picture") : null,
       stations.length ? h("ul", {role: "list", style: grid("15.5rem")}, stations.map((station) => h("li", {key: station.id, "data-station-past": station.id, style: lined(9)},
         h("h3", {style: {...title, fontSize: "0.9375rem"}}, station.title),
         station.rows.map((row, index) => h(React.Fragment, {key: row.key}, h("p", {style: {...small, margin: index ? "0.5rem 0 0" : 0}}, h("span", {style: {color: "var(--color-foreground)", fontWeight: 600}}, row.label), `, ${row.says}`), h(Curve, {row, name: `${station.title}: ${row.label}`, isQuiet: true})))))) : null);

@@ -20,6 +20,23 @@ ANSWERS = json.loads(
     '{"why":{"queue":{"blocked":"","freeze_holder":"","held":"","merge_freeze":false,"queued":["2041","plugins #87"],"lines":["queued: 2041, plugins #87","merge freeze: off"],"red_main":{"fixed_by":[],"pinned_head":"0123456789abcdef0123456789abcdef01234567","pinned_run":9100000001,"red_batch":["1990"],"restored_label":"","restored_run":null},"stalled_with_green_checks":[],"stalls":["item 2041: green checks and unmerged for 22 min: not armed: main\'s latest run is not green; only a PR that fixes it is armed","item plugins #87: green checks and unmerged for 81 min: not armed: checks not settled","item 2041: advice: no override: main\'s failing job End-to-end web-3 (ubuntu-24.04) is not infrastructure"],"verdict":"no queue-level block recorded, but 2041: not armed: main\'s latest run is not green"},"release":{"acceptance":"","acceptance_attempt":null,"active":true,"age_minutes":18,"blockers":[],"candidate_ci":"running","checks":null,"ci_chain":[],"freeze_scope":"open","frozen":true,"ios":"","lines":["release 1.4.3 in flight: candidate CI running","merge freeze on until acceptance"],"next":"sm why 1.4.3","phase":"candidate CI","pull_request":2050,"version":"1.4.3"},"unknown":[]},"release":{"candidate":"1.4.3","lines":[],"state":{"phase":"idle"},"tails":["1.4.0 tail: NOT ACCEPTED (absorbed by 1.4.1), acceptance run -","1.4.1 tail: ACCEPTED, acceptance run 9100000101","1.4.2 tail: tail running, acceptance run 9100000102"],"trains":[]},"why 1.4.3":{"stages":[{"end":"2026-01-15T09:10:00Z","name":"candidate CI","result":"success","start":"2026-01-15T08:20:00Z"},{"end":"2026-01-15T09:11:00Z","name":"merge","result":"merged","start":"2026-01-15T09:10:00Z"},{"end":"","name":"tag and release","result":"","start":""},{"end":"","name":"PyPI","result":"","start":""},{"end":"","name":"acceptance","result":"","start":""},{"end":"","name":"Mini follow","result":"","start":""}],"status":{"active":false,"lines":[],"next":"","phase":"","version":""},"version":"1.4.3"},"why 1.4.2":{"stages":[{"end":"2026-01-15T09:10:00Z","name":"candidate CI","result":"success","start":"2026-01-15T08:20:00Z"},{"end":"2026-01-15T09:11:00Z","name":"merge","result":"merged","start":"2026-01-15T09:10:00Z"},{"end":"2026-01-15T09:20:00Z","name":"tag and release","result":"published","start":""},{"end":"","name":"PyPI","result":"","start":""},{"end":"","name":"acceptance","result":"","start":""},{"end":"2026-01-15T09:45:00Z","name":"Mini follow","result":"LIVE-OK","start":""}],"status":{"active":false,"lines":[],"next":"","phase":"","version":""},"version":"1.4.2"},"queue list":{"blocked":"","hidden":0,"last_batch":null,"lines":[],"red_main":{},"entries":[{"added":1767000000.0,"after":[],"bead":"","detail":"","exception":"","fix_forward":false,"fixes_main":false,"guarded_head":"","key":"1980","merge_sha":"","pr":"1980","repo":"example-org/heinzel","reviewed_head":"","status":"merged","wait_reason":"","ready_since":null,"waiting_since":null},{"added":1767000000.0,"after":[],"bead":"","detail":"","exception":"","fix_forward":false,"fixes_main":false,"guarded_head":"","key":"2041","merge_sha":"","pr":"2041","repo":"example-org/heinzel","reviewed_head":"","status":"queued","wait_reason":"","ready_since":null,"waiting_since":null},{"added":1767000000.0,"after":[],"bead":"","detail":"","exception":"","fix_forward":false,"fixes_main":false,"guarded_head":"","key":"plugins #87","merge_sha":"","pr":"87","repo":"example-org/heinzel-plugins","reviewed_head":"","status":"queued","wait_reason":"","ready_since":null,"waiting_since":null},{"added":1767000000.0,"after":[],"bead":"","detail":"","exception":"","fix_forward":false,"fixes_main":false,"guarded_head":"","key":"sm #12","merge_sha":"","pr":"12","repo":"example-org/steuermaschine","reviewed_head":"","status":"needs work","wait_reason":"behind main: update it, then ship the new head","ready_since":null,"waiting_since":null}],"this_host":{"name":"air","listed":true,"roles":["runner-ci"],"is_driver":false,"driver":"mini"},"stats":{"queued":2,"needs_work":1,"merged_24h":5,"merged_7d":31,"queued_to_merged_median_minutes":48.0,"blockers":["merge freeze is on"]},"eta":{"estimate":true,"basis":"median main CI 22 min, cadence 31 min","window_days":7,"total_minutes":75.0,"done_at":"","after_blockers":true,"items":[{"key":"2041","repo":"example-org/heinzel","position":1,"minutes":31.0,"at":""},{"key":"plugins #87","repo":"example-org/heinzel","position":2,"minutes":75.0,"at":""}]}},"why main":{"notes":[],"queue_state":"red","queue_would_record":{},"read_only":true,"runs":[{"conclusion":"failure","created":"2026-01-15T10:00:00Z","failing":["End-to-end web-3 (ubuntu-24.04)","CI OK"],"head":"fedcba98","run":9100000201,"status":"completed","title":"CI fedcba98"},{"conclusion":"success","created":"2026-01-15T08:00:00Z","failing":[],"head":"76543210","run":9100000200,"status":"completed","title":"CI 76543210"}]},"status --runners":{"runners":[{"name":"runner-a","labels":["self-hosted","macOS","heinzel-mac"],"status":"online","busy":true,"host":"build-mac"},{"name":"runner-b","labels":["self-hosted","macOS","heinzel-mac"],"status":"online","busy":false,"host":"build-mac"},{"name":"runner-c","labels":["self-hosted","linux"],"status":"offline","busy":false,"host":"build-linux"}],"jobs_now":[{"run":9100000301,"job":"macOS-specific tests","repo":"example-org/heinzel","label":"heinzel-mac","started":"2026-01-15T10:02:00Z","host":"build-mac"},{"run":9100000302,"job":"Lint","repo":"example-org/heinzel","label":"ubuntu-latest","started":"2026-01-15T10:03:00Z","host":""},{"run":4412,"job":"Test (macOS, CI)","repo":"example-org/heinzel","label":"heinzel-mac-ci","started":"2026-01-02T10:00:00Z","workflow":"CI","branch":"feat/x","pr":1180,"actor":"example","elapsed_minutes":4,"runner":"ghr-pro-1-20260102-100000","host":"pro"}],"jobs_24h":{"total":41,"succeeded":37,"failed":3,"cancelled":1,"jobs":[{"job":"End-to-end web-1","repo":"example-org/heinzel","label":"heinzel-mac","conclusion":"failure","started":"2026-01-15T09:00:00Z","minutes":14.5,"wait_minutes":0.4,"runner":"runner-a","hosted":false,"host":"build-mac"},{"job":"Unit","repo":"example-org/steuermaschine","label":"heinzel-mac","conclusion":"success","started":"2026-01-15T09:30:00Z","minutes":3,"wait_minutes":0.2,"runner":"runner-b","hosted":false,"host":"build-mac"},{"job":"macOS-specific tests","repo":"example-org/heinzel","label":"macos-15","runner":"GitHub Actions 12","hosted":true,"conclusion":"success","started":"2026-01-15T08:40:00Z","minutes":21.0,"wait_minutes":7.5,"host":""}]},"hosted_macos":{"queued":2,"wait_minutes_median":6,"wait_minutes_max":19},"hosts":[{"name":"mini","label":"mini","roles":["runner-ci","runner-release"],"slots":2,"availability":"gated","reasons":["memory: 6 GB free, needs 12"],"warnings":[],"busy_slots":0,"runners_online":2,"jobs_24h":9,"failed_24h":1,"supervisor":"up","disk_gb":212,"vms":[],"ledger_tail":[],"error":""},{"name":"pro","label":"pro","roles":["runner-ci","runner-release"],"slots":2,"availability":"busy","reasons":[],"warnings":[],"busy_slots":2,"runners_online":2,"jobs_24h":14,"failed_24h":0,"supervisor":"up","disk_gb":180,"vms":[{"name":"vm-1","age_minutes":12,"job":"macOS-specific tests"},{"name":"vm-2","age_minutes":3,"job":"Test (macOS)"}],"ledger_tail":[],"error":""},{"name":"air","label":"air","roles":["runner-ci"],"slots":2,"availability":"offline","reasons":["ssh unreachable"],"warnings":[],"busy_slots":0,"runners_online":0,"jobs_24h":0,"failed_24h":0,"supervisor":"","disk_gb":null,"vms":[],"ledger_tail":[],"error":"ssh unreachable"}],"waits":{"hosted":{"median_minutes":6.5,"p90_minutes":17,"jobs":64},"self_hosted":{"median_minutes":0.3,"p90_minutes":1.2,"jobs":212}},"speed_7d":{"hosted":{"wait_median_minutes":6.5,"run_median_minutes":24,"runs":31},"self_hosted":{"wait_median_minutes":0.3,"run_median_minutes":11,"runs":148}}},"status --activity":{"prs":{"merged_today":4,"merged_week":21,"opened_today":6,"opened_week":25,"open":{"ready":3,"needs_work":2,"held":1,"draft":1},"repos":[{"repo":"example-org/heinzel","merged_today":3,"merged_week":15,"opened_today":4,"opened_week":17,"ready":2,"needs_work":1,"held":1},{"repo":"example-org/heinzel-plugins","merged_today":1,"merged_week":4,"opened_today":1,"opened_week":5,"ready":1,"needs_work":1,"held":0},{"repo":"example-org/steuermaschine","merged_today":0,"merged_week":2,"opened_today":1,"opened_week":3,"ready":0,"needs_work":0,"held":0}],"open_list":[{"repo":"example-org/heinzel","number":412,"title":"Show the forecast as a chart","state":"ready","url":"https://github.com/example-org/heinzel/pull/412","age_hours":5},{"repo":"example-org/heinzel","number":409,"title":"Keep the menu bar width on narrow screens","state":"needs work","why":"CI red: web tests","url":"https://github.com/example-org/heinzel/pull/409","age_hours":30},{"repo":"example-org/heinzel-plugins","number":88,"title":"Add a tides plugin","state":"needs work","why":"Sonar: 2 new issues","url":"https://github.com/example-org/heinzel-plugins/pull/88","age_hours":12},{"repo":"example-org/heinzel","number":405,"title":"Rework the settings search","state":"held","why":"held for the release","url":"https://github.com/example-org/heinzel/pull/405","age_hours":70}]},"beads":{"opened_today":5,"closed_today":4,"opened_week":19,"closed_week":22,"open_by_priority":{"P0":0,"P1":3,"P2":14,"P3":9},"open_by_kind":{"bug":8,"feature":11,"chore":4,"documentation":3},"oldest_urgent":{"id":"ex7q2","priority":1,"title":"Widgets flicker after waking from sleep","age_days":6},"repos":[{"repo":"example-org/heinzel","open":19,"opened_today":4,"closed_today":3},{"repo":"example-org/heinzel-plugins","open":7,"opened_today":1,"closed_today":1}]},"trend":[{"date":"2026-01-02","merged":3,"beads_closed":2},{"date":"2026-01-03","merged":5,"beads_closed":4},{"date":"2026-01-04","merged":2,"beads_closed":3},{"date":"2026-01-05","merged":0,"beads_closed":1},{"date":"2026-01-06","merged":0,"beads_closed":0},{"date":"2026-01-07","merged":6,"beads_closed":5},{"date":"2026-01-08","merged":4,"beads_closed":6},{"date":"2026-01-09","merged":7,"beads_closed":4},{"date":"2026-01-10","merged":5,"beads_closed":3},{"date":"2026-01-11","merged":3,"beads_closed":2},{"date":"2026-01-12","merged":1,"beads_closed":2},{"date":"2026-01-13","merged":0,"beads_closed":1},{"date":"2026-01-14","merged":8,"beads_closed":7},{"date":"2026-01-15","merged":4,"beads_closed":5}]}}'
 )
 ANSWERS["status --runners"]["golden_latest"] = "hz-golden-v7"
+# A day on which the program passes its tests and nobody holds the queue: the same day the Flow tab tells.
+ANSWERS["why main"].update(queue_state="green")
+ANSWERS["why main"]["runs"][0].update(conclusion="success", failing=[])
+ANSWERS["why"]["queue"].update(
+    red_main={},
+    verdict="",
+    stalls=["item plugins #87: green checks and unmerged for 81 min: not armed: checks not settled"],
+)
+ANSWERS["queue list"]["stats"]["blockers"] = []
+# As many pull requests as the Flow tab has changes: about a hundred a day.
+_prs = ANSWERS["status --activity"]["prs"]
+for _where in (_prs, *_prs["repos"]):
+    _where.update({key: _where[key] * times for key, times in {"merged_today": 12, "merged_week": 16}.items()})
+    _where.update({key: _where[key] * times for key, times in {"opened_today": 12, "opened_week": 14}.items()})
+for _day in ANSWERS["status --activity"]["trend"]:
+    _day["merged"] *= 12
+ANSWERS["queue list"]["eta"]["after_blockers"] = False
 ANSWERS["status --metrics"] = json.loads(
     '{"due":"due 2026-12-15 15:30 Europe/Berlin","read_at":"2026-06-10T10:00:00Z","merged_7d":12,"unknown":[],"goals":[{"key":"g1","label":"G1","title":"request to RC published (signed for Mac and iOS TestFlight)","unit":"min","target":30.0,"stretch":20.0,"latest":41.0,"median5":28.0,"median10":28.0,"n":2,"met":true,"stretch_met":false,"due":"2026-12-15 15:30","due_at":"2026-12-15T15:30:00+01:00","samples":[{"id":"v1.4.3","start":"2026-06-10T09:00:00Z","end":"2026-06-10T09:41:00Z","minutes":41.0,"value":null,"complete":true,"note":""},{"id":"v1.4.2","start":"2026-06-09T09:00:00Z","end":"2026-06-09T09:28:00Z","minutes":28.0,"value":null,"complete":true,"note":""},{"id":"v1.4.1","start":"2026-06-08T09:00:00Z","end":"2026-06-08T09:25:00Z","minutes":25.0,"value":null,"complete":false,"note":"waiting for TestFlight"}],"notes":["request time not measured yet: the clock starts when the release pull request opens, not when the ticket is created"],"window_24h":[],"window_1h":[],"medians":{"7d":41.0,"30d":45.0,"90d":null}},{"key":"g2","label":"G2","title":"plugin merge to installable (wheel on PyPI)","unit":"min","target":10.0,"stretch":5.0,"latest":6.0,"median5":6.0,"median10":6.0,"n":1,"met":true,"stretch_met":false,"due":"2026-12-15 15:30","due_at":"2026-12-15T15:30:00+01:00","samples":[{"id":"heinzel-demo 0.2.0 (#9)","start":"2026-06-10T08:00:00Z","end":"2026-06-10T08:06:00Z","minutes":6.0,"value":null,"complete":true,"note":""}],"notes":[],"window_24h":[],"window_1h":[],"medians":{"7d":6.0,"30d":6.0,"90d":null}},{"key":"g3","label":"G3","title":"VM utilization (VM-minutes in a job / VM-minutes up)","unit":"%","target":70.0,"stretch":null,"latest":48.5,"median5":30.2,"median10":34.0,"n":2,"met":false,"stretch_met":null,"due":"2026-12-15 15:30","due_at":"2026-12-15T15:30:00+01:00","samples":[{"id":"hour Wed 10:00","start":"2026-06-10T08:00:00Z","end":"2026-06-10T09:00:00Z","minutes":200.0,"value":55.0,"complete":true,"note":"110.0 of 200.0 VM-minutes in a job"}],"notes":["working hours 07:00-23:00 Europe/Berlin only"],"window_24h":[{"host":"alpha","up_minutes":800.0,"job_minutes":550.0,"utilization":68.8,"idle_core_minutes":1000.0},{"host":"total","up_minutes":1600.0,"job_minutes":776.0,"utilization":48.5,"idle_core_minutes":3296.0}],"window_1h":[{"host":"total","up_minutes":100.0,"job_minutes":42.0,"utilization":42.0,"idle_core_minutes":232.0}]}],"metrics":[{"key":"lead","label":"1","title":"request to RC published (median of last 10)","unit":"min","better":"lower","value":54.6,"week":54.6,"target":20.0,"n":10,"met":false,"trend":"flat","stages":[{"name":"CI","minutes":37.5},{"name":"wait for merge","minutes":0.8},{"name":"merge to published","minutes":8.1}],"not_measured":["PyPI upload","TestFlight upload"],"note":"10 of the last 10 releases have a release pull request"},{"key":"open_to_merge","label":"2","title":"PR open to merge (24 h median)","unit":"min","better":"lower","value":33.4,"week":55.6,"target":15.0,"n":31,"met":false,"trend":"better","stages":[],"not_measured":[],"note":""},{"key":"green_to_merged","label":"3","title":"green to merged (24 h median)","unit":"min","better":"lower","value":3.9,"week":5.7,"target":2.0,"n":23,"met":false,"trend":"better","stages":[],"not_measured":[],"note":""},{"key":"ci_runs","label":"4","title":"CI runs per merged PR (24 h mean)","unit":"runs","better":"lower","value":1.0,"week":1.0,"target":1.3,"n":24,"met":true,"trend":"flat","stages":[],"not_measured":[],"note":"a lower bound"},{"key":"merged_per_day","label":"5","title":"merged PRs per 24 h","unit":"per day","better":"higher","value":31.0,"week":21.7,"target":30.0,"n":31,"met":true,"trend":"better","stages":[],"not_measured":[],"note":""},{"key":"rcs_per_day","label":"5b","title":"RCs per 24 h","unit":"per day","better":"higher","value":5.0,"week":2.4,"target":8.0,"n":5,"met":false,"trend":"better","stages":[],"not_measured":[],"note":""}]}'
 )
@@ -306,7 +323,10 @@ for host in ANSWERS["status --runners"]["hosts"]:
             most = 46.0 if host["name"] == "mini" else 38.0
             point.update(cpu_busy=round(min(100.0, 9.0 + most * busy + 8 * ripple), 1), cpu_from="idle")
             short = host["name"] == "mini" and busy > 1.2  # noqa: PLR2004 - more than one VM at work
-            point.update(pressure_warn=round(busy / 2.5, 2) if short else 0.0, pressure_critical=0.12 if short and busy > 1.75 else 0.0)  # noqa: E501, PLR2004
+            point.update(
+                pressure_warn=round(busy / 2.5, 2) if short else 0.0,
+                pressure_critical=0.12 if short and busy > 1.75 else 0.0,
+            )
         host["history"].append(point)
     if host["name"] != "air":
         cpu = sorted(p["cpu_busy"] for p in host["history"])
@@ -325,8 +345,8 @@ for host in ANSWERS["status --runners"]["hosts"]:
         }
 
 
-# Thirty days of performance samples for three fictional hosts: alpha gets every release candidate, beta and gamma the
-# final releases. gamma sleeps at night and joined two days ago; 1.4.3rc1 starts slower on alpha; every ninth is busy.
+# Thirty days of performance samples for the same three Macs: the Pro gets every test version, Mini and Air the
+# stable ones. The Air sleeps at night and joined two days ago; 1.5.0rc46 starts slower on the Pro; every ninth is busy.
 FIGURES = {
     "cli_start_ms": 1900.0,
     "cli_start_cpu_ms": 1450.0,
@@ -339,14 +359,14 @@ FIGURES = {
     "daemon_cpu_pct": 1.4,
 }
 HOSTS = {
-    "alpha": (1.0, 0),
-    "beta": (0.72, 0),
-    "gamma": (1.25, 1344),
+    "pro": (1.0, 0),
+    "mini": (0.72, 0),
+    "air": (1.25, 1344),
 }  # its speed, and the first half hour it was measured
 VERSIONS = {
-    "alpha": ((0, "1.4.0"), (420, "1.4.1rc1"), (700, "1.4.1"), (980, "1.4.2"), (1180, "1.4.3rc1"), (1392, "1.4.3rc2")),
-    "beta": ((0, "1.4.0"), (712, "1.4.1"), (1002, "1.4.2")),
-    "gamma": ((0, "1.4.1"), (1400, "1.4.2")),
+    "pro": ((0, "1.4.0"), (420, "1.4.1rc1"), (700, "1.4.1"), (980, "1.4.2"), (1180, "1.5.0rc46"), (1392, "1.5.0rc47")),
+    "mini": ((0, "1.4.0"), (712, "1.4.1"), (1002, "1.4.2")),
+    "air": ((0, "1.4.1"), (1400, "1.4.2")),
 }
 
 
@@ -354,17 +374,17 @@ def performance_sample(name, turn):
     """One fictional sample: a steady figure with a small repeating wobble, never a random one."""
     speed, first = HOSTS[name]
     at = READ_AT - timedelta(minutes=30 * (1439 - turn) + 4)
-    if turn < first or (name == "gamma" and at.hour < 6) or (name == "beta" and 1290 <= turn < 1312):
+    if turn < first or (name == "air" and at.hour < 6) or (name == "mini" and 1290 <= turn < 1312):
         return None
     version = [label for start, label in VERSIONS[name] if turn >= start][-1]
     busy = turn % 9 == 4 and turn % 4 == 0
     wobble = 1 + ((turn * 37) % 23 - 11) / 260 + (0.55 if busy else 0)
     figures = {key: round(value * speed * wobble, 2) for key, value in FIGURES.items()}
-    if version == "1.4.3rc1":
+    if version == "1.5.0rc46":
         figures.update(
             {key: round(figures[key] * 1.32, 2) for key in ("cli_start_ms", "cli_start_cpu_ms", "cli_op_ms")}
         )
-    if name == "alpha":
+    if name == "pro":
         figures["web_rss_mb"] = round(figures["web_rss_mb"] + (turn % 280) / 14, 1)
     missing = {}
     if any(turn == start for start, _ in VERSIONS[name]):
@@ -375,7 +395,7 @@ def performance_sample(name, turn):
         "time": at.isoformat(),
         "host": name,
         "hz_version": version,
-        "channel": "dev" if name == "alpha" else "stable",
+        "channel": "dev" if name == "pro" else "stable",
         "load_1m": 14.2 if busy else 2.1,
         "cores": 10,
         "high_load": busy,
@@ -386,7 +406,7 @@ def performance_sample(name, turn):
 
 ANSWERS["status --performance"] = {
     "read_at": READ_AT.isoformat(),
-    "source": "alpha",
+    "source": "pro",
     "interval_minutes": 30,
     "days": 30,
     "problem": "",

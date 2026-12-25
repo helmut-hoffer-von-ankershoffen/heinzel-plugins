@@ -6,6 +6,7 @@ Run with `make acceptance NAME=heinzel-sm`: hz and this plugin's wheel are insta
 import json
 import os
 import re
+import runpy
 import select
 import shutil
 import subprocess
@@ -13,6 +14,7 @@ import sys
 import time
 from datetime import UTC, datetime
 from functools import partial
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import Error, Page, expect, sync_playwright
@@ -20,6 +22,7 @@ from sm_fakes import ANSWERS, FAKE_SM, FIXTURES
 
 pytestmark = [pytest.mark.e2e, pytest.mark.timeout(300)]
 START = 60
+MADE_UP = runpy.run_path(str(Path(__file__).resolve().parents[2] / "docs" / "flow_fixture.py"))
 # Counts what moves and what wakes, before the page's own code runs. The flow's clock is the only interval of 250 ms.
 WATCH = """
 globalThis.moved = 0;
@@ -62,8 +65,9 @@ def address(tmp_path_factory):
     root = tmp_path_factory.mktemp("hz")
     sm, made_up = root / "sm", root / "made-up"
     shutil.copytree(FIXTURES, made_up)
-    for name in ("flow.json", "flow-history-1.json", "flow-history-90.json"):
+    for name in ("flow-history-1.json", "flow-history-90.json"):
         (made_up / name).write_text(as_of_now((made_up / name).read_text()))
+    (made_up / "flow.json").write_text(json.dumps(MADE_UP["flow"]("busy", datetime.now(UTC))))
     answers = json.dumps({" ".join(key): value for key, value in ANSWERS.items()})
     sm.write_text(FAKE_SM.format(python=sys.executable, answers=answers, fixtures=str(made_up)))
     sm.chmod(0o755)
@@ -169,6 +173,48 @@ def test_the_sentence_opens_what_it_counts(open_flow):
     expect(page.get_by_role("dialog")).to_have_attribute("data-flow-panel", "list")
 
 
+def test_the_page_begins_with_the_day_and_the_four_answers(open_flow):
+    page = open_flow()
+    today = page.locator("[data-answer]")
+    assert [one.get_attribute("data-answer") for one in today.all()] == ["work", "yours", "coming", "finished"]
+    expect(page.get_by_role("heading", name=re.compile("^Today"))).to_be_visible()
+    page.locator("[data-answer='work']").get_by_role("button").first.click()
+    panel = page.get_by_role("dialog")
+    expect(panel).to_have_attribute("data-flow-panel", "item")
+    page.keyboard.press("Escape")
+    expect(panel).to_have_count(0)
+
+
+@pytest.mark.parametrize("window", [(1440, 900), (390, 844)])
+def test_the_i_says_where_a_number_comes_from_and_closes_in_three_ways(open_flow, window):
+    page = open_flow(*window)
+    card = page.locator("[data-measure]").first
+    button = card.get_by_role("button", name="About these numbers")
+    button.scroll_into_view_if_needed()
+    size, note = button.bounding_box(), card.get_by_role("note")
+    assert size is not None
+    assert min(size["width"], size["height"]) >= 44
+    button.focus()
+    page.keyboard.press("Enter")
+    expect(note).to_be_visible()
+    expect(note).to_contain_text("From ")
+    assert 1 <= note.locator("p, li").count() <= 4
+    box = note.bounding_box()
+    assert box is not None
+    assert box["x"] >= 0
+    assert box["x"] + box["width"] <= window[0]
+    page.keyboard.press("Escape")
+    expect(note).to_have_count(0)
+    expect(button).to_be_focused()
+    button.click()
+    expect(note).to_be_visible()
+    button.click()
+    expect(note).to_have_count(0)
+    button.click()
+    card.get_by_role("heading").click()  # anywhere else
+    expect(note).to_have_count(0)
+
+
 def test_arrows_walk_the_line_enter_opens_and_escape_closes(open_flow):
     page = open_flow()
     page.locator("[data-stop='s:asked']").focus()
@@ -241,7 +287,7 @@ def test_a_slot_and_a_mac_open_their_story_and_escape_gives_the_focus_back(open_
     slot = page.locator("[data-tile='pro/1']")
     slot.click()
     panel = page.get_by_role("dialog")
-    expect(panel).to_contain_text("VM slot 1")
+    expect(panel).to_contain_text("Place 1")
     panel.get_by_role("button", name=re.compile("^Pro")).click()  # from the job to its Mac
     expect(panel).to_have_attribute("data-flow-panel", "mac")
     page.keyboard.press("Escape")
@@ -291,11 +337,11 @@ def test_releases_open_a_channel_and_walk_the_trains_of_the_day(open_releases):
 
 def test_a_pull_request_opens_the_story_of_its_change_and_the_hours_of_the_day_can_be_walked(open_tab):
     page = open_tab("pull-requests", "[data-tile]")
-    expect(page.locator(".sm-flow").get_by_role("status").first).to_contain_text("Main is red")
+    expect(page.locator(".sm-flow").get_by_role("status").first).to_contain_text("The program does not pass its tests")
     page.locator("[data-tile]").filter(has_text="Core #2041").click()
     panel = page.get_by_role("dialog")
     expect(panel).to_have_attribute("data-flow-panel", "pull")
-    expect(panel).to_contain_text("It goes on when main is repaired.")
+    expect(panel).to_contain_text("It goes on when the program passes its tests again.")
     page.keyboard.press("Escape")
     expect(panel).to_have_count(0)
     hours = page.locator("[data-hour]")

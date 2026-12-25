@@ -1,10 +1,10 @@
-// What stands around the picture: filters and search, the legend and the VM slots, the replay.
-import {clock, plural, time, when, windowWords} from "./model.js";
+// What stands around the picture: filters and search, the legend and the Macs, the replay.
+import {clock, KINDS, plural, time, when} from "./model.js";
 import {hosts} from "./layout.js";
 import createFrame from "./frame.js";
 import createMarks, {mix, MUTED, SMALL, WATER} from "./marks.js";
 
-export const FILTERS = [["all", "All"], ["mine", "Mine"], ["bugs", "Bugs"], ["stuck", "Stuck"]];
+export const FILTERS = [["all", "All"], ["mine", "You asked for"], ["bugs", "Bugs"], ["stuck", "Needs somebody"]];
 export const SPEEDS = [60, 600];
 
 export default function createAround(sdk) {
@@ -19,25 +19,26 @@ export default function createAround(sdk) {
       h("span", {role: "status", style: {color: MUTED, fontSize: SMALL, whiteSpace: "nowrap"}}, isFiltered ? (count ? `${count} of ${plural(total, "change")}` : "Nothing matches") : ""));
   }
 
+  // The Macs that test, each with the words the Machines tab says of it.
   function Hosts({flow, onChoose}) {
     const rows = hosts(flow);
     if (!rows.length) return null;
-    return h("div", {role: "group", "aria-label": "VM slots per host", style: {display: "flex", flexWrap: "wrap", gap: "0 0.25rem", alignItems: "center", fontSize: SMALL, color: MUTED}}, h("span", null, "VM slots"),
-      rows.map(({machine, busy, places}) => h("button", {key: machine.key, type: "button", className: "sm-flow-quiet", onClick: () => onChoose({type: "worker", key: machine.key}),
-        "aria-label": `${machine.title}: ${machine.state === "off" ? "off" : places === null ? "VM slots unknown" : `${busy.length} of ${places} VM slots taken`}`},
-        h("span", {style: {color: "var(--color-foreground)"}}, machine.title), machine.state === "off" ? "off" : places === null ? "unknown" : h(React.Fragment, null,
-          h("span", {"aria-hidden": "true", style: {display: "inline-flex", gap: 3}}, Array.from({length: places}, (_, index) => h("span", {key: index, style: {width: 12, height: 12, borderRadius: 3, border: `1.5px solid ${index < busy.length ? WATER : MUTED}`, background: index < busy.length ? WATER : "transparent"}}))),
-          h("span", null, busy.length === places ? "full" : `${places - busy.length} free`)))));
+    return h("div", {role: "group", "aria-label": "The Macs that test", style: {display: "flex", flexWrap: "wrap", gap: "0 0.25rem", alignItems: "center", fontSize: SMALL, color: MUTED}}, h("span", null, "The Macs that test:"),
+      rows.map(({machine, busy, places}) => h("button", {key: machine.key, type: "button", className: "sm-flow-quiet", onClick: () => onChoose({type: "worker", key: machine.key})},
+        h("span", {style: {color: "var(--color-foreground)"}}, machine.title), machine.note || (machine.state === "off" ? "off" : places === null ? "not known" : `${busy.length} of ${places} in use`))));
   }
 
+  /** Only what is on the picture now, in the words the rest of the page uses. */
   function Legend({flow, isNarrow}) {
+    const has = (test) => flow.items.some(test), at = (kind) => flow.workers.some((worker) => worker.kind === kind && worker.state === "busy" && worker.doing);
     const entry = (icon, words) => h("span", {key: words, style: {display: "inline-flex", alignItems: "center", gap: 5, whiteSpace: "nowrap"}}, icon, words);
+    const kinds = Object.keys(KINDS).filter((kind) => has((item) => item.kind === kind)).map((kind) => entry(h(Icon, {kind, size: 18}), KINDS[kind].toLowerCase()));
     return h("div", {"aria-hidden": "true", style: {display: "flex", flexWrap: "wrap", gap: "0.125rem 0.75rem", justifyContent: isNarrow ? "flex-start" : "flex-end", fontSize: 12, color: MUTED, alignItems: "center"}},
-      entry(h(Icon, {kind: "bug", size: 18}), "bug"), entry(h(Icon, {kind: "feature", size: 18}), "feature"), entry(h(Icon, {kind: "chore", size: 18}), "chore"), entry(h(Icon, {kind: null, size: 18}), "kind unknown"),
-      entry(h("svg", {width: 18, height: 18, viewBox: "-12 -12 24 24"}, h("circle", {r: 10, fill: "none", stroke: "var(--color-foreground)", strokeWidth: 1.4})), "yours"),
-      entry(h("svg", {width: 14, height: 14, viewBox: "-6 -6 12 12"}, h("circle", {r: 5, fill: "var(--color-warn)"}), h("path", {d: "M0 -2.4V0.5M0 2.3V2.4", stroke: "var(--color-card)", strokeWidth: 1.5, strokeLinecap: "round"})), "stuck"),
-      entry(h(Person, {kind: "agent", size: 18}), "agent"), entry(h(Person, {kind: "vm", size: 18}), "VM"), entry(h(Person, {kind: "hosted", size: 18}), "hosted runner"), h("span", {style: {whiteSpace: "nowrap"}}, "wide river = much time"),
-      h("span", {style: {flexBasis: "100%", textAlign: isNarrow ? "left" : "right"}}, `Big number: changes there now. Time: half of the changes that left in the ${windowWords(flow)} stayed less; faster or slower than in the 7 days before.`));
+      kinds, has((item) => !KINDS[item.kind]) ? entry(h(Icon, {kind: null, size: 18}), "other change") : null,
+      has((item) => item.stuck) ? entry(h("svg", {width: 14, height: 14, viewBox: "-6 -6 12 12"}, h("circle", {r: 5, fill: "var(--color-warn)"}), h("path", {d: "M0 -2.4V0.5M0 2.3V2.4", stroke: "var(--color-card)", strokeWidth: 1.5, strokeLinecap: "round"})), "needs somebody") : null,
+      at("agent") ? entry(h(Person, {kind: "agent", size: 18}), "AI agent at work") : null, at("vm") ? entry(h(Person, {kind: "vm", size: 18}), "test machine") : null, at("hosted") ? entry(h(Person, {kind: "hosted", size: 18}), "test machine at GitHub") : null,
+      [["accepted", "var(--color-ok)", "none", "test version passed"], ["rejected", "var(--color-bad)", "rotate(45deg)", "test version failed"]].filter(([state]) => flow.candidates.some((train) => train.state === state))
+        .map(([, background, transform, words]) => entry(h("span", {style: {width: 7, height: 7, borderRadius: 2, background, transform}}), words)));
   }
 
   // The window as a strip: what reached main per hour, a mark per release candidate; the slider lies over it.
@@ -60,7 +61,7 @@ export default function createAround(sdk) {
           h("div", {style: {position: "absolute", left: share(value), top: 0, bottom: -8, width: 2, marginLeft: -1, background: "var(--color-foreground)"}})),
         h("input", {type: "range", min: 0, max: Math.round(length / 60_000), step: 1, value: Math.round((value - start) / 60_000), "aria-label": "Moment shown", "aria-valuetext": words, className: "sm-flow-range",
           onChange: (event) => { const at = start + Number(event.target.value) * 60_000; onMoment(at >= end - 60_000 ? null : at); }}),
-        h("div", {"aria-hidden": "true", style: {position: "absolute", left: 0, right: 0, bottom: -4, display: "flex", justifyContent: "space-between", fontSize: 11, color: MUTED, pointerEvents: "none"}}, h("span", null, clock(start)), h("span", null, isNarrow ? "" : "changes on main per hour"), h("span", null, clock(end)))),
+        h("div", {"aria-hidden": "true", style: {position: "absolute", left: 0, right: 0, bottom: -4, display: "flex", justifyContent: "space-between", fontSize: 11, color: MUTED, pointerEvents: "none"}}, h("span", null, clock(start)), h("span", null, isNarrow ? "" : "changes that got in, per hour"), h("span", null, clock(end)))),
       h("div", {style: {flex: "none", width: isNarrow ? "7.25rem" : "9rem", display: "grid", justifyItems: "end", fontSize: SMALL, lineHeight: 1.3}}, h("strong", {style: {fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap"}}, words),
         h("span", {style: {display: "flex"}}, h("button", {type: "button", className: "sm-flow-quiet", onClick: onSpeed, "aria-label": `Speed: ${speed} times. Change.`, title: "Speed"}, `${speed}×`),
           moment === null ? null : h("button", {type: "button", className: "sm-flow-quiet", onClick: () => onMoment(null)}, "To now"))));

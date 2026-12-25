@@ -12,7 +12,7 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from heinzel_sm._flow_page import FlowCandidate, FlowDocument, one_line
-from heinzel_sm._models import Candidate, ChannelNow, Page, PageRow, Problem, Releases, plugin_version
+from heinzel_sm._models import Candidate, ChannelNow, Page, PageRow, Problem, Releases, Truth, plugin_version
 
 type TrainState = Literal["building", "testing", "accepted", "rejected"]
 STATES: dict[str, TrainState] = {"accepted": "accepted", "rejected": "rejected", "tail running": "testing"}
@@ -54,6 +54,7 @@ class ReleasesPage(_Frozen):
     channels: list[ChannelNow] = Field(default_factory=list[ChannelNow])
     trains: list[Train] = Field(default_factory=list[Train], description="Newest first.")
     waiting: int | None = Field(default=None, description="Changes on main that wait for a candidate; None: unknown.")
+    truth: Truth = Field(default_factory=Truth, description="The numbers that stand on other tabs too.")
     flow: FlowDocument | None = Field(default=None, description="For the stories of the changes aboard.")
     more: Page = Field(description="Targets, levers, tokens, stages and products: what stands behind the folds.")
     plugin_version: str = Field(default_factory=plugin_version)

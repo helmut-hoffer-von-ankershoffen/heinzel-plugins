@@ -148,7 +148,8 @@ def test_the_terminal_shows_every_word_of_sm_as_it_is():
     shown = told.getvalue()
     for title, stuck in HOSTILE.items():
         assert f"{title}: {stuck}" in shown
-    assert "Checks [/x]" in shown
+    assert "Being tested" in shown
+    assert "Checks" not in shown  # one name for a step on every tab, not the one sm sends
     assert "[/] is missing" in shown
     assert "\x1b]8;" not in shown  # no link of the terminal's own
     refused = page(scene("busy")).model_copy(

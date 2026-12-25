@@ -16,8 +16,8 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from heinzel_sm import _forecast
 from heinzel_sm._facts import short_repo
-from heinzel_sm._flow_page import REPOS, FlowDocument, change_of, one_line
-from heinzel_sm._models import Host, Job, Page, Problem, Queue, QueueItem, Runners, plugin_version
+from heinzel_sm._flow_page import REPOS, FlowDocument, FlowItem, change_of, one_line
+from heinzel_sm._models import Host, Job, Page, Problem, Queue, QueueItem, Runners, Truth, plugin_version
 from heinzel_sm._present import freeze_on, freeze_words, is_idle, plain_reason
 
 type Mover = Literal["builder", "review", "main", "freeze", "mac", "queue", "checks", "unknown"]
@@ -35,27 +35,39 @@ MINUTES = {"min": 1, "h": 60, "day": 1440}
 NOT_GREEN = re.compile(
     r"(?:required checks (?:not green|present but not SUCCESS)|failing checks|checks fail(?:ed|ing)?): (.+)$"
 )
+RED = re.compile(r"^red: (.+)$")
+SUM = "CI OK"
+"""The check that is red whenever another one is: its name tells a reader nothing."""
+NAMES = {"core": "Core", "plugins": "Plugins", "sm": "sm"}
 REASONS: tuple[tuple[str, Mover, str], ...] = (
-    (r"main's latest run is not green|: main is red", "main", "waits until main is green again"),
-    (r"main CI evidence is unknown", "main", "nobody can read the checks of main"),
-    (r"merge freeze", "freeze", "waits until the merge freeze lifts"),
+    (r"main's latest run is not green|: main is red", "main", "waits until the program passes its tests again"),
+    (r"main CI evidence is unknown", "main", "nobody can say whether the program passes its tests"),
+    (r"merge freeze", "freeze", "waits until the hold ends"),
     (r"unresolved review thread", "review", "a review comment is still open"),
     (r"changed protected paths|reviewed full-PR record", "review", "changes protected files and needs a review"),
-    (r"look at reviews, conversations", "review", "all checks are green, a review or an open comment holds it"),
-    (r"joins the next batch", "queue", "merges with the next batch"),
-    (r"waits for batch (#\d+)", "queue", r"waits for batch \1"),
-    (r"(#\d+) (?:is armed; one|went in this tick)", "queue", r"waits for \1, one merges at a time"),
-    (r"main's CI run.*has not completed", "queue", "waits for the checks of main"),
-    (r"the queue's (?:.* )?pushed a new head", "queue", "the queue has just updated it"),
-    (r"the queue's update runs", "queue", "the queue is updating it"),
-    (r"waits for the queue's update|the queue updates it once", "queue", "the queue updates it soon"),
-    (r"the queue does not update it|the queue's update of .* failed", "builder", "has to be updated by hand"),
-    (r"merge conflicts|conflicting", "builder", "conflicts with main"),
-    (r"diverged|behind main", "builder", "has to catch up with main"),
-    (r"head moved|no guarded head", "builder", "has a new version nobody checked in yet"),
-    (r"contexts missing from the PR rollup: ([^;]+)", "builder", r"a required check never ran: \1"),
-    (r"checks not settled|no checks reported", "checks", "its checks have no result yet"),
-    (r"mergeStateStatus UNKNOWN", "checks", "GitHub has not said yet whether it can merge"),
+    (r"look at reviews, conversations", "review", "its tests are fine, a review or an open comment holds it"),
+    (r"joins the next batch", "queue", "gets in with the next group"),
+    (r"no release candidate is cut: only ci/docs", "queue", "goes with the next version, alone nobody would notice it"),
+    (r"no release candidate is cut: (?!main is red)", "queue", "waits for the next version"),
+    (r"no agent on this Mac works on it", "builder", "nobody works on it"),
+    (r"nobody has put it into the merge queue", "builder", "is finished, but nobody has handed it in"),
+    (r"waits for (?:batch|the combined pull request) (#\d+)", "queue", "gets in together with others"),
+    (r"(#\d+) (?:is armed; one|went in this tick)", "queue", r"waits for \1, one gets in at a time"),
+    (r"main's CI run.*has not completed", "queue", "waits until the program is tested again"),
+    (r"the queue's (?:.* )?pushed a new head", "queue", "has just been brought up to date"),
+    (r"the queue's update runs", "queue", "is being brought up to date"),
+    (r"waits for the queue's update|the queue updates it once", "queue", "is brought up to date soon"),
+    (
+        r"the queue does not update it|the queue's update of .* failed",
+        "builder",
+        "has to be brought up to date by hand",
+    ),
+    (r"merge conflicts|conflicting", "builder", "changes the same lines as something that is in"),
+    (r"diverged|behind main", "builder", "has to be brought up to date"),
+    (r"head moved|no guarded head", "builder", "changed after it was handed in"),
+    (r"contexts missing from the PR rollup: ([^;]+)", "builder", r"a test never ran: \1"),
+    (r"checks not settled|no checks reported", "checks", "its tests have no result yet"),
+    (r"mergeStateStatus UNKNOWN", "checks", "GitHub has not said yet whether it can get in"),
 )
 """sm's reasons: who has to move, and what a reader is told. The first that fits wins."""
 SAYS: list[tuple[re.Pattern[str], Mover, str]] = [
@@ -113,9 +125,7 @@ class PullsPage(_Frozen):
     pulls: list[Pull] = Field(default_factory=list[Pull], description="First what needs work, then the queue in order.")
     main: Main | None = None
     macs_do: list[str] = Field(default_factory=list[str], description="What the Macs work for now, e.g. `a release`.")
-    merged_day: int | None = None
-    merged_week: int | None = None
-    usual_minutes: float | None = Field(default=None, description="From the queue to main, the median.")
+    truth: Truth = Field(default_factory=Truth, description="The numbers that stand on other tabs too.")
     advice: list[str] = Field(default_factory=list[str], description="What sm advises while main is red.")
     flow: FlowDocument | None = Field(default=None, description="For the stories of the changes.")
     more: Page = Field(description="Every row with sm's own words: what stands behind the folds.")
@@ -172,7 +182,7 @@ def _checks(item: QueueItem, names: list[str], hidden: int, macs: _Macs | None) 
     """Checks are still open. It waits for a Mac when only Mac tests are left, none runs, and none could begin now."""
     count = len(names) + hidden
     if hidden or not all(ON_A_MAC.search(name) for name in names):
-        return _Why("checks", f"{count} check{' is' if count == 1 else 's are'} still running", names)
+        return _Why("checks", f"{count} test{' still runs' if count == 1 else 's still run'}", names)
     if macs is None:
         return _Why("checks", "only its Mac tests are left", names)
     if any(_is_of(job, item) for job in macs.running):
@@ -186,7 +196,7 @@ def _checks(item: QueueItem, names: list[str], hidden: int, macs: _Macs | None) 
 def _why(item: QueueItem, macs: _Macs | None) -> _Why:
     """Who has to move, and the reason in a few words."""
     if item.batch_pr:
-        return _Why("queue", f"merges with batch #{item.batch_pr}")
+        return _Why("queue", "gets in together with others")
     text = LOG.sub("", item.reason)
     names, hidden = _left(text)
     if names:
@@ -197,19 +207,33 @@ def _why(item: QueueItem, macs: _Macs | None) -> _Why:
     return _other(item, text)
 
 
+def failing(names: Sequence[str]) -> list[str]:
+    """The tests that failed, by name, without the one that only sums up the others."""
+    said = [one_line(name)[:MOST_WORDS] for name in names]
+    return [name for name in said if name and name != SUM]
+
+
+def _failed(names: str) -> str:
+    found = failing(BETWEEN_NAMES.split(names))
+    if not found:
+        return "a test failed"
+    return one_line(f"{'a test' if len(found) == 1 else f'{len(found)} tests'} failed: {', '.join(found)}")[:MOST_WORDS]
+
+
 def _other(item: QueueItem, text: str) -> _Why:
     """A reason in sm's own words: one that needs work waits for a builder, of a queued one nobody can say."""
     needs_work = item.state != "queued"
-    if found := NOT_GREEN.search(text):
-        words = one_line(f"a check failed: {found[1]}" if needs_work else f"waits for {found[1]}")[:MOST_WORDS]
-        return _Why("builder" if needs_work else "checks", words)
     said = one_line(plain_reason(text).removeprefix("auto-merge not set: "))[:MOST_WORDS]
+    if found := NOT_GREEN.search(text) or NOT_GREEN.search(said):
+        if needs_work:
+            return _Why("builder", _failed(found[1]))
+        return _Why("checks", "its tests are not through yet", [one_line(one) for one in BETWEEN_NAMES.split(found[1])])
     if needs_work:
         return _Why("builder", said if said and said != item.state else "needs work")
     return _Why("unknown", said or ("auto-merge is off" if item.unarmed else ""))
 
 
-def _title(text: str) -> str:
+def title_of(text: str) -> str:
     words = PREFIX.sub("", one_line(text))[:MOST_WORDS]
     return words[:1].upper() + words[1:]
 
@@ -220,7 +244,7 @@ def _pull(value: Queue, item: QueueItem, macs: _Macs | None, flow: FlowDocument 
     return Pull(
         key=item.key,
         name=f"{short_repo(item.repo)} #{item.number}" if item.repo and item.number else item.key,
-        title=_title(item.title),
+        title=title_of(item.title),
         url=item.url if item.url.startswith("https://github.com/") else "",
         place="work" if item.state != "queued" or why.who in {"builder", "review"} else "queue",
         who=why.who,
@@ -245,37 +269,79 @@ def _doing(job: Job) -> str:
     return "main" if job.branch in {"main", "master"} else one_line(job.branch or "")[:MOST_WORDS]
 
 
-def _main(value: Queue) -> Main | None:
+def main(value: Queue) -> Main | None:
+    """Main's tests and what holds every merge."""
     if value.main is None:
         return None
     repo = next((item.repo for item in value.items if item.repo.endswith("/heinzel")), "")
     return Main(
         state=value.main.state,
         before=value.main.last_completed,
-        failing=[one_line(name)[:MOST_WORDS] for name in value.main.failing],
+        failing=failing(value.main.failing),
         commit=value.main.head[:8],
         url=f"https://github.com/{repo}/actions/runs/{value.main.run}" if repo and value.main.run else None,
         held=freeze_words(value).removeprefix("Merge freeze: ") if freeze_on(value) else "",
     )
 
 
-def build(value: Queue, page: Page, runners: Runners, flow: FlowDocument | None, now: datetime) -> PullsPage:
+def mover(reason: str) -> tuple[Mover, str] | None:
+    """Who has to move for a reason `sm flow` gives, and the reason in plain words; None for one nobody knows."""
+    if found := NOT_GREEN.search(reason) or RED.search(reason):
+        return "builder", _failed(found[1])
+    for pattern, who, words in SAYS:
+        if found := pattern.search(reason):
+            return who, one_line(found.expand(words))[:MOST_WORDS]
+    return None
+
+
+def _from_flow(item: FlowItem, now: datetime) -> Pull:
+    """A change that is tested or waits though the queue does not list it: its own checks run, or it is stuck."""
+    who, says = (mover(item.stuck) or ("builder", item.stuck)) if item.stuck else ("checks", "its tests run")
+    name = NAMES.get(item.repo or "", "")
+    return Pull(
+        key=item.key,
+        name=f"{name} #{item.pr}" if name and item.pr else item.key,
+        title=title_of(item.title),
+        place="work" if who in {"builder", "review"} else "queue",
+        who=who,
+        says=says,
+        waited_minutes=round(max(0.0, (now - item.since) / timedelta(minutes=1))),
+        item=item.key,
+    )
+
+
+WAITING = {"checks", "queue"}
+"""The stations at which a change is finished and waits to get in."""
+
+
+def pulls(value: Queue, runners: Runners, flow: FlowDocument | None, now: datetime) -> list[Pull]:
+    """What waits to get in: first what somebody has to work on, then the queue in order, then what is not in it yet."""
+    if value.problem:
+        return []
+    macs = _macs(runners, now)
+    found = [_pull(value, item, macs, flow, now) for item in value.items]
+    listed = {pull.item for pull in found}
+    items = [item for item in flow.items if item.station in WAITING and item.key not in listed] if flow else []
+    found += [_from_flow(item, now) for item in items]
+    return sorted(found, key=lambda pull: (pull.place == "queue", pull.is_idle))
+
+
+def doing(value: Runners, now: datetime) -> list[str]:
+    """What the Macs work for now, e.g. `a release`; nothing while that is not known."""
+    macs = _macs(value, now)
+    return list(dict.fromkeys(filter(None, map(_doing, macs.running)))) if macs else []
+
+
+def build(value: Queue, rows: list[Pull], page: Page, flow: FlowDocument | None, now: datetime) -> PullsPage:
     """The whole tab; `page` is the older page of the queue, whose rows are kept behind folds."""
     age = max(0.0, (now - value.read_at) / timedelta(minutes=1)) if value.read_at else 0.0
-    macs = _macs(runners, now)
-    pulls = [] if value.problem else [_pull(value, item, macs, flow, now) for item in value.items]
-    stats = value.stats
     return PullsPage(
         read_at=value.read_at,
         age_minutes=round(age, 1),
         is_stale=age > value.stale_minutes,
         problem=value.problem,
-        pulls=sorted(pulls, key=lambda pull: (pull.place == "queue", pull.is_idle)),
-        main=None if value.problem else _main(value),
-        macs_do=list(dict.fromkeys(filter(None, map(_doing, macs.running)))) if macs else [],
-        merged_day=stats.merged_24h if stats else None,
-        merged_week=stats.merged_7d if stats else None,
-        usual_minutes=stats.queued_to_merged_median_minutes if stats else None,
+        pulls=rows,
+        main=None if value.problem else main(value),
         advice=[one_line(line)[:MOST_WORDS] for line in value.advice],
         flow=flow,
         more=page,

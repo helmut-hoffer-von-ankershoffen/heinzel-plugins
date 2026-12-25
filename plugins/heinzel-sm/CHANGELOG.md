@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.10.4
+
+Flow begins with what a person wants to know. One sentence says whether today is
+good, mixed or bad, and why. Four cards follow: what is being worked on, by its
+title; what needs you; what is on its way to you and about when, with the version
+each Mac has; and what was finished since you looked last.
+
+The five tabs no longer contradict each other. How many changes wait, which step
+takes longest, how long it takes to get in, what got in and what a test version is
+doing come from one place, and a test compares the tabs. A pull request that only
+carries others is not counted as a change of its own, and a change that has already
+got in is not listed as waiting. A change has the same title on every tab.
+
+Signs nobody could place are gone: rings around a mark, empty windows in a train,
+words in the legend that the picture does not show, "On main", "Levers" and "0 of 5
+targets". The river is wide where many changes are, and the words under a step say
+what they count. A Mac that cannot be reached says so once. Issues says how urgent
+something is in words, at once, next, later or some day, instead of P0 to P3.
+
+A small (i) in the corner of a card says where its numbers come from, what is
+counted, how it is worked out and what is missing. It opens with the pointer, a
+finger or the keyboard and closes with Escape or a press anywhere else.
+
 ## 0.10.3
 
 The numbers on Flow say what they count and over which time, in words that need

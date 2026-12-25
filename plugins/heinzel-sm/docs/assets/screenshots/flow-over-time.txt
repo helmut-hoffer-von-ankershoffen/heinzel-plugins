@@ -17,93 +17,118 @@ Issues
 Pull requests
 Releases
 Machines
+●Today goes well.
 
-25 changes are under way, 1 is stuck, RC48 is being built.
+16 of 17 new test versions passed their tests. 100 changes got into the program within 24 hours. A change can be installed sooner: after 5 h 16 min instead of 6 h 42 min.
+
+Being worked on: 17 changes
+Tests of the updater run side by side
+in line to get in for 1 min
+The map opens behind the window
+being tested for 81 min
+Night mode flashes white at the start
+being tested for 44 min
+The meeting card shows yesterday's room
+being tested for 20 min
+All 17
+Needs you
+
+Nothing here waits for you.
+
+The change that needs somebody needs the one who builds it, not you.
+
+On its way to you
+RC48 comes next, with 8 changes
+It is being built for 11 min and is usually ready about 11:43. In it: "Fewer reads of the calendar", "A long title pushes the buttons away" and 6 more.
+Pro has RC47
+That is the newest test version.
+Mini and Air have 1.4.2
+That is the newest stable version.
+8 changes wait for the next stable version
+Nobody has set a day for it. The one of now, 1.4.2, is 1 day old.
+Finished in the last 24 hours: 88 changes
+The meeting card shows yesterday's room
+in RC47, 93 min ago
+Search forgets the last word on a phone
+in RC47, 93 min ago
+Drag a document into the chat
+in RC47, 93 min ago
+Read a page aloud
+in RC47, 93 min ago
+All 88
+Play what happened
+The way of every change, now
+
+17 changes are being worked on, 1 needs somebody, RC48 is being built for 11 min.
 
 All
-Mine
+You asked for
 Bugs
-Stuck
+Needs somebody
 +4
-6 Builders
-+2
-4 VMs
-2 Hosted runners
+6 AI agents
++3
+5 test machines
 RC48
 +5
 is being built, 11 min
+RC45
+✕ failed its tests, 3 h 32 min
 RC47
 50 min ago
 RC46
 2 h 10 min ago
-+4
-RC44
-4 h 47 min ago
-RC43
-6 h 10 min ago
-RC42
-7 h 29 min ago
-+4
-RC41
-8 h 55 min ago
-RC40
-10 h ago
-+5
-RC39
-12 h ago
-and 42 more
-Asked
++3
++65
+Asked for
 7
-usually 59 min
-▼ faster than in the 7 days before
-Building
+not begun yet
+Being built
 7
 usually 50 min
 ▼ faster than in the 7 days before
-Review
+In review
 2
 usually 15 min
 the same as in the 7 days before
-Checks
+Being tested
 7
 usually 96 min
-longest stay: 30 % of the way
+the longest step
 ▲ slower than in the 7 days before
-Merge queue
+In line
 1
 usually 10 min
 ▼ faster than in the 7 days before
-On main
+Next version
 0
 usually 38 min
 ▼ faster than in the 7 days before
-Release candidate
+Test version
 8
-usually 49 min
-▼ faster than in the 7 days before
+wait for the next stable version
 Released
 88
 in the last 24 hours
-VM slots
-Pro
-1 free
+The Macs that test:
 Mini
-1 free
+1 of 2 in use
+Pro
+all in use
 Air
-1 free
+off
 bug
 feature
-chore
-kind unknown
-yours
-stuck
-agent
-VM
-hosted runner
-wide river = much time
-Big number: changes there now. Time: half of the changes that left in the last 24 hours stayed less; faster or slower than in the 7 days before.
+housekeeping
+other change
+needs somebody
+AI agent at work
+test machine
+test machine at GitHub
+test version passed
+test version failed
 11:05
-changes on main per hour
+changes that got in, per hour
 11:05
 Now
 60×
@@ -136,7 +161,7 @@ now
 No records before 30 Dec.
 New test versions
 
-For each day: release candidates published per hour between 7:00 and 23:00.
+For each day: test versions published per hour between 7:00 and 23:00.
 
 0.7 an hour
 the last 24 hours
@@ -184,18 +209,18 @@ right now
 now
 On 13 Jan there were about 8 agents.
 No records before 13 Jan.
-Virtual machines at work
+Test machines at work
 
 Machines inside your Macs that ran tests at the same time, the average of each day.
 
-4 machines
+3 machines
 right now
 16 Dec
 now
-On 13 Jan there were about 3 machines.
+On 13 Jan it was about the same.
 No records before 13 Jan.
-The stations of the picture
-Asked
+The steps of the picture
+Asked for
 
 How many were there, the average of each day
 
@@ -214,7 +239,7 @@ the last 24 hours, of 94 changes
 now
 ▲ worse: on 30 Dec it was 42 min.
 No records before 30 Dec.
-Building
+Being built
 
 How many were there, the average of each day
 
@@ -233,7 +258,7 @@ the last 24 hours, of 92 changes
 now
 ▲ worse: on 30 Dec it was 38 min.
 No records before 30 Dec.
-Review
+In review
 
 How many were there, the average of each day
 
@@ -252,7 +277,7 @@ the last 24 hours, of 93 changes
 now
 ▼ better: on 30 Dec it was 16 min.
 No records before 30 Dec.
-Checks
+Being tested
 
 How many were there, the average of each day
 
@@ -271,7 +296,7 @@ the last 24 hours, of 93 changes
 now
 ▼ better: on 30 Dec it was 1 h 59 min.
 No records before 30 Dec.
-Merge queue
+In line
 
 How many were there, the average of each day
 
@@ -290,7 +315,7 @@ the last 24 hours, of 95 changes
 now
 ▼ better: on 30 Dec it was 21 min.
 No records before 30 Dec.
-On main
+Next version
 
 How many were there, the average of each day
 
@@ -309,7 +334,7 @@ the last 24 hours, of 101 changes
 now
 ▲ worse: on 30 Dec it was 36 min.
 No records before 30 Dec.
-Release candidate
+Test version
 
 How many were there, the average of each day
 
@@ -343,6 +368,6 @@ Updates are off here, off
 0
 System health, warning
 ?
-sm: 3 to check, error
+sm: 2 to check, error
 Background service not installed, off
 Audio

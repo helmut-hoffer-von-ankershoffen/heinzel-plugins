@@ -1,12 +1,12 @@
-// The Releases tab: one line from "On its way" to Stable with the version at each stop, then the release candidates of
-// the day, then the figures behind them, folded behind one sentence each. The words come from model.js.
+// The Releases tab: one line from "On its way" to Stable with the version at each stop, then the test versions of the
+// day, then the figures behind them, folded behind one sentence each. The words come from model.js.
 import {absent, at, release, time} from "../flow/model.js";
 import createFrame from "../flow/frame.js";
 import {mix, MUTED, trainColor} from "../flow/marks.js";
 import {tie} from "../flow/panel.js";
 import createShell, {NOTHING} from "../flow/shell.js";
 import createDay from "./day.js";
-import {brief, channelStory, headline, holds, isFilled, isUnderWay, leversWords, more, nameOf, productsWords, progress, says, stepsWords, story, targetsWords, timeWords, tokensWords} from "./model.js";
+import {brief, channelStory, headline, holds, goalsWords, isFilled, isUnderWay, more, nameOf, productsWords, progress, says, stepsWords, story, timeWords, tokensWords} from "./model.js";
 
 const STOPS = ["Dev", "Beta", "Stable"];
 
@@ -31,15 +31,15 @@ export default function createReleases(sdk) {
       if (!train) return null;
       const held = seen ? flow.items.filter((item) => (seen.holds || []).includes(item.key)) : [], missing = (seen?.holds || []).length - held.length;
       const has = channels.filter((channel) => channel.version === train.version);
-      return {over: train.is_release ? "Release" : "Release candidate", icon: h(Sign, {train}), title: train.version, body: h(React.Fragment, null, lines([...story(train, flow.now), ...more(train, trains, flow.now)]),
+      return {over: train.is_release ? "Release" : "Test version", icon: h(Sign, {train}), title: train.version, body: h(React.Fragment, null, lines([...story(train, flow.now), ...more(train, trains, flow.now)]),
         train.blockers.length ? h("p", {style: {...text, color: "var(--color-warn)", fontWeight: 600}}, h("span", {"aria-hidden": "true"}, "▲ "), `Blocked: ${train.blockers.join("; ")}.`) : null,
         held.length ? h(Changes, {items: held, flow, onGo}) : null, missing > 0 ? h("p", {style: quiet}, absent(missing, flow)) : null,
-        has.length ? box(has.map((channel) => h(Row, {key: channel.name, icon: h(Stop, {isFull: true}), title: `It is on ${channel.name}`, note: channel.age ? `${channel.age} old` : "", onClick: () => onGo({type: "channel", key: channel.name})}))) : null,
+        has.length ? box(has.map((channel) => h(Row, {key: channel.name, icon: h(Stop, {isFull: true}), title: `It is on ${channel.name}`, note: channel.age ? `published ${channel.age} ago` : "", onClick: () => onGo({type: "channel", key: channel.name})}))) : null,
         train.state === "building" ? null : h(Links, {found: release(train.version)}))};
     }
     if (chosen.type === "trains") {
       const found = chosen.key === "way" ? trains.filter(isUnderWay) : trains;
-      return {over: "Release candidates", title: chosen.key === "way" ? "On their way" : "The day, newest first", body: found.length ? box(found.map(trainRow)) : h("p", {style: quiet}, "None at this moment.")};
+      return {over: "Test versions", title: chosen.key === "way" ? "On their way" : "The day, newest first", body: found.length ? box(found.map(trainRow)) : h("p", {style: quiet}, "None at this moment.")};
     }
     if (chosen.type !== "channel") return undefined;
     const channel = channels.find((entry) => entry.name === chosen.key), train = trains.find((entry) => entry.version === channel?.version);
@@ -54,9 +54,9 @@ export default function createReleases(sdk) {
         const {title, note} = says(train, trains, now);
         return h(Tile, {key: train.version, name: train.version, icon: h(Sign, {train}), title, note, look: train.blockers.length ? "stuck" : "busy", share: progress(train, trains, now), isChosen: isOpen("train", train.version), label: `${title}: ${note}.`, onClick: () => onOpen({type: "train", key: train.version})});
       }), way.length > shown.length ? h("button", {type: "button", className: "sm-flow-button", onClick: () => onOpen({type: "trains", key: "way"})}, `${way.length - shown.length} more`) : null,
-      way.length ? null : h("p", {style: {margin: 0, color: MUTED}}, page.waiting ? `Nothing. ${page.waiting} ${page.waiting === 1 ? "change waits" : "changes wait"} on main for the next one.` : "Nothing at this moment."))),
+      way.length ? null : h("p", {style: {margin: 0, color: MUTED}}, page.waiting ? `${page.waiting} ${page.waiting === 1 ? "change waits" : "changes wait"} for the next test version.` : "Nothing at this moment."))),
       STOPS.map((name) => {
-        const channel = channels.find((entry) => entry.name === name) || {name, version: "", age: "", note: "sm does not say what it has"}, {title, note} = holds(channel, trains);
+        const channel = channels.find((entry) => entry.name === name) || {name, version: "", age: "", note: "sm does not say what it has"}, {title, note} = holds(channel, trains, now);
         return h(Station, {key: name, name, isLast: name === "Stable", isFull: isFilled(channel), isNarrow, isEdge: isTight && name === "Dev"},
           h(Tile, {name, title, note, look: isFilled(channel) ? "solid" : "quiet", isChosen: isOpen("channel", name), label: `${name}: ${title}${note ? `, ${note}` : ""}.`, onClick: () => onOpen({type: "channel", key: name})}));
       }));
@@ -67,10 +67,10 @@ export default function createReleases(sdk) {
     const flow = useMemo(() => (page.flow ? at(page.flow, null) : {...NOTHING, now: time(page.read_at)}), [page.flow, page.read_at]);
     const {measures, delivery, headline: steps, tiles} = page.more, now = flow.now, blocked = page.trains.filter((train) => isUnderWay(train) && train.blockers.length);
     const channels = STOPS.map((name) => page.channels.find((entry) => entry.name === name)).filter(Boolean);
-    const folds = [measures && ["targets", "Targets", targetsWords(measures), bodies.targets], measures?.parts.length && ["time", "Where the time goes", timeWords(measures.parts), bodies.time],
-      measures?.levers.length && ["levers", "Levers", leversWords(measures.levers), bodies.levers], measures?.tokens && ["tokens", "Tokens", tokensWords(measures.tokens), bodies.tokens],
+    const folds = [measures && ["targets", "Goals", goalsWords(measures), bodies.targets], measures?.parts.length && ["time", "Where the time goes", timeWords(measures.parts), bodies.time],
+      measures?.tokens && ["tokens", "Tokens", tokensWords(measures.tokens), bodies.tokens],
       ["steps", "Step by step", stepsWords(page.trains, steps), bodies.steps], delivery.length && ["products", "Every product", productsWords(delivery), bodies.products], tiles.length && ["older", "Older figures", "What this sm measured before it had targets.", bodies.older]].filter(Boolean);
-    return h(Shell, {label: "The line of releases", parts: headline({...page, channels}), unknown: "Nobody can say what is released now.", page, end: time(page.read_at), flow: {...flow, trains: page.trains, channels: page.channels}, folds, part,
+    return h(Shell, {label: "The line of releases", parts: headline({...page, channels}, now), unknown: "Nobody can say what is released now.", page, end: time(page.read_at), flow: {...flow, trains: page.trains, channels: page.channels}, folds, part,
       warning: blocked.length ? blocked.map((train) => `${nameOf(train)} is blocked: ${train.blockers.join("; ")}`).join(". ") + "." : null,
       draw: ({open, chosen, isNarrow, width}) => (page.problem ? null : h(React.Fragment, null, h(Line, {page, now, isNarrow, width, chosen, onOpen: open}),
         h(Day, {trains: page.trains, now, width, isNarrow, chosen, onOpen: open})))});

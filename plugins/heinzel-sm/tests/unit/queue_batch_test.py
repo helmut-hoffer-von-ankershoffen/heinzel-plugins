@@ -51,7 +51,7 @@ def test_batch_members_have_one_card_row_but_individual_links_and_no_solo_eta_or
     service = sm.SmService(sm.SmSettings())
     service.client = Reports(entries)
     queue = service.queue()
-    assert [item.batch_pr for item in queue.items] == [19, 19, None, None]
+    assert [item.batch_pr for item in queue.items] == [19, 19, None]  # the group itself is no change that waits
     assert not _forecast.eligible(queue.items[0])
     assert queue.items[2].unarmed
     assert [row.key for row in queue.eta.items] == ["9", "19"]
@@ -61,10 +61,9 @@ def test_batch_members_have_one_card_row_but_individual_links_and_no_solo_eta_or
         "In batch #19",
         "In batch #19",
         "Auto-merge off",
-        "Auto-merge on · ETA 40 min",
     ]
     assert rows[0].detail == "Keep focus"
-    assert [row.href for row in rows] == [f"https://github.com/{REPO}/pull/{number}" for number in [7, 8, 9, 19]]
+    assert [row.href for row in rows] == [f"https://github.com/{REPO}/pull/{number}" for number in [7, 8, 9]]
     card = sm.queue_card(queue)
     assert card.items[1].text == "Next merge in about 40 min"
     assert card.items[2].text == "2 PRs in batch #19"
