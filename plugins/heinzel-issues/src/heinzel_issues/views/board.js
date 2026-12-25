@@ -103,6 +103,6 @@ export default function createBoard(sdk, Ask, Left) {
         h("div", {className: "hzi-main"},
           h(Tools, {isNarrow: isNarrow || Boolean(only), filter, onFilter: setFilter, search, onSearch: setSearch}),
           h("div", {className: `hzi-groups${isNarrow ? " is-narrow" : only ? " is-one" : ""}`}, ["now", "next", "done"].filter((name) => !only || name === only).map((name) => h(Group, {key: name, name, items: listed(found, name), now, isKnown, isFiltered, chosen, onOpen: open, isFolded: isNarrow && name === "done" && !isFiltered})))),
-        chosen ? h(Report, {chosen, items, now, isKnown, submit, isSheet: isNarrow && !isInside, isInside, canGoBack: Boolean(report && list), onGo: open, onBack: () => go(null), onClose: close}) : null) : null);
+        chosen ? h(Report, {chosen, items, now, isKnown, begins: data.begins_in, submit, isSheet: isNarrow && !isInside, isInside, canGoBack: Boolean(report && list), onGo: open, onBack: () => go(null), onClose: close}) : null) : null);
   };
 }

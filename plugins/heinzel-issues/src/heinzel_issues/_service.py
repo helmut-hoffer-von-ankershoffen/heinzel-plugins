@@ -38,7 +38,7 @@ from heinzel_issues._beads import (
     reporter,
     task_of,
 )
-from heinzel_issues._board import DONE_DAYS, Act, Facts, Item, Left, beyond, board, items_of
+from heinzel_issues._board import DONE_DAYS, Act, Facts, Item, Left, begins_in, beyond, board, items_of
 from heinzel_issues._choices import NONE, AsFields
 from heinzel_issues._contract import (
     STATE_LABELS,
@@ -196,6 +196,10 @@ class Board(BaseModel):
     has_flow: bool = Field(
         default=False,
         description="Whether sm says who works on what now; not without its file, nor when that is old.",
+    )
+    begins_in: int | None = Field(
+        default=None,
+        description="Median minutes from asked to begun of what was suggested in Heinzel lately; none for too few.",
     )
     done_days: int = Field(default=DONE_DAYS, description="How many days back done reports are shown.")
     items: list[Item] = Field(default_factory=list[Item], description="Now, next and done, each in its order.")
@@ -490,6 +494,7 @@ class IssuesService:
             running=running,
             has_flow=flow is not None and flow.is_fresh(now),
             items=board(facts),
+            begins_in=begins_in(facts.rows, now),
             **_only_here(copy.outbox),
             **about,
         )

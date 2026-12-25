@@ -1,7 +1,7 @@
 // One report beside the list: what was asked, the pictures sent with it, its way in plain words, a note, what one can do.
-import {GONE, history, KEPT, KINDS, listed, notTaken, once, outcome, quote, story, tie, time, TITLES, WAY, when} from "./words.js";
+import {GONE, history, KEPT, KINDS, listed, named as part, notTaken, once, ordinal, outcome, quote, story, tie, time, TITLES, WAY, when} from "./words.js";
 
-const STATIONS = {asked: "Asked", building: "Being built", review: "In review", checks: "In the checks", queue: "In the merge queue", main: "On main", candidate: "In a release candidate", released: "Released"};
+const STATIONS = {asked: "Asked", building: "Being built", review: "In review", checks: "In the checks", queue: "Waiting to go into the code", main: "Added to the code", candidate: "In a release candidate", released: "Released"};
 
 const LEAST = 256; // pixels a report beside the list has at least, however small the window is
 
@@ -74,30 +74,33 @@ export default function createReport(sdk, {Mark, Icon, Row}) {
     const [button, problem] = useChanges(submit);
     // Whoever may write a note is the owner, who alone may open it again.
     const own = {id: item.id}, can = (act) => item.acts.includes(act), refused = item.refused;
+    const isFirstOffered = can("first") && item.place > 1 && refused?.what !== "first";
     const acts = [
-      can("first") && item.place > 1 && refused?.what !== "first" ? button("first", "Do this next", "default", own) : null,
+      isFirstOffered ? button("first", "Do this next", "default", own) : null,
       can("drop") && refused?.what !== "drop" ? button("drop", "Not needed any more", "outline", own, {summary: `${quote(item.title)} is closed.${can("note") ? " You can open it again." : ""}`}) : null,
       can("reopen") && refused?.what !== "reopen" ? button("reopen", "Open again", "outline", own) : null,
     ].filter(Boolean);
-    return acts.length ? h("div", {className: "hzi-acts"}, problem, acts) : null;
+    // Said before it is pressed: what it passes, that nothing starts at once, and that no button takes it back.
+    const effect = isFirstOffered ? `“Do this next” ${item.status === "deferred" ? "ends the setting aside and " : ""}moves it ahead of everything else that waits; it starts when somebody is free, and no button moves it back.` : null;
+    return acts.length ? h("div", {className: "hzi-acts"}, problem, effect ? h("p", {className: "hzi-quiet"}, effect) : null, acts) : null;
   }
 
-  function Body({item, now, isKnown, submit}) {
-    const facts = [["Id", item.id], ["Status", item.status], ["Priority", Number.isFinite(item.priority) ? `P${item.priority}` : null], ["Pull request", item.pull_request ? `#${item.pull_request}` : null], ["Labels", item.labels.join(", ")], ["Window", item.along.Window], ["Look", item.along.Look]].filter(([, value]) => value);
+  function Body({item, now, isKnown, total, begins, submit}) {
+    const facts = [["Place in line", item.group === "next" && item.place ? `${ordinal(item.place)} of ${total}` : null], ["Id", item.id], ["Status", item.status], ["Priority", Number.isFinite(item.priority) ? `P${item.priority}` : null], ["Pull request", item.pull_request ? `#${item.pull_request}` : null], ["Labels", item.labels.join(", ")], ["Window", item.along.Window], ["Look", item.along.Look]].filter(([, value]) => value);
     const shown = item.pictures.filter((picture) => picture.data), named = [...item.pictures.filter((picture) => !picture.data).map((picture) => picture.name), ...item.files];
-    const {Page, Element, Version} = item.along, {text} = once(item), ended = outcome(item);
-    const along = [Page && `page ${quote(Page)}`, Element && Element !== Page && quote(Page && Element.startsWith(`${Page}: `) ? Element.slice(Page.length + 2) : Element), Version && `version ${Version}`].filter(Boolean).join(", ");
+    const {Page, Version} = item.along, Element = item.along.Part || item.along.Element, {text} = once(item), ended = outcome(item);
+    const along = [Page && `page ${quote(Page)}`, Element && Element !== Page && part(Page && Element.startsWith(`${Page}: `) ? Element.slice(Page.length + 2) : Element), Version && `version ${Version}`].filter(Boolean).join(", ");
     return h(React.Fragment, null,
       ended ? h("div", {className: "hzi-outcome"}, h("p", {className: "hzi-quiet"}, ended.heading), h("p", {className: "hzi-text"}, ended.words)) : null,
       item.refused ? h(Lost, {key: item.refused.name, refused: item.refused, submit}) : null,
       item.saving ? h("p", {role: "status", className: "hzi-text hzi-quiet"}, h("span", {className: "hzi-dot", "aria-hidden": "true"}), KEPT) : null,
-      h("p", {className: "hzi-text"}, tie(story(item, now, isKnown))),
+      h("p", {className: "hzi-text"}, tie(story(item, now, isKnown, {total, begins}))),
       item.stuck ? h("p", {className: "hzi-text hzi-warn"}, h("span", {"aria-hidden": "true"}, "▲ "), `Stuck: ${item.stuck}.`) : null,
       text ? h("blockquote", {className: "hzi-asked"}, text) : null,
-      item.is_cut ? h("p", {className: "hzi-text hzi-quiet"}, "Some of the text is left out here; the tracker has all of it.") : null,
+      item.is_cut ? h("p", {className: "hzi-text hzi-quiet"}, "This page leaves some of the text out; none of it is lost.") : null,
       shown.length ? h("div", {className: "hzi-pictures"}, shown.map((picture) => h("img", {key: picture.name, src: picture.data, alt: `Sent with it: ${picture.name}`}))) : null,
-      named.length ? h("p", {className: "hzi-text hzi-quiet"}, `Sent with it: ${named.join(", ")}`) : null,
-      along ? h("p", {className: "hzi-quiet"}, `Goes along: ${along}`) : null,
+      named.length ? h("p", {className: "hzi-text hzi-quiet"}, `Sent with it, not shown here: ${named.join(", ")}`) : null,
+      along ? h("p", {className: "hzi-quiet"}, `Sent along: ${along}`) : null,
       h(History, {steps: history(item), now}),
       item.notes.length ? h("ul", {className: "hzi-notes", "aria-label": "Notes"}, item.notes.map((note, index) => h("li", {key: index}, note.text, note.at ? h("span", {className: "hzi-quiet"}, ` ${when(time(note.at), now)}`) : null))) : null,
       item.acts.includes("note") ? h(NoteField, {key: item.id, item, submit}) : null,
@@ -126,7 +129,7 @@ export default function createReport(sdk, {Mark, Icon, Row}) {
   }
 
   /** `chosen` is `{list}` or `{id}`. */
-  return function Report({chosen, items, now, isKnown, isSheet, isInside, canGoBack, onGo, onBack, onClose, submit}) {
+  return function Report({chosen, items, now, isKnown, begins, isSheet, isInside, canGoBack, onGo, onBack, onClose, submit}) {
     const box = useRef(null), title = useRef(null);
     const item = chosen.id ? items.find((entry) => entry.id === chosen.id) : null;
     const list = chosen.list ? listed(items, chosen.list, now) : null;
@@ -145,7 +148,7 @@ export default function createReport(sdk, {Mark, Icon, Row}) {
     const panel = h("aside", {ref: box, role: "dialog", "aria-modal": isSheet || undefined, "aria-label": name, onKeyDown, className: `hzi hzi-panel ${isSheet ? "is-sheet" : isInside ? "is-inside" : "is-beside"}`},
       h("div", {className: "hzi-panel-head"}, canGoBack || isInside ? button("Back", "back", canGoBack ? onBack : onClose) : null, h("span", {className: "hzi-quiet"}, over), isInside ? null : button("Close", "close", onClose)),
       h("div", {className: "hzi-panel-title"}, item ? h(Mark, {kind: item.kind, isYours: item.is_yours, isStuck: Boolean(item.stuck), size: 26}) : null, h("h2", {ref: title, tabIndex: -1}, name)),
-      item ? h(Body, {item, now, isKnown, submit}) : list ? h("ul", {className: "hzi-rows"}, list.map((entry) => h("li", {key: entry.id}, h(Row, {item: entry, now, onOpen: () => onGo({id: entry.id})})))) : h("p", {className: "hzi-quiet"}, "If it was sent just now, it shows here within half a minute. What got done more than 14 days ago is not listed."));
+      item ? h(Body, {item, now, isKnown, total: listed(items, "next", now).length, begins, submit}) : list ? h("ul", {className: "hzi-rows"}, list.map((entry) => h("li", {key: entry.id}, h(Row, {item: entry, now, onOpen: () => onGo({id: entry.id})})))) : h("p", {className: "hzi-quiet"}, "If it was sent just now, it shows here within half a minute. What got done more than 14 days ago is not listed."));
     if (!isSheet) return panel;
     const sheet = h("div", {className: "hzi-over"}, h("div", {className: "hzi-shade", "aria-hidden": "true", onClick: onClose}), panel);
     return sdk.ReactDOM?.createPortal ? sdk.ReactDOM.createPortal(sheet, document.body) : sheet;
