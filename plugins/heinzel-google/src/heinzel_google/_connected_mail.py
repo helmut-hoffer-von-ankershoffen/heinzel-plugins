@@ -29,6 +29,8 @@ _DISCLOSURE = (
 
 
 class _MailGuard(Gws):
+    at_once = CapturedGmailRead.at_once
+
     def __init__(self, lease: CapturedGmailRead, version: str, source: str, binding: _OwnerBinding) -> None:
         self._lease, self._version, self._source, self._binding = lease, version, source, binding
 

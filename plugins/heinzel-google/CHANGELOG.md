@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.20
+
+Your mail from Google comes about five times sooner: Heinzel reads up to six mails at a time instead of one after the other. What it reads, in which order and how many stays the same.
+
 ## 0.9.19
 
 A private Google account has no working locations, so the calendar no longer offers to set one. An account whose administrator has them switched off hears it in one plain sentence, and the offer goes away until you sign in again. The offer goes away with the first Heinzelmännchen version that asks the connector; older versions show it as before, with the plain sentence.
