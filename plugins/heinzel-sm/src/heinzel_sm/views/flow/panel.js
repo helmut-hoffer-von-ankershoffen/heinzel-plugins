@@ -1,7 +1,9 @@
 // One panel for anything on the line: its story in sentences, the time each step took against the usual one, its links.
-import {itWords, absent, KINDS, links, listed, outlook, release, shortVersion, span, stationStory, steps, story, time, trainState, trainStory, underWay, whereabouts, workerStory} from "./model.js";
+import {itWords, absent, KINDS, links, listed, release, shortVersion, time, trainName, trainState, trainStory, underWay, whereabouts, workerStory} from "./model.js";
+import createFollow from "./follow.js";
 import {finished} from "./today.js";
-import createMarks, {MUTED, SMALL, trainColor, WATER} from "./marks.js";
+import createMarks, {MUTED, SMALL, trainColor} from "./marks.js";
+import {builderOf, countAt, here, nameOf, STEPS} from "./steps.js";
 
 export const PANEL = 372;
 /** A number stays on one line with its unit. */
@@ -11,7 +13,7 @@ export const tie = (words) => words.replace(/(\d) (?=(min|h|days?|%)\b|%)/g, "$1
 export default function createPanel(sdk, extend = null) {
   const React = sdk.React, h = React.createElement;
   const {useEffect, useRef} = React;
-  const {Icon, Person} = createMarks(React);
+  const {Icon, Person} = createMarks(React), Follow = createFollow(React);
   const open = (href) => (sdk.openLink || ((url) => window.open(url, "_blank", "noopener")))(href);
   const text = {margin: 0, overflowWrap: "anywhere"};
   const quiet = {...text, color: MUTED, fontSize: SMALL};
@@ -27,39 +29,19 @@ export default function createPanel(sdk, extend = null) {
   }
   function Changes({items, flow, onGo}) {
     return h("ul", {role: "list", style: {listStyle: "none", margin: "0 -0.5rem", padding: 0}}, items.map((item) => h("li", {key: item.key}, h(Row, {
-      icon: h(Icon, {kind: item.kind, isStuck: Boolean(item.stuck), size: 24}), title: item.title, onClick: () => onGo({type: "item", key: item.key}),
+      icon: h(Icon, {kind: item.kind, isStuck: Boolean(item.stuck), size: 24}), title: nameOf(item), onClick: () => onGo({type: "item", key: item.key}),
       note: whereabouts(item, flow)}))));
   }
 
-  // Each step: a bar for its time, a line where the usual time ends.
-  function Steps({item, flow}) {
-    const rows = steps(item, flow).filter((row) => row.station !== "released");
-    // A step that took days must not press the others flat: the scale ends at three times the longest usual time.
-    const usual = Math.max(0, ...rows.map((row) => row.usual || 0)), longest = Math.max(1, ...rows.map((row) => row.minutes));
-    const most = Math.max(usual * 1.1, usual ? Math.min(longest, usual * 3) : longest);
-    const share = (minutes) => `${Math.min(100, Math.max(1.5, (minutes / most) * 100))}%`;
-    if (!rows.length) return null;
-    return h("section", {"aria-label": "Time per step"}, h("ul", {role: "list", style: {listStyle: "none", margin: 0, padding: 0, display: "grid", gap: "0.5rem"}}, rows.map((row) => {
-      const color = row.slow ? "var(--color-warn)" : WATER;
-      return h("li", {key: row.station}, h("div", {style: {display: "flex", justifyContent: "space-between", gap: "0.75rem", fontSize: SMALL}},
-        h("span", null, row.title, row.visits > 1 ? h("span", {style: {color: MUTED}}, `, ${row.visits} rounds`) : null, row.here ? h("span", {style: {color: MUTED}}, ", now") : null),
-        h("span", {style: {whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums"}}, h("strong", {style: {color: row.slow ? color : "inherit"}}, span(row.minutes)), h("span", {style: {color: MUTED}}, row.usual === null ? ", usual time unknown" : `, usually ${span(row.usual)}`))),
-      h("div", {"aria-hidden": "true", style: {position: "relative", height: 8, marginTop: 4, borderRadius: 4, background: "var(--color-muted)"}},
-        h("div", {style: {width: share(row.minutes), height: "100%", borderRadius: 4, background: color, opacity: row.here ? 0.65 : 1}}),
-        row.usual === null ? null : h("div", {style: {position: "absolute", left: share(row.usual), top: -3, bottom: -3, width: 2, background: "var(--color-foreground)"}})));
-    })), h("p", {style: {...quiet, marginTop: "0.375rem"}}, "The line on each bar marks the usual time."));
-  }
-
-  function Item({item, flow, onGo}) {
+  function Item({item, flow, onGo, starts = false, isCalm = false}) {
     const worker = flow.workers.find((entry) => entry.key === item.worker) || flow.workers.find((entry) => entry.doing === item.key);
     const train = flow.candidates.find((entry) => entry.version === item.version);
     const ids = [["Issue", item.bead], ["Branch", item.branch], ["Commit", item.sha?.slice(0, 10)], ["To do", ["at once", "next", "later", "some day"][item.priority]], ["Repository", item.repo]].filter(([, value]) => value);
-    return h(React.Fragment, null, h("p", {style: text}, tie(story(item, flow))),
+    return h(React.Fragment, null, builderOf(item) ? h("p", {style: quiet}, builderOf(item)) : null,
       item.stuck ? h("p", {style: {...text, color: "var(--color-warn)", fontWeight: 600}}, h("span", {"aria-hidden": "true"}, "▲ "), `Needs somebody: ${item.stuck}.`) : item.waits ? h("p", {style: text}, `Nobody has to do anything: it ${itWords(item.waits)}.`) : null,
-      outlook(item, flow) ? h("p", {style: text}, tie(outlook(item, flow))) : null,
-      h(Steps, {item, flow}),
+      h(Follow, {key: item.key, item, flow, starts, isCalm}),
       worker || train ? h("div", {style: {margin: "0 -0.5rem"}}, worker ? h(Row, {icon: h(Person, {kind: worker.kind}), title: worker.title, note: workerStory(worker, flow), onClick: () => onGo({type: "worker", key: worker.key})}) : null,
-        train ? h(Row, {icon: h("span", {"aria-hidden": "true", style: {width: 22, height: 14, borderRadius: "4px 9px 4px 4px", border: `2px solid ${trainColor(train.state)}`, flex: "none"}}), title: `Test version ${shortVersion(train.version)}`, note: `${trainState(train)}`, onClick: () => onGo({type: "train", key: train.version})}) : null) : null,
+        train ? h(Row, {icon: h("span", {"aria-hidden": "true", style: {width: 22, height: 14, borderRadius: "4px 9px 4px 4px", border: `2px solid ${trainColor(train.state)}`, flex: "none"}}), title: trainName(train, flow.now), note: trainState(train), onClick: () => onGo({type: "train", key: train.version})}) : null) : null,
       h(Links, {found: links(item)}),
       ids.length ? h("details", null, h("summary", {className: "sm-flow-more"}, "Details"), h("dl", {style: {display: "grid", gridTemplateColumns: "auto 1fr", gap: "0.25rem 0.75rem", margin: 0, fontSize: SMALL}},
         ids.map(([name, value]) => h(React.Fragment, {key: name}, h("dt", {style: {color: MUTED}}, name), h("dd", {style: {margin: 0, overflowWrap: "anywhere"}}, value))))) : null);
@@ -67,18 +49,18 @@ export default function createPanel(sdk, extend = null) {
 
   const own = extend?.({h, text, quiet, Row, Links, Changes, Icon, Person, Story: Item});
   /** Title and body for what was chosen; null when it is no longer there. */
-  function content(chosen, flow, onGo) {
+  function content(chosen, flow, onGo, isCalm) {
     const found = own?.(chosen, flow, onGo);
     if (found !== undefined) return found;
     if (chosen.type === "item") {
       const item = flow.items.find((entry) => entry.key === chosen.key);
-      return item && {over: KINDS[item.kind] || "Change", icon: h(Icon, {kind: item.kind, isStuck: Boolean(item.stuck), size: 26}), title: item.title, body: h(Item, {item, flow, onGo})};
+      return item && {over: KINDS[item.kind] || "Change", icon: h(Icon, {kind: item.kind, isStuck: Boolean(item.stuck), size: 26}), title: nameOf(item), body: h(Item, {item, flow, onGo, starts: chosen.starts, isCalm})};
     }
     if (chosen.type === "train") {
       const train = flow.candidates.find((entry) => entry.version === chosen.key);
       if (!train) return null;
       const held = flow.items.filter((item) => (train.holds || []).includes(item.key)), missing = (train.holds || []).length - held.length;
-      return {over: "Test version", title: train.version, body: h(React.Fragment, null, h("p", {style: text}, tie(trainStory(train, flow).join(" "))), h(Changes, {items: held, flow, onGo}),
+      return {over: shortVersion(train.version), title: trainName(train, flow.now), body: h(React.Fragment, null, h("p", {style: text}, tie(trainStory(train, flow).join(" "))), h(Changes, {items: held, flow, onGo}),
         missing > 0 ? h("p", {style: quiet}, absent(missing, flow)) : null, h(Links, {found: release(train.version)}))};
     }
     if (chosen.type === "worker") {
@@ -89,30 +71,29 @@ export default function createPanel(sdk, extend = null) {
         body: h(React.Fragment, null, h("p", {style: text}, tie(workerStory(worker, flow))), h(Changes, {items: doing, flow, onGo}))};
     }
     if (chosen.type === "list" && chosen.key === "finished") {
-      const rows = new Map(finished(flow, chosen.from).rows.map((row) => [row.key, row.note]));
+      const rows = new Map(finished(flow, chosen.from).rows.map((row) => [row.key, `${row.said} ${row.when}`]));
       return {over: "Changes", title: "Finished: you can use them", body: h("ul", {role: "list", style: {listStyle: "none", margin: "0 -0.5rem", padding: 0}}, flow.items.filter((item) => rows.has(item.key)).sort((a, b) => [...rows.keys()].indexOf(a.key) - [...rows.keys()].indexOf(b.key)).map((item) => h("li", {key: item.key},
-        h(Row, {icon: h(Icon, {kind: item.kind, size: 24}), title: item.title, note: rows.get(item.key), onClick: () => onGo({type: "item", key: item.key})}))))};
+        h(Row, {icon: h(Icon, {kind: item.kind, size: 24}), title: nameOf(item), note: rows.get(item.key), onClick: () => onGo({type: "item", key: item.key})}))))};
     }
     if (chosen.type === "list") {
       const items = listed(flow, chosen.key), missing = chosen.key === "under-way" ? underWay(flow, items.length) - items.length : 0;
       return {over: "Changes", title: chosen.key === "stuck" ? "They need somebody" : "Being worked on", body: items.length ? h(React.Fragment, null, h(Changes, {items, flow, onGo}), missing > 0 ? h("p", {style: quiet}, absent(missing, flow)) : null) : h("p", {style: quiet}, "None at this moment.")};
     }
-    const station = flow.stations.find((entry) => entry.id === chosen.key);
-    const here = flow.items.filter((item) => item.station === chosen.key).sort((a, b) => (chosen.key === "released" ? time(b.since) - time(a.since) : time(a.since) - time(b.since)));
-    const crew = flow.workers.filter((worker) => worker.state === "busy" && here.some((item) => item.key === worker.doing));
-    return station && {over: "Step", title: station.title, body: h(React.Fragment, null, h("p", {style: text}, tie(stationStory(station, flow).join(" "))), h(Changes, {items: here, flow, onGo}),
-      station.count > here.length ? h("p", {style: quiet}, absent(station.count - here.length, flow)) : null,
-      crew.length ? h("div", {style: {margin: "0 -0.5rem"}}, crew.map((worker) => h(Row, {key: worker.key, icon: h(Person, {kind: worker.kind}), title: worker.title, note: workerStory(worker, flow, true), onClick: () => onGo({type: "worker", key: worker.key})}))) : null)};
+    const step = STEPS.find((entry) => entry.key === chosen.key);
+    if (!step) return null;
+    const items = here(flow, step.key).sort((a, b) => (step.key === "released" ? time(b.since) - time(a.since) : time(a.since) - time(b.since))), count = countAt(flow, step.key);
+    return {over: "Changes", title: step.key === "main" ? "They wait for the next test version" : step.words[0].toUpperCase() + step.words.slice(1), body: h(React.Fragment, null,
+      items.length ? h(Changes, {items, flow, onGo}) : h("p", {style: quiet}, "None at this moment."), count > items.length ? h("p", {style: quiet}, absent(count - items.length, flow)) : null)};
   }
 
-  return function Panel({chosen, flow, isSheet, isDrawer = false, isBeside, side, canGoBack, onGo, onBack, onClose}) {
+  return function Panel({chosen, flow, isSheet, isDrawer = false, isBeside, side, canGoBack, isCalm = false, onGo, onBack, onClose}) {
     const box = useRef(null), title = useRef(null);
-    const found = content(chosen, flow, onGo) || {over: "", title: "No longer there", body: h("p", {style: quiet}, "It moved too long ago to be on this page.")};
+    const found = content(chosen, flow, onGo, isCalm) || {over: "", title: "No longer there", body: h("p", {style: quiet}, "It moved too long ago to be on this page.")};
     useEffect(() => { title.current?.focus({preventScroll: true}); if (box.current) box.current.scrollTop = 0; }, [chosen.type, chosen.key]);
     const onKeyDown = (event) => {
       if (event.key === "Escape") { event.stopPropagation(); onClose(); return; }
       if (event.key !== "Tab" || !isSheet) return; // a sheet covers the page: the focus stays in it
-      const all = [...box.current.querySelectorAll("button, summary")], first = all[0], last = all[all.length - 1];
+      const all = [...box.current.querySelectorAll("button, summary, input")], first = all[0], last = all[all.length - 1];
       if (event.shiftKey && (document.activeElement === first || document.activeElement === title.current)) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     };

@@ -9,12 +9,26 @@ import re
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import NamedTuple
+from zoneinfo import ZoneInfo
 
-from heinzel_sm import _forecast, _machines, _pulls
+from heinzel_sm import _first, _forecast, _machines, _pulls
 from heinzel_sm._facts import words
 from heinzel_sm._flow_page import REPOS, FlowDocument, FlowItem, FlowWorker, change_of
 from heinzel_sm._machines import Mac
-from heinzel_sm._models import Activity, Queue, QueueItem, QueueStats, Runners, Slowest, TimePart, Truth, Waiting
+from heinzel_sm._models import (
+    Activity,
+    DayDone,
+    MacNow,
+    Queue,
+    QueueItem,
+    QueueStats,
+    Runners,
+    Slowest,
+    Span,
+    TimePart,
+    Truth,
+    Waiting,
+)
 from heinzel_sm._pulls import Pull
 
 COMBINED = re.compile(r"\bcombine of \d+ queued changes: #\d")
@@ -24,6 +38,7 @@ IS_IN = {"main", "candidate", "released"}
 """The stations of what got in."""
 DAY = timedelta(hours=24)
 HOUR = timedelta(hours=1)
+BERLIN = ZoneInfo("Europe/Berlin")
 
 
 class Facts(NamedTuple):
@@ -75,21 +90,46 @@ def to_main(flow: FlowDocument | None, stats: QueueStats | None) -> float | None
     return stats.queued_to_merged_median_minutes if stats else None
 
 
-def merged_day(flow: FlowDocument | None, stats: QueueStats | None) -> int | None:
-    """The changes that got in within 24 hours; of the hour that was half over then, only those with a known time."""
-    if flow is None:
-        return stats.merged_24h if stats else None
-    since = flow.as_of - DAY
+def _arrivals(flow: FlowDocument, span: timedelta) -> list[tuple[datetime, int]]:
+    """How many got in in each hour of a time; of the hour that was half over then, only those with a known time."""
+    since = flow.as_of - span
     steps = [[step.at for step in item.trail if step.station == "main"] for item in flow.items]
     arrived = [found[-1] for found in steps if found]
-    counts: list[int] = []
+    counts: list[tuple[datetime, int]] = []
     for hour in flow.hours:
         if hour.at <= since - HOUR:
             continue
         named = sum(max(hour.at, since) <= at < hour.at + HOUR for at in arrived)
         if hour.merged is not None or named:
-            counts.append(max(hour.merged or 0, named) if hour.at >= since else named)
-    return sum(counts) if counts else None
+            counts.append((max(hour.at, since), max(hour.merged or 0, named) if hour.at >= since else named))
+    return counts
+
+
+def got_in(flow: FlowDocument, span: timedelta) -> int | None:
+    """The changes that got in within a time."""
+    counts = _arrivals(flow, span)
+    return sum(count for _, count in counts) if counts else None
+
+
+def days(week: FlowDocument) -> list[DayDone]:
+    """The last 7 days one by one; the first begins at this hour, the last ends now."""
+    since, counts = week.as_of - _first.SPANS["week"], _arrivals(week, _first.SPANS["week"])
+    done = [(one.at.astimezone(BERLIN).date(), one.state) for one in week.candidates if since < one.at <= week.as_of]
+    first, last = since.astimezone(BERLIN).date(), week.as_of.astimezone(BERLIN).date()
+    found: list[DayDone] = []
+    for day in (first + timedelta(days=index) for index in range((last - first).days + 1)):
+        merged = [count for at, count in counts if at.astimezone(BERLIN).date() == day]
+        states = [state for at, state in done if at == day]
+        passed, failed = states.count("accepted"), states.count("rejected")
+        found.append(DayDone(day=day, merged=sum(merged) if merged else None, passed=passed, failed=failed))
+    return found
+
+
+def merged_day(flow: FlowDocument | None, stats: QueueStats | None) -> int | None:
+    """The changes that got in within 24 hours."""
+    if flow is None:
+        return stats.merged_24h if stats else None
+    return got_in(flow, DAY)
 
 
 def merged_week(activity: Activity, stats: QueueStats | None) -> int | None:
@@ -204,8 +244,46 @@ def _settled(flow: FlowDocument, rows: Sequence[Pull], macs: Sequence[Mac], read
     return flow.model_copy(update=update)
 
 
-def agree(flow: FlowDocument | None, queue: Queue, runners: Runners, activity: Activity, now: datetime) -> Facts:
+class Told(NamedTuple):
+    """The answers of sm that more than one tab is made of, as they were read."""
+
+    flow: FlowDocument | None
+    week: FlowDocument | None
+    queue: Queue
+    runners: Runners
+    activity: Activity
+    macs: Sequence[MacNow] = ()
+
+
+def stay(flow: FlowDocument, macs: Sequence[MacNow]) -> str:
+    """The newest good test version, when a newer one failed and no Mac runs that; else empty."""
+    done = sorted((one for one in flow.candidates if one.state in _first.DONE), key=lambda one: one.at)
+    good = next((one.version for one in reversed(done) if one.state == "accepted"), "")
+    runs = {mac.version for mac in macs if mac.channel != "stable"}
+    return good if runs and done and done[-1].state == "rejected" and done[-1].version not in runs else ""
+
+
+def _judged(told: Told, known: FlowDocument, truth: Truth, value: Queue) -> Truth:
+    """The numbers with the one sentence about them, for 24 hours and for 7 days."""
+    spans: dict[Span, FlowDocument] = {"day": known}
+    if told.week:
+        spans["week"] = told.week
+    facts = _first.Known(
+        flow=known,
+        spans=spans,
+        merged={"day": truth.merged_day, "week": truth.changes_week},
+        waiting=truth.waiting,
+        main=_pulls.main(value),
+        needs=_first.needs([told.queue.problem, told.runners.problem, told.activity.problem]),
+        stay=stay(known, told.macs),
+    )
+    said = {"first": _first.both(facts), "next": _first.coming(facts), "stay": facts.stay}
+    return truth.model_copy(update=said)
+
+
+def agree(told: Told, now: datetime) -> Facts:
     """The answers of sm without what they contradict each other in, and every number more than one tab shows."""
+    flow, week, queue, runners, activity, _ = told
     groups = _combined(flow, queue)
     known = _without(flow, groups) if flow else None
     if known is not None:  # a title from a pull request loses the kind its mark shows
@@ -222,15 +300,17 @@ def agree(flow: FlowDocument | None, queue: Queue, runners: Runners, activity: A
         slowest=slowest(known),
         to_main_minutes=to_main(known, queue.stats),
         merged_day=merged_day(known, queue.stats),
+        changes_week=got_in(week, _first.SPANS["week"]) if week else None,
+        days=days(week) if week else [],
         merged_week=merged_week(activity, queue.stats),
     )
     value = value.model_copy(update={"waiting": truth.waiting, "next_minutes": _forecast.soonest(queue)})
     if queue.stats is not None:
         said = {
             "merged_24h": truth.merged_day or 0,
-            "merged_7d": truth.merged_week or 0,
+            "merged_7d": truth.changes_week or truth.merged_week or 0,
             "queued_to_merged_median_minutes": truth.to_main_minutes,
         }
         value = value.model_copy(update={"stats": queue.stats.model_copy(update=said)})
     settled = _settled(known, rows, () if is_old else macs, runners.read_at) if known else None
-    return Facts(settled, value, rows, truth)
+    return Facts(settled, value, rows, _judged(told, settled, truth, value) if settled else truth)

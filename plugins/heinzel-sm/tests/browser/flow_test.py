@@ -23,19 +23,7 @@ from sm_fakes import ANSWERS, FAKE_SM, FIXTURES
 pytestmark = [pytest.mark.e2e, pytest.mark.timeout(300)]
 START = 60
 MADE_UP = runpy.run_path(str(Path(__file__).resolve().parents[2] / "docs" / "flow_fixture.py"))
-# Counts what moves and what wakes, before the page's own code runs. The flow's clock is the only interval of 250 ms.
 WATCH = """
-globalThis.moved = 0;
-const animate = Element.prototype.animate;
-Element.prototype.animate = function (...args) { globalThis.moved += 1; return animate.apply(this, args); };
-globalThis.clocks = new Set();
-const set = globalThis.setInterval, clear = globalThis.clearInterval;
-globalThis.setInterval = (run, every, ...rest) => {
-  const id = set(run, every, ...rest);
-  if (every === 250) globalThis.clocks.add(id);
-  return id;
-};
-globalThis.clearInterval = (id) => { globalThis.clocks.delete(id); clear(id); };
 localStorage.setItem("hz.onboarding", JSON.stringify({step: "you", visited: [], closed: true}));
 """
 
@@ -68,6 +56,7 @@ def address(tmp_path_factory):
     for name in ("flow-history-1.json", "flow-history-90.json"):
         (made_up / name).write_text(as_of_now((made_up / name).read_text()))
     (made_up / "flow.json").write_text(json.dumps(MADE_UP["flow"]("busy", datetime.now(UTC))))
+    (made_up / "flow-hours-168.json").write_text(json.dumps(MADE_UP["week"]("busy", datetime.now(UTC))))
     answers = json.dumps({" ".join(key): value for key, value in ANSWERS.items()})
     sm.write_text(FAKE_SM.format(python=sys.executable, answers=answers, fixtures=str(made_up)))
     sm.chmod(0o755)
@@ -127,7 +116,7 @@ def open_tab(browser, address):
 
 @pytest.fixture
 def open_flow(open_tab):
-    return partial(open_tab, "flow", "[data-flow-picture]")
+    return partial(open_tab, "flow", "[data-step]")
 
 
 @pytest.fixture
@@ -149,40 +138,61 @@ def until(page, condition):
     pytest.fail(f"never came true: {condition}")
 
 
-def stop(page):
-    return page.evaluate("document.activeElement.dataset.stop || null")
+def first_words(page):
+    """The sentence every tab begins with."""
+    return page.locator("[data-first]").get_by_role("status").inner_text()
 
 
-def test_a_click_on_a_change_opens_its_story_and_close_gives_the_focus_back(open_flow):
+def test_a_click_on_a_change_opens_its_way_and_close_gives_the_focus_back(open_flow):
     page = open_flow()
-    mark = page.locator("[data-stop^='i:']").first
-    key = mark.get_attribute("data-stop")
-    mark.click()
+    row = page.locator("[data-part-of-page='work'] li").first.get_by_role("button")
+    row.click()
     panel = page.get_by_role("dialog")
     expect(panel).to_have_attribute("data-flow-panel", "item")
-    expect(panel.get_by_role("heading")).to_be_focused()
-    expect(panel).to_contain_text(re.compile(r"\w\.$|\. "))  # a story in sentences
+    expect(panel.get_by_role("heading").first).to_be_focused()
+    expect(panel.locator("ol li")).to_have_count(7)
+    expect(panel.locator("[aria-current=step]")).to_have_count(1)
     panel.get_by_role("button", name="Close").click()
     expect(panel).to_have_count(0)
-    assert stop(page) == key
-
-
-def test_the_sentence_opens_what_it_counts(open_flow):
-    page = open_flow()
-    page.get_by_role("status").get_by_role("button").first.click()
-    expect(page.get_by_role("dialog")).to_have_attribute("data-flow-panel", "list")
-
-
-def test_the_page_begins_with_the_day_and_the_four_answers(open_flow):
-    page = open_flow()
-    today = page.locator("[data-answer]")
-    assert [one.get_attribute("data-answer") for one in today.all()] == ["work", "yours", "coming", "finished"]
-    expect(page.get_by_role("heading", name=re.compile("^Today"))).to_be_visible()
-    page.locator("[data-answer='work']").get_by_role("button").first.click()
-    panel = page.get_by_role("dialog")
-    expect(panel).to_have_attribute("data-flow-panel", "item")
+    expect(row).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(panel).to_have_count(1)
     page.keyboard.press("Escape")
     expect(panel).to_have_count(0)
+    expect(row).to_be_focused()
+
+
+def test_each_of_the_seven_numbers_opens_what_it_counts(open_flow):
+    page = open_flow()
+    steps = page.locator("[data-step]")
+    names = ["asked", "building", "review", "checks", "main", "candidate", "released"]
+    assert [step.get_attribute("data-step") for step in steps.all()] == names
+    many = steps.nth(3).locator("strong").inner_text()
+    steps.nth(3).get_by_role("button").click()
+    panel = page.get_by_role("dialog")
+    expect(panel).to_have_attribute("data-flow-panel", "step")
+    assert panel.locator(".sm-flow-row").count() == int(many)
+
+
+def test_one_clock_changes_every_tab_and_stays(open_flow):
+    page = open_flow()
+    clock, speed = page.get_by_role("radiogroup", name="Over which time"), page.locator("[data-part-of-page='speed']")
+    expect(clock.get_by_role("radio", name="24 hours")).to_be_checked()
+    expect(speed).to_contain_text("last 24 hours")
+    day, out = first_words(page), page.locator("[data-step='released'] strong").inner_text()
+    clock.get_by_role("radio", name="24 hours").focus()
+    page.keyboard.press("ArrowRight")  # one switch, the arrow keys go through it
+    expect(clock.get_by_role("radio", name="7 days")).to_be_checked()
+    expect(speed).to_contain_text("last 7 days")
+    week = first_words(page)
+    assert week != day
+    assert int(page.locator("[data-step='released'] strong").inner_text()) > int(out)
+    for name in ("Issues", "Pull requests", "Releases", "Machines"):
+        page.get_by_role("navigation", name="Steuermaschine").get_by_role("link", name=name, exact=True).click()
+        expect(page.get_by_role("radio", name="7 days")).to_be_checked()
+        assert first_words(page) == week
+    page.reload()
+    expect(page.get_by_role("radio", name="7 days")).to_be_checked(timeout=30_000)
 
 
 @pytest.mark.parametrize("window", [(1440, 900), (390, 844)])
@@ -197,8 +207,8 @@ def test_the_i_says_where_a_number_comes_from_and_closes_in_three_ways(open_flow
     button.focus()
     page.keyboard.press("Enter")
     expect(note).to_be_visible()
-    expect(note).to_contain_text("From ")
-    assert 1 <= note.locator("p, li").count() <= 4
+    expect(note).to_contain_text("From: ")
+    assert 1 <= note.locator("p").count() <= 4
     box = note.bounding_box()
     assert box is not None
     assert box["x"] >= 0
@@ -211,35 +221,23 @@ def test_the_i_says_where_a_number_comes_from_and_closes_in_three_ways(open_flow
     button.click()
     expect(note).to_have_count(0)
     button.click()
-    card.get_by_role("heading").click()  # anywhere else
+    page.get_by_role("heading", name="Speed and quality").click()  # anywhere else
     expect(note).to_have_count(0)
 
 
-def test_arrows_walk_the_line_enter_opens_and_escape_closes(open_flow):
-    page = open_flow()
-    page.locator("[data-stop='s:asked']").focus()
-    walk = []
-    for key in ("ArrowRight", "ArrowRight", "ArrowLeft", "End", "Home", "ArrowDown"):
-        page.keyboard.press(key)
-        walk.append(stop(page))
-    assert walk[:5] == ["s:building", "s:review", "s:building", "s:released", "s:asked"]
-    assert walk[5].startswith("i:")  # into the station, to its first change
-    page.keyboard.press("Enter")
-    expect(page.get_by_role("dialog")).to_have_attribute("data-flow-panel", "item")
-    page.keyboard.press("Escape")
-    expect(page.get_by_role("dialog")).to_have_count(0)
-    assert stop(page) == walk[5]
-
-
-def test_on_a_phone_the_story_is_a_sheet_that_keeps_the_focus(open_flow):
+def test_on_a_phone_there_is_one_head_and_everything_is_a_finger_high(open_flow):
     page = open_flow(390, 844, has_touch=True, is_mobile=True)
-    assert page.locator("[data-flow-picture]").get_attribute("data-flow-picture") == "down"
     assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
-    mark = page.locator("[data-stop^='i:']").first
-    size = mark.bounding_box()
-    assert size is not None
-    assert min(size["width"], size["height"]) >= 44  # a finger wide
-    mark.tap()
+    expect(page.locator(".sm-head")).to_be_hidden()
+    small = page.evaluate("""[...document.querySelectorAll(".sm-flow button")]
+      .filter((node) => node.checkVisibility()).map((node) => [node, node.getBoundingClientRect()])
+      .filter(([, box]) => Math.min(box.height, box.width) < 44).map(([node, box]) => node.textContent + box.height)""")
+    assert small == []
+
+
+def test_on_a_phone_the_way_of_a_change_is_a_sheet_that_keeps_the_focus(open_flow):
+    page = open_flow(390, 844, has_touch=True, is_mobile=True)
+    page.locator("[data-part-of-page='work'] li").first.get_by_role("button").tap()
     sheet = page.get_by_role("dialog")
     expect(sheet).to_have_attribute("aria-modal", "true")
     until(page, "document.getAnimations().every((one) => one.playState !== 'running')")
@@ -255,35 +253,36 @@ def test_on_a_phone_the_story_is_a_sheet_that_keeps_the_focus(open_flow):
 
 
 @pytest.mark.parametrize("motion", ["reduce", "no-preference"])
-def test_the_past_plays_without_motion_for_those_who_want_none(open_flow, motion):
+def test_what_happened_plays_by_itself_only_for_those_who_want_motion(open_flow, motion):
     page = open_flow(reduced_motion=motion)
-    page.get_by_role("button", name=re.compile("^Speed: 60")).click()
-    page.get_by_role("button", name="Play the past hours").click()
-    expect(page.get_by_text("Then:")).to_be_visible()
-    page.wait_for_timeout(3_000)
-    moved = page.evaluate("globalThis.moved")
-    assert (moved == 0) == (motion == "reduce")
+    page.get_by_role("button", name="Play what happened").click()
+    film = page.get_by_role("group", name="Play what happened")
+    bar = film.get_by_role("slider", name="Moment shown")
+    expect(bar).to_be_visible()
+    before = bar.input_value()
+    page.wait_for_timeout(2_000)
+    assert (bar.input_value() == before) == (motion == "reduce")
+    assert film.get_by_role("button", name=re.compile("Pause|Play")).count() == (motion != "reduce")
+    bar.focus()
+    page.keyboard.press("End")  # the bar can be drawn by hand; then it plays no further
+    expect(bar).to_have_value(str(bar.get_attribute("max")))
+    film.get_by_role("button", name="To now").click()
+    expect(film).to_have_count(0)
 
 
-def test_nothing_wakes_while_nobody_can_see_the_page(open_flow):
+def test_follow_this_change_plays_its_steps_to_where_it_is_now(open_flow):
     page = open_flow()
-    clocks = "globalThis.clocks.size"
-    hide = """(state) => {
-      Object.defineProperty(document, "hidden", {configurable: true, get: () => state === "hidden"});
-      document.dispatchEvent(new Event("visibilitychange"));
-    }"""
-    before = page.evaluate(clocks)
-    page.get_by_role("button", name="Play the past hours").click()
-    until(page, f"{clocks} === {before + 1}")
-    page.evaluate(hide, "hidden")
-    until(page, f"{clocks} === {before}")
-    page.evaluate(hide, "visible")
-    until(page, f"{clocks} === {before + 1}")
+    page.get_by_role("button", name=re.compile("^Follow this change")).click()
+    way = page.get_by_role("dialog").get_by_role("region", name="The way of this change")
+    expect(way.locator("li").first).to_have_attribute("aria-current", "step")
+    last = way.get_by_role("slider", name="Moment shown").get_attribute("max")
+    expect(way.locator("li").nth(int(last or 0))).to_have_attribute("aria-current", "step", timeout=20_000)
+    expect(way.get_by_role("button", name="Play it again")).to_be_visible()
 
 
 def test_a_slot_and_a_mac_open_their_story_and_escape_gives_the_focus_back(open_machines):
     page = open_machines()
-    expect(page.locator(".sm-flow").get_by_role("status").first).to_contain_text("work")
+    expect(page.locator("[data-first]")).to_contain_text("work")
     slot = page.locator("[data-tile='pro/1']")
     slot.click()
     panel = page.get_by_role("dialog")
@@ -314,7 +313,7 @@ def test_on_a_phone_a_job_opens_as_a_sheet(open_machines):
 
 def test_releases_open_a_channel_and_walk_the_trains_of_the_day(open_releases):
     page = open_releases()
-    expect(page.locator(".sm-flow").get_by_role("status").first).to_contain_text("Stable has")
+    expect(page.locator("[data-first]")).to_contain_text("Stable has")
     page.locator("[data-tile='Dev']").click()
     panel = page.get_by_role("dialog")
     expect(panel).to_have_attribute("data-flow-panel", "channel")
@@ -332,12 +331,12 @@ def test_releases_open_a_channel_and_walk_the_trains_of_the_day(open_releases):
     assert page.evaluate("document.activeElement.dataset.train") == before
     page.keyboard.press("Enter")
     expect(panel).to_have_attribute("data-flow-panel", "train")
-    expect(panel.get_by_role("heading")).to_have_text(str(before))
+    expect(panel).to_contain_text(str(before))  # its number stands small over its time
 
 
 def test_a_pull_request_opens_the_story_of_its_change_and_the_hours_of_the_day_can_be_walked(open_tab):
     page = open_tab("pull-requests", "[data-tile]")
-    expect(page.locator(".sm-flow").get_by_role("status").first).to_contain_text("The program does not pass its tests")
+    expect(page.locator("[data-first]")).to_contain_text("The program does not pass its tests")
     page.locator("[data-tile]").filter(has_text="Core #2041").click()
     panel = page.get_by_role("dialog")
     expect(panel).to_have_attribute("data-flow-panel", "pull")
@@ -364,48 +363,3 @@ def test_on_a_phone_every_fold_and_tile_is_a_finger_high(open_tab, tab):
       .filter((node) => node.checkVisibility() && node.getBoundingClientRect().height < 44)
       .map((node) => `${node.textContent} ${node.getBoundingClientRect().height}`)""")
     assert small == []
-
-
-def test_the_numbers_go_from_now_to_over_time_and_the_choice_stays(open_flow):
-    page = open_flow()
-    numbers = page.get_by_role("region", name="The numbers")
-    expect(numbers.locator("[data-measure]")).to_have_count(8)
-    expect(numbers.get_by_role("slider")).to_have_count(0)
-    numbers.get_by_role("radio", name="Now").focus()
-    page.keyboard.press("ArrowRight")  # one switch, the arrow keys go through it
-    expect(numbers.get_by_role("radio", name="Over time")).to_be_focused()
-    curve = numbers.get_by_role("slider").first
-    curve.focus()
-    last = curve.get_attribute("aria-valuetext")
-    assert last.startswith("the last 24 hours: ")
-    page.keyboard.press("ArrowLeft")
-    assert curve.get_attribute("aria-valuetext") != last
-    page.keyboard.press("Escape")
-    assert curve.get_attribute("aria-valuetext") == last
-    curve.scroll_into_view_if_needed()
-    box = curve.bounding_box()
-    assert box is not None
-    page.mouse.move(box["x"] + 6, box["y"] + box["height"] / 2)
-    until(page, "document.querySelector('.sm-flow-curve').getAttribute('aria-valuenow') === '0'")
-    numbers.get_by_role("radio", name="24 hours").click()
-    page.reload()
-    expect(page.get_by_role("radio", name="Over time")).to_be_checked(timeout=30_000)
-    expect(page.get_by_role("radio", name="24 hours")).to_be_checked()
-
-
-def test_on_a_phone_a_finger_reads_a_curve(open_flow):
-    page = open_flow(390, 844, has_touch=True, is_mobile=True)
-    numbers = page.get_by_role("region", name="The numbers")
-    numbers.get_by_role("radio", name="Over time").tap()
-    assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
-    curve = numbers.get_by_role("slider").first
-    curve.scroll_into_view_if_needed()
-    box = curve.bounding_box()
-    assert box is not None
-    assert box["height"] >= 44  # a finger high
-    page.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    assert int(curve.get_attribute("aria-valuenow")) < int(curve.get_attribute("aria-valuemax"))
-    for button in numbers.get_by_role("radio").all():
-        size = button.bounding_box()
-        assert size is not None
-        assert min(size["width"], size["height"]) >= 44

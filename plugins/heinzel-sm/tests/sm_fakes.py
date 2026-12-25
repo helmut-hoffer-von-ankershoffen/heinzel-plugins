@@ -6,6 +6,7 @@ from pathlib import Path
 FIXTURES = Path(__file__).parent / "fixtures"
 ANSWERS = {
     ("flow",): "flow.json",
+    ("flow", "--hours", "168"): "flow-hours-168.json",
     ("flow", "--history", "--days", "1"): "flow-history-1.json",
     ("flow", "--history", "--days", "90"): "flow-history-90.json",
     ("why",): "why.json",

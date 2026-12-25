@@ -29,7 +29,7 @@ export default function createDay(React) {
   return function Day({flow, truth, width, isNarrow, chosen, onOpen}) {
     const all = columns(flow, DAY), hours = isNarrow ? 8 : 24, shown = all.slice(isNarrow ? -hours : 0), box = useRef(null), [last, setLast] = useState(null);
     const day = truth.merged_day ?? total(all);
-    if (!flow.hours.length && !total(all)) return h("p", {style: {margin: 0, color: MUTED, fontSize: SMALL}}, "What got in appears here once sm records when.");
+    if (!flow.hours.length && !total(all)) return h("p", {style: {margin: 0, color: MUTED, fontSize: SMALL}}, "What got in appears here once it is recorded when.");
     const most = Math.max(...shown.map((column) => column.count || 0)), first = shown.some((column) => column.at === last) ? last : shown[shown.length - 1].at;
     const kinds = Object.keys(NAMES).filter((kind) => shown.some((column) => column.items.some(({item}) => item.kind === kind)));
     const walk = (event) => {

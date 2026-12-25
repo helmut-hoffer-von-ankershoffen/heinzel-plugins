@@ -25,6 +25,8 @@ from heinzel_sm._models import Overview, Problem, Today, Truth, plugin_version
 from heinzel_sm._sm import Answer
 
 ARGS = ("flow",)
+WEEK = ("flow", "--hours", "168")
+"""The same over the last 7 days, for whoever chose that time."""
 COMMAND = "sm flow"
 FORMAT = 1
 MOST = 200
@@ -106,6 +108,7 @@ class FlowItem(_Row):
 
     key: Key
     title: Line
+    says: Line | None = Field(default=None, description="What it does, in the words of a person, as sm found them.")
     kind: Literal["bug", "feature", "chore", "release"] | None = None
     priority: int | None = Field(default=None, ge=0, le=4)
     repo: Literal["core", "plugins", "sm", "apple", "management"] | None = None
@@ -123,6 +126,7 @@ class FlowItem(_Row):
     trail: list[FlowStep] = Field(default_factory=list[FlowStep])
 
     _optional = field_validator(
+        "says",
         "kind",
         "priority",
         "repo",
@@ -239,6 +243,7 @@ class FlowPage(BaseModel):
     is_stale: bool = False
     problem: Problem | None = None
     flow: FlowDocument | None = None
+    week: FlowDocument | None = Field(default=None, description="The flow of 7 days: its numbers, without the changes.")
     truth: Truth = Field(default_factory=Truth, description="The numbers that stand on other tabs too.")
     today: Today | None = Field(default=None, description="How the day goes, and what is there for a person.")
     history: FlowHistory | None = Field(default=None, description="The same numbers over time, once sm can tell them.")

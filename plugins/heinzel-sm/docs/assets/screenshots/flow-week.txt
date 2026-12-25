@@ -1,0 +1,107 @@
+Skip to content
+Heinzelmännchen
+Contracts
+Team graph
+Organisation
+Team roster
+Steuermaschine
+M
+Mira
+· EM
+Flow
+
+Steuermaschine
+
+How hz is made
+
+Flow
+Issues
+Pull requests
+Releases
+Machines
+
+●This week went well. 598 changes got in. Nothing waits for you. Next: a test version, about 11:43.
+
+24 hours
+7 days
+Being worked on
+all 17 ›
+Updates arrive sooner, tested on empty Macs
+since 11:03
+Tests of the updater run side by side
+Its tests passed, it gets in next.
+The map opens behind the window
+since 09:44
+Being tested.
+Night mode flashes white at the start
+since 10:21
+Being tested.
+The meeting card shows yesterday's room
+since 10:44
+Being tested.
+Finished in the last 24 hours
+The meeting card shows yesterday's room
+10:15
+For your Macs, in the test version of 09:52.
+Search forgets the last word on a phone
+10:15
+For your Macs, in the test version of 09:52.
+Drag a document into the chat
+10:15
+For your Macs, in the test version of 09:52.
+Read a page aloud
+10:15
+For your Macs, in the test version of 09:52.
+▶ Play what happened
+All 88 changes
+Where the changes are
+now
+7
+asked for
+Nobody has begun them yet.
+7
+being built
+6 agents are at work.
+2
+being reviewed
+Another agent reads them before they are tested.
+8
+being tested
+1 of them needs somebody. The longest step, about 1 h 58 min. Mini: 1 of 2 in use, Pro: all in use, Air: off.
+8
+wait for the next test version
+It is ready about 11:43. In it: "The calendar opens without waiting", "A long title pushes the buttons away" and 6 more.
+0
+on your Macs, not yet for everybody
+590
+out for everybody
+In the last 7 days.
+▶ Follow this change: The meeting card shows yesterday's room
+Speed and quality
+last 7 days
+From first work to ready for your Macs
+Slower than in the 7 days before: 6 h 42 min.
+7 h 12 min
+From request to ready for your Macs
+Faster than in the 7 days before: 8 h 55 min.
+7 h 41 min
+New test versions
+More than in the 7 days before: 0.6 an hour, still short of 2 an hour.
+0.7 an hour
+Tests passed at the first try
+Better than in the 7 days before: 72 %, the goal of 90 % is reached.
+91 %
+Open bugs, now
+Fewer than 7 days ago: 17 bugs.
+13 bugs
+Bugs you found
+Fewer than in the 7 days before: 16 bugs.
+11 bugs
+v0.9.98
+Updates are off here, off
+0
+System health, warning
+?
+How hz is made: today goes well, OK
+Background service not installed, off
+Audio

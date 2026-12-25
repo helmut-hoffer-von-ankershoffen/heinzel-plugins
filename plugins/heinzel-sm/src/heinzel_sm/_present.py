@@ -17,15 +17,18 @@ from heinzel import (
     Sparkline,
 )
 
-from heinzel_sm import _forecast
+from heinzel_sm import _first, _forecast
 from heinzel_sm._control import HOST_PROBE_UNKNOWN, host_offline
 from heinzel_sm._facts import proof_words, short_repo, time_of, urgency, waiting_words, words
+from heinzel_sm._flow_page import FlowPage
 from heinzel_sm._models import (
     Activity,
     Candidate,
     Chart,
+    First,
     Host,
     Job,
+    Mood,
     Page,
     PageRow,
     PageSection,
@@ -38,6 +41,7 @@ from heinzel_sm._models import (
     Runner,
     Runners,
     Series,
+    Span,
     Stage,
     ThisHost,
     Tone,
@@ -107,6 +111,21 @@ def _took(start: str, end: str) -> str:
     except (ValueError, TypeError):
         return ""
     return f"took {words(minutes)}" if minutes >= 0 else ""
+
+
+MADE = "How hz is made"
+"""What all of this is about, for somebody who never heard of sm."""
+MOODS: dict[Mood, Tone] = {"good": "ok", "mixed": "warn", "bad": "bad", "unknown": "neutral"}
+
+
+def flow_widget(value: FlowPage) -> CardWidget:
+    """The one card on Today: the sentence every tab begins with, word for word."""
+    first = value.truth.first.get("day")
+    if first is None and value.problem is not None:
+        return problem_card(MADE, value.problem)
+    first = first or First(lead=_first.UNKNOWN)
+    body = " ".join(filter(None, (_first.spoken(first), first.rest)))
+    return CardWidget(title=MADE, body=clip(body, BODY), tone=MOODS[first.mood])
 
 
 def problem_card(title: str, problem: Problem) -> CardWidget:
@@ -1356,7 +1375,7 @@ def _bugs_beyond(value: Activity) -> str | None:
 
 
 def _tickets_gone(value: Activity) -> str:
-    return f"Issues unknown: sm could not read the issue tracker ({value.tickets_unknown})."
+    return f"Issues unknown: the list of issues could not be read ({value.tickets_unknown})."
 
 
 def _urgent_line(value: Activity) -> str | None:
@@ -1456,31 +1475,33 @@ def _says_something(row: RepoActivity) -> bool:
 
 
 def _activity_chart(value: Activity) -> Chart | None:
-    if not value.trend:
+    """The issues closed on each day. What got in stands on Pull requests, where every change is counted once."""
+    if not value.trend or value.tickets_unknown:
         return None
-    series: list[Series] = []
-    summaries: list[str] = []
-    if value.prs_complete:
-        merged = [float(day.merged) for day in value.trend]
-        series.append(Series(name="Merged PRs", values=merged))
-        summaries.append(f"{sum(day.merged for day in value.trend)} merged PRs")
-    else:
-        summaries.append("PR counts incomplete")
-    if value.tickets_unknown:
-        summaries.append("closed issues unknown")
-    else:
-        closed = [float(day.beads_closed) for day in value.trend]
-        series.append(Series(name="Closed issues", values=closed))
-        summaries.append(f"{sum(day.beads_closed for day in value.trend)} closed issues")
-    return (
-        Chart(
-            title=f"Last {len(value.trend)} days",
-            summary=" · ".join(summaries),
-            labels=[day.date[5:] for day in value.trend],
-            series=series,
+    closed = [float(day.beads_closed) for day in value.trend]
+    return Chart(
+        title=f"Issues closed, the last {len(closed)} days",
+        summary=f"{sum(day.beads_closed for day in value.trend)} closed issues",
+        labels=[day.date for day in value.trend],
+        series=[Series(name="Closed issues", values=closed)],
+    )
+
+
+def _changes(count: int) -> str:
+    return f"{count} change{'' if count == 1 else 's'}"
+
+
+def _got_in_row(value: Activity) -> PageRow:
+    """How much got in: the changes every tab counts, else the pull requests an older sm reports."""
+    if value.got_in_day is None:
+        return PageRow(
+            label="Merged", value=f"{value.merged_today} since midnight", week=f"{value.merged_week} in 7 days"
         )
-        if series
-        else None
+    week = value.got_in_week
+    return PageRow(
+        label="Got in",
+        value=f"{_changes(value.got_in_day)} in 24 hours",
+        week="not known yet" if week is None else f"{_changes(week)} in 7 days",
     )
 
 
@@ -1494,6 +1515,20 @@ def _waiting_rows(value: Activity) -> list[PageRow]:
     return [PageRow(label="Now", value=said[:1].upper() + said[1:], tone=tone, href=ROUTES["pull-requests"])]
 
 
+def _issue_lines(value: Activity) -> dict[Span, str]:
+    """What the Issues tab says itself: how many came and went, and what is to be done at once. It judges nothing."""
+    if value.tickets_unknown:
+        gone = _tickets_gone(value)
+        return {"day": gone, "week": gone}
+    p0 = _p(value, "P0")
+    urgent = f" {p0} {'is' if p0 == 1 else 'are'} to be done at once, of any kind, not only bugs." if p0 else ""
+    day, week = value.beads_opened_today, value.beads_opened_week
+    return {
+        "day": f"Issues are counted from midnight on: {day} opened, {value.beads_closed_today} closed.{urgent}",
+        "week": f"In 7 days {week} issues were opened and {value.beads_closed_week} closed.{urgent}",
+    }
+
+
 def activity_page(value: Activity) -> Page:
     """Per-repository counts, the 14-day trend and the open pull requests to tap through."""
     commands = ["sm status --activity"]
@@ -1504,19 +1539,19 @@ def activity_page(value: Activity) -> Page:
         PageRow(
             label="Opened",
             value=f"{value.beads_opened_today} since midnight",
-            detail=f"{value.beads_opened_week} in 7 days",
+            week=f"{value.beads_opened_week} in 7 days",
         ),
         PageRow(
             label="Closed",
             value=f"{value.beads_closed_today} since midnight",
-            detail=f"{value.beads_closed_week} in 7 days",
+            week=f"{value.beads_closed_week} in 7 days",
         ),
         PageRow(
             label="Open, by urgency",
             value=" · ".join(f"{urgency(name)} {count}" for name, count in sorted(value.open_by_priority.items()))
             or NONE,
             detail=_bugs_beyond(value),
-            tone="bad" if _p(value, "P0") else "neutral",
+            tone="warn" if _p(value, "P0") else "neutral",
         ),
         PageRow(
             label="Open by type",
@@ -1533,8 +1568,8 @@ def activity_page(value: Activity) -> Page:
             PageRow(
                 label=f"Oldest issue to do {urgency(f'P{urgent.priority}')}",
                 value=urgent.title or urgent.id,
-                detail=f"{urgent.id}" + (f" · {urgent.age_days:.0f} days open" if urgent.age_days is not None else ""),
-                tone="bad" if urgent.priority == 0 else "warn",
+                detail=", ".join([f"{urgent.age_days:.0f} days open"] * (urgent.age_days is not None) + [urgent.id]),
+                tone="warn",
             )
         )
     p0 = _p(value, "P0")
@@ -1551,6 +1586,7 @@ def activity_page(value: Activity) -> Page:
         headline=headline,
         tone="warn" if p0 or not value.prs_complete else "ok",
         summary=_urgent_line(value),
+        lines=_issue_lines(value),
         read_at=value.read_at,
         commands=commands,
         chart=_activity_chart(value),
@@ -1558,15 +1594,11 @@ def activity_page(value: Activity) -> Page:
             PageSection(
                 title="Pull requests",
                 rows=[
-                    PageRow(
-                        label="Merged",
-                        value=f"{value.merged_today} since midnight",
-                        detail=f"{value.merged_week} in 7 days",
-                    ),
+                    _got_in_row(value),
                     PageRow(
                         label="Opened",
                         value=f"{value.opened_today} since midnight",
-                        detail=f"{value.opened_week} in 7 days",
+                        week=f"{value.opened_week} in 7 days",
                     ),
                     *_waiting_rows(value),
                 ]
@@ -1647,4 +1679,5 @@ def aged_page(page: Page, now: datetime, stale_minutes: int) -> Page:
     words = age_words(page.read_at, now)
     note = f"Stale: these facts are from {words}; the snapshot producer may have stopped."
     summary = f"{note} {page.summary}" if page.summary else note
-    return page.model_copy(update={"tone": "warn" if page.tone != "bad" else "bad", "summary": summary})
+    lines = {span: f"{note} {line}" for span, line in page.lines.items()}
+    return page.model_copy(update={"tone": "warn" if page.tone != "bad" else "bad", "summary": summary, "lines": lines})

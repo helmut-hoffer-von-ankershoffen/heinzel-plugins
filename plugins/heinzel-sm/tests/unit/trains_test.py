@@ -9,7 +9,7 @@ import pytest
 
 from heinzel_sm import _trains
 from heinzel_sm._flow_page import FlowDocument
-from heinzel_sm._models import Candidate, ChannelNow, Page, PageRow, Problem, Releases, Stage
+from heinzel_sm._models import Candidate, ChannelNow, PageRow, Problem, Releases, Stage
 
 pytestmark = pytest.mark.unit
 NOW = datetime(2026, 1, 15, 10, 5, tzinfo=UTC)
@@ -95,12 +95,12 @@ def test_an_older_sm_names_the_accepted_candidate_and_the_release():
 
 
 def test_the_page_says_how_old_it_is_and_shows_nothing_while_sm_is_silent():
-    page, row = Page(title="Releases", headline="x"), PageRow(label="Core release", value="1.4.3", eta=NOW)
+    row = PageRow(label="Core release", value="1.4.3", eta=NOW)
     value = Releases(read_at=NOW - timedelta(minutes=50), active=True, version="1.4.3", phase="merge", live="1.4.2")
-    built = _trains.build(value, page, [row], flow(), NOW)
+    built = _trains.build(value, [row], flow(), NOW)
     assert (built.age_minutes, built.is_stale) == (50, True)
     assert built.trains[0].expected == NOW
     assert built.waiting == next(one["count"] for one in FLOW["stations"] if one["id"] == "main")
     silent = value.model_copy(update={"problem": Problem(kind="failed", message="x", fix="")})
-    gone = _trains.build(silent, page, [row], None, NOW)
+    gone = _trains.build(silent, [row], None, NOW)
     assert (gone.trains, gone.channels, gone.waiting) == ([], [], None)

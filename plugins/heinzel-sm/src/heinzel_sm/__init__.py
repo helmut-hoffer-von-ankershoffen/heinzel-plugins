@@ -20,10 +20,8 @@ from heinzel import (
     CardWidget,
     Check,
     DetailLine,
-    GraphicWidget,
     JobInactive,
     Kernel,
-    ListWidget,
     Module,
     Navigate,
     NavSettings,
@@ -37,6 +35,7 @@ from rich.table import Table
 from heinzel_sm import (
     _connections,
     _control,
+    _first,
     _flow_page,
     _flow_past,
     _flow_wire,
@@ -65,6 +64,7 @@ from heinzel_sm._models import (
     Activity,
     ControlPlane,
     FactoryReport,
+    First,
     Overview,
     Page,
     Queue,
@@ -85,7 +85,7 @@ from heinzel_sm._sm import (
     missing,
 )
 from heinzel_sm._trains import ReleasesPage
-from heinzel_sm._truth import Facts
+from heinzel_sm._truth import Facts, Told
 
 module = Module("sm", "Watch Heinzel releases, merge queue, activity and CI runners through sm.")
 module.settings(SmSettings)
@@ -169,8 +169,16 @@ class SmService:
 
     def facts(self) -> Facts:
         """The answers more than one tab is made of, read at the same time and made to agree."""
-        self._warm(_flow_page.ARGS)
-        return _truth.agree(self._flow_read(), self._queue_read(), self.runners(), self._activity_read(), now())
+        self._warm(_flow_page.ARGS, _flow_page.WEEK, _performance.ARGS)
+        return _truth.agree(self._told(self._flow_read()), now())
+
+    def _told(self, flow: FlowDocument | None) -> Told:
+        """What sm says, as it was read."""
+        week, now_only = self._flow_read(_flow_page.WEEK), "bugs_open"
+        if flow and week and now_only in flow.measures:  # "now" and "7 days ago" are the same moments on either clock
+            week = week.model_copy(update={"measures": week.measures | {now_only: flow.measures[now_only]}})
+        macs = _today.macs(self.performance().hosts)
+        return Told(flow, week, self._queue_read(), self.runners(), self._activity_read(), macs)
 
     def _warm(self, *more: tuple[str, ...]) -> None:
         """Ask all at once: an sm that is called for every answer needs seconds for each."""
@@ -200,7 +208,11 @@ class SmService:
     def activity(self) -> Activity:
         """Pull request and issue statistics and the 14-day trend."""
         value = self._activity_read()
-        return value if value.problem else value.model_copy(update={"waiting": self.facts().truth.waiting})
+        if value.problem:
+            return value
+        truth = self.facts().truth
+        said = {"waiting": truth.waiting, "got_in_day": truth.merged_day, "got_in_week": truth.changes_week}
+        return value.model_copy(update=said)
 
     def _activity_read(self) -> Activity:
         return _read.activity(self.client).model_copy(update={"stale_minutes": self._stats_minutes()})
@@ -212,35 +224,33 @@ class SmService:
     def flow(self) -> FlowPage:
         """Every change under way, where it stands and where it was in the window."""
         own = (_flow_page.ARGS, _flow_past.HOURS, _flow_past.DAYS)
-        self._warm(*own, _performance.ARGS, _measures.ARGS)
+        self._warm(*own, _flow_page.WEEK, _performance.ARGS, _measures.ARGS)
         answer, hours, days = (self.client.read(*args) for args in own)
         page = _flow_page.build(answer, now(), self.settings.stale_minutes)
         if page.problem is not None and page.problem.kind == "outdated":
             return page.model_copy(update={"overview": self.overview()})
         if page.flow is None:
             return page
-        reports = self._queue_read(), self.runners(), self._activity_read()
-        facts = _truth.agree(page.flow, *reports, now())
+        told = self._told(page.flow)
+        facts = _truth.agree(told, now())
         flow, history = facts.flow or page.flow, _flow_past.build(hours, days, facts.flow or page.flow)
         measures = self._measures(now())
-        known = _today.Known(
-            main=_pulls.main(facts.queue),
-            history=history,
-            problems=[report.problem for report in reports],
-            macs=self.performance().hosts,
-            channels=measures.channels if measures else (),
-        )
-        today = _today.build(flow, facts.truth, known)
-        return page.model_copy(update={"flow": flow, "truth": facts.truth, "today": today, "history": history})
+        problems = [told.queue.problem, told.runners.problem, told.activity.problem]
+        today = _today.build(problems, told.macs, measures.channels if measures else ())
+        week = told.week.model_copy(update={"items": [], "workers": []}) if told.week else None
+        found = {"flow": flow, "week": week, "truth": facts.truth, "today": today, "history": history}
+        return page.model_copy(update=found)
 
-    def _flow_read(self) -> FlowDocument | None:
+    def _flow_read(self, args: tuple[str, ...] = _flow_page.ARGS) -> FlowDocument | None:
         """The flow while it is fresh: an old one no longer fits what the other reports say now."""
-        page = _flow_page.build(self.client.read(*_flow_page.ARGS), now(), self.settings.stale_minutes)
+        page = _flow_page.build(self.client.read(*args), now(), self.settings.stale_minutes)
         return None if page.is_stale else page.flow
 
     def control(self) -> ControlPlane:
         """The Fleet: the VM slots per host and whether each part answers."""
-        return _control.build(self.client, self.settings, now(), self.facts().truth.waiting)
+        truth = self.facts().truth
+        found = _control.build(self.client, self.settings, now(), truth.waiting)
+        return found.model_copy(update={"first": truth.first.get("day")})
 
     def performance(self) -> Performance:
         """The Performance page: response times, memory and CPU of hz per host, over time."""
@@ -303,6 +313,7 @@ def _write_snapshots(settings: SmSettings, folder: Path, *, run: Runner, workers
         lambda: client.read(*_performance.ARGS),
         lambda: client.read(*_measures.ARGS),
         lambda: client.read(*_flow_page.ARGS),
+        lambda: client.read(*_flow_page.WEEK),
         lambda: client.read(*_flow_past.HOURS),
         lambda: client.read(*_flow_past.DAYS),
         lambda: client.read(*_flow_wire.WORK),
@@ -374,7 +385,8 @@ def render(page: Page) -> Table:
     for section in page.sections:
         table.add_row(f"[bold]{section.title}[/bold]", "" if section.rows else section.empty or "")
         for row in section.rows:
-            table.add_row(row.label, row.value + (f" ({row.detail})" if row.detail else ""))
+            both = ", ".join(filter(None, (row.value, row.week)))
+            table.add_row(row.label, both + (f" ({row.detail})" if row.detail else ""))
     return table
 
 
@@ -509,7 +521,8 @@ def render_flow(value: FlowPage) -> Table:
         return table
     table = Table("Flow", f"as of {flow.as_of:%d %b %H:%M %Z}")
     if value.today is not None:
-        table.add_row(escape(value.today.says), escape(f"{value.today.why} {value.today.but}".strip()))
+        if first := value.truth.first.get("day"):
+            table.add_row(escape(_first.spoken(first)), escape(first.rest))
         for need in value.today.needs:
             table.add_row("Needs you", escape(" ".join(filter(None, (need.says, need.how)))))
     for station in flow.stations:
@@ -576,9 +589,18 @@ def _line(text: str, tone: Tone = "neutral") -> DetailLine:
     return DetailLine(text=_present.clip(text, _present.TEXT), tone=tone)
 
 
+HELD = {
+    "gated": "with no room for new tests",
+    "image": "with an old test machine",
+    _control.HOST_PROBE_UNKNOWN: "out of reach",
+}
+"""Why a Mac tests nothing now, after its name."""
+
+
 @module.status(source="control", name="health", order=650, refresh="1m", slots={"footer": True})
 def health_item(value: ControlPlane) -> StatusItem:
-    """Name operational exceptions first; keep the release, queue and Core pace within reach."""
+    """The judgement every tab begins with, then what is out of order in the parts, then where things are."""
+    first = value.first or First(lead=_first.UNKNOWN)
     wrong = [part for part in value.parts if part.tone in {"warn", "bad"}]
     tones: dict[str, Tone] = {part.label: part.tone for part in value.parts}
     alerts: list[DetailLine] = []
@@ -588,38 +610,34 @@ def health_item(value: ControlPlane) -> StatusItem:
             alerts.append(_line(f"{wording} {', '.join(names)}", tones.get("Readings", "warn")))
     groups: dict[str, list[str]] = {}
     for part in (part for part in wrong if part.label.startswith("Runner ")):
-        issue = (
-            part.value if part.value in {"offline", "gated", _control.HOST_PROBE_UNKNOWN} else "image needs attention"
-        )
+        issue = part.value if part.value in {"offline", "gated", _control.HOST_PROBE_UNKNOWN} else "image"
         groups.setdefault(issue, []).append(part.label.removeprefix("Runner "))
     for status, hosts in sorted(groups.items(), key=lambda group: group[0] != "offline"):
-        label = "Runner" if len(hosts) == 1 else f"{len(hosts)} runners"
-        reason = "Runner status unknown" if status == _control.HOST_PROBE_UNKNOWN else f"{label} {status}"
+        label = "Mac" if len(hosts) == 1 else f"{len(hosts)} Macs"
+        reason = f"{label} {HELD.get(status, status)}"
         text = f"{reason} · {', '.join(hosts)}"
         alerts.append(_line(text, "bad" if status == "offline" else "warn"))
     if not value.driver:
-        alerts.append(_line("Controller unknown", "warn"))
+        alerts.append(_line("Nobody knows which Mac leads the others", "warn"))
 
     facts: list[DetailLine] = []
     known = [source for source in value.sources if source.state != "missing" and source.read_at]
     queue = value.queue
     if queue and "queue" not in queue and "pull request" not in queue:
-        queue = f"Merge queue {queue}"
+        queue = queue if queue[0].isdigit() else f"Waiting to get in: {queue}"
     for label, text in [("Merge queue", queue), ("Release", value.release)]:
         if known and text:
             tone = tones.get(label, "neutral")
             (alerts if tone in {"bad", "warn"} else facts).append(_line(text, tone))
-    if known and value.pace:
-        facts.append(_line(value.pace))
     # A missing read's timestamp is the failed attempt. Only age actual evidence.
     observed = min((source.read_at for source in known if source.read_at), default=None)
     evidence = [_line(f"Oldest sample {_present.age_words(observed, now())}")] if observed else []
-    lines = [*alerts, *facts]
+    lines = [*map(_line, _first.lines(first)), *alerts, *facts]
     return StatusItem(
-        text=f"sm: {len(wrong)} to check" if wrong else "sm: all good",
+        text=_present.clip(f"{_present.MADE}: {_first.inside(first)}", _present.TEXT),
         icon="ship-wheel",
         presentation="icon",
-        tone=value.verdict.tone,
+        tone=_present.MOODS[first.mood],
         detail=[*lines[: 10 - len(evidence)], *evidence],
         effect=Navigate(path=ROUTES["flow"]),
     )
@@ -630,7 +648,8 @@ def activity_page(service: SmService) -> Page:
     """The Issues tab as data."""
     page = _present.activity_page(value := service.activity())
     quality = [tile for tile in service.overview().tiles if tile.key == "quality"]
-    return _aged_page(page.model_copy(update={"tiles": quality}), value.stale_minutes)
+    found = {"tiles": quality, "truth": service.facts().truth}
+    return _aged_page(page.model_copy(update=found), value.stale_minutes)
 
 
 def _aged_page(page: Page, stale_minutes: int) -> Page:
@@ -663,17 +682,10 @@ def producer_remove() -> bool:
 
 @module.operation(audience="expert")
 def releases_page(service: SmService) -> ReleasesPage:
-    """The Releases tab as data: the channels, what is on its way, the candidates of a day, and the figures behind."""
-    page = _present.releases_page(value := service.releases())
-    over = service.overview()
-    # The measures replace the older galleries: two definitions of one number never stand on the same page.
-    tiles = [] if page.measures else [tile for tile in over.tiles if tile.key != "quality"]
+    """The Releases tab as data: the channels, what is on its way, and the test versions of a day."""
     facts = service.facts()
-    measures = _measures.apart(page.measures) if page.measures and facts.flow else page.measures
-    shown = {"tiles": tiles, "next": over.next, "delivery": over.delivery, "measures": measures}
-    return _trains.build(value, page.model_copy(update=shown), over.next, facts.flow, now()).model_copy(
-        update={"truth": facts.truth}
-    )
+    page = _trains.build(service.releases(), service.overview().next, facts.flow, now())
+    return page.model_copy(update={"truth": facts.truth})
 
 
 @module.operation(audience="expert")
@@ -704,44 +716,22 @@ def machines_page(service: SmService) -> MachinesPage:
         event_sources=over.sources,
         performance=service.performance(),
     )
-    return _machines.build(value, _present.runners_page(value).sections, facts.flow, now(), around)
+    page = _machines.build(value, _present.runners_page(value).sections, facts.flow, now(), around)
+    return page.model_copy(update={"truth": facts.truth})
 
 
 @module.widget(
-    source="releases", name="releases", refresh="1m", order=650, menu_bar="medium", detail=ROUTES["releases"]
-)
-def releases_card(value: Releases) -> GraphicWidget | CardWidget:
-    """The release phase and version, the next step, and the published, accepted and live versions."""
-    card = _present.releases_widget(value)
-    return _present.aged(card, value.read_at, now(), value.stale_minutes)
-
-
-@module.widget(
-    source="queue", name="merge-queue", refresh="1m", order=651, menu_bar="medium", detail=ROUTES["pull-requests"]
-)
-def queue_card(value: Queue) -> ListWidget | CardWidget:
-    """Main's CI, the main-red advice and the queued pull requests with their reasons."""
-    return _present.aged(_present.queue_widget(value), value.read_at, now(), value.stale_minutes)
-
-
-@module.widget(source="runners", name="runners", refresh="1m", order=652, menu_bar="medium", detail=ROUTES["machines"])
-def runners_card(value: Runners) -> GraphicWidget | CardWidget:
-    """Runners online and busy, jobs now, the last 24 hours and the hosted macOS queue wait."""
-    return _present.aged(_present.runners_widget(value), value.read_at, now(), value.stale_minutes)
-
-
-@module.widget(
-    source="activity",
-    name="issues",
-    replaces=("activity",),
-    refresh="5m",
+    source="flow",
+    name="flow",
+    replaces=("releases", "merge-queue", "runners", "issues"),
+    refresh="1m",
     order=649,
     menu_bar="medium",
-    detail=ROUTES["issues"],
+    detail=ROUTES["flow"],
 )
-def activity_card(value: Activity) -> GraphicWidget | CardWidget:
-    """Open PRs by state, PRs merged today and open bugs with their daily trends."""
-    return _present.aged(_present.activity_widget(value), value.read_at, now(), value.stale_minutes)
+def flow_card(value: FlowPage) -> CardWidget:
+    """How hz is made, in the sentence the Flow tab begins with; a press opens that tab."""
+    return _present.flow_widget(value)
 
 
 VIEWS = Path(__file__).parent / "views"

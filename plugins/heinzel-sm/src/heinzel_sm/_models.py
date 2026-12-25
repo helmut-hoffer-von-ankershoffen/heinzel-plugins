@@ -284,6 +284,42 @@ class Slowest(_Frozen):
     share: float = Field(ge=0, le=1, description="Its part of the usual time of the whole way.")
 
 
+type Mood = Literal["good", "mixed", "bad", "unknown"]
+type Span = Literal["day", "week"]
+"""The time a reader chose at the top: the last 24 hours or the last 7 days."""
+
+
+class First(_Frozen):
+    """The first sentence of every tab: how it goes and why."""
+
+    mood: Mood = "unknown"
+    lead: str = Field(description="The judgement in a few words; what is wrong comes before anything else.")
+    but: str = Field(default="", description="What got worse all the same, the two worst things at most; else empty.")
+    since: AwareDatetime | None = Field(default=None, description="Since when that is so, where it is known.")
+    rest: str = Field(
+        default="", description="One sentence more about it, what got in, and whether the owner is needed."
+    )
+
+
+class Next(_Frozen):
+    """The test version that comes next."""
+
+    version: str = Field(default="", description="Empty while nobody has begun it.")
+    began: AwareDatetime | None = None
+    due: AwareDatetime | None = Field(default=None, description="When it is usually through its tests.")
+    changes: int | None = Field(default=None, description="How many changes it holds, or how many wait for it.")
+    usual_minutes: float | None = Field(default=None, description="How long one usually takes, while none is begun.")
+
+
+class DayDone(_Frozen):
+    """What one day brought, for the pictures of 7 days."""
+
+    day: dt.date = Field(description="The day in Berlin; the first and the last are not whole.")
+    merged: int | None = Field(default=None, description="Changes that got in; None: nobody counted.")
+    passed: int = Field(default=0, description="Test versions that passed their tests on this day.")
+    failed: int = Field(default=0, description="Test versions that failed them.")
+
+
 class Truth(_Frozen):
     """Every number that stands on more than one page; `_truth.agree` makes it, and the views print nothing else."""
 
@@ -292,7 +328,18 @@ class Truth(_Frozen):
     to_main_minutes: float | None = Field(
         default=None, description="How long a change whose tests are green usually waits until it is in."
     )
+    first: dict[Span, First] = Field(
+        default_factory=dict[Span, First], description="The first sentence, for each time."
+    )
+    next: Next | None = Field(
+        default=None, description="The test version that comes next; None: nothing waits for one."
+    )
+    stay: str = Field(default="", description="The version the Macs stay on because a newer one failed its tests.")
     merged_day: int | None = Field(default=None, description="Changes that got in within 24 hours.")
+    changes_week: int | None = Field(default=None, description="Changes that got in within 7 days.")
+    days: list[DayDone] = Field(
+        default_factory=list[DayDone], description="The last 7 days one by one; together they are `changes_week`."
+    )
     merged_week: int | None = Field(
         default=None, description="Pull requests merged in 7 days; one can carry several changes."
     )
@@ -372,6 +419,7 @@ class PageRow(_Frozen):
     label: str
     value: str
     eta: AwareDatetime | None = Field(default=None, description="When it is expected; None: no estimate.")
+    week: str | None = Field(default=None, description="The value of 7 days; None: it is the same for every time.")
     detail: str | None = None
     tone: Tone = "neutral"
     href: str | None = Field(default=None, description="Where a tap goes: an https link or an in-app path.")
@@ -406,6 +454,10 @@ class Page(_Frozen):
     """A detail page as data, drawn by the plugin's one view so every page reads the same on a phone."""
 
     title: str
+    truth: Truth = Field(default_factory=Truth, description="The numbers that stand on other tabs too.")
+    lines: dict[Span, str] = Field(
+        default_factory=dict[Span, str], description="This tab's own sentence for each time, without a judgement."
+    )
     headline: str = Field(description="The one line that matters most.")
     tone: Tone = "neutral"
     summary: str | None = None
@@ -647,6 +699,8 @@ class Activity(_Frozen):
     held: int = 0
     drafts: int = 0
     waiting: Waiting | None = Field(default=None, description="The changes that wait to get in, as every tab counts.")
+    got_in_day: int | None = Field(default=None, description="Changes that got in within 24 hours.")
+    got_in_week: int | None = Field(default=None, description="Changes that got in within 7 days.")
     prs_complete: bool = True
     beads_opened_today: int = 0
     beads_closed_today: int = 0
@@ -1031,6 +1085,7 @@ class ControlPlane(_Frozen):
     """The Fleet page as data: the VM slots per host, each part's state, controller, queue and release."""
 
     verdict: Verdict
+    first: First | None = Field(default=None, description="The sentence every tab begins with, for 24 hours.")
     offers: list[VmOffer] = Field(default_factory=list[VmOffer])
     pace: str = ""
     consequence: str = Field(default="", description="What the offer means for jobs now.")
@@ -1115,16 +1170,9 @@ class Need(_Frozen):
     how: str = ""
 
 
-type Mood = Literal["good", "mixed", "bad", "unknown"]
-
-
 class Today(_Frozen):
-    """How the day goes, in one sentence and why, and what is there for a person."""
+    """What is there for a person: what only he can do, and what his Macs run."""
 
-    mood: Mood = "unknown"
-    says: str = ""
-    why: str = ""
-    but: str = Field(default="", description="What goes worse on a day that is good all the same.")
     needs: list[Need] = Field(default_factory=list[Need])
     macs: list[MacNow] = Field(default_factory=list[MacNow])
     stable: ChannelNow | None = Field(default=None, description="The version everybody has, and how old it is.")

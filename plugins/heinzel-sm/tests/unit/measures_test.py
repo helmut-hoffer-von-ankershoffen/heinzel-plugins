@@ -5,16 +5,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from heinzel import GraphicWidget
-from sm_fakes import FIXTURES, FakeRun
-from view_harness import TREE_HELPERS, VIEW, run_view_script
+from sm_fakes import FIXTURES
 
-import heinzel_sm
-from heinzel_sm import SmService, _trains, render
+from heinzel_sm import render
 from heinzel_sm._facts import Reading
 from heinzel_sm._measures import COMMAND, build, shown
-from heinzel_sm._models import Page, Problem, Releases, SmSettings
+from heinzel_sm._models import Problem, Releases
 from heinzel_sm._present import releases_page, releases_widget
-from heinzel_sm._sm import Answer, SmClient, allowed
+from heinzel_sm._sm import Answer
 
 pytestmark = pytest.mark.unit
 NOW = datetime(2026, 1, 15, 10, 5, tzinfo=UTC)
@@ -221,28 +219,6 @@ def test_the_card_keeps_its_older_form_without_measures():
     assert old == same
 
 
-@pytest.fixture
-def service(fake_sm, monkeypatch):
-    monkeypatch.setattr(heinzel_sm, "now", lambda: NOW)
-    made = SmService(SmSettings(executable=str(fake_sm), read_from="sm"))
-    made.client = SmClient(made.settings, run=FakeRun(), background=False)
-    return made
-
-
-def test_the_page_has_one_definition_of_each_number(service):
-    assert allowed(("status", "--releases"))
-    service._flow_read = lambda: None
-    page = heinzel_sm.releases_page(service).more
-    assert page.measures is not None
-    assert (page.tiles, page.summary) == ([], None)
-    assert "sm status --releases" in page.commands
-    service.client._run.overrides[("status", "--releases")] = (2, "", "No such option: --releases")
-    service.client._answers.clear()
-    older = heinzel_sm.releases_page(service).more
-    assert older.measures is None
-    assert older.tiles
-
-
 def test_the_terminal_lists_every_measure():
     page = releases_page(Releases(measures=measures()))
     table = render(page)
@@ -253,84 +229,3 @@ def test_the_terminal_lists_every_measure():
         "Beta",
         "[bold]What moves them[/bold]",
     } <= set(labels)
-
-
-# The view
-
-
-def drawn(tmp_path, page: Page) -> dict:
-    """The tab with every part behind a fold opened in turn, as its address would open it."""
-    data = _trains.build(Releases(measures=page.measures), page, [], None, NOW).model_dump_json()
-    source = (
-        TREE_HELPERS
-        + f"""
-import createView from {json.dumps(VIEW.as_uri())};
-let hooks = 0, part = "";
-const React = {{createElement: element, Fragment: "fragment", useMemo: (make) => make(),
-  useState: (v) => [typeof v === "function" ? v() : v, () => hooks++],
-  useRef: () => ({{current: null}}), useEffect: () => {{}}, useLayoutEffect: () => {{}}}};
-const sdk = {{abi: 1, React, PaneTitle: "title", router: {{
-  useLocation: () => ({{pathname: "/plugins/sm/releases", search: `?part=${{part}}`}}),
-  useNavigate: () => () => {{}}, Navigate: "navigate"}}}};
-const expand = (node) => {{
-  if (Array.isArray(node)) return node.map(expand);
-  if (!node || typeof node !== "object") return node;
-  if (typeof node.type === "function") return expand(node.type({{...node.props, children: node.children}}));
-  return {{...node, children: node.children.flat(9).map(expand)}};
-}};
-const view = createView(sdk), data = {data};
-const tree = element("all", {{}}, ["targets", "time", "levers", "tokens"].map((name) => {{
-  part = name;
-  return expand(element(view, {{data, loading: false}}));
-}}));
-const text = (node) => typeof node === "object" && node ? (node.children || []).map(text).join("") : node ?? "";
-const say = (test) => all(tree, test);
-console.log(JSON.stringify({{
-  text: text(tree),
-  tiles: say((n) => n.type === "h4").map(text),
-  gaps: say((n) => n.props["data-gap"]).length,
-  sliders: say((n) => n.props.role === "slider").map((n) => n.props["aria-valuetext"]),
-  targets: say((n) => n.props["data-target"]).length,
-  cut: say((n) => n.props.style?.clipPath).length,
-  bar: say((n) => n.props.role === "img").map((n) => n.props["aria-label"]),
-}}));
-"""
-    )
-    return json.loads(run_view_script(tmp_path, source))
-
-
-def test_the_page_draws_channels_tiles_one_bar_and_the_levers(tmp_path):
-    seen = drawn(tmp_path, releases_page(Releases(measures=measures())))
-    assert len([name for name in seen["tiles"] if "oken" not in name and "Coordination" not in name]) >= 13
-    assert seen["tiles"][0] == "From getting in to a test version"
-    assert seen["bar"] == [
-        ", ".join(f"{part['name']} {shown(part['minutes'], 'min')} (n {part['n']})" for part in DATA["time_parts"])
-    ]
-    assert seen["sliders"][0] == "15 Jan: 24 min (n 6). Changed: the cut runs on GitHub alone"
-    assert len(seen["sliders"]) == 22  # two measures have no day with data: they draw no empty chart
-    assert seen["gaps"] > 0
-    assert seen["cut"] == 1
-    for word in (
-        "Furthest away: ",
-        "1.5.0-dev.12",
-        "Target at most 15 min · better than in the 7 days before",
-        "not measured",
-    ):
-        assert word in seen["text"]
-
-
-def test_the_token_part_shows_two_numbers_the_versions_and_folds_the_rest(tmp_path):
-    seen = drawn(tmp_path, releases_page(Releases(measures=measures())))
-    for word in ("Tokens per version", "1.5.0-dev.12", "at least 3.1 M", "2 older versions", "More measures (9)"):
-        assert word in seen["text"]
-    gone = drawn(tmp_path, releases_page(Releases(measures=measures({**DATA, "tokens": {"gap": "no records"}}))))
-    assert "No data: no records." in gone["text"]
-    assert "Tokens per version" not in gone["text"]
-
-
-def test_the_page_without_an_answer_says_why(tmp_path):
-    failed = measures(None, Problem(kind="timeout", message="sm gave no answer.", fix="It is tried again."))
-    seen = drawn(tmp_path, releases_page(Releases(measures=failed)))
-    assert seen["tiles"] == []
-    assert "sm gave no answer." in seen["text"]
-    assert "It is tried again." in seen["text"]

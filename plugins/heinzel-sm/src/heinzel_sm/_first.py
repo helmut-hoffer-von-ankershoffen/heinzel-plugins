@@ -1,0 +1,251 @@
+"""The first sentence of every tab: one judgement of the time the reader chose, made here once and shown word for word.
+
+Red: nothing gets in, or no test version came through. Amber: something waits for the owner, somebody holds everything
+back, a change stands for more than a day, or the newest test version failed. Green: none of these. What a single tab
+knows besides, such as issues to be done at once, stands on that tab without a colour of its own. A good day that got
+worse in something says so in the same sentence, after a "but": the two worst things at most.
+"""
+
+import math
+import re
+from collections.abc import Iterator, Sequence
+from datetime import datetime, timedelta
+from itertools import chain
+from statistics import median
+from typing import NamedTuple
+
+from heinzel_sm._facts import MINUTE
+from heinzel_sm._flow_page import FlowCandidate, FlowDocument, FlowMeasure
+from heinzel_sm._models import First, Mood, Need, Next, Problem, Span, Waiting
+from heinzel_sm._pulls import Main
+
+SPANS: dict[Span, timedelta] = {"day": timedelta(hours=24), "week": timedelta(days=7)}
+GOOD: dict[Span, str] = {"day": "Today goes well.", "week": "This week went well."}
+WITHIN: dict[Span, str] = {"day": "within 24 hours", "week": "within 7 days"}
+UNKNOWN = "Nobody can say yet how it goes."
+DAY = timedelta(hours=24)
+STANDS = {"review", "checks", "queue"}
+"""Where a change should not stay for a day: before, somebody works on it; after, it only waits for a version."""
+FEWEST = 3
+"""Under this many finished test versions there is no usual time."""
+DONE = {"accepted", "rejected"}
+BY_HAND = {"missing", "gh-missing", "signed-out", "unconfigured"}
+"""Problems of sm only a person at this Mac can solve."""
+
+
+class _Watched(NamedTuple):
+    """A number that can get worse, and the words when it did, as the first thing and as the second."""
+
+    key: str
+    first: str
+    second: str
+    up: bool = False
+    """Whether more of it is better."""
+    other: str = ""
+    """The number of the same thing taken from elsewhere: when it got better, the plain word would be wrong below it."""
+    narrow: tuple[str, str] = ("", "")
+    """Both words then: they say of what part it is true."""
+
+
+BEFORE: dict[Span, str] = {"day": "in the days before", "week": "in the week before"}
+WATCHED = (
+    _Watched(
+        "lead_time",
+        "slower than {before}",
+        "it is slower",
+        other="ask_to_candidate",
+        narrow=("a begun change takes longer than {before}", "a begun change takes longer"),
+    ),
+    _Watched("candidates_per_hour", "with fewer test versions than {before}", "fewer test versions were made", up=True),
+    _Watched(
+        "first_try_green",
+        "fewer tests passed at the first try than {before}",
+        "fewer tests passed at the first try",
+        up=True,
+    ),
+    _Watched("bugs_open", "more bugs are open than a week ago", "more bugs are open"),
+    _Watched("bugs_found_by_owner", "you found more bugs than {before}", "you found more bugs"),
+)
+"""In the order they are said; `lead_time` stands for both ways to the Macs, unless they went different ways."""
+WORSE = 1.1
+"""From a tenth on something got worse; less is the difference between two days."""
+
+
+ALIKE = 1.03
+"""Up to here the page itself says "as before" (`isSame` in views/flow/model.js)."""
+SMALL = 0.1
+"""Below this a number is printed with two digits."""
+
+
+class Known(NamedTuple):
+    """What the judgement is made of. `flow` is that of 24 hours, `spans` has one for each time that can be chosen."""
+
+    flow: FlowDocument
+    spans: dict[Span, FlowDocument]
+    merged: dict[Span, int | None]
+    waiting: Waiting | None = None
+    main: Main | None = None
+    needs: Sequence[Need] = ()
+    stay: str = ""
+    """The version the Macs stay on because a newer one failed; empty: none did, or nobody knows what they run."""
+
+
+def needs(problems: Sequence[Problem | None]) -> list[Need]:
+    """What goes on only when the owner does something: a sign-in that ended, a program that is missing."""
+    found = {one.message: Need(says=one.message, how=one.fix or "") for one in problems if one and one.kind in BY_HAND}
+    return list(found.values())
+
+
+def _began(one: FlowCandidate) -> datetime:
+    return one.began or one.at
+
+
+def usual_minutes(trains: Sequence[FlowCandidate]) -> float | None:
+    """From the beginning of a test version to the end of its tests, as a rule."""
+    took = [(one.at - one.began).total_seconds() / MINUTE for one in trains if one.state in DONE and one.began]
+    return median(took) if len(took) >= FEWEST else None
+
+
+def coming(known: Known) -> Next | None:
+    """The test version that comes next, and about when; None when nothing waits for one."""
+    whole = usual_minutes(max(known.spans.values(), key=lambda one: len(one.candidates)).candidates)
+    made = max((one for one in known.flow.candidates if one.state not in DONE), key=_began, default=None)
+    if made is not None:
+        due = made.began + timedelta(minutes=whole) if made.began and whole is not None else None
+        return Next(version=made.version, began=_began(made), due=due, changes=len(made.holds) or None)
+    waiting = next((one.count for one in known.flow.stations if one.id == "main"), None)
+    return Next(changes=waiting, usual_minutes=whole) if waiting else None
+
+
+def _last_in(flow: FlowDocument) -> datetime | None:
+    """When something got in last."""
+    return max((step.at for item in flow.items for step in item.trail if step.station == "main"), default=None)
+
+
+def _plural(count: int, one: str, many: str) -> str:
+    return f"{count} {one if count == 1 else many}"
+
+
+def _standing(flow: FlowDocument, idle: int) -> int:
+    """The changes that stand for more than a day; those left for days are no news and no alarm."""
+    old = sum(item.station in STANDS and flow.as_of - item.since > DAY for item in flow.items)
+    return max(0, old - idle)
+
+
+class _Found(NamedTuple):
+    """What was found: its few words, one sentence more, and since when it is so."""
+
+    mood: Mood
+    lead: str
+    more: str = ""
+    since: datetime | None = None
+
+
+def _decided(span: Span, known: Known) -> list[FlowCandidate]:
+    """The test versions whose tests ended in the time, the newest last."""
+    flow = known.spans.get(span) or known.flow
+    return sorted((one for one in flow.candidates if one.state in DONE and one.at > flow.as_of - SPANS[span]), key=_at)
+
+
+def _stopped(span: Span, known: Known) -> Iterator[_Found]:
+    """Why nothing gets in, or nothing comes out.
+
+    Yields:
+        Each reason, the gravest first.
+    """
+    main, done = known.main, _decided(span, known)
+    if main and (main.state == "red" or (main.state == "running" and main.before == "red")):
+        yield _Found("bad", "Nothing gets in.", "The program does not pass its tests.", _last_in(known.flow))
+    if known.merged.get(span) == 0 and known.waiting and known.waiting.all:
+        waits = _plural(known.waiting.all, "change waits.", "changes wait.")
+        yield _Found("bad", f"Nothing got in {WITHIN[span]}.", waits)
+    if done and not any(one.state == "accepted" for one in done):
+        made = _plural(len(done), "was made.", "were made.")
+        yield _Found("bad", f"No test version passed its tests {WITHIN[span]}.", made)
+
+
+def _held(span: Span, known: Known) -> Iterator[_Found]:
+    """What waits for somebody, or stands still.
+
+    Yields:
+        Each reason, the owner's own first.
+    """
+    if known.needs:
+        first, more = known.needs[0].says, len(known.needs) - 1
+        lead = f"{more + 1} things wait for you." if more else "One thing waits for you."
+        yield _Found("mixed", lead, first if first.endswith((".", "!", "?")) else f"{first}.")
+    if known.main and known.main.held:
+        yield _Found("mixed", "Somebody holds everything back.", "Nothing gets in until that ends.")
+    if stands := _standing(known.flow, known.waiting.left if known.waiting else 0):
+        yield _Found("mixed", f"{_plural(stands, 'change stands', 'changes stand')} still for more than a day.")
+    done = _decided(span, known)
+    if done and done[-1].state == "rejected":
+        macs = "Your Macs stay on the one before." if known.stay else "What it held goes into the next one."
+        yield _Found("mixed", "The newest test version failed its tests.", macs)
+
+
+def _at(one: FlowCandidate) -> datetime:
+    return one.at
+
+
+def _reads(value: float, unit: str | None) -> float:
+    """The number as the page prints it: what looks the same there did not get worse here."""
+    return round(value) if unit == "bugs" else round(value, 2 if unit == "share" or value < SMALL else 1)
+
+
+def _grew(value: FlowMeasure | None, *, up: bool = False) -> float:
+    """How many times worse a number is than before, 1 for the same or better; `up`: more of it is better."""
+    if value is None or value.now is None or value.before is None:
+        return 1
+    if _reads(value.now, value.unit) == _reads(value.before, value.unit):
+        return 1
+    few = 1 if value.unit == "bugs" else 0  # one bug instead of none is no doubling
+    now, before = value.now + few, value.before + few
+    low, high = (now, before) if up else (before, now)
+    return 1 if high <= low else high / low if low else math.inf
+
+
+def _worsened(span: Span, known: Known) -> str:
+    """The two things that got worse the most, as the end of a sentence that begins well."""
+    measures, found = (known.spans.get(span) or known.flow).measures, list[tuple[float, _Watched]]()
+    for one in WATCHED:
+        if (worse := _grew(measures.get(one.key), up=one.up)) >= WORSE:
+            is_split = one.other and _grew(measures.get(one.other), up=not one.up) > ALIKE
+            words = one._replace(first=one.narrow[0], second=one.narrow[1]) if is_split else one
+            found.append((worse, words))
+    worst = [one for _, one in sorted(found, key=lambda pair: -pair[0])[:2]]
+    said = [one for _, one in found if one in worst]
+    return ", and ".join([said[0].first.format(before=BEFORE[span]), *(one.second for one in said[1:])]) if said else ""
+
+
+def spoken(first: First) -> str:
+    """The judgement as one sentence, for a terminal."""
+    return f"{first.lead.removesuffix('.')}, but {first.but}." if first.but else first.lead
+
+
+def inside(first: First) -> str:
+    """The judgement alone, to stand after a colon."""
+    return f"{first.lead[:1].lower()}{first.lead[1:].removesuffix('.')}"
+
+
+def lines(first: First) -> list[str]:
+    """All that follows the judgement, a line for each thing said."""
+    worse = f"But {first.but}.".replace(", and ", ".\nAnd ").split("\n") if first.but else []
+    return [*worse, *filter(None, re.split(r"(?<=[.!?]) ", first.rest))]
+
+
+def sentence(span: Span, known: Known) -> First:
+    """How it goes, in one judgement: what is wrong first, then what got in, whose turn it is and what comes next."""
+    merged = known.merged.get(span)
+    good = _Found("good", GOOD[span]) if merged is not None or _decided(span, known) else _Found("unknown", UNKNOWN)
+    found = next(chain(_stopped(span, known), _held(span, known)), good)
+    got_in = f"{_plural(merged, 'change', 'changes')} got in." if merged else ""
+    yours = "" if known.needs else "Nothing waits for you."
+    rest = " ".join(filter(None, (found.more, got_in, yours)))
+    but = _worsened(span, known) if found.mood == "good" else ""
+    return First(mood=found.mood, lead=found.lead, but=but, since=found.since, rest=rest)
+
+
+def both(known: Known) -> dict[Span, First]:
+    """The sentence for each time that can be chosen."""
+    return {span: sentence(span, known) for span in SPANS}

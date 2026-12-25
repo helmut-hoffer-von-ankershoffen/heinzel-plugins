@@ -12,7 +12,7 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from heinzel_sm._flow_page import FlowCandidate, FlowDocument, one_line
-from heinzel_sm._models import Candidate, ChannelNow, Page, PageRow, Problem, Releases, Truth, plugin_version
+from heinzel_sm._models import Candidate, ChannelNow, PageRow, Problem, Releases, Truth, plugin_version
 
 type TrainState = Literal["building", "testing", "accepted", "rejected"]
 STATES: dict[str, TrainState] = {"accepted": "accepted", "rejected": "rejected", "tail running": "testing"}
@@ -56,7 +56,6 @@ class ReleasesPage(_Frozen):
     waiting: int | None = Field(default=None, description="Changes on main that wait for a candidate; None: unknown.")
     truth: Truth = Field(default_factory=Truth, description="The numbers that stand on other tabs too.")
     flow: FlowDocument | None = Field(default=None, description="For the stories of the changes aboard.")
-    more: Page = Field(description="Targets, levers, tokens, stages and products: what stands behind the folds.")
     plugin_version: str = Field(default_factory=plugin_version)
 
 
@@ -153,10 +152,8 @@ def channels(value: Releases) -> list[ChannelNow]:
     ]
 
 
-def build(
-    value: Releases, page: Page, upcoming: Sequence[PageRow], flow: FlowDocument | None, now: datetime
-) -> ReleasesPage:
-    """The whole tab; `page` is the older Releases page, of which the figures and stages are kept behind folds."""
+def build(value: Releases, upcoming: Sequence[PageRow], flow: FlowDocument | None, now: datetime) -> ReleasesPage:
+    """The whole tab."""
     age = max(0.0, (now - value.read_at).total_seconds() / 60) if value.read_at else 0.0
     release = next((row.eta for row in upcoming if row.label == "Core release"), None)
     on_main = next((one.count for one in flow.stations if one.id == "main"), None) if flow else None
@@ -169,5 +166,4 @@ def build(
         trains=[] if value.problem else trains(value, flow, release),
         waiting=on_main,
         flow=flow,
-        more=page,
     )

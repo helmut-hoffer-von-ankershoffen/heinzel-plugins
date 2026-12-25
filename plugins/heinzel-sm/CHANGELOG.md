@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.10.5
+
+One clock for the whole page. 24 hours or 7 days is chosen once, at the top, and the
+sentence and every number follow it, on all five tabs. One mood, too: Flow, Issues and the
+others begin with the same sentence, from the same judgement. It says what got worse even
+on a good day: "Today goes well, but slower than in the days before, and you found more
+bugs."
+
+The river is gone. In its place stand seven plain numbers, from asked for to out for
+everybody, each with one line that says why. "Follow this change" plays one change through
+these steps with its real times, and "Play what happened" goes through everything since you
+looked last. A test version that failed its tests is named together with the one your Macs
+stay on. Red now means only that something failed or missed its goal; bugs are violet, and
+of the urgencies only "at once" stands out.
+
+A change is named by what it does for a person, where its builder wrote that down, with the
+builder's title small under it. That needs an sm whose `sm flow` has `says`; until then the
+titles stay as they are. A test version is called by its time, "Test version of 14:43"; its
+number stands in its details. Whoever does not know sm finds no word of it on the first look.
+
+On Today one card, "How hz is made", says that same sentence, in place of four cards with
+words of their own, and the helm wheel at the bottom has its colour and its words. "Slower"
+stands in the sentence only when nothing below it says "faster" of the same thing.
+
+"Usually" and "faster than" no longer stand under the steps. The closed rows on Releases are
+gone, and Beta appears once it has a version. On a phone there is one head bar and one
+version, and every button is at least 44 pixels high.
+
 ## 0.10.4
 
 Flow begins with what a person wants to know. One sentence says whether today is

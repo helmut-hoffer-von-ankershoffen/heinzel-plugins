@@ -28,6 +28,7 @@ DAY = [
     train("1.5.0rc3", "rejected", at("06:00"), at("06:18"), at("06:40"), changes=2),
     train("1.5.0rc2", "accepted", at("04:00"), at("04:22"), at("05:00")),
 ]
+COMES = "Test version of 09:50"
 CHANNELS = [
     channel("Dev", "1.5.0rc4", "1 h"),
     channel("Beta", note="The first Beta has not been published yet."),
@@ -47,28 +48,42 @@ console.log(JSON.stringify(out));"""
     return json.loads(run_view_script(tmp_path, source))
 
 
-def sentence(tmp_path, *trains, channels=CHANNELS, waiting=None):
-    steps = "out = m.sentence({trains, channels, waiting: one}, now);"
-    return run(tmp_path, steps, trains=trains, channels=channels, one=waiting)
+def sentence(tmp_path, *trains, channels=CHANNELS, waiting=None, truth=None):
+    steps = "out = m.sentence({trains, channels, waiting: one?.waiting, truth: one?.truth}, now);"
+    return run(tmp_path, steps, trains=trains, channels=channels, one={"waiting": waiting, "truth": truth})
+
+
+def test_a_version_that_failed_is_named_with_the_one_your_macs_stay_on(tmp_path):
+    failed = train("1.5.0rc6", "rejected", at("09:00"), at("09:20"), at("09:40"))
+    channels = [channel("Dev", "1.5.0rc6", "40 min"), CHANNELS[2]]
+    assert sentence(tmp_path, failed, *DAY[1:], channels=channels, truth={"stay": "1.5.0rc4"}) == (
+        "No new version is on its way, the test version of 09:20 failed its tests 20 min ago, "
+        "your Macs stay on the test version of 08:20, Stable has 1.4.2."
+    )
 
 
 def test_the_sentence_says_what_comes_and_what_dev_and_stable_have(tmp_path):
     assert (
         sentence(tmp_path, *DAY)
-        == "RC5 is being built with 8 changes, RC4 passed its tests 60 min ago, Stable has 1.4.2."
+        == "The test version of 09:50 is being built with 8 changes, the test version of 08:20 passed its tests "
+        "60 min ago, Stable has 1.4.2."
     )
     release = train("1.4.3", "building", is_release=True, stage="candidate CI")
     assert sentence(tmp_path, release, DAY[2]) == (
-        "1.4.3 is in its first tests, RC3 failed its tests 3 h 20 min ago, Dev has RC4, Stable has 1.4.2."
+        "1.4.3 is in its first tests, the test version of 06:18 failed its tests 3 h 20 min ago, "
+        "Dev has the test version RC4, Stable has 1.4.2."
     )
     nothing = "No new version is on its way"
-    assert sentence(tmp_path, *DAY[1:]) == f"{nothing}, RC4 passed its tests 60 min ago, Stable has 1.4.2."
+    assert sentence(tmp_path, *DAY[1:]) == (
+        f"{nothing}, the test version of 08:20 passed its tests 60 min ago, Stable has 1.4.2."
+    )
     assert sentence(tmp_path, channels=[]) == f"{nothing}, nobody can say which version is on which channel."
 
 
 def test_while_changes_wait_for_a_version_it_never_says_that_nothing_moves(tmp_path):
     assert sentence(tmp_path, *DAY[1:], waiting=5) == (
-        "5 changes wait for the next test version, RC4 passed its tests 60 min ago, Stable has 1.4.2."
+        "5 changes wait for the next test version, the test version of 08:20 passed its tests 60 min ago, "
+        "Stable has 1.4.2."
     )
     assert sentence(tmp_path, channels=CHANNELS[2:], waiting=1) == (
         "1 change waits for the next test version, Stable has 1.4.2."
@@ -86,13 +101,13 @@ def test_the_sentence_names_what_is_blocked_and_counts_the_rest(tmp_path):
 def test_a_train_on_its_way_says_when_it_is_through(tmp_path):
     steps = "out = [m.says(trains[0], trains, now), m.progress(trains[0], trains, now), m.usual(trains)];"
     assert run(tmp_path, steps, trains=DAY) == [
-        {"title": "RC5", "note": "being built for 10 min, 8 changes, through about 10:50"},
+        {"title": COMES, "note": "being built for 10 min, 8 changes, through about 10:50"},
         pytest.approx(10 / 60),
         {"whole": 60, "build": 20},
     ]
     # Two candidates are no rule: without sm's own estimate nobody knows when.
     assert run(tmp_path, steps, trains=DAY[:3]) == [
-        {"title": "RC5", "note": "being built for 10 min, 8 changes"},
+        {"title": COMES, "note": "being built for 10 min, 8 changes"},
         None,
         {"whole": None, "build": None},
     ]
@@ -104,11 +119,11 @@ def test_a_channel_without_a_version_says_why(tmp_path):
     steps = "out = channels.map((one) => [m.holds(one, trains, now), m.channelStory(one, trains, now).slice(0, -1)]);"
     dev, beta, stable = run(tmp_path, steps, trains=DAY, channels=CHANNELS)
     assert dev == [
-        {"title": "1.5.0rc4", "note": "passed its tests 60 min ago, 1 change"},
+        {"title": "Test version of 08:20", "note": "passed its tests 60 min ago, 1 change"},
         [
             "Dev has 1.5.0rc4, published 1 h ago.",
             "It passed its tests today at 09:00.",
-            "RC5 comes next and is being built.",
+            f"{COMES} comes next and is being built.",
         ],
     ]
     assert beta == [
@@ -165,7 +180,7 @@ def test_the_day_in_words(tmp_path):
     steps = "out = [m.dayWords(m.timetable(trains, now, 24).bars), m.brief(trains[2], now), m.averages(trains)];"
     assert run(tmp_path, steps, trains=DAY) == [
         "4 test versions, 1 failed its tests",
-        "RC3 failed its tests today at 06:40 after 40 min, 2 changes",
+        "Test version of 06:18 failed its tests today at 06:40 after 40 min, 2 changes",
         [
             "2 of 3 passed their tests.",
             (
@@ -176,39 +191,10 @@ def test_the_day_in_words(tmp_path):
     ]
 
 
-def test_each_fold_says_what_is_in_it(tmp_path):
+def test_a_bar_keeps_its_time_while_there_is_room_beside_it(tmp_path):
     steps = """
-const known = {known: true, name: "Tokens per issue", text: "1.4 M"};
-const goal = (name, value, target, status = "missed") =>
-  ({name, value, text: `${value} min`, target: `at most ${target} min`, target_value: target, status});
-const wait = goal("Wait for a free Mac", 3, 1), way = goal("From getting in to Dev", 36, 15);
-const met = goal("Starts", 1, 2, "met"), none = goal("x", 0, 0, "not measured"), bugs = goal("Bugs on Stable", 6, 0);
-const goals = (results, levers = []) => m.goalsWords({results, levers});
-out = [m.timeWords([{name: "In review", minutes: 3}, {name: "Being tested", minutes: 11, longest: true}]),
-  m.timeWords([]), goals([way, met, none], [wait]), goals([way], [bugs, wait]), goals([way]), goals([met]), goals([]),
-  m.tokensWords({gap: "no records", headline: []}), m.tokensWords({gap: "", headline: [known]}),
-  m.productsWords([{product: "Core", live: {state: "known", text: "1.4.2"}}, {product: "sm", live: null}]),
-  m.stepsWords([], "v1.4.3: candidate CI"), m.stepsWords([], "Stable v1.4.2 · no active cut")];"""
-    assert run(tmp_path, steps) == [
-        'The longest step is "Being tested", usually 11 min.',
-        "Not measured yet.",
-        "Furthest away: wait for a free Mac, 3 min instead of 1 min. 1 more is not reached yet.",
-        "Furthest away: bugs on Stable, 6 min instead of 0 min. 2 more are not reached yet.",
-        "Furthest away: from getting in to Dev, 36 min instead of 15 min.",
-        "All of them are reached.",
-        "Not measured yet.",
-        "Not known: no records.",
-        "Tokens per issue: 1.4 M, approximate.",
-        "Core 1.4.2, sm.",
-        "v1.4.3: candidate CI.",
-        "No version is being made now.",
-    ]
-
-
-def test_a_bar_keeps_its_number_while_there_is_room_beside_it(tmp_path):
-    steps = """
-const bar = (number, from, to, state = "accepted", lane = 0) =>
-  ({train: {version: `1.5.0rc${number}`, state}, from, to, lane});
+const bar = (minute, from, to, state = "accepted", lane = 0) =>
+  ({train: {version: "1.5.0rc1", state, published: `2026-01-15T08:${minute}:00Z`}, from, to, lane});
 out = m.labelsOf([bar(34, 0.1, 0.11), bar(35, 0.2, 0.21, "rejected"), bar(36, 0.23, 0.24, "rejected"),
   bar(37, 0.241, 0.25), bar(38, 0.24, 0.25, "accepted", 1)], 1000);"""
-    assert run(tmp_path, steps) == ["34", "✕", "", "", "38"]  # 36 and 37 all but touch
+    assert run(tmp_path, steps) == ["08:34", "✕", "", "", "08:38"]  # 36 and 37 all but touch

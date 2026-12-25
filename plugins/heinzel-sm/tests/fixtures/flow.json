@@ -80,6 +80,7 @@
   {
    "key": "b:exvfu",
    "title": "Tests of the updater run side by side",
+   "says": "Updates arrive sooner, tested on empty Macs",
    "kind": "chore",
    "priority": 2,
    "repo": "plugins",
@@ -127,6 +128,7 @@
   {
    "key": "b:exbgu",
    "title": "Two notices for one meeting",
+   "says": null,
    "kind": "bug",
    "priority": 1,
    "repo": "core",
@@ -150,6 +152,7 @@
   {
    "key": "b:exagu",
    "title": "A long title pushes the buttons away",
+   "says": null,
    "kind": "bug",
    "priority": 3,
    "repo": "core",
@@ -173,6 +176,7 @@
   {
    "key": "b:exrfu",
    "title": "The footer covers the last line",
+   "says": null,
    "kind": "bug",
    "priority": 2,
    "repo": "sm",
@@ -224,6 +228,7 @@
   {
    "key": "b:exufu",
    "title": "Read a page aloud",
+   "says": null,
    "kind": "feature",
    "priority": 2,
    "repo": "core",
@@ -275,6 +280,7 @@
   {
    "key": "b:exkfu",
    "title": "The clock jumps when the lid opens",
+   "says": null,
    "kind": "bug",
    "priority": 1,
    "repo": "sm",
@@ -326,6 +332,7 @@
   {
    "key": "b:expfu",
    "title": "Drag a document into the chat",
+   "says": null,
    "kind": "feature",
    "priority": 3,
    "repo": "core",
@@ -377,6 +384,7 @@
   {
    "key": "b:excfu",
    "title": "A quiet hour for all notices",
+   "says": null,
    "kind": "feature",
    "priority": 1,
    "repo": "core",
@@ -428,6 +436,7 @@
   {
    "key": "b:exffu",
    "title": "Fewer reads of the calendar",
+   "says": "The calendar opens without waiting",
    "kind": "chore",
    "priority": 2,
    "repo": "core",

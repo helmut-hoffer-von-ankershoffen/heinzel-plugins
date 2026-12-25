@@ -91,7 +91,7 @@ def test_the_activity_card_and_tab(client):
     assert len(card.rows[0].spark.values) == 14
     page = activity_page(value)
     assert page.chart is not None
-    assert [series.name for series in page.chart.series] == ["Merged PRs", "Closed issues"]
+    assert [series.name for series in page.chart.series] == ["Closed issues"]
     assert [section.title for section in page.sections] == ["Pull requests", "Issues", "Per repository"]
     plugins = next(row for row in page.sections[2].rows if row.label == "Plugins")
     assert "issues: 7 open, 1 opened since midnight, 1 closed since midnight" in (plugins.detail or "")
@@ -115,9 +115,7 @@ def test_an_unread_tracker_shows_unknown_tickets_never_zeros(client, run, unknow
     assert (card.rows[1].label, card.rows[1].value, card.rows[1].spark) == ("Open bugs", "unknown", None)
     page = activity_page(value)
     assert [(row.label, row.value) for row in page.sections[1].rows] == [("Issues", "unknown")]
-    assert page.chart is not None
-    assert [series.name for series in page.chart.series] == ["Merged PRs"]
-    assert "closed issues unknown" in page.chart.summary
+    assert page.chart is None
     assert all("issues: unknown" in (row.detail or "") for row in page.sections[2].rows)
     assert "at once" not in page.headline
 
