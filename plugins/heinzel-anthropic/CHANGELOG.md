@@ -2,4 +2,7 @@
 
 ## 0.1.0
 
-- First version: your Heinzels run on the Claude API, with your API key or the sign-in of `ant`.
+- Your Heinzels chat, use their tools and do their jobs on the Claude API: Haiku, Sonnet or Opus, by their level.
+- Paste your API key in Settings, AI. It stays in your keychain.
+- hz says in a sentence what is wrong and what to do: no key, a refused key, no credits, a busy service.
+- Every answer is counted in tokens and in dollars at Anthropic's list prices.
