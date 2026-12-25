@@ -3,7 +3,7 @@
 import urllib.parse
 from typing import ClassVar
 
-from heinzel import Module, ModuleSettings
+from heinzel import AccessStatus, Module, ModuleSettings
 from pydantic import Field, field_validator
 
 ADDRESS = "https://api.anthropic.com"
@@ -12,7 +12,14 @@ LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
 
 module = Module("anthropic", "Claude for your Heinzels, through the Claude API.")
 
-API_KEY = module.credential(
+LIMITS_HOLD = "limits" in AccessStatus.model_fields
+"""Whether this hz stops at a limit in dollars. The field came with the limits; a version number would not tell, since
+some candidates of 0.9.99 have none."""
+way = module if LIMITS_HOLD else Module("anthropic", "Claude, which this hz is not offered.")
+"""Where the option and its key are declared. An hz without limits never sees this one, so it has no way to choose and
+no place for a key, and nothing can be sent."""
+
+API_KEY = way.credential(
     "api-key",
     purpose="Claude API key, from platform.claude.com under API keys; what your Heinzels use is billed to its account",
     required=False,  # without it the option says so, and the rest of hz works

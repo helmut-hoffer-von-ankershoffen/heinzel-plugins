@@ -8,7 +8,9 @@ if TYPE_CHECKING:
     from pydantic_ai.messages import ModelResponse
 
 STORE_KEY = "hz system credential set api-key --service anthropic"
+UPDATE = "hz system update"
 
+NEEDS_NEWER = "This needs hz 0.9.99 or newer."
 NOT_SIGNED_IN = "The Claude API has no key yet. Add an API key in Settings, AI."
 USES_KEY = "Uses the API key from your keychain."
 ADD_KEY = "Add an API key"

@@ -8,3 +8,4 @@
 - Every answer is counted in tokens and in dollars at Anthropic's list prices. Beside the key you say how much all your
   Heinzels, and each of them, may cost in a month.
 - A request that may have been billed is counted before hz asks again.
+- An hz that can't stop at a limit in dollars gets no way to Claude and no place for the key, and says that it needs 0.9.99.

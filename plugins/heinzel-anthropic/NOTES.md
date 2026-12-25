@@ -21,5 +21,9 @@ goes to hz, which counts it as the most it can have cost and asks its limits bef
 ## What it needs from hz
 
 The key field in Settings, the dollars, the limits of a key and the words about who gets the texts come with the hz
-release that has ADR 0202. An older hz has no limit in dollars, so publish this plugin only once that release is out,
-and raise the lowest `heinzel` version in `pyproject.toml` to it.
+release that has ADR 0202. An older hz has no limit in dollars. There the plugin declares neither the option nor the
+key (`LIMITS_HOLD` in `_module.py`), and setup and the health check say which hz it needs.
+
+Raise the lowest `heinzel` version in `pyproject.toml` to that release as soon as it is final on PyPI:
+`scripts/plugin_versions.py` refuses a release candidate there. Until then the checks here run on an older hz, and
+`tests/conftest.py` adds the field that stands for the limits. Remove that line with the raise.

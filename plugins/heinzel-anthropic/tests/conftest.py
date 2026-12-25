@@ -4,11 +4,17 @@ import json
 import os
 
 import pytest
-from heinzel import Config, Kernel, ModuleRecord, Settings
+from heinzel import AccessStatus, Config, Kernel, ModuleRecord, Settings
 from heinzel.kernel import Origin, discover
+from pydantic.fields import FieldInfo
 
-import heinzel_anthropic._client  # noqa: F401 - loads the API's package here: it takes seconds, a test has five
 from tests.fixtures.messages_api import MessagesApi, serving
+
+# The newest released hz has no limits yet, and the plugin offers it nothing (`older_hz_test.py`). The other tests are
+# about what an hz with limits gets.
+AccessStatus.model_fields.setdefault("limits", FieldInfo(default=False))
+
+import heinzel_anthropic._client  # noqa: E402, F401 - loads the API's package here: it takes seconds, a test has five
 
 
 @pytest.fixture(autouse=True)

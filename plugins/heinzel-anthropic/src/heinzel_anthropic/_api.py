@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from heinzel import AccessTest, Config, Credentials, HeinzelError, ModelOffer, ModelUnavailableError
 
 from heinzel_anthropic._live import live_test
-from heinzel_anthropic._module import API_KEY, AnthropicSettings, module
+from heinzel_anthropic._module import API_KEY, AnthropicSettings, way
 from heinzel_anthropic._offers import OFFERS
 from heinzel_anthropic._words import ADD_KEY, NOT_SIGNED_IN, STORE_KEY, USES_KEY, ClaudeApiError
 
@@ -24,7 +24,7 @@ def current_settings() -> AnthropicSettings:
     return Config.load().settings(AnthropicSettings, "anthropic")
 
 
-@module.provides("ai-models", modes={"read"}, hosts=["api.anthropic.com"], name=NAME)
+@way.provides("ai-models", modes={"read"}, hosts=["api.anthropic.com"], name=NAME)
 class ClaudeApi:
     """Claude through the Claude API, billed to the account of the key."""
 

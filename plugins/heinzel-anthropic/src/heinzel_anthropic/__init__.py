@@ -3,13 +3,15 @@
 from heinzel import Check, Credentials, HeinzelError, Prompter, Status
 
 from heinzel_anthropic._api import NAME, ClaudeApi
-from heinzel_anthropic._module import API_KEY, AnthropicSettings, module
-from heinzel_anthropic._words import NOT_SIGNED_IN, STORE_KEY, USES_KEY
+from heinzel_anthropic._module import API_KEY, LIMITS_HOLD, AnthropicSettings, module
+from heinzel_anthropic._words import NEEDS_NEWER, NOT_SIGNED_IN, STORE_KEY, UPDATE, USES_KEY
 
 
 @module.health
 def key_there(credentials: Credentials) -> list[Check]:
     """Whether there is a key for the Claude API; no request is made."""
+    if not LIMITS_HOLD:
+        return [Check(name="claude api", status=Status.DEGRADED, detail=NEEDS_NEWER, fix=UPDATE)]
     if ClaudeApi(credentials).signed_in:
         return [Check(name="claude api", status=Status.UP, detail=USES_KEY)]
     return [Check(name="claude api", status=Status.DEGRADED, detail=NOT_SIGNED_IN, fix=STORE_KEY)]
@@ -18,6 +20,9 @@ def key_there(credentials: Credentials) -> list[Check]:
 @module.setup(required=False)
 def setup(prompter: Prompter, credentials: Credentials) -> None:
     """Add the API key your Heinzels use for Claude; what they use is billed to its account."""
+    if not LIMITS_HOLD:
+        prompter.say(NEEDS_NEWER)
+        return
     if ClaudeApi(credentials).signed_in:
         prompter.say(USES_KEY)
         return

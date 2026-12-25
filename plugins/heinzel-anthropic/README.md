@@ -52,6 +52,7 @@ hz says it in a sentence, before the first message where it can:
 
 | You read | What to do |
 | --- | --- |
+| This needs hz 0.9.99 or newer. | Update hz: an older one can't stop at a limit in dollars, so it isn't offered Claude here. |
 | The Claude API has no key yet. | Add a key in Settings, AI. |
 | Anthropic refused the API key. | Create a new key and add it in Settings, AI. |
 | Your Claude API credits are used up. | Add credits at platform.claude.com, under Billing. |
