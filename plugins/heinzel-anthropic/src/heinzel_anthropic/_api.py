@@ -11,7 +11,7 @@ from heinzel import AccessTest, Config, Credentials, HeinzelError, ModelOffer, M
 from heinzel_anthropic._account import Account, account
 from heinzel_anthropic._module import API_KEY, AnthropicSettings, module
 from heinzel_anthropic._offers import OFFERS
-from heinzel_anthropic._words import NOT_SIGNED_IN, STORE_KEY, ClaudeApiError
+from heinzel_anthropic._words import ADD_KEY, NOT_SIGNED_IN, STORE_KEY, ClaudeApiError
 
 if TYPE_CHECKING:
     from heinzel_anthropic._client import ClaudeModel
@@ -31,6 +31,9 @@ class ClaudeApi:
     """Claude through the Claude API, billed to the account of the key or sign-in."""
 
     title = "Claude API"
+    billing = "api"
+    prices = "anthropic"
+    """hz works out what an answer costs from Anthropic's list prices."""
 
     def __init__(self, credentials: Credentials, settings: Callable[[], AnthropicSettings] = current_settings) -> None:
         """Read the sign-in from `credentials`; `settings` gives `[anthropic]` afresh."""
@@ -49,6 +52,29 @@ class ClaudeApi:
             return self.account.sentence
         except HeinzelError:
             return "The keychain can't be read now, so nobody knows whether a key is stored."
+
+    def sign_in(self) -> dict[str, object]:
+        """The sign-in as Settings shows it; asked offline.
+
+        Raises:
+            HeinzelError: If the keychain can't be read; hz then shows `summary`.
+        """
+        found = self.account
+        return {
+            "signed_in": found.way is not None,
+            "says": found.sentence,
+            "needs": ADD_KEY if found.way is None else "",
+            "fix": STORE_KEY if found.way is None else "",
+            "key": "kept" if found.key else "missing",
+        }
+
+    def keep_key(self, key: str) -> None:
+        """Keep the API key a person typed in Settings in the keychain."""
+        self._credentials.set(API_KEY, key)
+
+    def forget_key(self) -> None:
+        """Remove the API key from the keychain."""
+        self._credentials.delete(API_KEY)
 
     def models(self) -> list[ModelOffer]:
         """The three models; no request is made."""

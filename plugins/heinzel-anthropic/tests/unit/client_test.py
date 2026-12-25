@@ -126,7 +126,7 @@ def test_an_answer_that_is_none_never_counts(  # noqa: PLR0913, PLR0917 - fixtur
     [
         (400, "invalid_request_error", CREDITS_USED_UP, "credits are used up"),
         (402, "billing_error", "Payment required", "credits are used up"),
-        (401, "authentication_error", "invalid x-api-key", "refused the stored API key"),
+        (401, "authentication_error", "invalid x-api-key", "refused the API key"),
         (403, "permission_error", "Not for you", "may not use this model"),
         (429, "rate_limit_error", "slow down", "Try again in a minute"),
         (529, "overloaded_error", "Overloaded", "Try again in a minute"),

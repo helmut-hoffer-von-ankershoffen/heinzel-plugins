@@ -2,8 +2,8 @@
 
 Three things are added to the stock model, each because the 5.6 models or hz need it:
 
-- **The profile.** The locked Pydantic AI doesn't know the 5.6 models yet, so they get the profile of Claude Opus 5.5:
-  no forced tool choice, no sampling settings, thinking always on, and a stale thinking block dropped with one retry.
+- **The profile.** A Pydantic AI from before the 5.6 models gives them that of Claude Opus 5.5: no forced tool choice,
+  no sampling settings, thinking always on, and a stale thinking block dropped with one retry.
 - **The end of an answer.** `refusal` and `schema_enforcement_failed` come with HTTP 200. Neither is an answer.
 - **The words.** A failure the person can do something about becomes a sentence that says what.
 """
@@ -46,7 +46,7 @@ from heinzel_anthropic._words import (
 )
 
 NEWEST_KNOWN = "claude-opus-5-5"
-"""The model whose profile the 5.6 models take while Pydantic AI doesn't know them: the same rules hold for them."""
+"""The model whose profile the 5.6 models take where Pydantic AI doesn't know them: the same rules hold for them."""
 CUSTOM_HEADERS = "ANTHROPIC_CUSTOM_HEADERS"
 """Headers Anthropic's client adds to every request; people set it for a gateway of Claude Code."""
 SIGN_IN_HEADERS = frozenset({"x-api-key", "authorization"})
@@ -196,7 +196,12 @@ def build(model: str, settings: AnthropicSettings, *, key: str | None) -> Claude
             client = AsyncAnthropic(api_key=key, base_url=settings.base_url, http_client=http_client)
     except AnthropicError:
         raise ClaudeApiError(model, SIGN_IN_ENDED) from None
-    known = AnthropicProvider.model_profile(NEWEST_KNOWN) if model.endswith("-5-6") else None
-    built = ClaudeModel(model, provider=AnthropicProvider(anthropic_client=client), profile=known)
+    own = AnthropicProvider.model_profile(model) or {}
+    known = own if own.get("thinking_always_enabled") or not model.endswith("-5-6") else None
+    built = ClaudeModel(
+        model,
+        provider=AnthropicProvider(anthropic_client=client),
+        profile=known or AnthropicProvider.model_profile(NEWEST_KNOWN),
+    )
     built.way = way
     return built

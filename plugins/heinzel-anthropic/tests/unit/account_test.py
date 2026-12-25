@@ -4,10 +4,12 @@ import asyncio
 
 import pytest
 from heinzel import Credentials, HeinzelError, ModelUnavailableError
+from heinzel.kernel import ScriptedPrompter
+from heinzel.testing import MemoryBackend
 from pydantic import ValidationError
 from pydantic_ai import Agent
 
-from heinzel_anthropic import API_KEY, AnthropicSettings, ClaudeApi, signed_in
+from heinzel_anthropic import API_KEY, AnthropicSettings, ClaudeApi, module, setup, signed_in
 from heinzel_anthropic._account import profile_file
 from heinzel_anthropic._words import NOT_SIGNED_IN
 from tests.fixtures.messages_api import CREDITS_USED_UP, Refused
@@ -19,15 +21,44 @@ def ask(option):
     return asyncio.run(Agent(option.model("claude-opus-5-6")).run("Hello")).output
 
 
-def test_nobody_signed_in_names_both_ways_and_sends_nothing(option, api):
+def test_nobody_signed_in_says_what_to_do_and_sends_nothing(option, api):
     assert option.summary == NOT_SIGNED_IN
     assert len(option.summary) <= 200
     assert [offer.available for offer in option.models()] == [True] * 3
-    with pytest.raises(ModelUnavailableError, match="ant auth login"):
+    with pytest.raises(ModelUnavailableError, match="Add an API key in Settings"):
         option.model("claude-opus-5-6")
     tested = option.test("claude-opus-5-6")
     assert (tested.ok, tested.skipped, tested.detail) == (False, True, NOT_SIGNED_IN)
     assert api.requests == []
+
+
+def test_settings_shows_the_sign_in_and_takes_the_key(make_kernel, tmp_path):
+    kernel = make_kernel(builtins=True, anthropic=module)
+    kernel.bind(Credentials, Credentials(kept := MemoryBackend(), [("anthropic", API_KEY)]))
+    option = ClaudeApi(kernel.resolve(Credentials))
+    before = option.sign_in()
+    assert (before["signed_in"], before["key"], before["needs"]) == (False, "missing", "Add an API key")
+    option.keep_key("sk-ant-made-up")
+    assert kept.get("anthropic", "api-key") == "sk-ant-made-up"
+    after = option.sign_in()
+    assert (after["signed_in"], after["key"], after["needs"], after["fix"]) == (True, "kept", "", "")
+    assert "sk-ant" not in repr(after)
+    option.forget_key()
+    assert option.sign_in()["signed_in"] is False
+
+
+def test_the_setup_keeps_a_key_only_when_somebody_has_one(make_kernel, ant_profile):
+    kernel = make_kernel(builtins=True, anthropic=module)
+    kernel.bind(Credentials, Credentials(kept := MemoryBackend(), [("anthropic", API_KEY)]))
+    credentials = kernel.resolve(Credentials)
+    setup(ScriptedPrompter(["n"]), credentials)
+    assert kept.get("anthropic", "api-key") is None
+    setup(ScriptedPrompter(["y", " sk-ant-made-up "]), credentials)
+    assert kept.get("anthropic", "api-key") == "sk-ant-made-up"
+    setup(ScriptedPrompter([]), credentials)  # signed in: nothing to ask
+    credentials.delete(API_KEY)
+    ant_profile()
+    setup(ScriptedPrompter([]), credentials)
 
 
 def test_the_stored_key_comes_first_and_the_other_sign_in_is_named(option, api, stored_key, ant_profile):

@@ -5,14 +5,11 @@ from heinzel import ModelUnavailableError
 STORE_KEY = "hz system credential set api-key --service anthropic"
 SIGN_IN = "ant auth login"
 
-NOT_SIGNED_IN = (
-    f"The Claude API has no sign-in yet. Store an API key with `{STORE_KEY}`, or sign in with Anthropic's own program: "
-    f"`{SIGN_IN}`."
-)
+NOT_SIGNED_IN = "The Claude API has no sign-in yet. Add an API key in Settings, AI."
+ADD_KEY = "Add an API key"
 NO_CREDITS = "Your Claude API credits are used up. Add credits at platform.claude.com under Billing, then ask again."
 KEY_REFUSED = (
-    "Anthropic refused the stored API key. Create a new one at platform.claude.com under API keys and store it with "
-    f"`{STORE_KEY}`."
+    "Anthropic refused the API key. Create a new one at platform.claude.com under API keys and add it in Settings, AI."
 )
 SIGN_IN_ENDED = f"The sign-in of `ant` no longer works. Sign in again with `{SIGN_IN}`."
 NO_WAY_THERE = "Anthropic could not be reached to renew the sign-in of `ant`. Check the network, then ask again."
