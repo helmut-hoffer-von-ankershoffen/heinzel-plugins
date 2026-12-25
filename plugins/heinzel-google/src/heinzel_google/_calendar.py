@@ -39,6 +39,7 @@ import logging
 import re
 import time as clock
 import uuid
+from collections.abc import Mapping
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any, Literal, TypeAlias, TypeGuard, cast
 from urllib.parse import urlsplit
@@ -123,6 +124,10 @@ _PLACES = {"homeOffice": "home", "officeLocation": "office", "customLocation": "
 _GOOGLE_PLACES = {value: key for key, value in _PLACES.items()}
 MAX_PLACE = 100
 """Characters of a working location's or a color's label kept (Core's `MAX_PLACE`)."""
+_PRIVATE_ADDRESS = ("@gmail.com", "@googlemail.com")
+"""How the main calendar of a private Google account ends; those have no working locations."""
+_NO_PLACES = "not an enterprise account"
+"""Google's refusal, whatever the address: "Organizer is not an enterprise account, or does not have ..."."""
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 _COLOR_NAMES = {
     "1": "Lavender",
@@ -480,6 +485,7 @@ class GoogleCalendar:
         self._colors_logged = False
         self._colors: dict[str, tuple[float, Colors]] = {}  # by "palette" or "labels:<calendar>", for `_account`
         self._account = 0  # the sign-in the cached colors belong to
+        self._placeless: int | None = None  # the sign-in whose account can't have working locations
 
     def events(self, window: Window) -> list[Event]:
         """The user's events that overlap `window`, recurrences expanded, cancelled ones included, by start.
@@ -522,6 +528,8 @@ class GoogleCalendar:
                 role = item.get("accessRole")
                 if item.get("deleted") is True or not isinstance(role, str) or role not in _READABLE:
                     continue
+                if item.get("primary") is True and identifier.lower().endswith(_PRIVATE_ADDRESS):
+                    self._placeless = self._session.signed_in_at()
                 name = item.get("summaryOverride") or item.get("summary")
                 title = clean_text(name).strip() if isinstance(name, str) else ""
                 calendars.setdefault(
@@ -535,6 +543,13 @@ class GoogleCalendar:
         return sorted(
             calendars.values(), key=lambda calendar: (not calendar.primary, calendar.title.casefold(), calendar.id)
         )
+
+    def has_working_locations(self) -> bool:
+        """Whether this account can have working locations: not a private one, and not one Google refused one for.
+
+        Known from the calendar list and from Google's last refusal, for the present sign-in; asks Google nothing.
+        """
+        return self._placeless is None or self._placeless != self._session.signed_in_at()
 
     def events_for(self, calendar: str, window: Window) -> list[Event]:
         """Read events from the specified Google calendar using the normal bounded event reader.
@@ -799,7 +814,8 @@ class GoogleCalendar:
         none; part-day entries stay as they are.
 
         Raises:
-            HeinzelError: If the place is malformed, the sign-in lacks the write scope, or Google refuses.
+            HeinzelError: If the place is malformed, the account can't have one, the sign-in lacks the write scope, or
+                Google refuses.
         """
         kind = getattr(location, "type", None)
         label = _label(getattr(location, "label", None)) if kind != "home" else None
@@ -817,7 +833,7 @@ class GoogleCalendar:
                 "workingLocationProperties": {"type": google, google: place, **others},
             }
             params = {"calendarId": "primary", "eventId": current}
-            return self._written(self._session.write(API, PATCH, params, body, f"your working location on {day}"))
+            return self._written(self._write_place(PATCH, params, body, day))
         body = {
             "id": uuid.uuid4().hex,  # a retried insert is refused as a duplicate, never doubled
             "eventType": "workingLocation",
@@ -828,9 +844,27 @@ class GoogleCalendar:
             "end": {"date": (day + timedelta(days=1)).isoformat()},
             "workingLocationProperties": {"type": google, google: place},
         }
-        return self._written(
-            self._session.write(API, INSERT, {"calendarId": "primary"}, body, f"your working location on {day}")
+        return self._written(self._write_place(INSERT, {"calendarId": "primary"}, body, day))
+
+    def _write_place(
+        self, command: tuple[str, ...], params: Mapping[str, object], body: dict[str, object], day: date
+    ) -> Json:
+        """Write a working location, remembering an account that can't have one.
+
+        Raises:
+            HeinzelError: In plain words if the account can't have one; else as the session's `write` does.
+        """
+        try:
+            return self._session.write(API, command, params, body, f"your working location on {day}")
+        except HeinzelError as exc:
+            if _NO_PLACES not in str(exc):
+                raise
+        self._placeless = self._session.signed_in_at()
+        msg = (
+            "Google has no working locations for this account: they are for work and school accounts whose "
+            "administrator has them switched on. Nothing was changed."
         )
+        raise HeinzelError(msg)
 
     def _day_location(self, day: date) -> str | None:
         """The id of `day`'s all-day working-location entry (an occurrence of a weekly one too); none without one."""

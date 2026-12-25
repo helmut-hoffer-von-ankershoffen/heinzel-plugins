@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.19
+
+A private Google account has no working locations, so the calendar no longer offers to set one. An account whose administrator has them switched off hears it in one plain sentence, and the offer goes away until you sign in again. The offer goes away with the first Heinzelmännchen version that asks the connector; older versions show it as before, with the plain sentence.
+
 ## 0.9.18
 
 Heinzel can read one calendar event again by itself. A Heinzelmännchen version that asks for it does so before it answers an invitation more than a few days ahead, and shows the new time first when the meeting has moved. With older Heinzelmännchen versions the Calendar stays as it was.
