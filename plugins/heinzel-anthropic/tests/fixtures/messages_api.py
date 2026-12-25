@@ -2,6 +2,7 @@
 
 It answers from a script, checks each request by the documented rules and keeps what it was sent. Started as a program
 (`python messages_api.py PORT FILE`), it serves a throwaway hz and writes each request to FILE as one line of JSON.
+With `credits` as a third word, the account has no credits left.
 """
 
 import hashlib
@@ -105,6 +106,9 @@ class MessagesApi:
     requests: list[dict[str, Any]] = field(default_factory=list)
     headers: list[dict[str, str]] = field(default_factory=list)
     refusals: list[str] = field(default_factory=list)
+    renewals: list[dict[str, Any]] = field(default_factory=list)
+    renewal: int = 200
+    """How the server answers a request to renew a sign-in: its HTTP status."""
     log: Path | None = None
     cached: set[str] = field(default_factory=set)
     url: str = ""
@@ -140,6 +144,19 @@ class MessagesApi:
                 }
             ]
         return message
+
+    def renew(self, body: dict[str, Any]) -> dict[str, Any]:
+        """A new token for a sign-in whose token has run out."""
+        self.renewals.append(body)
+        if self.renewal != 200:
+            raise Refused(self.renewal, "invalid_grant", "made up")
+        return {"access_token": self.token, "expires_in": 3600, "refresh_token": "made-up-next"}
+
+    def note(self, body: dict[str, Any]) -> None:
+        """Write the request to the log, for a server that runs as a program."""
+        if self.log is not None:
+            with self.log.open("a") as file:
+                file.write(json.dumps(body) + "\n")
 
     def _cache(self, body: dict[str, Any]) -> dict[str, int]:
         system = body.get("system")
@@ -177,28 +194,36 @@ def _events(message: Answer) -> Iterator[Answer]:
     yield {"type": "message_stop"}
 
 
+def _written(message: Answer, *, stream: bool) -> tuple[str, str]:
+    """The content type and the text of an answer."""
+    if not stream:
+        return "application/json", json.dumps(message)
+    return "text/event-stream", "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in _events(message))
+
+
 def _handler(api: MessagesApi) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
             body = json.loads(self.rfile.read(int(self.headers["content-length"])))
             headers = {name.lower(): value for name, value in self.headers.items()}
+            if self.path == "/v1/oauth/token":
+                self._renew(body)
+                return
             try:
-                if not self.path.startswith("/v1/messages"):
-                    raise Refused(404, "not_found_error", "no such path")  # noqa: TRY301
                 message = api.answer(body, headers)
             except Refused as refused:
                 api.refusals.append(refused.message)
                 error = {"type": refused.kind, "message": refused.message}
                 self._send(refused.status, "application/json", json.dumps({"type": "error", "error": error}))
             else:
-                if body.get("stream"):
-                    lines = (f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in _events(message))
-                    self._send(200, "text/event-stream", "".join(lines))
-                else:
-                    self._send(200, "application/json", json.dumps(message))
-            if api.log is not None:
-                with api.log.open("a") as file:
-                    file.write(json.dumps(body) + "\n")
+                self._send(200, *_written(message, stream=bool(body.get("stream"))))
+            api.note(body)
+
+        def _renew(self, body: dict[str, Any]) -> None:
+            try:
+                self._send(200, "application/json", json.dumps(api.renew(body)))
+            except Refused as refused:
+                self._send(refused.status, "application/json", json.dumps({"error": refused.kind}))
 
         def _send(self, status: int, kind: str, text: str) -> None:
             data = text.encode()
@@ -247,7 +272,13 @@ def heinzel_turn(body: dict[str, Any], number: int) -> Answer:
     return say(json.dumps({"report": "Answered", "summary": summary}))
 
 
+def no_credits(_body: dict[str, Any], _number: int) -> Answer:
+    """What an account without credits gets."""
+    raise Refused(400, "invalid_request_error", CREDITS_USED_UP)
+
+
 if __name__ == "__main__":
-    with serving(MessagesApi(script=heinzel_turn, log=Path(sys.argv[2])), int(sys.argv[1])) as running:
+    chosen = no_credits if sys.argv[3:] == ["credits"] else heinzel_turn
+    with serving(MessagesApi(script=chosen, log=Path(sys.argv[2])), int(sys.argv[1])) as running:
         print(running.url, flush=True)  # noqa: T201 - a program's own output
         threading.Event().wait()

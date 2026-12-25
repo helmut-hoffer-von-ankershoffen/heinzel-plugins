@@ -15,9 +15,11 @@ from typing import Any
 
 import httpx2
 from anthropic import AnthropicError, AsyncAnthropic
+from anthropic.lib.credentials import WorkloadIdentityError
 from heinzel import HeinzelError
 from pydantic_ai import RunContext
 from pydantic_ai.exceptions import (
+    ModelConnectionError,
     ModelHTTPError,
     ModelOverloadedError,
     ModelQuotaExceededError,
@@ -37,6 +39,7 @@ from heinzel_anthropic._words import (
     DECLINED,
     KEY_REFUSED,
     NO_CREDITS,
+    NO_WAY_THERE,
     NOT_ALLOWED,
     SIGN_IN_ENDED,
     ClaudeApiError,
@@ -96,6 +99,7 @@ def _plain_words(model: str, way: Way) -> Generator[None]:
 
     Raises:
         ClaudeApiError: For used-up credits, a refused sign-in, a model the account may not use, or a busy API.
+        ModelConnectionError: If the network failed on the way to Claude, as it came.
         ModelHTTPError: For every other failure, as it came.
     """
     try:
@@ -110,8 +114,29 @@ def _plain_words(model: str, way: Way) -> Generator[None]:
         if error.status_code == 403:  # noqa: PLR2004
             raise ClaudeApiError(model, NOT_ALLOWED) from None
         raise
-    except AnthropicError:  # the profile's own files: gone, ended or unreadable; its text may name a path
-        raise ClaudeApiError(model, SIGN_IN_ENDED) from None
+    except ModelConnectionError as error:
+        if way == "profile" and _renewing(error):
+            raise ClaudeApiError(model, NO_WAY_THERE) from None
+        raise
+    except AnthropicError as error:  # the sign-in of `ant`; the text may name a path, so it is never shown
+        raise ClaudeApiError(model, _sign_in_failure(error)) from None
+
+
+def _renewing(error: BaseException | None) -> bool:
+    """Whether a failed connection was the one that renews a sign-in, not the one that asks Claude."""
+    while error is not None:
+        if isinstance(error, WorkloadIdentityError):
+            return True
+        error = error.__cause__ or error.__context__
+    return False
+
+
+def _sign_in_failure(error: AnthropicError) -> str:
+    """Why the profile gave no token: only when it has ended does signing in again help."""
+    if isinstance(error.__cause__, httpx2.HTTPError):
+        return NO_WAY_THERE
+    status = getattr(error, "status_code", None)
+    return BUSY if isinstance(status, int) and (status == 429 or status >= 500) else SIGN_IN_ENDED  # noqa: PLR2004
 
 
 class ClaudeModel(AnthropicModel):

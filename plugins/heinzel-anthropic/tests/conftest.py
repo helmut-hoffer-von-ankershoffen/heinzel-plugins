@@ -44,14 +44,16 @@ def stored_key(api, monkeypatch):
 def ant_profile(home):
     """What `ant auth login` leaves behind, made up, in the made-up home."""
 
-    def make(name="default", token="made-up-token"):  # noqa: S107 - fictional
+    def make(name="default", token="made-up-token", *, ran_out=False):  # noqa: S107 - fictional
         folder = home / ".config" / "anthropic"
         config, secret = folder / "configs" / f"{name}.json", folder / "credentials" / f"{name}.json"
         for path in (config, secret):
             path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        config.write_text(json.dumps({"version": "1.0", "authentication": {"type": "user_oauth"}}))
+        renews = {"client_id": "made-up-client"} if ran_out else {}
+        config.write_text(json.dumps({"version": "1.0", "authentication": {"type": "user_oauth", **renews}}))
         config.chmod(0o600)
-        secret.write_text(json.dumps({"type": "oauth_token", "access_token": token}))
+        old = {"expires_at": 1, "refresh_token": "made-up-refresh"} if ran_out else {}
+        secret.write_text(json.dumps({"type": "oauth_token", "access_token": token, **old}))
         secret.chmod(0o600)
         return Path(secret)
 

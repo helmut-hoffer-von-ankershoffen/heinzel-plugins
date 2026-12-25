@@ -15,6 +15,7 @@ KEY_REFUSED = (
     f"`{STORE_KEY}`."
 )
 SIGN_IN_ENDED = f"The sign-in of `ant` no longer works. Sign in again with `{SIGN_IN}`."
+NO_WAY_THERE = "Anthropic could not be reached to renew the sign-in of `ant`. Check the network, then ask again."
 NOT_ALLOWED = "Your Claude API account may not use this model. Its owner can allow it at platform.claude.com."
 BUSY = "The Claude API is busy, or your account reached its rate limit. Try again in a minute."
 DECLINED = "Claude declined this request: a safety check stopped the answer. Ask for it in another way."

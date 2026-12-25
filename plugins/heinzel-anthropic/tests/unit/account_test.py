@@ -75,6 +75,30 @@ def test_an_ended_sign_in_says_how_to_sign_in_again(option, api, ant_profile, da
     assert str(secret) not in str(caught.value)
 
 
+def test_a_token_that_ran_out_is_renewed_by_anthropics_package(option, api, ant_profile):
+    secret = ant_profile(token="old", ran_out=True)
+    assert ask(option) == "OK"
+    assert [r["refresh_token"] for r in api.renewals] == ["made-up-refresh"]
+    assert "made-up-next" in secret.read_text()
+    assert secret.stat().st_mode & 0o077 == 0
+
+
+@pytest.mark.parametrize(("status", "said"), [(400, "ant auth login"), (503, "Try again in a minute")])
+def test_a_renewal_that_fails_says_whether_to_sign_in_again(option, api, ant_profile, status, said):
+    ant_profile(token="old", ran_out=True)
+    api.renewal = status
+    with pytest.raises(ModelUnavailableError, match=said):
+        ask(option)
+    assert api.requests == []
+
+
+def test_no_network_is_not_an_ended_sign_in(option, api, ant_profile, monkeypatch):
+    ant_profile(token="old", ran_out=True)
+    monkeypatch.setenv("HZ_ANTHROPIC__BASE_URL", "http://127.0.0.1:9")  # nobody listens there
+    with pytest.raises(ModelUnavailableError, match="Check the network"):
+        ask(option)
+
+
 def test_a_key_in_the_environment_is_named_and_not_used(option, api, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", api.key)
     assert option.summary.endswith("ANTHROPIC_API_KEY is set here and is not used.")
