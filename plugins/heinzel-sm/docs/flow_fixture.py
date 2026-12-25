@@ -2,8 +2,8 @@
 
 `flow(scene, now)` returns the document of the contract (format 1). A small simulation lets changes travel from "asked"
 to "released", so times, medians, release candidates and the hours agree with each other. The same scene and time give
-the same document; `history(scene, now, days)` tells how its numbers went. From a shell:
-`python docs/flow_fixture.py busy > flow.json`, `python docs/flow_fixture.py busy 90 > history.json`.
+the same document; `history(scene, now, days)` tells how its numbers went, `week(scene, now)` is the flow of 7 days. From
+a shell: `python docs/flow_fixture.py busy > flow.json`, `python docs/flow_fixture.py busy 90 > history.json`.
 """
 
 import json
@@ -29,6 +29,7 @@ STATIONS = (
 )
 ORDER = [name for name, _ in STATIONS]
 WINDOW = timedelta(hours=24)
+WEEK = timedelta(days=7)
 BERLIN = ZoneInfo("Europe/Berlin")
 MOST = 200
 _THINGS = (
@@ -58,6 +59,13 @@ _THINGS = (
     ("feature", "Undo for a moved meeting"),
     (None, "Tidy the settings page"),
 )
+_SAYS = {
+    "Fewer reads of the calendar": "The calendar opens without waiting",
+    "Tests of the updater run side by side": "Updates arrive sooner, tested on empty Macs",
+    "One place for all icons": "The same icon means the same on every page",
+    "Drop the old export": "Settings no longer offer an export that does nothing",
+}
+"""What a builder's title means to a person; where the title says it already, there is no second one."""
 
 
 @dataclass(frozen=True)
@@ -230,6 +238,7 @@ def _item(change: _Change, now: datetime, day: Scene, dice: random.Random) -> di
     return {
         "key": change.key,
         "title": change.title,
+        "says": _SAYS.get(change.title),
         "kind": change.kind,
         "priority": dice.choice((1, 2, 2, 3)) if change.kind else None,
         "repo": dice.choice(("core", "core", "core", "plugins", "sm")) if change.kind else "core",
@@ -500,10 +509,57 @@ def history(scene: str, now: datetime, days: int) -> dict[str, Any]:
     }
 
 
+def week(scene: str, now: datetime) -> dict[str, Any]:
+    """The document `sm --format json flow --hours 168` would print: the day, and six more that led to it."""
+    document = flow(scene, now) | {"since": _stamp(now - WEEK)}
+    if scene == "empty":
+        return document
+    dice = random.Random(len(scene))  # noqa: S311 - a made-up week, not a secret
+    past = history(scene, now, 90)
+
+    def usual(values: list[float | None], digits: int | None) -> float | None:
+        known = [value for value in values[-8:] if value is not None]
+        return round(median(known), digits) if known else None
+
+    first = (now - WEEK).replace(minute=0, second=0, microsecond=0)
+    earlier = [first + timedelta(hours=index) for index in range(24 * 6)]
+    a_day = sum(row["merged"] for row in document["hours"][1:])
+    waking = range(7, 23)
+    share = [
+        dice.uniform(0.4, 1.4) * a_day / len(waking) if at.astimezone(BERLIN).hour in waking else 0 for at in earlier
+    ]
+    hours = [{"at": _stamp(at), "merged": round(value)} for at, value in zip(earlier, share, strict=True)]
+    done = document["candidates"][-1]["at"] if document["candidates"] else _stamp(now)
+    oldest = min(datetime.fromisoformat(done), now - WINDOW)
+    trains = []
+    for number in range(19, 0, -1):
+        cut = oldest - timedelta(hours=7 * (20 - number) + dice.uniform(0, 2))
+        built, tested = cut + timedelta(minutes=dice.uniform(15, 22)), cut + timedelta(minutes=dice.uniform(42, 60))
+        state = "rejected" if number in {6, 11} else "accepted"
+        trains.append({"version": f"1.5.0rc{number}", "state": state, "began": _stamp(cut)})
+        trains[-1] |= {"published": _stamp(built), "at": _stamp(tested), "holds": []}
+    digits = {"min": None, "share": 2, "per hour": 2}
+    measures = {name: dict(card) for name, card in document["measures"].items()}
+    for name, card in measures.items():
+        if name == "bugs_found_by_owner" and card["now"] is not None:
+            card.update(now=11, before=16)
+        elif name in past["measures"] and name not in {"bugs_open", "agents_busy", "vms_busy"}:
+            card["now"] = usual(past["measures"][name]["values"], digits.get(card["unit"]))
+            card["cases"] = card["cases"] and card["cases"] * 6
+    for station, told in zip(document["stations"], past["stations"], strict=True):
+        station["median_minutes"] = usual(told["minutes"], None)
+        if station["id"] == "released":
+            station["count"] = sum(row["merged"] for row in hours) + station["count"]
+    recent = [one for one in trains if datetime.fromisoformat(one["at"]) >= now - WEEK]
+    longer = {"hours": [*hours, *document["hours"]], "candidates": [*document["candidates"], *recent]}
+    return document | longer | {"measures": measures}
+
+
 if __name__ == "__main__":
     chosen = sys.argv[1] if len(sys.argv) > 1 else "busy"
     if chosen not in SCENES:
         sys.exit(f"Choose one of: {', '.join(SCENES)}")
     at = datetime.now(UTC).replace(microsecond=0)
-    days = int(sys.argv[2]) if len(sys.argv) > 2 else 0  # noqa: PLR2004 - the second word: so many days of history
-    json.dump(history(chosen, at, days) if days else flow(chosen, at), sys.stdout, indent=1)
+    days = int(sys.argv[2]) if len(sys.argv) > 2 else 0  # noqa: PLR2004 - the second word: so many days of history, 7 for the flow of a week
+    found = flow(chosen, at) if not days else week(chosen, at) if days == WEEK.days else history(chosen, at, days)
+    json.dump(found, sys.stdout, indent=1)

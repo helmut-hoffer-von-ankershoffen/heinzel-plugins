@@ -246,16 +246,12 @@ def test_a_signed_out_gh_is_a_readable_card_and_page(widget, page, value):
     assert page(value(problem=problem)).problem == problem
 
 
-def test_every_card_opens_its_page_and_offers_the_menu_bar():
+def test_the_one_card_opens_flow_and_offers_the_menu_bar():
     widgets = {let.name: let for let in module.lets if isinstance(let, WidgetLet)}
     views = {let.route: let for let in module.lets if isinstance(let, ViewLet)}
-    assert {name: let.detail.path for name, let in widgets.items()} == {
-        "releases": ROUTES["releases"],
-        "merge-queue": ROUTES["pull-requests"],
-        "runners": ROUTES["machines"],
-        "issues": ROUTES["issues"],
-    }
-    assert widgets["issues"].replaces == ("activity",)  # a menu bar that showed the old widget keeps it
+    assert {name: let.detail.path for name, let in widgets.items()} == {"flow": ROUTES["flow"]}
+    # a menu bar that showed one of the four earlier cards keeps a card
+    assert widgets["flow"].replaces == ("releases", "merge-queue", "runners", "issues")
     assert set(views) == set(ROUTES.values())
     assert all(let.menu_bar == "medium" for let in widgets.values())
     assert all(view.slot == "page" for view in views.values())

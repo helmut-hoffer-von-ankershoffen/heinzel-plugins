@@ -120,5 +120,5 @@ def test_one_stale_answer_withdraws_all_queue_forecasts(monkeypatch, old):
     assert queue.eta is None
     assert queue.stats.merged_24h == 18
     assert queue.items[0].number == 7
-    assert "Next merge" not in sm.queue_card(queue).model_dump_json()
+    assert "Next merge" not in sm.queue_page(service).model_dump_json()
     assert "ETA" not in sm.queue_page(service).model_dump_json()

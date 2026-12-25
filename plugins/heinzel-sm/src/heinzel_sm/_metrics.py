@@ -450,7 +450,8 @@ def lead(activity: Reading, stages: dict[str, Answer], now: datetime, goals: Rea
     return Tile(key="lead", title="Lead time", definition=definition, views=views)
 
 
-BUG_TONES: dict[str, Tone] = {"P0": "bad", "P1": "warn", "P2": "neutral", "P3": "ok"}
+BUG_TONES: dict[str, Tone] = {"P0": "warn", "P1": "neutral", "P2": "neutral", "P3": "neutral"}
+"""Only what is to be done at once stands out, and not in red: an open bug is no failure."""
 
 
 def _tracker_gone(activity: Reading, beads: dict[str, Any]) -> str | None:
@@ -458,16 +459,16 @@ def _tracker_gone(activity: Reading, beads: dict[str, Any]) -> str | None:
     return tracker_unread(beads, list_of(activity.data.get("unknown")))
 
 
-def _split(beads: dict[str, Any], tracker: str) -> str:
-    """`Open 137, in progress 40, from the issue tracker (beads).`; without the split (an older sm) only the tracker."""
+def _split(beads: dict[str, Any]) -> str:
+    """`Open 137, in progress 40, from the list of issues.`; without the split (an older sm) only where it is from."""
     by_status = dict_of(beads.get("bugs_by_status"))
     if not by_status:
-        return f"Open or in progress, from the issue tracker ({tracker})."
+        return "Open or in progress, from the list of issues."
     sums = {status: sum(int_of(n) or 0 for n in dict_of(by_status.get(status)).values()) for status in by_status}
     parts = [f"open {sums.get('open', 0)}", f"in progress {sums.get('in_progress', 0)}"]
     if sums.get("blocked"):
         parts.append(f"blocked {sums['blocked']}")
-    return f"{', '.join(parts).capitalize()}, from the issue tracker ({tracker})."
+    return f"{', '.join(parts).capitalize()}, from the list of issues."
 
 
 def _window(history: list[dict[str, Any]], days: int) -> str:
@@ -492,9 +493,8 @@ def _bug_slides(activity: Reading, days: int) -> tuple[Slide, Slide]:
             Slide(name="Bug history", value="unknown", state="unknown", lines=gone),
         )
     beads = dict_of(activity.data.get("beads"))
-    tracker = str(beads.get("tracker") or "beads")
     if (why := _tracker_gone(activity, beads)) is not None:
-        gone = [f"Bugs: the {tracker} tracker was not read ({why}); no count is shown rather than a wrong 0."]
+        gone = [f"Bugs: the list of issues was not read ({why}); no count is shown rather than a wrong 0."]
         return (
             Slide(name="Bugs", value="unknown", state="unknown", lines=gone),
             Slide(name="Bug history", value="unknown", state="unknown", lines=gone),
@@ -519,7 +519,7 @@ def _bug_slides(activity: Reading, days: int) -> tuple[Slide, Slide]:
         name="Bugs",
         value=f"{total} bugs not closed",
         lines=[
-            _split(beads, tracker),
+            _split(beads),
             f"Bars: the bugs not closed now, by how urgent they are; the same in every range.{_window(history, days)}",
         ],
         meters=[
@@ -577,7 +577,7 @@ def quality(releases: Reading, activity: Reading, rows: Sequence[TailRow]) -> Ti
             name="Issues closed",
             value="unknown",
             state="unknown",
-            lines=[f"Issues: the issue tracker was not read ({gone}); no count is shown rather than a wrong 0."],
+            lines=[f"Issues: the list of issues was not read ({gone}); no count is shown rather than a wrong 0."],
         )
     elif activity.usable:
         trend = [dict_of(day) for day in list_of(activity.data.get("trend"))]

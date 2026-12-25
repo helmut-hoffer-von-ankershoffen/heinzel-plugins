@@ -206,15 +206,6 @@ NAMES = {
     "faults_before_build": "Faults found before a version is made",
 }
 """sm's measures in the words of a reader who never saw sm; any other keeps its name."""
-ON_FLOW = {"builds_per_hour", "open_bugs", "first_try"}
-"""Measures the Flow tab shows over its own time; one number twice, over two times, would contradict itself."""
-
-
-def apart(measures: ReleaseMeasures) -> ReleaseMeasures:
-    """The measures without those the Flow tab shows."""
-    results = [one for one in measures.results if one.key not in ON_FLOW]
-    levers = [one for one in measures.levers if one.key not in ON_FLOW]
-    return measures.model_copy(update={"results": results, "levers": levers})
 
 
 def _measure(row: dict[str, Any]) -> Measure:

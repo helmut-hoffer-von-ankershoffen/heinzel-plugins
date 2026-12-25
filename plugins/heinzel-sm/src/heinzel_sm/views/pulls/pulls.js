@@ -1,21 +1,23 @@
 // The Pull requests tab: what needs somebody, what goes on by itself and how the program is, then what got in, then
 // sm's own rows, folded behind one sentence each. The words come from model.js.
-import {absent, at, KINDS, time} from "../flow/model.js";
+import {absent, at, KINDS, plural, time} from "../flow/model.js";
 import createFrame from "../flow/frame.js";
 import createMarks, {MUTED} from "../flow/marks.js";
 import {tie} from "../flow/panel.js";
 import createShell, {NOTHING} from "../flow/shell.js";
 import createDay from "./day.js";
+import createDays from "../flow/days.js";
 import {columns, DAY, headline, hourWords, idle, isStuck, listed, mainSays, mainStory, mainWords, paceWords, rowsWords, says, story, titleOf, total, toWorkOn, waiting} from "./model.js";
 
 const LOOK = {green: "solid", red: "stuck", running: "busy"};
+const WEEK = {source: "sm's record of every change.", counted: "Every change once, on the day it got into the program, in Berlin time.", worked: "The first day begins at this hour, 7 days ago; today is not over.", missing: "Which changes those were: only the last 24 hours have them by name."};
 
 export default function createPulls(sdk) {
   const React = sdk.React, h = React.createElement;
   const {useMemo} = React;
   const {Tile, Stops, Station} = createFrame(React);
   const {Icon} = createMarks(React);
-  const Day = createDay(React);
+  const Day = createDay(React), Days = createDays(React);
 
   /** The mark of its change; an unknown one keeps the dashed ring. */
   function Sign({pull, flow, size = 24}) {
@@ -65,9 +67,10 @@ export default function createPulls(sdk) {
   return function Pulls({page, part, bodies}) {
     const flow = useMemo(() => (page.flow ? at(page.flow, null) : {...NOTHING, now: time(page.read_at)}), [page.flow, page.read_at]);
     const folds = page.problem ? [] : [["pace", "How long it takes", paceWords(page.truth), bodies.pace], ["main", "The program now", mainWords(page.main), bodies.main],
-      page.advice.length && ["advice", "What sm advises", `${page.advice[0].replace(/\.$/, "")}.`, bodies.advice], ["rows", "Every pull request", rowsWords(page.pulls), bodies.rows]].filter(Boolean);
+      page.advice.length && ["advice", "What to do about it", `${page.advice[0].replace(/\.$/, "")}.`, bodies.advice], ["rows", "Every pull request", rowsWords(page.pulls), bodies.rows]].filter(Boolean);
     return h(Shell, {label: "The way in", parts: headline(page), unknown: "Nobody can say what waits to get in now.", page, end: time(page.read_at), flow: {...flow, pulls: page.pulls, main: page.main, macs: page.macs_do, usual: page.truth.to_main_minutes}, folds, part,
-      draw: ({open, chosen, isNarrow, width}) => (page.problem ? null : h(React.Fragment, null, h(Line, {page, flow, isNarrow, width, chosen, onOpen: open}),
-        h(Day, {flow, truth: page.truth, width, isNarrow, chosen, onOpen: open})))});
+      draw: ({open, chosen, clock, isNarrow, width}) => (page.problem ? null : h(React.Fragment, null, h(Line, {page, flow, isNarrow, width, chosen, onOpen: open}),
+        clock === "week" && page.truth.days.length ? h(Days, {title: `What got in, the last 7 days, ${plural(page.truth.changes_week ?? 0, "change")}`, days: page.truth.days, about: WEEK, parts: [["merged", "var(--color-ok)", (count) => `${count} got in`]]})
+          : h(Day, {flow, truth: page.truth, width, isNarrow, chosen, onOpen: open})))});
   };
 }

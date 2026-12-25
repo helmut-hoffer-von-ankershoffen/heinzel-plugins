@@ -25,7 +25,8 @@ const React = {
   Fragment: "fragment",
   useState: (initial) => {
     const index = calls++;
-    return [index in scenario.state ? scenario.state[index] : initial, (value) => set.push([index, value])];
+    const first = typeof initial === "function" ? initial() : initial;
+    return [index in scenario.state ? scenario.state[index] : first, (value) => set.push([index, value])];
   },
   useRef: (initial) => ({current: initial === null ? {children: slides, clientWidth: 300} : initial}),
   useEffect: () => {},
@@ -45,7 +46,7 @@ tile.views[0].slides[0].meters.push({label: "RC", value: 41, tone: "bad", target
 const where = () => ({pathname: "/plugins/sm/issues", search: ""});
 const sdk = {abi: 1, React, PaneTitle: "h2", router: {useLocation: where, useNavigate: () => () => {}}};
 const Page = createView(sdk);
-const tree = expand(Page({data: {tone: "ok", headline: "fine", sections: [], tiles: [tile]}}));
+const tree = expand(Page({data: {tone: "ok", headline: "fine", lines: {}, sections: [], tiles: [tile]}}));
 const strip = all(tree, (node) => String(node.props["aria-label"]).endsWith("views, swipe or use the dots"))[0];
 for (const run of effects) run();
 const dots = all(tree, (node) => node.props["aria-label"] === "Quality views")[0];
@@ -58,6 +59,10 @@ if (scenario.turn) turn(scenario.turn).props.onClick();
 console.log(JSON.stringify({style: strip.props.style, dots: dots.props.style, set, names, track: track.props.style,
   ticks: track.children.slice(1).map((mark) => mark.props.style.left)}));
 """
+
+
+SLIDE, HEIGHT = 2, 3
+"""The `useState` calls of a gallery in the order they are drawn, after the clock and its (i)."""
 
 
 def render(tmp_path: Path, heights: list[int], state: dict[int, object] | None = None, turn: str = "") -> dict:
@@ -90,20 +95,19 @@ def test_the_strip_can_be_grabbed_and_turned_by_buttons_a_finger_wide(tmp_path):
         ("Next view", False),
     ]
     assert all(float(side.removesuffix("rem")) * 16 >= 24 for _, *size, _ in first["names"] for side in size)
-    assert [1, 1] in first["set"]  # on to the second view
-    last = render(tmp_path, [120, 900], {1: 1}, turn="Next view")
+    assert [SLIDE, 1] in first["set"]  # on to the second view
+    last = render(tmp_path, [120, 900], {SLIDE: 1}, turn="Next view")
     assert [off for *_, off in last["names"]] == [False, False, False, True]
-    assert not [index for index, _ in last["set"] if index == 1]  # at the end it does nothing
-    assert [1, 0] in render(tmp_path, [120, 900], {1: 1}, turn="Previous view")["set"]
+    assert not [index for index, _ in last["set"] if index == SLIDE]  # at the end it does nothing
+    assert [SLIDE, 0] in render(tmp_path, [120, 900], {SLIDE: 1}, turn="Previous view")["set"]
 
 
 def test_the_card_takes_the_height_of_the_slide_in_view(tmp_path):
-    # useState calls in render order: Galleries range, Gallery slide index, Gallery strip height.
     first = render(tmp_path, [120, 900])
-    assert [2, 120] in first["set"]  # the visible slide, not the 900 px hidden one
-    second = render(tmp_path, [120, 900], {1: 1})
-    assert [2, 900] in second["set"]  # swiping to the tall slide makes the card taller
-    measured = render(tmp_path, [120, 900], {2: 120})
+    assert [HEIGHT, 120] in first["set"]  # the visible slide, not the 900 px hidden one
+    second = render(tmp_path, [120, 900], {SLIDE: 1})
+    assert [HEIGHT, 900] in second["set"]  # swiping to the tall slide makes the card taller
+    measured = render(tmp_path, [120, 900], {HEIGHT: 120})
     assert measured["style"]["height"] == 120
 
 
@@ -443,7 +447,7 @@ def test_an_old_path_lands_on_its_new_tab(tmp_path):
         "performance": "machines?part=performance&since=7d",
     }
     tabs = ["flow", "issues", "pull-requests", "releases", "machines"]
-    shown = drawn(tmp_path, (*moved, *tabs), {"tone": "ok", "headline": "fine", "sections": []})
+    shown = drawn(tmp_path, (*moved, *tabs), {"tone": "ok", "headline": "fine", "lines": {}, "sections": []})
     assert set(moved) == set(RENAMED)
     for before, after in moved.items():  # replaced in the history, the query kept
         assert shown[f"/plugins/sm/{before}"] == {"to": f"/plugins/sm/{after}", "replace": True}
@@ -451,22 +455,29 @@ def test_an_old_path_lands_on_its_new_tab(tmp_path):
     assert [shown[f"/plugins/sm/{name}"] for name in tabs] == [[title] for title in titles]
 
 
-def test_releases_says_what_is_next_and_where_each_product_stands(tmp_path):
-    due = {"label": "Core #41", "value": "1.5.0", "eta": "2999-01-15T12:00:00Z", "tone": "neutral"}
-    live = {"text": "1.4.2", "state": "known", "tone": "ok"}
-    more = {
-        "tone": "ok", "headline": "fine", "sections": [], "next": [due], "measures": None, "tiles": [], "chart": None,
-        "delivery": [{"product": "Core", "sub": "", "next": None, "live": live, "pulls": [], "more": 0}],
-    }  # fmt: skip
-    data = {"trains": [], "channels": [], "waiting": None, "flow": None, "problem": None, "is_stale": False}
-    data |= {"age_minutes": 0, "read_at": "2026-01-15T10:05:00Z", "more": more}
-    what = """all(tree, (node) => node.type === "details" && node.props.id).map((node) => [node.props.id,
-      all(node, (one) => (one.children || []).some((child) => typeof child === "string"))
-        .flatMap((one) => one.children.filter((child) => typeof child === "string")).join(" ")])"""
-    path = "/plugins/sm/releases"
-    steps, products = drawn(tmp_path, ["releases?part=steps"], data, what)[f"{path}?part=steps"]
-    assert steps[0] == "sm-steps"
-    assert "Core #41" in steps[1]
-    assert products == ["sm-products", "Every product Core 1.4.2."]
-    _, products = drawn(tmp_path, ["releases?part=products"], data, what)[f"{path}?part=products"]
-    assert "Core" in products[1].removeprefix("Every product Core 1.4.2.")
+def test_the_urgencies_of_open_bugs_are_one_ladder_that_can_be_told_apart(tmp_path):
+    names = {"At once": "warn", "Next": "neutral", "Later": "neutral", "Some day": "neutral"}
+    layers = [{"label": label, "values": [1.0, 2.0], "tone": tone} for label, tone in names.items()]
+    history = {"name": "Bug history", "value": "8", "state": "known", "lines": [], "meters": [], "marks": []}
+    history |= {"bars": [4.0, 8.0], "bar_labels": ["01-14", "01-15"], "layers": layers}
+    tile = {
+        "key": "quality",
+        "title": "Quality",
+        "definition": "Bugs",
+        "views": [{"label": "7 d", "slides": [history]}],
+    }
+    data = {"tone": "ok", "headline": "fine", "lines": {}, "sections": [], "tiles": [tile]}
+    what = 'all(tree, (node) => node.props["data-layer"]).map((node) => node.props.style.background)'
+    fills = drawn(tmp_path, ["issues"], data, what)["/plugins/sm/issues"]
+    assert len(fills) == 8
+    assert len(set(fills[:4])) == 4
+    assert not [fill for fill in fills if "bad" in fill]
+
+
+def test_no_kind_of_change_looks_like_a_failure(tmp_path):
+    marks = (VIEW.parent / "flow" / "marks.js").as_uri()
+    source = f"import {{KIND_COLORS, trainColor}} from {json.dumps(marks)};\n"
+    source += 'console.log(JSON.stringify({kinds: Object.values(KIND_COLORS), failed: trainColor("rejected")}));'
+    seen = json.loads(run_view_script(tmp_path, source))
+    assert len(set(seen["kinds"])) == len(seen["kinds"]) == 4
+    assert not {seen["failed"], "var(--color-series-1)"} & set(seen["kinds"])  # the first series is as good as red

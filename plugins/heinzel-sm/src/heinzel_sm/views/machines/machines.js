@@ -77,12 +77,13 @@ export default function createMachines(sdk) {
   return function Machines({page, part, bodies}) {
     const flow = useMemo(() => (page.flow ? at(page.flow, null) : {...NOTHING, now: time(page.read_at)}), [page.flow, page.read_at]);
     const {macs, around} = page, end = time(page.read_at), newest = around.events[0];
-    const folds = [["jobs", "Jobs", page.problem ? "Unknown while sm does not answer." : dayWords(page.day), bodies.jobs], ["coordination", "Behind the scenes", servicesWords(around.services), bodies.coordination],
+    const folds = [["jobs", "Jobs", page.problem ? "Unknown at this moment." : dayWords(page.day), bodies.jobs], ["coordination", "Behind the scenes", servicesWords(around.services), bodies.coordination],
       ["performance", "How fast hz answers", around.performance.verdict.sentence, bodies.performance],
       ["deployments", "What went live", newest ? `${newest.text.replace(/\.$/, "")}, ${when(time(newest.at), end)}.` : "Nothing yet.", bodies.deployments]];
     return h(Shell, {label: "The Macs", parts: headline(macs), unknown: "Nobody can say what the Macs do now.", page, end, flow: {...flow, macs}, folds, part,
-      draw: ({open, chosen, isNarrow}) => (macs.length ? h(React.Fragment, null,
+      draw: ({open, chosen, clock, isNarrow}) => (macs.length ? h(React.Fragment, null,
         h("ul", {role: "list", "aria-label": "Macs", style: {listStyle: "none", margin: 0, padding: 0, borderBottom: macs.some((mac) => mac.history.length) ? "1px solid var(--color-border)" : undefined}}, macs.map((mac) => h(MacRow, {key: mac.name, mac, flow, chosen, isNarrow, onOpen: open}))),
+        clock === "week" ? h("p", {style: {margin: 0, color: MUTED, fontSize: SMALL}}, "What the Macs did is kept for 24 hours only, so these numbers stay the same for 7 days.") : null,
         h(Day, {macs, end, isNarrow, column: COLUMN})) : null)});
   };
 }

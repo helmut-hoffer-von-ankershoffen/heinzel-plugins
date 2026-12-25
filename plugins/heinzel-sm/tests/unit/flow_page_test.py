@@ -54,7 +54,15 @@ def test_an_odd_row_is_a_gap_and_never_takes_the_picture_away():
 
 def test_an_odd_optional_field_is_unknown_and_its_row_stays():
     row = scene("quiet")["items"][0]
-    odd = {"kind": "epic", "pr": -3, "sha": "main; rm", "version": "../../x", "repo": "elsewhere", "priority": 9}
+    odd = {
+        "says": 7,
+        "kind": "epic",
+        "pr": -3,
+        "sha": "main; rm",
+        "version": "../../x",
+        "repo": "elsewhere",
+        "priority": 9,
+    }
     item = page(scene("quiet", items=[row | odd])).flow.items[0]
     assert item.model_dump(include=set(odd)) == dict.fromkeys(odd)
     assert item.title == row["title"]

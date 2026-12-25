@@ -2,12 +2,15 @@
 // source, and a tab bar drawn here with the SDK's router, so the tabs need nothing from Core beyond ABI 1.
 // Slugs and words follow the sm glossary; the tab label is the page title (TABS mirrors _routes.py).
 // An old slug redirects to its new tab, and to the part of it that took its place (RENAMED).
-// The Flow tab lives in flow/: model.js (words), layout.js (places), picture.js, panel.js and around.js (drawing).
+// The Flow tab lives in flow/: model.js, steps.js and today.js have its words, the others draw them.
 // Every tab reads the same `Page` data (see _models.py); the plugin writes nothing.
 // Phone first: one column, values wrap instead of being cut, the page owns its scroll.
 // No bundler: plain ES module over the host's versioned SDK; styles use the host theme's CSS variables only.
 import createAbout from "./about.js";
+import createFirst from "./first.js";
+import createDays from "./flow/days.js";
 import createFlow from "./flow/flow.js";
+import {CSS} from "./flow/frame.js";
 import createMachines from "./machines/machines.js";
 import createPulls from "./pulls/pulls.js";
 import createReleases from "./releases/releases.js";
@@ -22,6 +25,7 @@ const TABS = [["flow", "Flow"], ["issues", "Issues"], ["pull-requests", "Pull re
 const RENAMED = {overview: "flow", deployments: "machines?part=deployments", runners: "machines", fleet: "machines?part=coordination",
   performance: "machines?part=performance", queue: "pull-requests", activity: "issues", events: "machines?part=deployments", control: "machines?part=coordination"};
 const BASE = "/plugins/sm/";
+const CLOSED = {source: "The list of issues.", counted: "Every issue on the day it was closed, of any kind.", worked: "A day begins at midnight; today is not over.", missing: "Issues of other places than this project."};
 const REPO = "https://github.com/helmut-hoffer-von-ankershoffen/steuermaschine";
 const WRAP = {overflowWrap: "anywhere", minWidth: 0};
 const MUTED = {color: "var(--color-muted-foreground)", fontSize: "var(--text-ui-sm, 0.875rem)"};
@@ -38,7 +42,7 @@ export default function createView(sdk) {
   const React = sdk.React;
   const h = React.createElement;
   const {useLocation, useNavigate} = sdk.router;
-  const About = createAbout(React), Flow = createFlow(sdk), Machines = createMachines(sdk), Pulls = createPulls(sdk), Releases = createReleases(sdk);
+  const About = createAbout(React), {First, useSpan} = createFirst(React), Days = createDays(React), Flow = createFlow(sdk), Machines = createMachines(sdk), Pulls = createPulls(sdk), Releases = createReleases(sdk);
 
   function Tone({tone, label}) {
     const t = TONES[tone] || TONES.neutral;
@@ -71,12 +75,13 @@ export default function createView(sdk) {
       }));
   }
 
-  function Row({row}) {
+  /** `clock`: the time chosen on top; a row that knows only one of the two says the same for both. */
+  function Row({row, clock = "day"}) {
     const go = useGo();
     const inner = [
       h("span", {key: "l", style: {...WRAP, flex: "1 1 8rem", fontWeight: 600}}, row.label),
       h("span", {key: "v", style: {...WRAP, flex: "2 1 12rem", color: row.tone === "neutral" ? undefined : TONES[row.tone]?.color}},
-        row.tone === "neutral" ? null : h("span", {"aria-hidden": "true"}, `${TONES[row.tone].mark} `), row.value,
+        row.tone === "neutral" ? null : h("span", {"aria-hidden": "true"}, `${TONES[row.tone].mark} `), clock === "week" && row.week ? row.week : row.value,
         row.href ? h("span", {"aria-hidden": "true", style: MUTED}, " ›") : null),
       row.detail ? h("span", {key: "d", style: {...WRAP, ...MUTED, flexBasis: "100%"}}, row.detail) : null,
     ];
@@ -94,48 +99,17 @@ export default function createView(sdk) {
       children);
   }
 
-  function Section({section}) {
+  function Section({section, clock}) {
     const id = `sm-${section.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
     const rows = section.rows;
     const limit = section.preview ?? 5;
-    const list = (items) => h("div", {role: "list"}, items.map((row, i) => h(Row, {key: `${row.label}-${i}`, row})));
+    const list = (items) => h("div", {role: "list"}, items.map((row, i) => h(Row, {key: `${row.label}-${i}`, row, clock})));
     const heading = h("h3", {id, style: {fontWeight: 600, margin: "0 0 0.25rem"}}, section.title);
     return h("section", {"aria-label": section.title, style: CARD},
       !rows.length || limit ? heading : null,
       rows.length ? limit ? list(rows.slice(0, limit)) : null : h("p", {style: MUTED}, section.empty || "Nothing to show."),
       rows.length > limit ? h(More, {label: limit ? `${rows.length - limit} more · ${section.title}` :
         `${section.title} (${rows.length})`}, list(rows.slice(limit))) : null);
-  }
-
-  // The y-axis of a bar chart: its largest value at the top, zero at the bottom.
-  function Axis({top, height, children}) {
-    return h("div", {style: {display: "flex", gap: "0.375rem", marginTop: "0.25rem"}},
-      h("div", {"aria-hidden": "true", style: {display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "flex-end",
-        height, minWidth: "1.75rem", lineHeight: 1, fontSize: "0.7rem", color: "var(--color-muted-foreground)"}},
-        h("span", null, top), h("span", null, "0")),
-      h("div", {style: {flex: "1 1 auto", minWidth: 0}}, children));
-  }
-
-  // Bars per day, one small chart per series: readable at 320 px, and `summary` says it in words.
-  function Chart({chart}) {
-    const colors = ["var(--color-ok)", "var(--color-muted-foreground)"];
-    return h("section", {"aria-label": chart.title, style: CARD},
-      h("h3", {style: {fontWeight: 600, margin: "0 0 0.25rem"}}, chart.title),
-      chart.series.length < 2 ? h("p", {style: {...WRAP, ...MUTED, margin: "0 0 0.5rem"}}, chart.summary) : null,
-      chart.series.map((series, index) => {
-        const top = Math.max(1, ...series.values);
-        const total = series.values.reduce((a, b) => a + b, 0);
-        return h("figure", {key: series.name, style: {margin: "0 0 0.75rem"}},
-          h("figcaption", {style: {display: "flex", justifyContent: "space-between", ...MUTED}},
-            h("span", null, series.name), h("strong", {style: figures}, total)),
-          h(Axis, {top, height: "4rem"}, h("div", {role: "img", "aria-label": `${series.name}: ${series.values.join(", ")}`,
-            style: {display: "flex", alignItems: "flex-end", gap: "2px", height: "4rem"}},
-            series.values.map((value, day) => h("div", {key: day, title: `${chart.labels[day]}: ${value}`,
-              style: {flex: "1 1 0", minWidth: 0, height: `${Math.max(2, (value / top) * 100)}%`,
-                background: colors[index % colors.length], borderRadius: "2px 2px 0 0", opacity: value ? 1 : 0.3}})))),
-          h("div", {"aria-hidden": "true", style: {display: "flex", justifyContent: "space-between", ...MUTED}},
-            h("span", null, chart.labels[0]), h("span", null, chart.labels[chart.labels.length - 1])));
-      }));
   }
 
   // The Overview: verdict, three numbers, delivery matrix, runner squares, next and events. Read only: nothing here acts.
@@ -182,6 +156,8 @@ export default function createView(sdk) {
     const top = slide.bar_top || Math.max(1, ...slide.bars);
     const titles = slide.bar_titles || [];
     const layers = slide.layers || [];
+    // Layers without a tone of their own are one ladder: the same grey, fainter from step to step.
+    const fill = (index) => (layers[index].tone === "neutral" ? `color-mix(in srgb, ${FILL.neutral} ${Math.round((100 * (layers.length - index)) / Math.max(1, layers.length - 1))}%, transparent)` : FILL[layers[index].tone]);
     const shown = at === null ? slide.bars.length - 1 : at;
     const say = (i) => titles[i] || String(slide.bars[i]);
     return h("div", null,
@@ -192,13 +168,13 @@ export default function createView(sdk) {
           style: {flex: "1 1 0", minWidth: 0, height: `${Math.max(4, (v / top) * 100)}%`, display: "flex", flexDirection: "column-reverse",
             outline: i === shown ? "1px solid var(--color-foreground)" : "none", cursor: "pointer",
             background: layers.length ? "none" : "var(--color-ok)", opacity: v || layers.length ? 1 : 0.25, borderRadius: "1px 1px 0 0"}},
-          layers.map((layer) => h("div", {key: layer.label, style: {height: `${v ? (layer.values[i] / v) * 100 : 0}%`, background: FILL[layer.tone]}})))),
+          layers.map((layer, index) => h("div", {key: layer.label, "data-layer": layer.label, style: {height: `${v ? (layer.values[i] / v) * 100 : 0}%`, background: fill(index)}})))),
       ),
       h("div", {"aria-hidden": "true", style: {display: "flex", justifyContent: "space-between", gap: "0.5rem", ...MUTED}},
         h("span", null, slide.bar_labels[0]), h("span", null, slide.bar_labels[1])),
       titles.length ? h(Readout, {text: say(shown)}) : null,
       layers.length ? h("div", {"aria-hidden": "true", style: {display: "flex", gap: "0.75rem", ...MUTED}},
-        layers.map((layer) => h("span", {key: layer.label}, h("span", {style: {color: FILL[layer.tone]}}, "■ "), layer.label))) : null);
+        layers.map((layer, index) => h("span", {key: layer.label}, h("span", {style: {color: fill(index)}}, "■ "), layer.label))) : null);
   }
 
   const FILL = {ok: "var(--color-ok)", warn: "var(--color-warn)", bad: "var(--color-bad)", neutral: "var(--color-muted-foreground)"};
@@ -245,8 +221,8 @@ export default function createView(sdk) {
       h("svg", {width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true"}, h("path", {d})));
   }
 
-  function Gallery({tile, range, setRange}) {
-    const view = tile.views.find((v) => v.label === range) || tile.views[0];
+  function Gallery({tile}) {
+    const view = tile.views.find((v) => v.label === "7 d") || tile.views[0]; // the shortest time it is kept for: the clock on top has no longer one
     const [at, setAt] = React.useState(0);
     const strip = React.useRef(null);
     const to = (i) => { setAt(i); strip.current?.scrollTo?.({left: i * (strip.current.clientWidth + 16), behavior: "auto"}); };
@@ -267,10 +243,6 @@ export default function createView(sdk) {
         h("h3", {style: {fontWeight: 600, margin: 0, flex: "1 1 auto"}}, tile.title, " ",
           h("span", {"aria-live": "polite", style: {...MUTED, fontWeight: 400}}, view.slides[at]?.name)),
         h(Info, {title: tile.title}, tile.definition)),
-      tile.views.length > 1 ? h("div", {role: "group", "aria-label": `${tile.title} range`, style: {display: "flex", gap: "0.375rem", marginTop: "0.25rem"}},
-        tile.views.map((v) => h("button", {key: v.label, type: "button", "aria-pressed": v.label === view.label, onClick: () => setRange(v.label),
-          style: {...MUTED, whiteSpace: "nowrap", minHeight: "1.75rem", padding: "0 0.5rem", borderRadius: "999px", cursor: "pointer", color: "inherit",
-            background: v.label === view.label ? "var(--color-muted)" : "transparent", border: "1px solid var(--color-border)"}}, v.label))) : null,
       h("div", {ref: strip, tabIndex: 0, "aria-label": `${tile.title} views, swipe or use the dots`,
         onScroll: (e) => { const w = e.target.clientWidth; if (w) setAt(Math.round(e.target.scrollLeft / (w + 16))); },
         style: {display: "flex", alignItems: "flex-start", overflowX: "auto", overflowY: "hidden", scrollSnapType: "x mandatory", cursor: "grab",
@@ -292,9 +264,8 @@ export default function createView(sdk) {
   }
 
   function Galleries({tiles}) {
-    const [range, setRange] = React.useState("7 d");
     return h("div", {style: {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(17rem, 100%), 1fr))", gap: "0.75rem"}},
-      tiles.map((tile) => h(Gallery, {key: tile.key, tile, range, setRange})));
+      tiles.map((tile) => h(Gallery, {key: tile.key, tile})));
   }
 
   function Cellv({cell}) {
@@ -918,156 +889,20 @@ export default function createView(sdk) {
           h(Row, {key: release.version + release.at, row: {label: release.version, value: release.hosts.join(", "), tone: "neutral", detail: `first sampled ${utcStamp(release.at)}`}}))))) : null);
   }
 
-  // One bar per day from zero. A day without data is an empty column with a dot under it, never a zero; a day far above the
-  // others is cut at the top edge and marked. Dashed: the target. Dotted: the day the process changed.
-  const DAYS = {height: 64, base: 6};
-  const STATUS = {met: "●", missed: "▲"};
-  function DayBars({measure, marks}) {
-    const [at, setAt] = React.useState(null);
-    const {days, top, target_value: target} = measure;
-    const changed = (day) => marks.filter((mark) => mark.day === day.day).map((mark) => mark.text);
-    const say = (day) => day.text + changed(day).map((text) => `. Changed: ${text}`).join("");
-    const last = days.length - 1, shown = at === null ? last : at;
-    const plot = DAYS.height - DAYS.base;
-    const move = (event) => {
-      const to = {ArrowLeft: shown - 1, ArrowRight: shown + 1, Home: 0, End: last}[event.key];
-      if (typeof to === "number") { event.preventDefault(); setAt(Math.max(0, Math.min(last, to))); }
-      else if (event.key === "Escape") setAt(null);
-    };
-    return h("div", {style: {marginTop: "auto", paddingTop: "0.5rem"}},
-      h("div", {style: {display: "flex", gap: "0.375rem"}},
-        h("div", {"aria-hidden": "true", style: {display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "flex-end",
-          height: plot, lineHeight: 1, fontSize: "0.6875rem", minWidth: "2.75rem", color: MUTED.color, whiteSpace: "nowrap", ...figures, letterSpacing: 0}},
-          h("span", null, measure.top_text), h("span", null, "0")),
-        h("div", {role: "slider", tabIndex: 0, "aria-label": `${measure.name}, per day`, "aria-valuemin": 0, "aria-valuemax": last, "aria-valuenow": shown,
-          "aria-valuetext": say(days[shown]), onKeyDown: move, onBlur: () => setAt(null), onMouseLeave: () => setAt(null),
-          style: {position: "relative", flex: "1 1 auto", minWidth: 0, height: DAYS.height, display: "flex", gap: 2, cursor: "pointer"}},
-          days.map((day, i) => {
-            const cut = known(day.value) && day.value > top;
-            const tall = known(day.value) ? Math.max(1.5, Math.min(1, day.value / top) * plot) : 0;
-            return h("div", {key: day.day, title: say(day), onMouseEnter: () => setAt(i), onClick: () => setAt(i), "data-day": day.day, "data-gap": known(day.value) ? undefined : true,
-              style: {position: "relative", flex: "1 1 0", minWidth: 0, height: DAYS.height, borderLeft: changed(day).length ? "1px dotted var(--color-foreground)" : "1px solid transparent"}},
-              known(day.value) ? h("div", {style: {position: "absolute", left: 0, right: 0, bottom: DAYS.base, height: tall, borderRadius: "2px 2px 0 0",
-                background: "var(--color-foreground)", opacity: i === shown ? 0.9 : 0.4,
-                clipPath: cut ? "polygon(0 6px, 50% 0, 100% 6px, 100% 100%, 0 100%)" : undefined}})
-                : h("div", {style: {position: "absolute", left: "50%", bottom: 0, width: 3, height: 3, marginLeft: -1.5, borderRadius: 2, background: MUTED.color}}));
-          }),
-          h("div", {"aria-hidden": "true", style: {position: "absolute", left: 0, right: 0, bottom: DAYS.base, borderTop: border}}),
-          known(target) && target > 0 ? h("div", {"aria-hidden": "true", "data-target": target, style: {position: "absolute", left: 0, right: 0,
-            bottom: DAYS.base + Math.min(1, target / top) * plot, borderTop: "1.5px dashed var(--color-foreground)", pointerEvents: "none"}}) : null)),
-      h("p", {"aria-live": "polite", style: {...WRAP, ...small, margin: "0.125rem 0 0", minHeight: "1.25rem"}}, at === null ? days[last].text : say(days[at])));
-  }
-
-  function MeasureTile({measure, marks}) {
-    const m = measure, tone = TONES[m.tone] || TONES.neutral;
-    const line = [m.target ? `Target ${m.target}` : null, m.trend_text || null].filter(Boolean).join(" · ");
-    const under = [m.window, m.slowest].filter(Boolean).join(" · ");
-    const listed = m.cases.length + m.more_cases;
-    return h("section", {"aria-label": m.name, style: {...CARD, minWidth: 0, display: "flex", flexDirection: "column"}},
-      h("div", {style: {display: "flex", alignItems: "flex-start", gap: 6}},
-        h("h4", {style: {...WRAP, fontWeight: 600, margin: 0, flex: 1}}, m.name), m.definition ? h(Info, {title: m.name}, m.definition) : null),
-      h("div", {style: {display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "0 0.625rem"}},
-        h("strong", {style: {fontSize: "1.5rem", lineHeight: 1.3, fontVariantNumeric: "tabular-nums", fontWeight: m.known ? 650 : 400, color: m.known ? ink : MUTED.color}}, m.text),
-        h("span", {style: {color: tone.color, whiteSpace: "nowrap"}}, STATUS[m.status] || m.tone === "warn" ? h("span", {"aria-hidden": "true"}, `${STATUS[m.status] || "▲"} `) : null, m.status)),
-      line ? h("p", {style: {...WRAP, margin: 0, fontSize: MUTED.fontSize}}, line) : null,
-      under ? h("p", {style: {...WRAP, ...MUTED, margin: 0}}, under) : null,
-      m.note ? h("p", {style: {...WRAP, ...MUTED, margin: "0.125rem 0 0"}}, m.note) : null,
-      m.days.some((day) => known(day.value)) ? h(DayBars, {measure: m, marks}) : null,
-      listed || m.next_step ? h(More, {label: !listed ? "Next step" : `${m.next_step ? "Next step and cases" : "Cases"} (${listed})`},
-        m.next_step ? h("p", {style: {...WRAP, margin: "0 0 0.25rem"}}, m.next_step) : null,
-        h("div", {role: "list"}, m.cases.map((item, i) => h(Row, {key: i, row: {label: item.label, value: item.value, detail: item.detail, href: item.href, tone: "neutral"}}))),
-        m.more_cases ? h("p", {style: {...MUTED, margin: 0}}, `${m.more_cases} more in sm status --releases`) : null) : null);
-  }
-
-  // One bar: the parts of the way to a build in order; the longest is solid, the others are quiet. The list says the numbers.
-  function TimeBar({parts}) {
-    const timed = parts.filter((part) => part.minutes > 0);
-    if (!timed.length) return null;
-    const shade = (part) => part.longest ? "var(--color-foreground)" : "color-mix(in srgb, var(--color-foreground) 32%, transparent)";
-    return h("section", {"aria-label": "Where the time goes", style: CARD},
-      h("div", {style: {display: "flex", alignItems: "flex-start", gap: 6}},
-        h("h3", {style: {...WRAP, fontWeight: 600, margin: 0, flex: 1}}, "Where the time goes"),
-        h(Info, {title: "the parts"}, "How long a change usually stays at each step: half of those that left it in the last 24 hours stayed less. The same steps stand on Flow.")),
-      h("div", {role: "img", "aria-label": parts.map((part) => `${part.name} ${part.text}`).join(", "),
-        style: {display: "flex", gap: 2, height: "1.5rem", margin: "0.5rem 0"}},
-        timed.map((part) => h("div", {key: part.name, title: `${part.name}: ${part.text}`, style: {flex: `${part.minutes} 1 0`, minWidth: 2, borderRadius: 2, background: shade(part)}}))),
-      h("div", {role: "list", style: {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(15rem, 100%), 1fr))", gap: "0.125rem 1.5rem"}},
-        parts.map((part) => h("div", {key: part.name, role: "listitem", style: {display: "flex", gap: "0.5rem", alignItems: "baseline", minWidth: 0, fontWeight: part.longest ? 600 : 400}},
-          h("span", {style: WRAP}, part.name), h("span", {style: {...WRAP, marginLeft: "auto", fontVariantNumeric: "tabular-nums"}}, part.text)))));
-  }
-
-  // What each version cost, newest first: this is the table people come for, so it is open and needs no chart.
-  function TokenVersions({versions}) {
-    const go = useGo(), first = 8;
-    const cell = {...WRAP, fontVariantNumeric: "tabular-nums", textAlign: "right"};
-    const grid = {display: "grid", gridTemplateColumns: "minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.2fr)", gap: "0 0.75rem", alignItems: "baseline"};
-    const quiet = (text) => text === "no data" || text === "not known" ? MUTED.color : ink;
-    const change = (v) => v.since ? h("p", {key: `since-${v.version}`, role: "note", style: {...WRAP, ...small, margin: 0, padding: "0.375rem 0", borderTop: "1px dotted var(--color-foreground)"}},
-      h("span", {"aria-hidden": "true"}, "\u2191 "), v.since, ".") : null;
-    const row = (v) => h(React.Fragment, {key: v.version}, change(v), h("div", {role: "row", style: {...grid, padding: "0.375rem 0", borderTop: border}},
-      h("span", {role: "cell", style: WRAP}, v.href ? h("a", {href: v.href, onClick: (e) => { e.preventDefault(); go(v.href); }, style: {color: "inherit", fontWeight: 600}}, v.version) : h("strong", null, v.version),
-        h("span", {style: {...small, display: "block"}}, `${v.kind} · ${v.changes}`)),
-      h("span", {role: "cell", style: {...cell, color: quiet(v.cutting)}}, v.cutting),
-      h("span", {role: "cell", style: {...cell, color: quiet(v.contents)}}, v.contents)));
-    return h("section", {"aria-label": "Tokens per version", style: CARD},
-      h("div", {style: {display: "flex", alignItems: "flex-start", gap: 6}},
-        h("h4", {style: {...WRAP, fontWeight: 600, margin: 0, flex: 1}}, "Tokens per version"),
-        h(Info, {title: "tokens per version"}, "Contents: the work on the pull requests in it, whenever it was done, as far as agents name them. "
-          + "It is not known when they name fewer than half of its changes.")),
-      h("p", {style: {...WRAP, ...MUTED, margin: "0 0 0.25rem"}}, "Cutting is all coordination between the version before and this one, work on the process itself included."),
-      h("div", {role: "table", "aria-label": "Tokens per version"},
-        h("div", {role: "row", style: {...grid, ...small, padding: "0.25rem 0"}}, h("span", {role: "columnheader"}, "Version"),
-          h("span", {role: "columnheader", style: {textAlign: "right"}}, "Cutting"), h("span", {role: "columnheader", style: {textAlign: "right"}}, "Contents")),
-        versions.slice(0, first).map(row)),
-      versions.length > first ? h(More, {label: `${versions.length - first} older versions`}, h("div", {role: "table", "aria-label": "Older versions"}, versions.slice(first).map(row))) : null);
-  }
-
-  function TokenUse({tokens, marks}) {
-    if (tokens.gap) return h("p", {style: {...WRAP, ...MUTED, margin: 0}}, `No data: ${tokens.gap}.`);
-    const tile = (measure) => h(MeasureTile, {key: measure.key, measure, marks});
-    return h(React.Fragment, null,
-      h("div", {style: TILES}, tokens.headline.map(tile)),
-      tokens.versions.length ? h(TokenVersions, {versions: tokens.versions}) : null,
-      h("section", {"aria-label": "More on tokens", style: CARD},
-        [tokens.split, tokens.unattributed].filter(Boolean).map((line, i) => h("p", {key: i, style: {...WRAP, ...MUTED, margin: 0}}, line)),
-        tokens.measures.length ? h(More, {label: `More measures (${tokens.measures.length})`}, h("div", {style: TILES}, tokens.measures.map(tile))) : null,
-        tokens.issues.length ? h(More, {label: `Most expensive issues of the week (${tokens.issues.length})`}, h("div", {role: "list"}, tokens.issues.map((issue) =>
-          h(Row, {key: issue.label, row: {label: issue.label, value: issue.tokens, detail: issue.detail, tone: "neutral"}})))) : null,
-        tokens.weights ? h(More, {label: "How tokens are counted"}, h("p", {style: {...WRAP, ...MUTED, margin: 0}},
-          `Millions of tokens, ${tokens.weights}. From Claude Code's records on the Mac that runs sm: numbers only, never what was said. Other tools are not in them.`)) : null));
-  }
-
-  const TILES = {display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(17rem, 100%), 1fr))", gap: "0.75rem"};
-  /** Figures against their targets, and how to read their bars. */
-  function MeasureTiles({measures, marks}) {
-    return h(React.Fragment, null, h("div", {style: TILES}, measures.map((measure) => h(MeasureTile, {key: measure.key, measure, marks}))),
-      h("p", {style: {...WRAP, ...MUTED, margin: 0}}, "Bars: one per day (Europe/Berlin). Dashed: the target. A dot instead of a bar: no data. A pointed bar goes beyond the scale. Dotted: a change of the process."));
-  }
-
   // The parts of Releases behind its folds; the title and the sentence stand on the fold.
   function PullsBody({page, part}) {
     const rows = (title) => () => page.more.sections.filter((section) => section.title === title).map((section) => h(Section, {key: section.title, section}));
     return h(Pulls, {page, part, bodies: {pace: rows("Queue history and estimates"), main: rows("main"), advice: rows("Main-red advice"), rows: rows("Pull requests")}});
   }
-  function ReleasesBody({page, part}) {
-    const {measures: m, sections, next, delivery, tiles, chart} = page.more;
-    return h(Releases, {page, part, bodies: {
-      targets: () => h(React.Fragment, null, m.verdict.details.map((line, i) => h("p", {key: i, style: {...WRAP, color: TONES.warn.color, margin: 0}}, line)),
-        m.problem?.fix ? h("p", {style: {...WRAP, margin: 0}}, m.problem.fix) : null, m.results.length ? h(MeasureTiles, {measures: m.results, marks: m.marks}) : null, m.levers.length ? h(MeasureTiles, {measures: m.levers, marks: m.marks}) : null, h("div", null, h(Chips, {sources: [m.source]}))),
-      time: () => h(TimeBar, {parts: m.parts}), tokens: () => h(TokenUse, {tokens: m.tokens, marks: m.marks}),
-      steps: () => h(React.Fragment, null, next.length ? h(Upcoming, {rows: next}) : null, sections.map((section) => h(Section, {key: section.title, section}))),
-      products: () => h(Delivery, {rows: delivery}), older: () => h(React.Fragment, null, chart ? h(Chart, {chart}) : null, h(Galleries, {tiles}))}});
-  }
-
-  function PageBody({page}) {
-    return h(React.Fragment, null,
-      h("div", {style: {...CARD, display: "flex", flexDirection: "column", gap: "0.25rem"}},
-        h("p", {role: "status", style: {...WRAP, fontSize: "1.125rem", fontWeight: 600, margin: 0}},
-          h(Tone, {tone: page.tone}), " ", page.headline),
-        page.summary ? h("p", {style: {...WRAP, ...MUTED, margin: 0}}, page.summary) : null,
-        page.problem?.fix ? h("p", {style: {...WRAP, margin: 0}}, page.problem.fix) : null),
-      page.chart ? h(Chart, {chart: page.chart}) : null,
-      page.sections.map((section) => h(Section, {key: section.title, section})),
+  // Issues: the sentence and the clock of all tabs on top, then what is counted here. It judges nothing itself.
+  function IssuesBody({page}) {
+    const [clock, choose] = useSpan(), read = Date.parse(page.read_at), {chart, problem} = page, week = 7;
+    if (problem) return h("div", null, h("p", {role: "status", style: {...WRAP, fontSize: "1.125rem", fontWeight: 650, margin: 0}}, page.headline), problem.fix ? h("p", {style: {...WRAP, ...MUTED, margin: 0}}, problem.fix) : null);
+    const last = chart ? chart.labels.map((day, index) => ({day, closed: chart.series[0].values[index]})).slice(-week) : null;
+    return h("div", {className: "sm-flow", style: {display: "grid", gap: "0.75rem", minWidth: 0}}, h("style", null, CSS),
+      h(First, {truth: page.truth, now: Number.isFinite(read) ? read : Date.now(), read, chosen: clock, onChange: choose}, h("p", {style: {...WRAP, margin: 0, lineHeight: 1.45}}, page.lines[clock] || page.headline)),
+      last ? h("div", {style: CARD}, h(Days, {title: `Issues closed, the last 7 days, ${last.reduce((sum, {closed}) => sum + closed, 0)}`, days: last, about: CLOSED, parts: [["closed", "var(--color-ok)", (count) => `${count} closed`]]})) : null,
+      page.sections.map((section) => h(Section, {key: section.title, section, clock})),
       page.tiles?.length ? h(Galleries, {tiles: page.tiles}) : null);
   }
 
@@ -1099,16 +934,18 @@ export default function createView(sdk) {
     // A bookmark or a widget of the last minor still names an old slug: replace it in the history with its new tab.
     if (RENAMED[tab]) return h(sdk.router.Navigate, {to: BASE + RENAMED[tab] + (RENAMED[tab].includes("?") ? location.search.replace("?", "&") : location.search), replace: true});
     let body;
-    if (!data) body = h("p", {role: "status", style: MUTED}, loading ? "Asking sm…" : "No answer from sm yet.");
+    if (!data) body = h("p", {role: "status", style: MUTED}, loading ? "Looking…" : "No answer yet.");
     else if (tab === "flow") body = data.flow ? h(Flow, {page: data, visible}) : h(NoFlow, {page: data});
     else if (tab === "pull-requests") body = data.pulls ? h(PullsBody, {page: data, part}) : null;
-    else if (tab === "releases") body = data.more ? h(ReleasesBody, {page: data, part}) : null;
+    else if (tab === "releases") body = data.trains ? h(Releases, {page: data, part}) : null;
     else if (tab === "machines") body = data.macs ? h(MachinesBody, {page: data, part}) : null;
-    else body = h(PageBody, {page: data});
+    else body = h(IssuesBody, {page: data});
     return h("section", {ref: top, "aria-label": `Steuermaschine: ${title}`,
       style: flowing ? {} : {display: "flex", flexDirection: "column", height: "100%", minHeight: 0}},
-      h("div", {style: {padding: "0.75rem 0.75rem 0", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem"}},
-        h("div", {style: {flex: "1 0 auto", maxWidth: "100%"}}, h(sdk.PaneTitle, null, "Steuermaschine")),
+      // On a phone hz's own bar and its version are enough: this head stands only where there is room.
+      h("style", null, "@media (max-width:699px){.sm-head{display:none!important}}"),
+      h("div", {className: "sm-head", style: {padding: "0.75rem 0.75rem 0", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem"}},
+        h("div", {style: {flex: "1 0 auto", maxWidth: "100%"}}, h(sdk.PaneTitle, null, "Steuermaschine"), h("p", {style: {...MUTED, margin: 0}}, "How hz is made")),
         data?.plugin_version ? h("span", {style: {...MUTED, whiteSpace: "nowrap"}, title: "Version of the heinzel-sm plugin"}, `v${data.plugin_version}`) : null,
         h("a", {href: REPO, "aria-label": "Steuermaschine on GitHub", title: "Steuermaschine on GitHub",
           onClick: (e) => { e.preventDefault(); (sdk.openLink || ((url) => window.open(url, "_blank", "noopener")))(REPO); },

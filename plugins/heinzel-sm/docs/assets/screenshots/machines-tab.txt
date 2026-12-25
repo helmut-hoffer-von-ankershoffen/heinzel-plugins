@@ -12,14 +12,20 @@ Machines
 
 Steuermaschine
 
+How hz is made
+
 Flow
 Issues
 Pull requests
 Releases
 Machines
 
+●Today goes well, but you found more bugs than in the days before. 100 changes got in. Nothing waits for you. Next: a test version, about 11:43.
+
 3 test machines are at work, a place on the Mini waits for memory, the Air is off.
 
+24 hours
+7 days
 Mini
 1 of 2 in use
 9 jobs in 24 hours, 1 failed
@@ -59,6 +65,6 @@ Updates are off here, off
 0
 System health, warning
 ?
-sm: 2 to check, error
+How hz is made: today goes well, OK
 Background service not installed, off
 Audio

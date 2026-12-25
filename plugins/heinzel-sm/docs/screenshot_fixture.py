@@ -418,6 +418,7 @@ ANSWERS["status --performance"] = {
 # A busy made-up day for the Flow tab, from the same generator the tests use.
 _made_up = runpy.run_path(str(Path(__file__).with_name("flow_fixture.py")))
 ANSWERS["flow"] = _made_up["flow"]("busy", READ_AT)
+ANSWERS["flow --hours 168"] = _made_up["week"]("busy", READ_AT)
 for days in (1, 90):
     ANSWERS[f"flow --history --days {days}"] = _made_up["history"]("busy", READ_AT, days)
 # The Macs run the VMs the flow names, so a job on Machines opens the story of its change; the Mini lacks memory for more.

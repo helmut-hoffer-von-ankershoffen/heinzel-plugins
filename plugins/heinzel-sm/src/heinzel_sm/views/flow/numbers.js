@@ -1,112 +1,59 @@
-// The numbers under the picture: what they are now, or how they went. One switch for all of them; the choice is
-// remembered in this browser. An sm that cannot tell the past leaves the switch away.
+// The numbers of the page. The seven of the way: where the changes are now, each a sentence that begins with its number;
+// they also play what happened. And speed and quality over the chosen time, each with its curve and what stands behind it.
 import createAbout from "../about.js";
-import {aboutMeasure, measures} from "./model.js";
-import {chosen, curve, measuresPast, nearest, periods, stationsPast} from "./past.js";
-import createFrame, {stepTo} from "./frame.js";
-import {tie} from "./panel.js";
+import {lastWords} from "../first.js";
 import {MUTED, SMALL, WATER} from "./marks.js";
+import {measures, timeOf} from "./model.js";
+import {tie} from "./panel.js";
+import {curve, points} from "./past.js";
+import createRows from "./rows.js";
+import {countsAt, events, eventWords, numbers} from "./steps.js";
 
-const KEPT = "heinzel-sm.flow.view";
-const store = {
-  read() { try { return globalThis.localStorage?.getItem(KEPT) || ""; } catch { return ""; } },
-  write(view) { try { globalThis.localStorage?.setItem(KEPT, view); } catch { /* a private window keeps nothing */ } },
-};
-/** "past:30" as [is over time, days]; anything else is now, with a week ready to be chosen. */
-export function remembered(text) {
-  const found = /^(now|past):(1|7|30|90)$/.exec(text || "");
-  return found ? {isPast: found[1] === "past", days: Number(found[2])} : {isPast: false, days: 7};
+const FILM = 15_000; // so long a film is, whatever happened
+export const MOST_EVENTS = 40;
+/** The moments of the film: every step any change made, thinned out evenly when there are too many. */
+export function reel(flow, from) {
+  const all = events(flow, from), every = Math.max(1, Math.ceil(all.length / MOST_EVENTS));
+  return all.filter((_, index) => (all.length - 1 - index) % every === 0);
 }
 
-export default function createNumbers(sdk) {
-  const React = sdk.React, h = React.createElement;
-  const {useRef, useState} = React;
-  const {Segments} = createFrame(React), About = createAbout(React);
-  const small = {color: MUTED, fontSize: 12, lineHeight: 1.4}, card = {position: "relative", background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: "var(--radius-xl, 0.75rem)", padding: "0.75rem 0.875rem", minWidth: 0};
-  // Title, explanation, number and notes stand at the same height in all cards of a row.
-  const lined = (rows) => ({...card, display: "grid", gridTemplateRows: "subgrid", gridRow: `span ${rows}`, rowGap: 4, alignContent: "start"});
-  const grid = (least) => ({listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(min(${least}, 100%), 1fr))`, gap: "0.75rem"});
+export default function createNumbers(React) {
+  const h = React.createElement;
+  const {useMemo, useState} = React;
+  const About = createAbout(React), {Box, Part, Player} = createRows(React);
 
-  /** Better or worse, said by an arrow and a word before the colour says it. */
-  function Verdict({better, isMore, short}) {
-    if (better === null) return null;
-    return h("span", {style: {color: !better ? "var(--color-warn)" : short ? "inherit" : "var(--color-ok)", fontSize: SMALL, fontWeight: 600}}, h("span", {"aria-hidden": "true"}, isMore ? "▲ " : "▼ "), better ? `better${short}` : "worse");
-  }
-  const Value = ({text, isKnown}) => h("strong", {style: {fontSize: isKnown ? "1.375rem" : "1rem", fontWeight: 620, color: isKnown ? "inherit" : MUTED, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums"}}, text);
-  // The marks of the bar stand again before the words they mean.
-  const Before = ({style}) => h("span", {"aria-hidden": "true", style: {display: "inline-block", width: 10, height: 10, borderRadius: 5, border: "2px solid var(--color-foreground)", background: "var(--color-card)", boxSizing: "border-box", ...style}});
-  const Target = ({style}) => h("span", {"aria-hidden": "true", style: {display: "inline-block", width: 2, height: 12, background: "var(--color-ok)", ...style}});
-  const Note = ({mark, children}) => h("div", {style: {display: "grid", gridTemplateColumns: "10px 1fr", gap: 6, alignItems: "baseline"}}, h("span", {style: {display: "grid", justifyItems: "center"}}, mark), h("span", null, children));
-
-  function Now({flow}) {
-    return h("ul", {role: "list", style: grid("15.5rem")}, measures(flow).map((row) => {
-      const most = Math.max(row.now || 0, row.before || 0, row.target || 0) * 1.08 || 1, share = (value) => `${Math.min(100, (value / most) * 100)}%`;
-      const hasBar = row.now !== null && (row.before !== null || row.target !== null);
-      return h("li", {key: row.key, "data-measure": row.key, style: lined(5)},
-        h("h3", {style: {margin: "0 2rem 0 0", fontSize: SMALL, fontWeight: 600, lineHeight: 1.3}}, row.label),
-        h("div", {style: {display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "0 8px"}}, h(Value, {text: row.text, isKnown: row.now !== null}), h(Verdict, row)),
-        h("p", {style: {...small, margin: 0}}, row.says),
-        hasBar ? h("div", {"aria-hidden": "true", style: {position: "relative", height: 8, margin: "6px 0 4px", borderRadius: 4, background: "var(--color-muted)"}},
-          h("div", {style: {width: share(row.now), height: "100%", borderRadius: 4, background: row.reached ? "var(--color-ok)" : WATER}}),
-          row.before === null ? null : h(Before, {style: {position: "absolute", left: share(row.before), top: -1, marginLeft: -5}}),
-          row.target === null ? null : h(Target, {style: {position: "absolute", left: share(row.target), top: -4, bottom: -4, height: "auto"}})) : h("div"),
-        h("div", {style: {display: "grid", gap: 2, alignContent: "start", ...small}}, row.against ? h(Note, {mark: h(Before)}, tie(row.against)) : null, row.targetText ? h(Note, {mark: h(Target)}, tie(`${row.targetText}${row.reached ? ", reached" : ""}.`)) : null), h(About, {about: row.about, of: row.label}));
-    }));
+  function StepNumber({row, index, was, onClick}) {
+    const count = was === undefined ? row.count : was;
+    return h("li", {"data-step": row.key, style: {borderTop: index ? "1px solid var(--color-border)" : 0}}, h("button", {type: "button", className: "sm-flow-line", onClick, style: {display: "grid", gridTemplateColumns: "3rem minmax(0, 1fr)", gap: "0 0.75rem", alignItems: "baseline"}},
+      h("strong", {style: {fontSize: "1.25rem", fontWeight: 650, textAlign: "right", fontVariantNumeric: "tabular-nums", color: count ? undefined : MUTED}}, count === null ? "?" : count),
+      h("span", {style: {minWidth: 0}}, h("span", {style: {display: "block"}}, row.words), row.line && was === undefined ? h("span", {style: {display: "block", color: MUTED, fontSize: SMALL, lineHeight: 1.4, overflowWrap: "anywhere"}}, tie(row.line)) : null)));
   }
 
-  /** One number over time: the curve, and in words the point that is looked at; without one the last. */
-  function Curve({row, name, isQuiet = false}) {
-    const [near, setNear] = useState(null), box = useRef(null);
-    const {points} = row, end = points.length - 1, at = near === null ? end : Math.min(near, end), point = points[at];
-    const drawn = curve(points, row.target), isFlat = !drawn.lines.length && drawn.single.length < 2;
-    const find = (event) => {
-      const place = box.current.getBoundingClientRect();
-      setNear(nearest((event.clientX - place.left) / Math.max(1, place.width), points.length));
-    };
-    const onKeyDown = (event) => {
-      if (event.key === "Escape" && near !== null) { event.stopPropagation(); setNear(null); return; }
-      const next = stepTo(event.key === "ArrowUp" ? "ArrowRight" : event.key === "ArrowDown" ? "ArrowLeft" : event.key, at, points.length);
-      if (next !== null) { event.preventDefault(); setNear(next); }
-    };
-    const dot = (index, size, more = {}) => h("span", {key: `${index}-${size}`, style: {position: "absolute", left: `${drawn.at(index)}%`, top: `${drawn.height(points[index].value)}%`, width: size, height: size, margin: -size / 2, borderRadius: size, background: WATER, ...more}});
-    return h(React.Fragment, null,
-      h("div", null, isQuiet ? h("strong", {style: {fontSize: "1.0625rem", fontWeight: 620, color: point.value === null ? MUTED : "inherit", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums"}}, point.text) : h(Value, {text: point.text, isKnown: point.value !== null}),
-        h("div", {style: {...small, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis"}}, [point.long, point.note].filter(Boolean).join(", "))),
-      h("div", null, isFlat ? null : h("div", {role: "slider", tabIndex: 0, className: "sm-flow-curve", "aria-label": `${name}, over time`, "aria-valuemin": 0, "aria-valuemax": end, "aria-valuenow": at, "aria-valuetext": `${point.long}: ${[point.text, point.note].filter(Boolean).join(", ")}`,
-        onKeyDown, onBlur: () => setNear(null), onPointerDown: find, onPointerMove: (event) => { if (event.pointerType === "mouse" || event.buttons) find(event); }, onPointerLeave: (event) => { if (event.pointerType === "mouse") setNear(null); }},
-        h("div", {ref: box, "aria-hidden": "true", style: {position: "relative", height: "100%"}},
-          h("svg", {viewBox: "0 0 100 100", preserveAspectRatio: "none", style: {position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible"}},
-            drawn.target === null ? null : h("path", {d: `M0 ${drawn.target}H100`, stroke: "var(--color-ok)", strokeWidth: 1.5, strokeDasharray: "5 4", vectorEffect: "non-scaling-stroke", fill: "none"}),
-            drawn.lines.map((d) => h("path", {key: d, d, stroke: WATER, strokeWidth: 2.25, strokeLinejoin: "round", strokeLinecap: "round", vectorEffect: "non-scaling-stroke", fill: "none"}))),
-          drawn.single.filter((index) => index !== end).map((index) => dot(index, 5)), points[end].value === null ? null : dot(end, 8),
-          near === null ? null : h("span", {style: {position: "absolute", left: `${drawn.at(at)}%`, top: -4, bottom: 0, width: 1, background: "var(--color-foreground)"}}),
-          near === null || point.value === null ? null : dot(at, 10, {background: "var(--color-card)", border: "2px solid var(--color-foreground)", boxSizing: "border-box"}))),
-      isFlat ? null : h("div", {"aria-hidden": "true", style: {...small, display: "flex", justifyContent: "space-between"}}, h("span", null, points[0].short), h("span", null, points[end].short))),
-      h("div", {style: {...small, display: "grid", gap: 2, alignContent: "start"}},
-        row.first ? h("div", null, h(Verdict, row), tie(row.better === null ? row.first.replace(/^./, (letter) => letter.toUpperCase()) : `: ${row.first}`)) : null, row.gap ? h("div", null, row.gap) : null,
-        row.targetText && !isFlat ? h("div", null, h("span", {"aria-hidden": "true", style: {display: "inline-block", width: 16, borderTop: "1.5px dashed var(--color-ok)", verticalAlign: "middle", marginRight: 6}}), `${row.targetText}.`) : null));
+  /** `film`: from when on to play what happened; null: how it is now. */
+  function Way({page, chosen, now, film, isCalm, onOpen, onEnd}) {
+    const rows = numbers(page, chosen, now), shots = useMemo(() => (film === null ? [] : reel(page.flow, film)), [film, page.flow]);
+    const [at, setAt] = useState(0), [isPlaying, setPlaying] = useState(!isCalm), shot = shots[Math.min(at, shots.length - 1)] || null;
+    const then = useMemo(() => (shot ? countsAt(page.flow, shot.at) : null), [shot, page.flow]);
+    return h(Part, {title: "Where the changes are", name: "way", aside: shot ? timeOf(shot.at, now) : "now"},
+      shots.length ? h("div", {style: {border: "1px solid var(--color-border)", borderRadius: "var(--radius-xl, 0.75rem)", background: "var(--color-card)", padding: "0.75rem"}},
+        h(Player, {label: "Play what happened", value: Math.min(at, shots.length - 1), most: shots.length - 1, says: eventWords(shot, now), isPlaying, isCalm, every: Math.max(350, FILM / shots.length), onMove: (next, isDone) => { setAt(next); if (isDone) setPlaying(false); },
+          onPlay: () => { if (!isPlaying && at >= shots.length - 1) { setAt(0); } setPlaying(!isPlaying); }}, h("button", {type: "button", className: "sm-flow-button", onClick: onEnd}, "To now"))) : film === null ? null : h("p", {role: "status", style: {margin: "0 0.25rem", color: MUTED}}, "Nothing moved since then."),
+      h(Box, {label: "The seven steps"}, rows.map((row, index) => h(StepNumber, {key: row.key, row, index, was: then ? then[row.key] : undefined, onClick: () => onOpen({type: "step", key: row.key})}))));
   }
 
-  function Past({flow, history, period}) {
-    const stations = stationsPast(history, period, flow.stations), title = {margin: "0 2rem 0 0", fontSize: SMALL, fontWeight: 600, lineHeight: 1.3};
-    return h(React.Fragment, null,
-      h("ul", {role: "list", style: grid("15.5rem")}, measuresPast(history, period).map((row) => h("li", {key: row.key, "data-measure": row.key, style: lined(5)},
-        h("h3", {style: title}, row.label), h("p", {style: {...small, margin: 0}}, row.says), h(Curve, {row, name: row.label}), h(About, {about: aboutMeasure(row, flow), of: row.label})))),
-      stations.length ? h("h2", {style: {margin: "0.5rem 0 0", fontSize: "1.0625rem", fontWeight: 620}}, "The steps of the picture") : null,
-      stations.length ? h("ul", {role: "list", style: grid("15.5rem")}, stations.map((station) => h("li", {key: station.id, "data-station-past": station.id, style: lined(9)},
-        h("h3", {style: {...title, fontSize: "0.9375rem"}}, station.title),
-        station.rows.map((row, index) => h(React.Fragment, {key: row.key}, h("p", {style: {...small, margin: index ? "0.5rem 0 0" : 0}}, h("span", {style: {color: "var(--color-foreground)", fontWeight: 600}}, row.label), `, ${row.says}`), h(Curve, {row, name: `${station.title}: ${row.label}`, isQuiet: true})))))) : null);
+  /** The curve beside a number, over the chosen time; its words are in the line beside it. */
+  function Spark({found}) {
+    const {lines} = curve(found);
+    return lines.length ? h("svg", {"aria-hidden": "true", viewBox: "0 -6 100 112", preserveAspectRatio: "none", style: {display: "block", width: "5.75rem", height: "1.625rem"}}, lines.map((d) => h("path", {key: d, d, fill: "none", stroke: WATER, strokeWidth: 2, strokeLinejoin: "round", strokeLinecap: "round", vectorEffect: "non-scaling-stroke"}))) : null;
   }
-
-  return function Numbers({flow, history}) {
-    const [view, setView] = useState(() => remembered(store.read()));
-    const offered = periods(history), period = chosen(offered, view.days), isPast = view.isPast && period !== null;
-    const change = (next) => { const now = {...view, ...next}; setView(now); store.write(`${now.isPast ? "past" : "now"}:${now.days}`); };
-    if (!measures(flow).length) return null;
-    return h("section", {"aria-label": "The numbers", style: {display: "flex", flexDirection: "column", gap: "0.75rem", minWidth: 0}},
-      h("div", {style: {display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem 1rem"}}, h("h2", {style: {margin: 0, fontSize: "1.0625rem", fontWeight: 620}}, "The numbers"),
-        offered.length ? h(Segments, {label: "Show the numbers", options: [["now", "Now"], ["past", "Over time"]], value: isPast ? "past" : "now", onChange: (id) => change({isPast: id === "past"})}) : null,
-        isPast ? h(Segments, {label: "How far back", options: offered.map(({days, label}) => [days, label]), value: period.days, onChange: (days) => change({days})}) : null),
-      isPast ? h(Past, {flow, history, period}) : h(Now, {flow}));
-  };
+  /** `isTwo`: on a wide window two stand side by side. */
+  function Speed({page, chosen, isTwo = false}) {
+    const doc = chosen === "week" ? page.week : page.flow;
+    return h(Part, {title: "Speed and quality", name: "speed", aside: lastWords(chosen)}, doc ? h(Box, {label: "Speed and quality", columns: isTwo ? 2 : 1}, measures({...doc, now: page.flow.now}).map((row, index) =>
+      h("li", {key: row.key, "data-measure": row.key, style: {position: "relative", borderTop: index >= (isTwo ? 2 : 1) ? "1px solid var(--color-border)" : 0, borderLeft: isTwo && index % 2 ? "1px solid var(--color-border)" : 0, display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: "0 0.75rem", alignItems: "center", padding: "0.625rem 2.75rem 0.625rem 0.875rem", minHeight: "3.5rem", boxSizing: "border-box"}},
+        h("span", {style: {minWidth: 0}}, h("span", {style: {display: "block"}}, row.label), h("span", {style: {display: "block", color: MUTED, fontSize: SMALL, lineHeight: 1.4}}, tie(row.line))),
+        h("span", {style: {display: "grid", justifyItems: "end", gap: 2}}, h("strong", {style: {fontSize: "1.125rem", fontWeight: 650, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums"}}, row.text), h(Spark, {found: points(page.history, chosen, row.key)})),
+        h(About, {about: row.about, of: row.label, style: {top: "0.375rem"}})))) : h("p", {role: "status", style: {margin: "0 0.25rem", color: MUTED}}, "The 7 days are not there yet. Choose 24 hours, or look again in a few minutes."));
+  }
+  return {Way, Speed};
 }

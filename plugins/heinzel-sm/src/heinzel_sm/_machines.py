@@ -25,6 +25,7 @@ from heinzel_sm._models import (
     Problem,
     Runners,
     Source,
+    Truth,
     Vm,
     image_number,
     newest_image,
@@ -133,6 +134,7 @@ class MachinesPage(_Frozen):
     day: Day = Field(default_factory=Day)
     jobs: list[PageSection] = Field(default_factory=list[PageSection], description="Jobs, waits and registrations.")
     around: Around
+    truth: Truth = Field(default_factory=Truth, description="The numbers that stand on other tabs too.")
     plugin_version: str = Field(default_factory=plugin_version)
 
 

@@ -8,7 +8,7 @@
 │ Plugins #88                 │ idle (Add a tides plugin)                                                    │
 │ 8 more                      │ not in sm's queue yet; the tab Pull requests names them                      │
 │ Queue history and estimates │                                                                              │
-│ Merged                      │ 100 changes in 24 h, 336 pull requests in 7 days · 10 min as a rule once its │
+│ Merged                      │ 100 changes in 24 h, 598 pull requests in 7 days · 10 min as a rule once its │
 │                             │ tests are green                                                              │
 │ main                        │                                                                              │
 │ Run                         │ open on GitHub (commit fedcba98)                                             │

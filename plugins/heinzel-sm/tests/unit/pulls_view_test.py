@@ -17,7 +17,7 @@ def pull(number, who="checks", place="queue", **more):
 
 
 def run(tmp_path, steps, *pulls, **more):
-    truth = {key: more.pop(key, usual) for key, usual in {"merged_day": 88, "to_main_minutes": 10}.items()}
+    truth = {key: more.pop(key, usual) for key, usual in {"to_main_minutes": 10}.items()}
     page = {"pulls": pulls, "main": GREEN, "truth": truth | {"waiting": None}, "macs_do": []} | more
     source = f"""
 process.env.TZ = "UTC";
@@ -34,43 +34,40 @@ def sentence(tmp_path, *pulls, **more):
 
 
 WAITS = pull(1505, "mac", says="waits for a Mac", before=6, waited_minutes=40)
-IN = "88 got in within 24 hours"
 
 
 def test_the_sentence_says_how_many_wait_and_how_many_need_somebody(tmp_path):
-    assert sentence(tmp_path, pull(1), pull(2)) == f"2 changes wait to get in, nobody has to do anything, {IN}."
+    assert sentence(tmp_path, pull(1), pull(2)) == "2 changes wait to get in, nobody has to do anything."
     assert sentence(tmp_path, WAITS, pull(2), to_main_minutes=30) == (
-        f"2 changes wait to get in, nobody has to do anything, 1 waits for a Mac, {IN}."
+        "2 changes wait to get in, nobody has to do anything, 1 waits for a Mac."
     )
     work = [pull(3, "builder", "work"), pull(4, "review", "work"), pull(5, "builder", "work")]
-    assert sentence(tmp_path, *work, pull(6)) == f"4 changes wait to get in, 3 of them need somebody, {IN}."
-    assert sentence(tmp_path, work[0], merged_day=None) == "1 change waits to get in, 1 of them needs somebody."
+    assert sentence(tmp_path, *work, pull(6)) == "4 changes wait to get in, 3 of them need somebody."
+    assert sentence(tmp_path, work[0]) == "1 change waits to get in, 1 of them needs somebody."
 
 
 def test_the_sentence_says_the_number_every_tab_counts(tmp_path):
-    truth = {"waiting": {"all": 12, "needs": 3, "left": 1}, "merged_day": 59, "to_main_minutes": 13}
+    truth = {"waiting": {"all": 12, "needs": 3, "left": 1}, "to_main_minutes": 13}
     assert sentence(tmp_path, pull(1), truth=truth) == (
-        "12 changes wait to get in, 3 of them need somebody, 1 left for days, 59 got in within 24 hours."
+        "12 changes wait to get in, 3 of them need somebody, 1 left for days."
     )
 
 
 def test_a_program_that_fails_its_tests_and_a_hold_come_first(tmp_path):
     blocked = [pull(1, "main"), pull(2, "main"), pull(3)]
-    assert sentence(tmp_path, *blocked, main=RED, merged_day=0) == (
-        "The program does not pass its tests, 3 changes wait to get in, nothing got in within 24 hours."
-    )
+    assert sentence(tmp_path, *blocked, main=RED) == ("The program does not pass its tests, 3 changes wait to get in.")
     held = RED | {"held": "merge freeze is on"}
-    assert sentence(tmp_path, *blocked, main=held, merged_day=5) == (
-        "The program does not pass its tests, nothing gets in now, 3 changes wait to get in, 5 got in within 24 hours."
+    assert sentence(tmp_path, *blocked, main=held) == (
+        "The program does not pass its tests, nothing gets in now, 3 changes wait to get in."
     )
-    assert sentence(tmp_path, *blocked, merged_day=None) == (
+    assert sentence(tmp_path, *blocked) == (
         "The program has to be tested again first, 3 changes wait to get in, nobody has to do anything."
     )
 
 
 def test_nothing_waiting_and_nobody_knows(tmp_path):
-    assert sentence(tmp_path) == f"Nothing waits to get in, {IN}."
-    assert sentence(tmp_path, main=None, merged_day=None) == (
+    assert sentence(tmp_path) == "Nothing waits to get in."
+    assert sentence(tmp_path, main=None) == (
         "Nothing waits to get in, nobody can say whether the program passes its tests."
     )
 
@@ -91,7 +88,7 @@ def test_what_is_old_is_no_news(tmp_path):
         run(tmp_path, "out = m.says(page.pulls[0], now);", old) == "Core #9, changes the same lines, queued 12 days ago"
     )
     rows = run(tmp_path, "out = m.rowsWords(page.pulls);", old)
-    assert rows == "Why each one waits, in sm's own words; 1 left for days."
+    assert rows == "Why each one waits, in the words of the queue; 1 left for days."
 
 
 def test_every_underlined_word_opens_what_it_counts(tmp_path):
@@ -142,7 +139,7 @@ def test_the_program_in_words(tmp_path):
         "Does not pass its tests: Lint and CI OK failed. Nothing gets in now.",
         3,
     ]
-    assert run(tmp_path, steps, main=None)[0] == "Not known: sm could not read its tests."
+    assert run(tmp_path, steps, main=None)[0] == "Not known: its tests could not be read."
     running = GREEN | {"state": "running"}
     assert run(tmp_path, steps, main=running)[0] == "Being tested: the last test passed."
 

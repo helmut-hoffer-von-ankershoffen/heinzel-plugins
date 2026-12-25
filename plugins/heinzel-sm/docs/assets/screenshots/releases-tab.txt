@@ -12,25 +12,28 @@ Releases
 
 Steuermaschine
 
+How hz is made
+
 Flow
 Issues
 Pull requests
 Releases
 Machines
 
-RC48 is being built with 8 changes, 1.4.3 is in its first tests, RC47 passed its tests 50 min ago, Stable has 1.4.2.
+●Today goes well, but you found more bugs than in the days before. 100 changes got in. Nothing waits for you. Next: a test version, about 11:43.
 
+The test version of 10:54 is being built with 8 changes, 1.4.3 is in its first tests, the test version of 09:52 passed its tests 50 min ago, Stable has 1.4.2.
+
+24 hours
+7 days
 On its way
-RC48
+Test version of 10:54
 being built for 11 min, 8 changes, through about 11:43
 1.4.3
 in its first tests for 1 h 45 min, through about 11:19
 Dev
-1.5.0rc47
+Test version of 09:52
 passed its tests 50 min ago, 4 changes
-Beta
-None yet
-The first Beta has not been published yet.
 Stable
 1.4.2
 published 1 d ago
@@ -39,39 +42,34 @@ light: being built
 passed its tests
 ✕ failed its tests
 being tested
-31
-32
-33
-34
-35
-36
-37
-38
-39
-40
-41
-42
-43
-44
-✕ 45
-46
-47
+11:59
+13:19
+14:40
+16:01
+17:23
+18:48
+20:08
+21:31
+22:52
+00:19
+01:35
+02:58
+04:22
+05:43
+✕
+08:31
+09:52
 11:05
 17:05
 23:05
 05:05
 11:05
 Details
-GoalsFurthest away: time spent testing the same thing twice, 38 min instead of 0 min. 2 more are not reached yet.
-Where the time goesThe longest step is "Being tested", usually 96 min.
-TokensTokens per closed issue: 1.4 M, approximate.
-Step by step1.4.3 is in its first tests.
-Every productCore 1.4.2, sm, Plugins.
 v0.9.98
 Updates are off here, off
 0
 System health, warning
 ?
-sm: 2 to check, error
+How hz is made: today goes well, OK
 Background service not installed, off
 Audio

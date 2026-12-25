@@ -31,7 +31,7 @@ export default function createDay(React) {
     const hours = isNarrow ? 8 : 24, all = timetable(trains, now, 24), {bars, lanes} = isNarrow ? timetable(trains, now, hours) : all;
     const box = useRef(null), [last, setLast] = useState(null);
     const quiet = {margin: 0, color: MUTED, fontSize: SMALL};
-    if (!all.bars.length) return h("p", {style: quiet}, "The day's test versions appear here once sm records when each was begun.");
+    if (!all.bars.length) return h("p", {style: quiet}, "The day's test versions appear here once it is recorded when each was begun.");
     const labels = labelsOf(bars, width), high = isNarrow ? 44 : 36, first = bars.some((bar) => bar.train.version === last) ? last : bars[bars.length - 1]?.train.version;
     const walk = (event) => {
       const next = stepTo(event.key, bars.findIndex((bar) => bar.train.version === event.currentTarget.dataset.train), bars.length);

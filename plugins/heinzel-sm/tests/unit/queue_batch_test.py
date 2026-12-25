@@ -64,7 +64,7 @@ def test_batch_members_have_one_card_row_but_individual_links_and_no_solo_eta_or
     ]
     assert rows[0].detail == "Keep focus"
     assert [row.href for row in rows] == [f"https://github.com/{REPO}/pull/{number}" for number in [7, 8, 9]]
-    card = sm.queue_card(queue)
+    card = _present.queue_widget(queue)
     assert card.items[1].text == "Next merge in about 40 min"
     assert card.items[2].text == "2 PRs in batch #19"
     assert card.items[2].effect.path == "/plugins/sm/pull-requests"

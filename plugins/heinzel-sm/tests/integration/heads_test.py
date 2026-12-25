@@ -56,7 +56,8 @@ def test_the_cli_reads_each_subject_as_json_and_as_text(kernel):
     assert "Main-red advice" in cli(kernel, "sm", "queue")
 
 
-def test_the_web_app_serves_the_cards_and_the_page_sources(kernel):
+def test_the_web_app_serves_the_cards_and_the_page_sources(kernel, monkeypatch):
+    monkeypatch.setattr(heinzel_sm, "now", lambda: datetime(2026, 1, 15, 10, 6, tzinfo=UTC))  # a minute after flow.json
     ui = TestClient(web.build(kernel, port=8000, token=TOKEN, static=None), base_url="http://127.0.0.1:8000")
     headers = {"Authorization": f"Bearer {TOKEN}"}
     pages = {}
@@ -71,7 +72,9 @@ def test_the_web_app_serves_the_cards_and_the_page_sources(kernel):
     assert pages["runners-page"]["title"] == "Runners"
     assert pages["runners-page"]["commands"] == ["sm status --runners"]
     releases = pages["releases-page"]
-    assert releases["more"]["headline"]
+    assert "more" not in releases  # the closed rows of figures are gone, the sentence is what a person reads
+    assert releases["truth"]["first"]["day"]["lead"] == "Nothing gets in."
+    assert releases["truth"]["first"] == queue["truth"]["first"]
     assert [one["version"] for one in releases["channels"] if one["name"] == "Stable"] == ["1.4.2"]
     assert "1.4.3" in [train["version"] for train in releases["trains"]]
     assert [mac["name"] for mac in pages["machines-page"]["macs"]]

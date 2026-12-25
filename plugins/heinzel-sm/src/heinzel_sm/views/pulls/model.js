@@ -33,7 +33,6 @@ export function headline({pulls, main, truth}) {
   if (mac.length) add(`${mac.length} ${mac.length === 1 ? "waits" : "wait"} for a Mac`, {type: "pulls", key: "mac"});
   if (slow.length) add(String(slow.length), {type: "pulls", key: "slow"}, slow.length === 1 ? " takes longer than usual" : " take longer than usual");
   if (!main || main.state === "unknown") add("nobody can say whether the program passes its tests");
-  if (known(truth.merged_day)) add(truth.merged_day ? `${truth.merged_day} got in` : "nothing got in", {type: "merged", key: "day"}, " within 24 hours");
   return parts;
 }
 export const sentence = (page) => `${headline(page).map((part) => part.words + part.rest).join(", ")}.`;
@@ -74,7 +73,7 @@ export function story(pull, pulls, macs, now) {
 
 /** Title and note of the program as it is now, with all that got in (the branch main). */
 export function mainSays(main) {
-  if (!main || main.state === "unknown") return {title: "Not known", note: "sm could not read its tests"};
+  if (!main || main.state === "unknown") return {title: "Not known", note: "its tests could not be read"};
   const failed = main.failing.length, first = main.failing.slice(0, 2).join(" and ");
   if (main.state === "red") return {title: "Does not pass its tests", note: failed ? `${first}${failed > 2 ? ` and ${failed - 2} more` : ""} failed` : "some failed"};
   if (main.state === "running") return {title: "Being tested", note: {green: "the last test passed", red: "the last test failed"}[main.before] || ""};
@@ -121,8 +120,8 @@ export function averages(found, usual) {
 
 // What stands behind the folds, one sentence each
 
-export function paceWords({to_main_minutes: usual, merged_week: week}) {
-  return [known(usual) ? `Usually ${span(usual)} once its tests are fine` : "", known(week) ? `${plural(week, "pull request")} got in within 7 days` : ""].filter(Boolean).join(", ").concat(".").replace(/^\.$/, "Not measured yet.");
+export function paceWords({to_main_minutes: usual, changes_week: week}) {
+  return [known(usual) ? `Usually ${span(usual)} once its tests are fine` : "", known(week) ? `${plural(week, "change")} got in within 7 days` : ""].filter(Boolean).join(", ").concat(".").replace(/^\.$/, "Not measured yet.");
 }
 export function mainWords(main) {
   const {title, note} = mainSays(main);
@@ -130,5 +129,5 @@ export function mainWords(main) {
 }
 export function rowsWords(pulls) {
   const old = idle(pulls).length;
-  return pulls.length ? `Why each one waits, in sm's own words${old ? `; ${old} left for days` : ""}.` : "None at this moment.";
+  return pulls.length ? `Why each one waits, in the words of the queue${old ? `; ${old} left for days` : ""}.` : "None at this moment.";
 }

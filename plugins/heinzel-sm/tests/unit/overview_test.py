@@ -20,7 +20,7 @@ from heinzel_sm import (
     health_item,
     render_control,
 )
-from heinzel_sm._models import Host, HostPoint, HostUsage, Problem, SmSettings, host_image, newest_image
+from heinzel_sm._models import First, Host, HostPoint, HostUsage, Problem, SmSettings, host_image, newest_image
 from heinzel_sm._routes import RENAMED
 from heinzel_sm._sm import Answer
 
@@ -228,6 +228,7 @@ def test_quality_counts_bugs_under_one_rule_and_accepted_releases():
         ("Releases accepted", 3),
     ]
     assert bugs.meters[-1].text == "3 of 4"
+    assert [m.tone for m in bugs.meters[:4]] == ["warn", "neutral", "neutral", "neutral"]  # an open bug is no failure
     assert [m.tone for m in slide(page, "quality", "Accepted").marks] == ["ok", "bad", "ok", "ok"]
     assert slide(page, "quality", "Issues closed").value == "5 closed in 2 days"
 
@@ -442,7 +443,7 @@ def test_a_host_with_cpu_and_pressure_gets_its_load_line_and_the_sizing_hint():
 def test_no_tile_or_cell_says_beads():
     """Issues, not beads; the one exception is the source of the bug counts, named on owner request (i73m9)."""
     # The factory flow and its connections explicitly name beads. Check vocabulary on the existing cards.
-    text = build().model_dump_json(exclude={"flow", "connections"}).lower().replace("issue tracker (beads)", "")
+    text = build().model_dump_json(exclude={"flow", "connections"}).lower()
     assert "bead" not in text
 
 
@@ -547,18 +548,36 @@ def test_the_driver_and_a_blocked_queue_come_from_sm():
 
 
 def test_footer_shows_operational_exceptions_before_release_queue_and_pace():
-    page = control()
+    rest = "The Mini holds the queue. 9 changes got in."
+    first = First(mood="mixed", lead="Somebody holds everything back.", rest=rest)
+    page = control().model_copy(update={"first": first})
     item = health_item(page)
-    assert item.text == "sm: 2 to check"
+    assert item.text == "How hz is made: somebody holds everything back"  # as on every tab, not a count of its own
     assert (item.presentation, item.icon, item.tone) == ("icon", "ship-wheel", "warn")
     assert item.effect.path == ROUTES["flow"]
     lines = [line.text for line in item.detail]
-    assert lines[:2] == ["Runner status unknown · air", "Controller unknown"]
+    assert lines[:2] == ["The Mini holds the queue.", "9 changes got in."]
+    assert lines[2:4] == ["Mac out of reach · air", "Nobody knows which Mac leads the others"]
     assert page.queue in lines
     assert page.release in lines
-    assert page.pace in lines
+    assert page.pace not in lines
     assert lines[-1].startswith("Oldest sample ")
-    assert len(lines) <= 6
+    assert len(lines) <= 7
+
+
+@pytest.mark.parametrize(
+    ("first", "said", "tone"),
+    [
+        (First(mood="good", lead="Today goes well.", but="slower than before"), "today goes well", "ok"),
+        (First(mood="bad", lead="Nothing gets in."), "nothing gets in", "bad"),
+        (None, "nobody can say yet how it goes", "neutral"),
+    ],
+)
+def test_the_footer_judges_as_every_tab_does(first, said, tone):
+    page = control().model_copy(update={"first": first})  # two parts of it are out of order: they stand below
+    item = health_item(page)
+    assert (item.text, item.tone) == (f"How hz is made: {said}", tone)
+    assert ("But slower than before." in [line.text for line in item.detail]) == bool(first and first.but)
 
 
 def test_many_problems_still_fit_the_footer_item():
@@ -595,13 +614,12 @@ def test_detail_tabs_share_relevant_tiles_and_machines_holds_the_four_former_tab
             return control()
 
         def facts(self):
-            return _truth.agree(None, self.queue(), self.runners(), self.activity(), NOW)
+            return _truth.agree(_truth.Told(None, None, self.queue(), self.runners(), self.activity()), NOW)
 
         def performance(self):
             return _performance.build(_performance.reading(Stub().read("status", "--performance"), NOW, 15))
 
     over, service = build(), Service()
-    releases = heinzel_sm.releases_page(service).more
     machines = heinzel_sm.machines_page(service)
     assert machines.around.events == over.events
     assert machines.around.events
@@ -609,10 +627,7 @@ def test_detail_tabs_share_relevant_tiles_and_machines_holds_the_four_former_tab
     assert machines.around.performance.problem is not None
     assert [mac.name for mac in machines.macs] == [host.name for host in over.runners.hosts]
     assert [section.title for section in machines.jobs][:2] == ["Active GitHub jobs", "Waiting for a runner"]
-    assert releases.tiles == [tile for tile in over.tiles if tile.key != "quality"]
-    assert (releases.delivery, releases.next) == (over.delivery, over.next)
-    assert releases.delivery
-    assert releases.next
+    assert heinzel_sm.releases_page(service).channels
     queue = heinzel_sm.queue_page(service).more
     assert queue.delivery == queue.next == []
     assert [t.key for t in heinzel_sm.activity_page(service).tiles] == ["quality"]
@@ -838,7 +853,7 @@ def test_bugs_that_are_all_in_progress_are_counted_with_the_split_and_the_tracke
         ("Later", 7),
         ("Some day", 0),
     ]
-    assert bugs.lines[0] == "Open 0, in progress 40, from the issue tracker (beads)."
+    assert bugs.lines[0] == "Open 0, in progress 40, from the list of issues."
     assert "the same in every range" in bugs.lines[1]
     assert bugs.lines[1].endswith("In the last 7 d: 9 bugs opened, 0 closed.")  # six days of 1 and today's 3
     assert slide(page, "quality", "Bugs", "30 d").lines[1].endswith("In the last 30 d: 32 bugs opened, 0 closed.")
@@ -876,7 +891,7 @@ def test_footer_explains_reading_failures_without_raw_ssh_errors():
     lines = [line.text for line in health_item(page).detail]
     assert "No current reading for Release state" in lines
     assert "Stale reading for Releases" in lines
-    assert "Runner status unknown · air" in lines
+    assert "Mac out of reach · air" in lines
     assert not any("ssh" in line for line in lines)
 
 
@@ -912,11 +927,11 @@ def test_unhealthy_fleet_groups_exceptions_without_crowding_out_the_evidence_age
     fleet.append(page.parts[0].model_copy(update={"label": "Runner spare", "value": "gated", "tone": "warn"}))
     item = health_item(page.model_copy(update={"parts": [*page.parts, *fleet]}))
     lines = [line.text for line in item.detail]
-    assert any(line.startswith("12 runners offline") for line in lines)
-    assert "Runner status unknown · air" in lines
-    assert "Runner gated · spare" in lines
+    assert any(line.startswith("12 Macs offline") for line in lines)
+    assert "Mac out of reach · air" in lines
+    assert "Mac with no room for new tests · spare" in lines
     assert "No current reading for Release state" in lines
-    assert "Controller unknown" in lines
+    assert "Nobody knows which Mac leads the others" in lines
     assert lines[-1].startswith("Oldest sample ")
     assert len(lines) <= 10
 
