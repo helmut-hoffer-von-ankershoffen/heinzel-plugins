@@ -16,6 +16,8 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 ENTRY_POINTS = "heinzel_issues.connectors"
 """Where other packages register further connectors: `name = "package.module:factory"`."""
+SETTINGS_POINTS = "heinzel_issues.settings"
+"""Where they may register the pydantic model of a connector's settings, under its name, to have fields in Settings."""
 
 
 class TaskState(StrEnum):

@@ -144,9 +144,15 @@ class BeadsSettings(BaseModel):
     bd: str = Field(default="bd", title="bd command", description="The `bd` program, by name or full path.")
     export: Path | None = Field(
         default=None,
-        title="Export",
+        title="Copy kept by sm",
         description="The `tracker.json` that sm keeps; empty finds it beside sm's state on this computer.",
     )
+
+    @field_validator("path", "export", mode="before")
+    @classmethod
+    def _none_when_emptied(cls, value: object) -> object:
+        """A field emptied in Settings is not set; as a path it would be the folder hz happens to run in."""
+        return None if value == "" else value
 
     @field_validator("label")
     @classmethod

@@ -91,6 +91,9 @@ Issues checks that the database answers before it saves anything, and works at o
 **More options** you can name more labels for every new report (emptying the field clears them) and git clones
 whose tags are releases.
 
+**Settings > Connectors > Issues** has all of it. **Tracker** is a list of None, Beads and every installed connector.
+**Other** takes the name of one that is not installed; one that was chosen before stays chosen and shows there.
+
 In a terminal, `hz setup issues` asks the same. Or set it directly:
 
 ```toml

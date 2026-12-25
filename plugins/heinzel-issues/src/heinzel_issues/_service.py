@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from datetime import time as Time
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any, ClassVar, cast
+from typing import Annotated, Any, ClassVar, cast
 
 from heinzel import (
     Config,
@@ -39,6 +39,7 @@ from heinzel_issues._beads import (
     task_of,
 )
 from heinzel_issues._board import DONE_DAYS, Act, Facts, Item, Left, beyond, board, items_of
+from heinzel_issues._choices import NONE, AsFields
 from heinzel_issues._contract import (
     STATE_LABELS,
     Attachment,
@@ -60,7 +61,6 @@ from heinzel_issues._rows import details, labels_of, references_of, text_of
 from heinzel_issues._schema import Filing, Kind, ReportFields, Usable, for_agent, for_person, vocabulary
 from heinzel_issues._words import ATTACHMENT_NOTE, FROM_HZ, plain, stamped, unstamped
 
-NONE = "none"
 SECTION = "issues"
 SETUP = "hz setup issues"
 ROUTE = "/?panel=issues:requests"
@@ -94,19 +94,26 @@ class IssuesSettings(ModuleSettings):
     tracker: str = Field(
         default=NONE,
         title="Tracker",
-        description="Where reports and requests go: none (off), beads, or another installed connector.",
+        description="Where your reports and requests go. Other takes the name of a connector that is not installed.",
+        examples=["beads"],
+        json_schema_extra={"x-options": {"source": "provider", "free": True}},
     )
-    beads: BeadsSettings = Field(default_factory=BeadsSettings, title="Beads", description="A local Beads database.")
+    """Settings lists what is installed (`choices`); where nothing looks that up, it is a text field."""
+    beads: BeadsSettings = Field(
+        default_factory=BeadsSettings,
+        title="Beads",
+        description="Used only while the tracker is Beads. All it needs is the folder with the .beads database.",
+    )
     releases: list[ReleaseSource] = Field(
         default_factory=list[ReleaseSource],
         max_length=16,
         title="Releases",
         description="Local clones whose tags are releases, the main one first, to say which release shipped a fix.",
     )
-    connectors: dict[str, dict[str, JsonValue]] = Field(
+    connectors: Annotated[dict[str, dict[str, JsonValue]], AsFields] = Field(
         default_factory=dict[str, dict[str, JsonValue]],
         title="Other trackers",
-        description="Settings of further installed connectors, by connector name.",
+        description="Each is used only while it is the tracker.",
     )
 
     ignored_in_project: ClassVar[frozenset[str]] = frozenset({"tracker", "beads", "releases", "connectors"})
