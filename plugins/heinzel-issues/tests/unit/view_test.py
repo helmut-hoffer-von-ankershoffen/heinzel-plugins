@@ -92,7 +92,7 @@ def test_one_sentence_says_how_it_goes_and_every_group_stands_there(page):
         "In 0.9.99rc54, not on this Mac yet",
         "Released in 0.9.98, on this Mac",
         "Not planned",
-        "On main, in no version yet",
+        "Finished, in no version yet",
     ):
         assert words in text
     assert found["rows"] == 8
@@ -115,13 +115,13 @@ def test_that_nobody_works_is_only_said_when_sm_says_who_works(page):
     known = page(data(*waiting), report="demo-b")["text"]
     assert "Nobody works on an issue right now, 2 wait." in known
     assert "Nobody works on anything right now." in known
-    assert "Nobody has begun it; 1 other comes first." in known
+    assert "Nobody has it yet. It is 2nd of the 2 that wait." in known
     blind = page(data(*waiting, has_flow=False), report="demo-b")["text"]
     assert "hz cannot see here who is working." in blind
-    assert "Nobody" not in blind
+    assert "Nobody works" not in blind
     assert "2 issues wait." in blind
-    assert "1 other comes first." in blind
-    assert "It is taken next." in page(data(*waiting, has_flow=False), report="demo-a")["text"]
+    assert "As far as Heinzel can see, nobody has it yet. It is 2nd of the 2 that wait." in blind
+    assert "It is next in line." in page(data(*waiting, has_flow=False), report="demo-a")["text"]
     assert "Nothing waits." in page(data(has_flow=False))["text"]
     begun = item("c", "now", since="2026-12-24T12:00:00Z")  # the tracker itself says so
     told = page(data(begun, *waiting, has_flow=False))
@@ -146,7 +146,7 @@ def test_a_place_in_the_line_says_what_it_is(page):
         assert words in text
     for words in ("11th", "12th", "22nd"):
         assert f"{words} in line" in text
-    assert "Set aside for now" in text and "It is set aside for now." in text and "5th" not in text
+    assert "Set aside for now" in text and "It is set aside for now." in text and "5th in line" not in text
 
 
 @pytest.mark.parametrize(
@@ -164,7 +164,7 @@ def test_a_place_in_the_line_says_what_it_is(page):
 def test_the_beginning_of_a_text_is_not_said_twice(page, title, body, heading, text):
     found = page(data(item("a", place=1, title=title, body=body)), report="demo-a")
     assert f" {heading} Asked for today at" in found["text"]
-    assert (f"it is taken next. {text} Asked" if text else "it is taken next. Asked") in found["text"]
+    assert (f"It is next in line. {text} Asked" if text else "It is next in line. Asked") in found["text"]
 
 
 def test_what_was_done_is_the_first_thing_one_reads(page):
@@ -251,7 +251,7 @@ def test_closing_a_report_goes_back_to_its_row_also_where_a_click_gives_no_focus
 def test_what_one_can_do_stands_last(page):
     for of in (item("a", place=2, acts=ACTS), item("a", "done", since=NOW, acts=["note", "reopen"])):
         found = page(data(of), report="demo-a")
-        assert found["last"] in {"Do this next Not needed any more", "Open again"}
+        assert found["last"].endswith(("Do this next Not needed any more", "Open again"))
 
 
 @pytest.mark.parametrize(
@@ -271,8 +271,79 @@ def test_every_sign_says_in_words_what_it_means(page, more, words):
 def test_where_one_pointed_stands_apart_from_ones_words(page):
     along = {"Page": "Today", "Element": "Today: 3 checks", "Version": "0.9.99", "Window": "390 x 844", "Look": "dark"}
     text = page(data(item("a", place=1, body="Smaller.", along=along)), report="demo-a")["text"]
-    assert "Goes along: page “Today”, “3 checks”, version 0.9.99" in text
+    assert "Sent along: page “Today”, “3 checks”, version 0.9.99" in text
     assert "Window 390 x 844" in text and "Look dark" in text
+
+
+@pytest.mark.parametrize(
+    ("more", "said"),
+    [
+        ({"worker": {"title": "Builder"}, "station": "review"}, "Builder works on it, now in review for 30 min."),
+        ({"station": "review"}, "It is in review for 30 min. Who has it cannot be seen here."),
+        ({}, "Who has it cannot be seen here."),
+    ],
+)
+def test_one_that_is_begun_says_who_has_it_or_that_this_cannot_be_seen(page, more, said):
+    begun = item("a", "now", since="2026-12-24T14:00:00Z", **more)
+    assert said in page(data(begun), report="demo-a")["text"]
+
+
+@pytest.mark.parametrize("more", [{"place": 1}, {"place": 4, "status": "deferred"}, {"place": 4, "waits_for": ["X"]}])
+@pytest.mark.parametrize("has_flow", [True, False])
+def test_one_that_waits_always_says_that_nobody_has_it_yet(page, more, has_flow):
+    text = page(data(item("a", **more), has_flow=has_flow), report="demo-a")["text"]
+    assert "Nobody has it yet." in text if has_flow else "nobody has it yet." in text
+
+
+def test_a_place_is_told_in_the_line_the_top_of_the_page_counts(page):
+    waiting = [item(f"n{place}", place=place) for place in range(1, 198)]
+    near = page(data(*waiting), report="demo-n10")["text"]
+    assert "197 wait." in near and "It is 10th of the 197 that wait." in near
+    far = page(data(*waiting), report="demo-n155")["text"]
+    assert "It is one of the 197 that wait." in far and "come first" not in far
+    assert "Place in line 155th of 197" in far  # the number stays within reach
+
+
+@pytest.mark.parametrize(
+    ("minutes", "words"),
+    [(45, "within an hour"), (200, "within a few hours"), (900, "within a day"), (4000, "within 3 days")],
+)
+def test_how_soon_suggestions_are_begun_is_said_beside_one_that_waits(page, minutes, words):
+    fresh = item("a", place=1, labels=["from-hz"], asked_at="2026-12-24T14:00:00Z")
+    assert f"Suggestions are usually begun {words}." in page(data(fresh, begins_in=minutes), report="demo-a")["text"]
+
+
+@pytest.mark.parametrize(
+    ("more", "minutes"),
+    [
+        ({"labels": ["from-hz"]}, None),  # too few were begun to say
+        ({"labels": ["from-hz"]}, 30_000),  # weeks: saying it helps nobody
+        ({"labels": ["from-hz"]}, 60),  # it has waited longer than that by now
+        ({}, 900),  # not a suggestion
+        ({"labels": ["from-hz"], "status": "deferred"}, 900),
+        ({"labels": ["from-hz"], "waits_for": ["X"]}, 900),
+    ],
+)
+def test_how_soon_is_left_out_where_it_would_not_be_honest(page, more, minutes):
+    text = page(data(item("a", place=1, **more), begins_in=minutes), report="demo-a")["text"]
+    assert "usually" not in text
+
+
+def test_do_this_next_says_what_it_does_before_it_is_pressed(page):
+    waiting = [item("a", place=1, acts=["first"]), item("b", place=2, acts=["first"])]
+    said = "“Do this next” moves it ahead of everything else that waits; it starts when somebody is free"
+    text = page(data(*waiting), report="demo-b")["text"]
+    assert said in text and "no button moves it back" in text
+    assert "“Do this next”" not in page(data(*waiting), report="demo-a")["text"]  # it is first: no button
+    aside = item("c", place=3, acts=["first"], status="deferred")
+    assert "ends the setting aside and moves it ahead" in page(data(*waiting, aside), report="demo-c")["text"]
+
+
+def test_part_is_read_like_element_and_neither_word_is_shown(page):
+    along = {"Page": "Today", "Part": "Today: 3 checks", "Version": "0.9.99"}
+    text = page(data(item("a", place=1, along=along)), report="demo-a")["text"]
+    assert "Sent along: page “Today”, “3 checks”, version 0.9.99" in text
+    assert "Part" not in text and "Element" not in text
 
 
 def test_a_link_opens_one_report_and_one_that_is_gone_says_so(page):
@@ -307,12 +378,12 @@ def test_a_report_tells_what_was_asked_its_way_the_notes_and_where_it_is(page):
     for words in (
         "You asked for this",
         "It moves by a pixel.",
-        "Sent with it: big.png, log.txt",
+        "Sent with it, not shown here: big.png, log.txt",
         "Sent on Tuesday",
         "Work began yesterday",
         "In 0.9.99rc54 today",
         "The digits differ.",
-        "Some of the text is left out here",
+        "This page leaves some of the text out",
         "Priority P1",
         "Pull request #412",
         "Labels core",

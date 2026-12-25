@@ -8,7 +8,7 @@ export const GROUPS = {
 };
 /** The stations sm knows on the way to a release, in their order. */
 export const WAY = ["asked", "building", "review", "checks", "queue", "main", "candidate", "released"];
-const HERE = {building: "being built", review: "in review", checks: "in the checks", queue: "in the merge queue"};
+const HERE = {building: "being built", review: "in review", checks: "in the checks", queue: "waiting to go into the code"};
 const MINUTE = 60_000;
 
 const EMPTY = {body: "", along: {}, waits_for: [], pictures: [], files: [], trail: [], notes: [], labels: [], acts: [], outcome: "", reopened: []};
@@ -77,7 +77,7 @@ export const who = (worker) => (worker ? `${worker.title}${worker.place ? ` on $
 /** Where something that got done can be had: words, and whether this Heinzel has it; null when nobody said. */
 export function where(item) {
   if (item.where === "not_planned") return {words: "Not planned", tone: "quiet"};
-  if (item.where === "main") return {words: "On main, in no version yet", tone: "wait"};
+  if (item.where === "main") return {words: "Finished, in no version yet", tone: "wait"};
   if (!item.version) return null;
   const words = item.where === "released" ? `Released in ${item.version}` : `In ${item.version}`;
   if (!item.is_here) return {words, tone: "ok"};
@@ -145,28 +145,54 @@ export function headline(items, isKnown, moment) {
   return parts.length ? parts : [{words: "Nothing waits", rest: ""}];
 }
 
-/** What happened to a report, told: who asked and when, how long the work took, where it is now. */
-export function story(item, now, isKnown) {
+/** Places near enough to the front to be told as a number; further back the number only sounds like never. */
+const NEAR = 10;
+const DAY = 24 * 60;
+
+/** How soon suggestions are usually begun, from the median of the last month in minutes: the words and the minutes they
+ * cover; null when nobody knows, or when it takes so long that saying it would not help. */
+export function usually(minutes) {
+  if (!Number.isFinite(minutes)) return null;
+  if (minutes <= 60) return {words: "within an hour", most: 60};
+  if (minutes <= 6 * 60) return {words: "within a few hours", most: 6 * 60};
+  if (minutes <= DAY) return {words: "within a day", most: DAY};
+  const days = Math.ceil(minutes / DAY);
+  return days <= 14 ? {words: `within ${days} days`, most: days * DAY} : null;
+}
+
+/** Where one that can begin stands, in the same line the top of the page counts (`total`). */
+function turn(item, total) {
+  if (item.place === 1) return "It is next in line.";
+  if (!total) return `It is ${ordinal(item.place)} in line.`;
+  return item.place <= NEAR ? `It is ${ordinal(item.place)} of the ${total} that wait.` : `It is one of the ${total} that wait.`;
+}
+
+/** What happened to a report, told: who asked and when, and who has it or that nobody has it yet. `line` says how many
+ * wait (`total`) and in how many minutes suggestions are usually begun (`begins`). */
+export function story(item, now, isKnown, {total = 0, begins = null} = {}) {
   const how = isFromHere(item) ? ["You suggested this in Heinzel", "Suggested in Heinzel"] : ["You asked for this", "Asked for"];
   const asked = `${how[item.is_yours ? 0 : 1]} ${when(time(item.asked_at), now)}.`;
   if (item.group === "next") {
-    if (item.waits_for.length) return `${asked} It waits for ${item.waits_for.map(quote).join(" and ")}.`;
-    if (item.status === "deferred") return `${asked} It is set aside for now.`;
-    const turn = item.place === 1 ? "it is taken next" : `${plural(item.place - 1, "other")} ${item.place === 2 ? "comes" : "come"} first`;
-    return `${asked} ${isKnown ? `Nobody has begun it; ${turn}` : turn[0].toUpperCase() + turn.slice(1)}.`;
+    const free = isKnown ? "Nobody has it yet." : "As far as Heinzel can see, nobody has it yet.";
+    if (item.waits_for.length) return `${asked} ${free} It waits for ${item.waits_for.map(quote).join(" and ")}.`;
+    if (item.status === "deferred") return `${asked} ${free} It is set aside for now.`;
+    const usual = isFromHere(item) ? usually(begins) : null;
+    const isStillUsual = usual && (now - time(item.asked_at)) / MINUTE <= usual.most; // else it would read as a broken promise
+    return `${asked} ${free} ${turn(item, total)}${isStillUsual ? ` Suggestions are usually begun ${usual.words}.` : ""}`;
   }
   if (item.group === "now") {
     const person = who(item.worker), stood = span((now - time(item.since)) / MINUTE), station = HERE[item.station];
-    if (!person && !station) return `${asked} Work began ${when(time(item.since), now) || "at an unknown time"}.`;
     const spot = station ? `${station}${stood ? ` for ${stood}` : ""}` : "";
-    return `${asked} ${person ? `${person} works on it${spot ? `, now ${spot}` : ""}` : `Now ${spot}`}.`;
+    if (person) return `${asked} ${person} works on it${spot ? `, now ${spot}` : ""}.`;
+    const since = spot ? `It is ${spot}.` : `Work began ${when(time(item.since), now) || "at an unknown time"}.`;
+    return `${asked} ${since} Who has it cannot be seen here.`;
   }
   const place = where(item);
   if (item.where === "not_planned") return `${asked} It was closed ${when(time(item.since), now)}.`;
   return `${asked} Done ${when(time(item.since), now)}.${place ? ` ${place.words}${place.more ? `, ${place.more}` : ""}.` : ""}`;
 }
 
-const PASSED = {building: "Work began", review: "Review began", checks: "Went into the checks", queue: "Went into the merge queue", main: "On main"};
+const PASSED = {building: "Work began", review: "Review began", checks: "Went into the checks", queue: "Waited to go into the code", main: "Added to the code"};
 /** What was done, or why not, under its heading: the sentence of whoever closed it; null while nobody said. */
 export const outcome = (item) => (item.outcome ? {heading: item.where === "not_planned" ? "Why it was closed" : "What was done", words: item.outcome.replace(/(?<![.!?…])$/, ".")} : null);
 

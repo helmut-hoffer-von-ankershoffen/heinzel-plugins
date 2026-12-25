@@ -2,19 +2,19 @@
   "format": 2,
   "plugin": "heinzel-issues",
   "core_version": "0.9.98",
-  "inputs_sha256": "e479a11b83e8c201a5c058220cf936c2a8d2c748ee33099bf0d4a86be70de53a",
+  "inputs_sha256": "8eb354e4536737372c34e8437fc105bb2dbe76b5df164d3184e4d06a79f5c9b5",
   "images": {
-    "docs/assets/screenshots/issues-board.png": "57ef51aa6deb2491a34d7a93a423156a4cc194e13060e0f223f933c57408cda8",
-    "docs/assets/screenshots/issues-report.png": "03730858d1e205e82728f4ce91fc0af07a6d95280f2b4416d89ca6a46837e064",
+    "docs/assets/screenshots/issues-board.png": "0dd5f49f6a63a7301fbc42cc93bf8c83015e24592f0d605f490b229e6ced73b0",
+    "docs/assets/screenshots/issues-report.png": "c29237b5d319ba75f4c8922397178318552a98b9c215201821b43c5656484ae2",
     "docs/assets/screenshots/issues-ask.png": "ce95057672be7aecc1124ce61ad8932c417beee70c79498f54bc82643b8180d4",
     "docs/assets/screenshots/phone-issues.png": "73330afd20b7e62ca5fd501c62dc9c3aa90e41bdebef3fa9eaa6da5e9036bb20",
     "docs/assets/screenshots/today-open-reports.png": "c4f1d2c8f79979392b56adbc8507d41ae2008de022a5f86d255f1cb4dae1a5e1",
     "docs/assets/screenshots/cli-board.png": "3d2febd146bb6b22f8d7243b2d4150068890378e6a3d1580c33f9835e079864f"
   },
   "transcripts": {
-    "issues-board.txt": "1a5988c230ae16ccf80bec0d4c2cda13932a4c4793a736928456217623eba6c3",
-    "issues-report.txt": "3a173da71d1c09e4bcd74a6bcffebde5a6bc4064a13ba5caf9ab25c04b834027",
-    "issues-ask.txt": "8c24fa4b579974544c04a5455dd87490098bec7c78d88ecd22f633057c379d7e",
+    "issues-board.txt": "e712102a019d9d14081cda79c7561a1bd3fa1764269417b40ebed52ffce881b4",
+    "issues-report.txt": "427521e659156c9f20259d2ada466fd0048b45b9f976eb0c7ae4b8a3b75f9fe3",
+    "issues-ask.txt": "6a598ecdf8f1550343a762b8289afc4a8c6b1d4999e5fd1298bca8d0bf2fd142",
     "phone-issues.txt": "96346053110c3e4da494e74bd04a5c6e18a4367d40da65440b0a483527b0651a",
     "today-open-reports.txt": "435bcf9249e11645a9fe4d36a6140fe5c5c0e17ebbf13f166ccbe0796676e19f",
     "cli-board.txt": "778457f61e8898ffbdff5692c7fdc64291d85e0e2686ca85fe5119f1865f01fe"

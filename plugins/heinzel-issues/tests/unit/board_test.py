@@ -5,7 +5,18 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from heinzel_issues._board import MOST, PICTURES, Facts, Files, Picture, board, fitted, has, version_key
+from heinzel_issues._board import (
+    MOST,
+    PICTURES,
+    Facts,
+    Files,
+    Picture,
+    begins_in,
+    board,
+    fitted,
+    has,
+    version_key,
+)
 from heinzel_issues._export import Flow
 from heinzel_issues._outbox import Laid
 
@@ -187,6 +198,7 @@ def test_what_core_wrote_below_a_suggestion_stands_apart_from_the_words_of_the_p
     [
         ("- Version: 0.9.99", {"Version": "0.9.99"}),  # sent from a terminal, where nobody points at anything
         ("- Element: Save\n- Version: 1\n- Look: dark", {"Element": "Save", "Version": "1", "Look": "dark"}),
+        ("- Part: Save\n- Version: 1", {"Part": "Save", "Version": "1"}),
         ("- Look: a darker one", {}),
         ("- Tea: green\n- Version: 2", {}),
     ],
@@ -199,7 +211,7 @@ def test_only_what_core_writes_is_taken_for_it(along, where):
 
 def test_one_the_tracker_calls_blocked_is_stuck_also_when_nobody_says_why():
     found = show([row("a", "blocked"), row("b", "blocked")], step("b", "building", stuck="a test failed"))
-    assert [found[key].stuck for key in "ab"] == ["the tracker calls it blocked", "a test failed"]
+    assert [found[key].stuck for key in "ab"] == ["it is marked as blocked", "a test failed"]
 
 
 def test_what_one_may_do_follows_the_group_and_the_rights():
@@ -300,6 +312,33 @@ def test_five_hundred_long_reports_stay_below_the_limit_and_ones_own_are_whole()
     others = [item for item in found.values() if not item.is_yours]
     assert all(item.is_cut for item in others)
     assert all(len(item.body) <= 701 for item in others)
+
+
+def test_what_was_just_sent_keeps_its_picture_when_ones_own_texts_fill_the_page():
+    pixel = "data:image/jpeg;base64," + "A" * 50_000
+    rows = [row(f"n{number}", description=f"Title\n{'A long story. ' * 500}") for number in range(300)]
+    rows.append(row("sent", created_at=ago(minutes=1)))
+
+    def files(item, _yours):
+        return Files([Picture(name="picture.png", data=pixel)]) if item["id"] == "demo-sent" else Files()
+
+    found = show(rows, is_yours=lambda _row: True, files=files)
+    assert found["sent"].pictures[0].data == pixel
+    assert size(found) <= MOST + PICTURES // 10
+    assert any(item.is_cut for item in found.values())  # the page was full
+
+
+@pytest.mark.parametrize(("begun", "usual"), [(4, None), (5, 180)])
+def test_how_soon_suggestions_are_begun_needs_five_of_them_from_the_last_month(begun, usual):
+    def suggestion(key, asked, started, **more):
+        return row(key, "closed", created_at=ago(minutes=asked), started_at=ago(minutes=started), **more)
+
+    took = [60, 120, 180, 240, 3000][:begun]
+    rows = [suggestion(f"h{index}", minutes + 100, 100, labels=["from-hz"]) for index, minutes in enumerate(took)]
+    rows += [suggestion(f"o{index}", 101, 100) for index in range(9)]  # not suggested in Heinzel
+    rows += [suggestion("old", 60 * 24 * 41, 60 * 24 * 40, labels=["from-hz"])]
+    rows += [row("waits", labels=["from-hz"])]
+    assert begins_in(rows, NOW) == usual
 
 
 def test_titles_stay_when_nothing_else_fits_and_the_newest_note_wins():
