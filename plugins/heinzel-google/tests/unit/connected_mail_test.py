@@ -1,6 +1,7 @@
 """Captured Gmail metadata reads are separate from calendar grants and stay inside exact reviewed terms."""
 
 import json
+import threading
 import time
 
 import heinzel
@@ -71,6 +72,7 @@ def prepared(tmp_path, monkeypatch):  # noqa: C901 - multiple explicit fake prov
         "repeat": False,
         "rotate_on_first_page": False,
         "list_size": None,
+        "threads": set(),
     }
 
     class FakeLease(CapturedGmailRead):
@@ -87,6 +89,7 @@ def prepared(tmp_path, monkeypatch):  # noqa: C901 - multiple explicit fake prov
                 state["exports"] += 1
                 return Process(0, state["credential"])
             assert context[0]["GOOGLE_WORKSPACE_CLI_TOKEN"] == "private-token"
+            state["threads"].add(threading.get_ident())
             if args[:3] == ["drive", "about", "get"]:
                 return Process(0, json.dumps({"user": {"permissionId": state["account"], "me": True}}).encode())
             state["commands"].append(args)
@@ -177,6 +180,15 @@ def test_mail_bounded_listing_never_silently_truncates(prepared, count):
             assert not any(args[:4] == ["gmail", "users", "messages", "get"] for args in state["commands"])
     finally:
         lease.close()
+
+
+def test_a_leased_read_never_runs_side_by_side_or_in_another_thread(prepared):
+    service, fixed, state, _ = prepared
+    state["list_size"] = 20
+    lease = service.open_lease("hz-test", "capability-method:mail.messages", fixed)
+    assert len(lease.read({})) == 20
+    assert state["threads"] == {threading.get_ident()}
+    lease.close()
 
 
 def test_changed_account_credentials_or_mail_selection_fail_closed(prepared):

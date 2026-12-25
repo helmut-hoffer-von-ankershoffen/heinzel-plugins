@@ -281,6 +281,10 @@ def _stop_and_reap(process: "subprocess.Popen[bytes]") -> None:
 class Gws:
     """Starts `gws` and waits; the one place that runs a process or sleeps. Tests replace it through the kernel."""
 
+    at_once: int = 6
+    """How many runs one read of many items may have side by side: far below what Google allows a person a second, and
+    few enough processes for any Mac. 1 where the runs share one leased credential (`CapturedGwsRead`)."""
+
     def run(self, executable: str, arguments: Sequence[str], timeout: float) -> Process:
         """Run `executable` with `arguments` in its own session; past `timeout` its process group is stopped.
 
@@ -681,6 +685,11 @@ class GoogleSession:
     def settings(self) -> GoogleSettings:
         """An independent snapshot of the owning plugin's effective settings."""
         return self._settings.model_copy(deep=True)
+
+    @property
+    def at_once(self) -> int:
+        """How many runs one read of many items may have side by side (`Gws.at_once`)."""
+        return self._gws.at_once
 
     def signed_in_at(self) -> int:
         """When `gws` last saved its sign-in (0 without one): what a cache of one account's answers is keyed by."""

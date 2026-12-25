@@ -325,6 +325,8 @@ def _serialized[T: "CapturedGwsRead", **P, R](
 class CapturedGwsRead(Gws):
     """Private per-lease captured credential and cache; never registered as a runnable operation."""
 
+    at_once = 1  # the lease checks its credential, account and page before every run, one after the other
+
     def __init__(self, current: CurrentUser, executable: Path) -> None:
         self.lease_lock = threading.RLock()
         self._current = current

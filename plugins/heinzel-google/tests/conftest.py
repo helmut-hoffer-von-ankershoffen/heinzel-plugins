@@ -86,7 +86,8 @@ class FakeGws(Gws):
             return self.status
         if run.command == ("--version",):
             return self.version
-        queue = self.routes.get((run.command, run.params.get("pageToken")))
+        about = f"id:{run.params.get('id')}"  # an answer for this one item, else the command's
+        queue = self.routes.get((run.command, about)) or self.routes.get((run.command, run.params.get("pageToken")))
         assert queue, f"unexpected gws run: {arguments}"
         return queue.pop(0) if len(queue) > 1 else queue[0]  # the last answer repeats
 
@@ -120,12 +121,15 @@ class FakeGws(Gws):
             on_line(line)
         return self.sign_in_code
 
-    def on(self, command: tuple[str, ...], *answers: Process, page: str | None = None) -> None:
-        """Answer runs of `command` (with page token `page`) with `answers` in turn, the last one from then on."""
-        self.routes[command, page] = list(answers)
+    def on(self, command: tuple[str, ...], *answers: Process, page: str | None = None, item: str | None = None) -> None:
+        """Answer runs of `command` (with page token `page`) with `answers` in turn, the last one from then on.
 
-    def json(self, command: tuple[str, ...], body: object, page: str | None = None) -> None:
-        self.on(command, output(body), page=page)
+        With `item`, only the runs that ask for that id: reads that run side by side come in no fixed order.
+        """
+        self.routes[command, page if item is None else f"id:{item}"] = list(answers)
+
+    def json(self, command: tuple[str, ...], body: object, page: str | None = None, item: str | None = None) -> None:
+        self.on(command, output(body), page=page, item=item)
 
     def file(self, file_id: str, mime: str, name: str = "Plan", version: str = "42") -> None:
         """Drive metadata of a file (the fake answers every `files get` alike)."""
