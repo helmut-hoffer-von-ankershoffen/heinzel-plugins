@@ -1,13 +1,12 @@
-"""Release candidates in flight on the releases widget: stage, TestFlight, elapsed time and ETA, from sm's answers."""
+"""Release candidates in flight on the releases page: stage, TestFlight, elapsed time and ETA, from sm's answers."""
 
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from heinzel import GraphicWidget
 
 from heinzel_sm import _candidates
 from heinzel_sm._models import Releases
-from heinzel_sm._present import releases_page, releases_widget
+from heinzel_sm._present import releases_page
 from heinzel_sm._rc_eta import Forecast
 
 pytestmark = pytest.mark.unit
@@ -54,7 +53,8 @@ def candidates(*, release=None, why=None, queue=None, metrics=None, final="1.4.2
     )
 
 
-def widget(found, **fields):
+def shown(found, **fields):
+    """The page of a stable release with these candidates in flight."""
     value = Releases(
         published="1.4.2",
         accepted="1.4.2",
@@ -63,40 +63,41 @@ def widget(found, **fields):
         rc_rate=_candidates.rate({"metrics": [RATE]}),
         **fields,
     )
-    card = releases_widget(value)
-    assert isinstance(card, GraphicWidget)
-    return value, card
+    return releases_page(value)
+
+
+def flights(page):
+    """The builds in flight, as the page lists them."""
+    return next((section.rows for section in page.sections if section.title == "Builds and TestFlight"), [])
 
 
 def test_only_a_final_says_no_release_in_flight_and_the_rate():
-    value, card = widget(candidates())
-    assert (card.value, card.caption) == (
-        "v1.4.2",
-        "Stable · last verified · 4 Core versions published in the last 24 h",
+    page = shown(candidates())
+    assert (page.headline, page.summary) == (
+        "Stable v1.4.2 · no active cut",
+        "4 Core versions published in the last 24 h",
     )
-    assert card.rows == []  # Identical published, accepted and live versions share the headline.
-    assert releases_page(value).summary == "4 Core versions published in the last 24 h"
+    assert flights(page) == []
 
 
-def test_a_published_candidate_with_its_tail_running_keeps_the_final_as_the_headline():
+def test_a_published_candidate_with_its_tail_running_awaits_acceptance_beside_the_final():
     found = candidates(why={"ios": GROUP}, metrics=rc_metrics())
-    _value, card = widget(found)
     assert [(c.version, c.stage, c.testflight) for c in found] == [
         ("1.5.0rc1", "tail running", "in the internal group")
     ]
-    assert card.value == "v1.4.2"
-    assert card.caption == "Stable · last verified · 4 Core versions published in the last 24 h"
-    assert card.detail is None
-    row = card.rows[-1]
-    assert (row.label, row.value, row.detail) == ("v1.5.0rc1", "Acceptance", "Pending")
-    assert row.hint == "Published · awaiting acceptance"
+    page = shown(found)
+    assert page.headline == "v1.5.0rc1 · awaiting acceptance"
+    [row] = flights(page)
+    assert (row.label, row.value) == ("v1.5.0rc1", "Awaiting acceptance")
+    assert row.detail == "58 min since release creation · TestFlight: in the internal group"
+    assert page.sections[-1].rows[0].value == "v1.4.2"
 
 
 def test_stable_release_stage_medians_cannot_supply_a_candidate_eta():
     found = candidates(release={"candidate": "1.5.0rc2"}, why={"age_minutes": 12})
     assert found[0].median_minutes is None
     assert found[0].eta_minutes is None
-    assert widget(found)[1].rows[-1].detail == "no estimate"
+    assert flights(shown(found))[-1].detail == "12 min since the cut · published: no estimate"
 
 
 def test_a_candidate_that_is_only_cut_gets_its_eta_from_the_median_publish_time():
@@ -108,9 +109,7 @@ def test_a_candidate_that_is_only_cut_gets_its_eta_from_the_median_publish_time(
     assert [(c.version, c.stage, c.elapsed_minutes) for c in found] == [("1.5.0rc2", "cut", 12.0)]
     assert found[0].testflight == ""
     assert found[0].eta_minutes == pytest.approx(18.0)  # 30 min median, 12 min elapsed
-    _, card = widget(found)
-    assert card.rows[-1].detail == "ETA 18 min"
-    assert card.rows[-1].hint == "cut 12 min; published in about 18 min"
+    assert flights(shown(found))[-1].detail == "12 min since request · published in about 18 min"
 
 
 def test_a_candidate_whose_release_pr_checks_run_is_in_release_pr_ci():
@@ -133,10 +132,7 @@ def test_without_a_sample_the_estimate_is_none_and_the_page_says_so():
         metrics={"metrics": []},
     )
     assert found[0].eta_minutes is None
-    value, card = widget(found)
-    assert card.rows[-1].detail == "no estimate"
-    detail = next(s for s in releases_page(value).sections if s.title == "Builds and TestFlight").rows[0].detail
-    assert detail == "12 min since the cut · published: no estimate"
+    assert flights(shown(found))[0].detail == "12 min since the cut · published: no estimate"
 
 
 def test_a_candidate_older_than_the_newest_final_is_not_in_flight():
@@ -149,9 +145,7 @@ def test_a_cut_past_the_usual_time_says_so_instead_of_inventing_an_estimate():
         why={"age_minutes": 33},
         forecast=Forecast("1.5.0rc2", NOW - timedelta(minutes=33), median=30, count=4),
     )
-    _value, card = widget(found)
-    assert card.rows[-1].detail == "past median"
-    assert card.rows[-1].hint == "cut 33 min; published: past the usual 30 min"
+    assert flights(shown(found))[-1].detail == "33 min since request · published: past the usual 30 min"
 
 
 @pytest.mark.parametrize(
@@ -168,9 +162,9 @@ def test_completed_rc_is_visible_alongside_stable_only_with_proof(published, acc
     metrics = {"rc": {"newest": {"version": "1.5.0rc1", "published": published, "accepted": accepted}}}
     accepted_rc = _candidates.accepted_rc(metrics, final)
     assert accepted_rc == expected
-    card = releases_widget(Releases(published=final, accepted=final, live=final, accepted_rc=accepted_rc))
-    assert card.value == f"v{final}"
-    assert [row.value for row in card.rows if row.label == "Accepted RC"] == ([f"v{expected}"] if expected else [])
+    page = releases_page(Releases(published=final, accepted=final, live=final, accepted_rc=accepted_rc))
+    assert page.headline == f"Stable v{final} · no active cut"
+    assert [(row.label, row.value) for row in flights(page)] == ([(f"v{expected}", "Accepted")] if expected else [])
 
 
 @pytest.mark.parametrize(
@@ -215,13 +209,11 @@ def test_missing_cut_time_does_not_make_an_overdue_estimate(holder):
     found = candidates(release={"candidate": "1.5.0rc2"}, queue={"freeze_holder": holder})
     assert found[0].elapsed_minutes is None
     assert found[0].eta_minutes is None
-    _, card = widget(found)
-    assert card.rows[-1].detail == "no estimate"
+    assert flights(shown(found))[-1].detail.endswith("published: no estimate")
 
 
 def test_stable_release_uses_one_proof_timestamp_and_keeps_the_daily_count_separate_from_hourly_pace():
-    value, _ = widget([], live_at=NOW)
-    page = releases_page(value)
+    page = shown([], live_at=NOW)
     versions = next(section for section in page.sections if section.title == "Versions")
     assert len(versions.rows) == 1
     assert versions.rows[0].detail.lower().count("verified") == 1
@@ -238,5 +230,4 @@ def test_published_age_distinguishes_a_real_request_from_release_creation():
     latest["start_kind"] = "fallback"
     fallback = candidates(metrics=metrics)[0]
     assert (fallback.elapsed_minutes, fallback.elapsed_from) == (58, "release creation")
-    value, _ = widget([fallback])
-    assert "58 min since release creation" in releases_page(value).model_dump_json()
+    assert "58 min since release creation" in shown([fallback]).model_dump_json()

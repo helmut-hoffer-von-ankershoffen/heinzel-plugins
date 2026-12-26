@@ -1,12 +1,10 @@
 // The first lines of every tab: how it goes, in the one sentence `_first.py` made, and the one clock of the page. Whoever
 // chooses 7 days on one tab finds 7 days on the next. What a tab knows besides stands below, without a colour of its own.
-import {span, time, timeOf} from "./flow/model.js";
+import {dueWords, span, time, timeOf} from "./flow/model.js";
 import createFrame from "./flow/frame.js";
 import createAbout from "./about.js";
 
 export const SPANS = [["day", "24 hours"], ["week", "7 days"]];
-/** The chosen time after "in the". */
-export const lastWords = (chosen) => (chosen === "week" ? "last 7 days" : "last 24 hours");
 const LOOK = {good: ["●", "var(--color-ok)"], mixed: ["▲", "var(--color-warn)"], bad: ["✕", "var(--color-bad)"], unknown: ["○", "var(--color-muted-foreground)"]};
 const NOBODY = {mood: "unknown", lead: "Nobody can say yet how it goes.", rest: ""};
 
@@ -14,8 +12,7 @@ const NOBODY = {mood: "unknown", lead: "Nobody can say yet how it goes.", rest: 
 export function nextWords(next, now) {
   if (!next) return "";
   if (!next.began) return "Next: a test version, nobody has begun it yet.";
-  const due = time(next.due);
-  return Number.isFinite(due) ? due > now ? `Next: a test version, about ${timeOf(due, now)}.` : "Next: a test version, it takes longer than usual." : `Next: a test version, being made for ${span((now - time(next.began)) / 60_000)}.`;
+  return `Next: a test version, ${dueWords(next, now) || `being made for ${span((now - time(next.began)) / 60_000)}`}.`;
 }
 /** The sentence for a time: the judgement, then the rest. The past has none: it is told where it plays. */
 export function firstWords(truth, chosen, now) {
@@ -50,8 +47,22 @@ export default function createFirst(React) {
     }];
   }
 
+  /** The time on the reader's clock, never before what was read. It moves on when the next test version is due, so that no time that is over stands on the page. */
+  function useNow(read, next) {
+    const [now, setNow] = useState(() => Math.max(read || 0, Date.now())), due = time(next?.due);
+    useEffect(() => {
+      const look = () => setNow(Math.max(read || 0, Date.now())), left = due - Date.now();
+      look();
+      if (!(left > 0 && left < 86_400_000)) return undefined;
+      const timer = setTimeout(look, left + 500);
+      return () => clearTimeout(timer);
+    }, [read, due]);
+    return now;
+  }
+
   /** `children`: what this tab adds in a sentence of its own. */
-  function First({truth, now, read, chosen, onChange, children = null}) {
+  function First({truth, now: known, read, chosen, onChange, children = null}) {
+    const now = useNow(known, truth?.next);
     const {mood, lead, but, rest} = firstWords(truth, chosen, now), [sign, color] = LOOK[mood] || LOOK.unknown;
     return h("div", {"data-first": mood, style: {position: "relative", display: "flex", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", gap: "0.5rem 1.5rem", paddingRight: "2.75rem"}},
       h("div", {style: {flex: "1 1 24rem", minWidth: 0, display: "grid", gap: "0.375rem"}},
@@ -59,5 +70,5 @@ export default function createFirst(React) {
           h("strong", {style: {color, fontWeight: 650}}, h("span", {"aria-hidden": "true", style: {fontSize: "0.875em", marginRight: "0.4em"}}, sign), lead), but, rest ? ` ${rest}` : null), children),
       h(Segments, {label: "Over which time", options: SPANS, value: chosen, onChange}), h(About, {about: about(truth, now, read), of: "How it goes"}));
   }
-  return {First, useSpan};
+  return {First, useNow, useSpan};
 }

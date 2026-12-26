@@ -1,17 +1,18 @@
 // The way of a change in seven steps: how many are at each now, with one line that says why, and the way one change took.
 // Plain functions, so the unit tests run them in Node; follow.js and numbers.js draw them.
-import {at, minutesBetween, outlook, plural, shortVersion, span, steps, time, timeOf, trainName, when} from "./model.js";
+import {dueWords, minutesBetween, outlook, shortVersion, span, steps, time, timeOf, trainName, when} from "./model.js";
 
-/** `of`: the stations of sm that are one step to a reader; `words`: after the number; `name`: on the way of one change. */
+/** `of`: the stations of sm that are one step to a reader; `title`: over its number in the picture; `words`: after the number in a sentence; `name`: on the way of one change. */
 export const STEPS = [
-  {key: "asked", of: ["asked"], words: "asked for", name: "Asked for"},
-  {key: "building", of: ["building"], words: "being built", name: "Being built"},
-  {key: "review", of: ["review"], words: "being reviewed", name: "Reviewed"},
-  {key: "checks", of: ["checks", "queue"], words: "being tested", name: "Being tested"},
-  {key: "main", of: ["main"], words: "wait for the next test version", one: "waits for the next test version", name: "In the program"},
-  {key: "candidate", of: ["candidate"], words: "in a test version, not yet for everybody", name: "In a test version"},
-  {key: "released", of: ["released"], words: "out for everybody", name: "Out for everybody"},
+  {key: "asked", of: ["asked"], title: "Asked for", words: "asked for", name: "Asked for"},
+  {key: "building", of: ["building"], title: "Being built", words: "being built", name: "Being built"},
+  {key: "review", of: ["review"], title: "Being reviewed", words: "being reviewed", name: "Reviewed"},
+  {key: "checks", of: ["checks", "queue"], title: "Being tested", words: "being tested", name: "Being tested"},
+  {key: "main", of: ["main"], title: "Next test version", words: "wait for the next test version", one: "waits for the next test version", name: "In the program"},
+  {key: "candidate", of: ["candidate"], title: "In a test version", words: "in a test version, not yet for everybody", name: "In a test version"},
+  {key: "released", of: ["released"], title: "Out for everybody", words: "out for everybody", name: "Out for everybody"},
 ];
+export const KEYS = STEPS.map(({key}) => key);
 export const stepOf = (station) => STEPS.findIndex(({of}) => of.includes(station));
 const known = (value) => value !== null && value !== undefined;
 const DECIDED = new Set(["accepted", "rejected"]);
@@ -24,6 +25,8 @@ export const builderOf = (item) => (item.says && bare(item.says) !== bare(item.t
 
 /** Whether a change that got in is in a test version whose tests passed; until then it waits for one. */
 const isWaiting = (item, flow) => item.station === "main" || (item.station === "candidate" && flow.candidates.some((train) => train.version === item.version && train.state !== "accepted"));
+/** Begun, but nobody is at it. */
+export const isLeft = (item) => item.station === "building" && Boolean(item.stuck);
 /** The changes at a step. */
 export function here(flow, key) {
   if (key === "main") return flow.items.filter((item) => isWaiting(item, flow));
@@ -56,11 +59,12 @@ const named = (items, count) => {
 };
 /** When the next test version comes, and what is in it. */
 function nextLine(page, now, count) {
-  const {next} = page.truth, inIt = named(here(page.flow, "main"), count);
+  const {next} = page.truth, waiting = here(page.flow, "main"), aboard = waiting.filter((item) => item.station === "candidate"), after = aboard.length ? count - aboard.length : 0;
+  const inIt = `${named(aboard.length ? aboard : waiting, aboard.length || count)}${after > 0 ? ` ${after} more ${after === 1 ? "goes" : "go"} into the one after it.` : ""}`;
   if (!next) return inIt;
   const due = time(next.due);
   const when = !next.began ? `Nobody has begun it yet${known(next.usual_minutes) ? `; from then on it takes about ${span(next.usual_minutes)}` : ""}.`
-    : !Number.isFinite(due) ? `It is being made for ${span(minutesBetween(time(next.began), now))}.` : due > now ? `It is ready about ${timeOf(due, now)}.` : "It takes longer than usual.";
+    : !Number.isFinite(due) ? `It is being made for ${span(minutesBetween(time(next.began), now))}.` : `It is ready ${dueWords(next, now)}.`;
   return [when, inIt].filter(Boolean).join(" ");
 }
 /** The Macs that do not have the newest version of their channel. */
@@ -82,15 +86,15 @@ function failure({flow, truth}, now) {
 
 /** The seven numbers: `{key, count, words, line}`. Six say how it is now; the last one counts what happened in the chosen time. */
 export function numbers(page, chosen, now) {
-  const {flow} = page, doc = chosen === "week" ? page.week : flow, slow = longest(doc), agents = flow.measures?.agents_busy?.now;
+  const {flow} = page, doc = chosen === "week" ? page.week : flow, slow = longest(doc), built = new Set(here(flow, "building").map((item) => item.key)), agents = flow.workers.filter((worker) => worker.kind === "agent" && worker.state === "busy" && built.has(worker.doing)).length;
   return STEPS.map(({key, words, one}) => {
     const count = key === "released" ? doc ? countAt(doc, key) : null : countAt(flow, key), lines = [], stuck = here(flow, key).filter((item) => item.stuck).length;
     const add = (...found) => lines.push(...found.filter(Boolean));
     let says = count === 1 && one ? one : words;
     if (key === "asked") add(count ? `Nobody has begun ${count === 1 ? "it" : "them"} yet.` : "");
-    if (stuck && key !== "asked") add(`${stuck === count ? count === 1 ? "It needs" : "All of them need" : `${stuck} of them ${stuck === 1 ? "needs" : "need"}`} somebody.`);
+    if (stuck && key !== "asked") add(`${stuck === count ? count === 1 ? "It needs" : "All of them need" : `${stuck} of them ${stuck === 1 ? "needs" : "need"}`} somebody${here(flow, key).every((item) => !item.stuck || isLeft(item)) ? `: nobody works on ${stuck === 1 ? "it" : "them"}` : ""}.`);
     if (slow?.step === key) add(slow.line);
-    if (key === "building") add(agents ? `${plural(agents, "agent is", "agents are")} at work.` : "");
+    if (key === "building") add(agents ? `${agents === 1 ? "An agent works" : `${agents} agents work`} on ${agents === 1 ? "one of them" : "them"}.` : "");
     if (key === "review") add(count ? "Another agent reads them before they are tested." : "Nothing waits there.");
     if (key === "checks") add(crew(flow));
     if (key === "main") add(count ? nextLine(page, now, count) : "Every change that got in is in a test version.");
@@ -104,9 +108,33 @@ export function numbers(page, chosen, now) {
   });
 }
 
+/** The flow as the picture shows it: the seven steps in place of sm's stations, every change at the step that counts it. `released`: how many in the chosen time. */
+export function seven(flow, released = countAt(flow, "released")) {
+  const at = new Map(KEYS.flatMap((key) => here(flow, key).map((item) => [item.key, key])));
+  return {...flow, items: flow.items.map((item) => ({...item, station: at.get(item.key)})), stations: STEPS.map(({key, title, of}) => ({id: key, title, count: key === "released" ? released : countAt(flow, key), isLeast: flow.stations.some((station) => of.includes(station.id) && station.isLeast)}))};
+}
+/** Under each number of the picture: why it is so, in a few words; `isWarning`: somebody has to do something. */
+export function notes(page, chosen, now) {
+  const {flow, truth} = page, doc = chosen === "week" ? page.week || flow : flow, slow = longest(doc)?.step, due = dueWords(truth.next, now), {macs, old} = behind(page);
+  return Object.fromEntries(KEYS.map((key) => {
+    const items = here(flow, key), count = countAt(flow, key), stuck = key === "asked" ? 0 : items.filter((item) => item.stuck).length, station = doc.stations.find((entry) => entry.id === key), found = [];
+    const add = (words, isWarning = false) => found.push({words, isWarning});
+    if (stuck) add(`${stuck} ${stuck === 1 ? "needs" : "need"} somebody`, true); // why stands in the panel of the step
+    if (key === "asked" && count) add("not begun yet");
+    if (slow === key) add(`takes longest: about ${span(station.median_minutes)}`);
+    else if ((key === "building" || key === "checks") && known(station?.median_minutes)) add(`usually ${span(station.median_minutes)}`);
+    if (key === "review") add(count ? "another agent reads them" : "nothing waits");
+    if (key === "main" && truth.next?.began) { const inIt = items.filter((item) => item.station === "candidate").length; if (inIt && count > inIt) { add(`${inIt} ${inIt === 1 ? "is" : "are"} in it${due ? `, ready ${due}` : ", it is being made"}`); add(`${count - inIt} for the one after`); return [key, found]; } }
+    if (key === "main") add(!truth.next ? "nothing waits for one" : !truth.next.began ? "nobody has begun it yet" : due ? `ready ${due}` : "is being made");
+    if (key === "candidate") add(macs.length && !old.length ? "on your Macs, not yet for everybody" : "not yet for everybody");
+    if (key === "released") add(chosen === "week" && page.week ? "in the last 7 days" : "in the last 24 hours");
+    return [key, found];
+  }));
+}
+
 // The way of one change
 
-const cap = (words) => words.replace(/^./, (letter) => letter.toUpperCase());
+const cap = (words) => words.replace(/^.(?![A-Z])/, (letter) => letter.toUpperCase());
 /** The seven steps of one change: when it came there, how long it stayed, in one line; `isHere`: where it is now. */
 export function way(item, flow) {
   const trail = item.trail?.length ? item.trail : [{station: item.station, at: item.since}], stays = steps({...item, trail}, flow), now = flow.now ?? time(flow.as_of);
@@ -149,14 +177,16 @@ export function wholeWords(item, flow) {
   return `${span(whole)} from the first work to a test version.${slow && slow.minutes > whole * 0.3 ? ` The longest part: ${slow.name.toLowerCase()}, ${span(slow.minutes)}.` : ""}${item.station === "candidate" ? " Everybody gets it with the next stable version." : ""}`;
 }
 
-// What happened since he looked, as a film over the seven numbers
+// What happened, while the past plays
 
 const EVENTS = {asked: "is asked for", building: "is being built", review: "is being reviewed", checks: "is being tested", main: "got into the program", candidate: "goes into a test version", released: "is out for everybody"};
-/** Every step a change made after `from`, oldest first. */
-export function events(flow, from) {
-  return flow.items.flatMap((item) => (item.trail || []).filter((entry) => time(entry.at) > from && time(entry.at) <= time(flow.as_of) && entry.station !== "queue").map((entry) => ({at: time(entry.at), item, key: STEPS[stepOf(entry.station)].key})))
-    .sort((a, b) => a.at - b.at);
+/** The last step any change made up to a moment; null when none did. */
+export function lastEvent(flow, moment) {
+  let found = null;
+  for (const item of flow.items) for (const entry of item.trail || []) {
+    const at = time(entry.at);
+    if (at <= moment && at > time(flow.since) && entry.station !== "queue" && (!found || at > found.at)) found = {at, item, key: STEPS[stepOf(entry.station)].key};
+  }
+  return found;
 }
 export const eventWords = ({at: moment, item, key}, now) => `${cap(timeOf(moment, now))}. "${nameOf(item)}" ${EVENTS[key]}.`;
-/** The seven counts at a moment of the past. */
-export function countsAt(flow, moment) { const then = at(flow, moment); return Object.fromEntries(STEPS.map(({key}) => [key, countAt(then, key)])); }

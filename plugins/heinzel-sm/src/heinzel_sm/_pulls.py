@@ -77,6 +77,8 @@ SAYS: list[tuple[re.Pattern[str], Mover, str]] = [
 
 PREFIX = re.compile(r"^[a-z]+(?:\([^)]*\))?!?: +(?=\S)")
 """`fix(web): ` of a title: the mark of a change already says what kind it is."""
+OWN_CAPITALS = re.compile(r"(?:sm|hz)\b|.[A-Z]")
+"""A title that begins with a name keeps its letters: sm, hz, iOS."""
 
 
 class _Frozen(BaseModel):
@@ -235,7 +237,7 @@ def _other(item: QueueItem, text: str) -> _Why:
 
 def title_of(text: str) -> str:
     words = PREFIX.sub("", one_line(text))[:MOST_WORDS]
-    return words[:1].upper() + words[1:]
+    return words if OWN_CAPITALS.match(words) else words[:1].upper() + words[1:]
 
 
 def _pull(value: Queue, item: QueueItem, macs: _Macs | None, flow: FlowDocument | None, now: datetime) -> Pull:

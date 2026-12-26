@@ -2,18 +2,21 @@
 // last looked. The answers in plain functions, then the lists that show them.
 import {channelOf, listed, minutesBetween, plural, shortVersion, span, time, timeOf, trainName, underWay, windowWords} from "./model.js";
 import createRows from "./rows.js";
-import {builderOf, nameOf} from "./steps.js";
+import {builderOf, isLeft, nameOf} from "./steps.js";
 
-const cap = (words) => words.replace(/^./, (letter) => letter.toUpperCase());
+/** A sentence begins with a capital; a name such as iOS keeps its own. */
+const cap = (words) => words.replace(/^.(?![A-Z])/, (letter) => letter.toUpperCase());
 const DOING = {building: "Being built.", review: "Being reviewed.", checks: "Being tested.", queue: "Its tests passed, it gets in next."};
-const FEW = {true: 3, false: 4}; // rows of a list on a phone, else
+const FEW = {true: 3, false: 4}, IDLE = 3; // rows of a list on a phone, else; of those nobody works on
 
-/** The changes somebody works on: what you asked for first, then what is furthest on its way. */
+/** The changes under way: what somebody works on first, there what has an agent or a test machine on it, then yours, then
+ *  what is furthest; `idle`: begun, but nobody is at it. */
 export function working(flow) {
-  const items = listed(flow, "under-way"), isYours = (item) => item.asked_by === "owner", now = flow.now ?? time(flow.as_of);
-  const rows = [...items.filter(isYours), ...items.filter((item) => !isYours(item))];
-  return {count: underWay(flow, items.length), rows: rows.map((item) => ({key: item.key, title: nameOf(item), builder: builderOf(item), tone: item.stuck ? "warn" : "",
-    said: item.stuck ? `${cap(item.stuck)}. Its builder has to look.` : DOING[item.station], when: `since ${timeOf(time(item.since), now)}`.replace("since on ", "since ")}))};
+  const items = listed(flow, "under-way"), now = flow.now ?? time(flow.as_of), busy = new Set(flow.workers.filter((worker) => worker.state === "busy").map((worker) => worker.doing));
+  const rank = (item) => (busy.has(item.key) ? 0 : 2) + (item.asked_by === "owner" ? 0 : 1), isIdle = isLeft;
+  const row = (item) => ({key: item.key, title: nameOf(item), builder: builderOf(item), tone: item.stuck ? "warn" : "",
+    said: item.stuck ? `${cap(item.stuck)}. Its builder has to look.` : item.station === "building" && busy.has(item.key) ? "An agent builds it now." : DOING[item.station], when: `since ${timeOf(time(item.since), now)}`.replace("since on ", "since ")});
+  return {count: underWay(flow, items.length), rows: items.filter((item) => !isIdle(item)).sort((a, b) => rank(a) - rank(b)).map(row), idle: items.filter(isIdle).map((item) => ({...row(item), said: "", tone: ""}))};
 }
 
 /** What can be used since `from`: it reached a test version that did not fail, or a release; the newest first. */
@@ -43,9 +46,10 @@ export default function createToday(React) {
 
   const Needs = ({needs}) => (needs.length ? h(Part, {title: "Waits for you", name: "yours"}, h(Box, {label: "Waits for you"}, needs.map((need, index) => h(Line, {key: need.says, index, title: need.says, said: need.how.replaceAll("`", ""), tone: "warn"})))) : null);
   function Work({flow, isNarrow, onOpen}) {
-    const {count, rows} = working(flow), most = FEW[isNarrow];
-    return h(Part, {title: "Being worked on", name: "work", aside: count > Math.min(most, rows.length) ? h("button", {type: "button", className: "sm-flow-all", onClick: () => onOpen({type: "list", key: "under-way"})}, `all ${count} ›`) : ""},
-      rows.length ? h(Changes, {label: "Being worked on", rows, most, onOpen}) : quiet("Nothing right now."));
+    const {count, rows, idle} = working(flow), most = FEW[isNarrow];
+    return h(Part, {title: "Being worked on", name: "work", aside: count > Math.min(most, rows.length) + Math.min(IDLE, idle.length) ? h("button", {type: "button", className: "sm-flow-all", onClick: () => onOpen({type: "list", key: "under-way"})}, `all ${count} ›`) : ""},
+      rows.length ? h(Changes, {label: "Being worked on", rows, most, onOpen}) : quiet("Nothing right now."),
+      idle.length ? h("h3", {style: {margin: "0.25rem 0.25rem 0", fontSize: "0.9375rem", fontWeight: 600, color: "var(--color-warn)"}}, `${idle.length} ${idle.length === 1 ? "needs" : "need"} somebody: begun, but nobody works on ${idle.length === 1 ? "it" : "them"}`) : null, idle.length ? h(Changes, {label: "Nobody works on them", rows: idle, most: IDLE, onOpen}) : null);
   }
   /** `seen`: when he looked last, null when that is not known or longer ago than this page goes back. */
   function Finished({flow, seen, now, isNarrow, onOpen, onPlay}) {

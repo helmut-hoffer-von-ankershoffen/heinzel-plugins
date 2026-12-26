@@ -7,7 +7,7 @@ import pytest
 from sm_fakes import FIXTURES, FakeRun
 
 from heinzel_sm._models import SmSettings
-from heinzel_sm._present import releases_page, releases_widget
+from heinzel_sm._present import releases_page
 from heinzel_sm._read import _key, main_ci, queue, releases, runners, tails
 from heinzel_sm._sm import SmClient
 
@@ -111,6 +111,43 @@ def test_main_running_remembers_how_the_last_run_ended():
     assert main_ci({}).state == "unknown"
 
 
+def run_of(conclusion, status="completed", **more):
+    return {"status": status, "conclusion": conclusion, "head": "cc3d1e7e", "run": 7, "failing": []} | more
+
+
+GOOD_MAIN = [run_of("success"), run_of("success", head="30c35711"), run_of("success", head="ca01ac4b")]
+"""As sm answered on 26 December at 09:43, when a page of made-up answers had said that main fails."""
+
+
+@pytest.mark.parametrize(
+    ("answer", "state", "before"),
+    [
+        ({"queue_state": "green", "not_judged": "", "next": "", "runs": GOOD_MAIN}, "green", "green"),
+        ({"runs": GOOD_MAIN}, "green", "green"),  # an sm without its own verdict
+        ({"queue_state": "red", "runs": [run_of("failure"), *GOOD_MAIN]}, "red", "red"),
+        ({"queue_state": "red", "runs": [run_of("timed_out"), *GOOD_MAIN]}, "red", "red"),
+        ({"queue_state": "red", "runs": [run_of("", "in_progress"), run_of("failure")]}, "running", "red"),
+        ({"queue_state": "green", "runs": [run_of("cancelled"), *GOOD_MAIN]}, "green", "green"),  # it judged nothing
+        ({"queue_state": "unknown", "runs": [run_of("cancelled")]}, "unknown", "unknown"),
+        ({"queue_state": "unknown", "runs": [run_of("failure"), *GOOD_MAIN]}, "unknown", "unknown"),
+        (
+            {"queue_state": "green", "runs": [run_of("failure"), *GOOD_MAIN]},
+            "green",
+            "green",
+        ),  # sm lets it pass
+        ({"queue_state": "red", "not_judged": "not judged yet", "runs": GOOD_MAIN}, "unknown", "unknown"),
+        (
+            {"queue_state": "red", "not_judged": "not judged yet", "runs": [run_of("", "in_progress"), *GOOD_MAIN]},
+            "running",
+            "unknown",
+        ),
+    ],
+)
+def test_main_is_red_only_after_a_run_that_ended_and_failed(answer, state, before):
+    found = main_ci(answer)
+    assert (found.state, found.last_completed) == (state, before)
+
+
 def test_runners_count_and_filter_the_label(client):
     value = runners(client, "heinzel-mac")
     assert [runner.name for runner in value.runners] == ["runner-a", "runner-b", "runner-c"]
@@ -148,10 +185,6 @@ def test_a_newest_version_sm_could_not_read_is_unknown_never_the_older_one(fake_
     assert versions["Live"].detail == f"Not read: {value.unread}"
     assert page.tone == "warn"
     assert "1.4.2" not in version_section.model_dump_json()
-    assert [(row.label, row.value) for row in releases_widget(value).rows][::2] == [
-        ("Published", "unknown"),
-        ("Live", "unknown"),
-    ]
 
 
 def test_release_metrics_age_separately_and_previous_acceptance_stays_version_bound():
@@ -179,8 +212,9 @@ def test_release_metrics_age_separately_and_previous_acceptance_stays_version_bo
     value = releases(Snapshots(), metrics_since=older, recent_versions=["1.5.0rc1", "1.5.0rc2"])
     assert (value.read_at, value.metrics_at, value.accepted_rc) == (stamp, older, "1.5.0rc1")
     assert value.release_links == {"1.5.0rc1": tag + "1.5.0rc1"}
-    assert releases_widget(value).value == "v1.5.0rc2"
-    assert any(row.value == "v1.5.0rc1" for row in releases_widget(value).rows)
+    page = releases_page(value)
+    assert page.headline.startswith("v1.5.0rc2")
+    assert any(row.label == "v1.5.0rc1" for section in page.sections for row in section.rows)
     stale = releases(Snapshots(), metrics_since=stamp)
     assert (stale.read_at, stale.metrics_at) == (stamp, older)
     assert not stale.candidates

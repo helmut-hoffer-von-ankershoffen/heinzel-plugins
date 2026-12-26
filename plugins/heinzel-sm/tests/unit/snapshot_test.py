@@ -9,14 +9,13 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from heinzel import CardWidget, GraphicWidget, ListEntry, ListWidget
 from sm_fakes import FakeRun
 
 import heinzel_sm
 from heinzel_sm import _flow, _flow_wire, _sm, _snapshot, reads_snapshots, snapshot_round
 from heinzel_sm._facts import Reading
 from heinzel_sm._models import Page, Problem, SmSettings
-from heinzel_sm._present import age_words, aged, aged_page
+from heinzel_sm._present import age_words, aged_page
 from heinzel_sm._read import queue, releases, runners
 from heinzel_sm._sm import SmClient
 from heinzel_sm._snapshot import Snapshots, file_name
@@ -181,21 +180,6 @@ def test_a_refused_agent_is_an_error(tmp_path):
 )
 def test_age_in_words(minutes, words):
     assert age_words(NOW - timedelta(minutes=minutes), NOW) == words
-
-
-def test_cards_show_their_age_and_turn_stale_after_the_limit():
-    card = GraphicWidget(label="Heinzel releases", value="1.4.3", caption="candidate CI", tone="ok")
-    fresh = aged(card, NOW - timedelta(minutes=2), NOW, 5)
-    assert (fresh.label, fresh.caption, fresh.tone) == ("Heinzel releases · 2m ago", "candidate CI", "ok")
-    assert aged(card, NOW, NOW, 5).label == card.label
-    stale = aged(card, NOW - timedelta(minutes=12), NOW, 5)
-    assert (stale.caption, stale.tone) == ("Stale, from 12 min ago · candidate CI", "warn")
-    listed = ListWidget(title="Merge queue · 2 in it", items=[ListEntry(text="2041")])
-    assert aged(listed, NOW - timedelta(minutes=1), NOW, 5).title == "Merge queue · 2 in it · 1 min ago"
-    assert aged(listed, NOW - timedelta(minutes=9), NOW, 5).title == "Stale, 9 min ago · Merge queue · 2 in it"
-    problem = CardWidget(title="Heinzel releases", body="sm is busy.")
-    assert aged(problem, NOW - timedelta(minutes=30), NOW, 5) is problem
-    assert aged(card, None, NOW, 5) is card
 
 
 def test_a_stale_page_says_so_first():

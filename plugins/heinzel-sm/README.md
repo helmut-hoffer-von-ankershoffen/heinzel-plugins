@@ -259,21 +259,21 @@ Under launchd hz's PATH is short: the plugin also looks in `~/.local/bin`, `/opt
 <!-- screenshots:start -->
 ## Screenshots
 
-<img src="docs/assets/screenshots/flow-tab.png" alt="The Flow tab: how it goes in one sentence, what is being worked on, what was finished, and where every change is, for one clock on the whole page — a made-up day" width="960">
+<img src="docs/assets/screenshots/flow-tab.png" alt="The Flow tab: how it goes in one sentence, then the living picture, where every change is one sign on its way from asked for to out for everybody — a made-up day" width="960">
 
-The Flow tab: how it goes in one sentence, what is being worked on, what was finished, and where every change is, for one clock on the whole page — a made-up day
+The Flow tab: how it goes in one sentence, then the living picture, where every change is one sign on its way from asked for to out for everybody — a made-up day
 
-<img src="docs/assets/screenshots/flow-week.png" alt="The same page over 7 days: one choice at the top, and the sentence and every number follow it — a made-up week" width="960">
+<img src="docs/assets/screenshots/flow-over-time.png" alt="Flow over 7 days, and its numbers over a month: every one as a curve, with its highest value, its target and its gaps — made-up data" width="960">
 
-The same page over 7 days: one choice at the top, and the sentence and every number follow it — a made-up week
+Flow over 7 days, and its numbers over a month: every one as a curve, with its highest value, its target and its gaps — made-up data
 
 <img src="docs/assets/screenshots/flow-story.png" alt="Follow this change: its seven steps with their real times, played one after the other — a made-up day" width="960">
 
 Follow this change: its seven steps with their real times, played one after the other — a made-up day
 
-<img src="docs/assets/screenshots/phone-flow.png" alt="On a phone the sentence comes first, and everything on it is a finger high — a made-up day" width="960">
+<img src="docs/assets/screenshots/phone-flow.png" alt="On a phone the line runs from top to bottom, and everything on it is a finger high — a made-up day" width="960">
 
-On a phone the sentence comes first, and everything on it is a finger high — a made-up day
+On a phone the line runs from top to bottom, and everything on it is a finger high — a made-up day
 
 <img src="docs/assets/screenshots/releases-tab.png" alt="The Releases tab: what is on its way, the version on each channel, and the test versions of a day — fictional sm answers" width="960">
 

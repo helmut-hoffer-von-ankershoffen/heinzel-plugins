@@ -1,9 +1,9 @@
-"""Widgets and detail pages read well on a phone: key facts whole, problems in words, every card opens its page."""
+"""Detail pages read well on a phone: key facts whole, problems in words; the one card opens its page."""
 
 import json
 
 import pytest
-from heinzel import CardWidget, GraphicWidget, ListWidget, ViewLet, WidgetLet
+from heinzel import ViewLet, WidgetLet
 from sm_fakes import FIXTURES, FakeRun
 
 from heinzel_sm import ROUTES, module, render
@@ -21,12 +21,10 @@ from heinzel_sm._models import (
 )
 from heinzel_sm._present import (
     clip,
+    freeze_words,
     queue_page,
-    queue_widget,
     releases_page,
-    releases_widget,
     runners_page,
-    runners_widget,
 )
 from heinzel_sm._read import _reason, queue, releases, runners
 from heinzel_sm._sm import SmClient
@@ -44,35 +42,21 @@ def test_clip_keeps_short_text_and_marks_a_cut():
     assert clip("abcdefgh", 5) == "abcd…"
 
 
-def test_the_releases_card_shows_the_flight_the_next_step_and_three_versions(client):
-    card = releases_widget(releases(client))
-    assert isinstance(card, GraphicWidget)
-    assert (card.value, card.caption, card.detail) == (
-        "v1.4.3",
-        "candidate CI · 5 Core versions published in the last 24 h",
-        None,
-    )
-    assert [(row.label, row.value) for row in card.rows] == [
-        ("Published", "v1.4.2"),
-        ("Accepted", "v1.4.1"),
-        ("Last verified", "v1.4.2"),
-    ]
-    assert card.tone == "warn"
-
-
 def test_stored_health_proof_does_not_imply_a_current_observation(client):
     value = releases(client)
     assert (value.running, value.live) == (None, "1.4.2")
-    assert releases_widget(value).rows[-1].tone == "neutral"
+    versions = next(section for section in releases_page(value).sections if section.title == "Versions").rows
+    assert versions[-1].tone == "neutral"
     page = releases_page(value).model_dump_json()
     assert "Current version not reported" in page
     assert "Running on the Mini" not in page
 
 
 def test_an_idle_release_shows_the_published_version():
-    card = releases_widget(Releases(published="1.4.2", accepted="1.4.2", live="1.4.2"))
-    assert (card.value, card.caption, card.tone) == ("v1.4.2", "Stable · last verified", "ok")
-    assert releases_widget(Releases(blockers=["x"], active=True, version="1.4.3")).tone == "bad"
+    page = releases_page(Releases(published="1.4.2", accepted="1.4.2", live="1.4.2"))
+    assert (page.headline, page.tone) == ("Stable v1.4.2 · no active cut", "ok")
+    assert [row.label for row in page.sections[0].rows] == ["Published and accepted"]  # one version, said once
+    assert releases_page(Releases(blockers=["x"], active=True, version="1.4.3")).tone == "bad"
 
 
 def test_the_releases_page_lists_flight_versions_stages_and_notes(client):
@@ -90,22 +74,11 @@ def test_the_releases_page_lists_flight_versions_stages_and_notes(client):
     assert [(row.label, row.tone) for row in blocked.sections[0].rows][-1] == ("Blocker", "bad")
 
 
-def test_the_queue_card_has_one_heading_a_count_the_blocker_and_each_pull_request_the_same_way(client):
-    card = queue_widget(queue(client))
-    assert isinstance(card, ListWidget)
-    assert card.title == "Merge queue"
-    assert [entry.text for entry in card.items] == [
-        "3 wait to get in, 1 left for days",
-        "Main CI red",
-        "Core #2041",
-        "Plugins #87",
-        "5 changes got in within 24 h, usually in 48 min",
-    ]
-    assert card.items[2].detail == "Waiting for main"
-    assert card.items[3].detail == "Waiting for CI"
-    assert card.items[0].tone == "bad"
-    assert card.items[1].tone == "bad"
-    assert all(len(entry.detail or "") <= 80 for entry in card.items)
+def row_of(item):
+    """The only pull request of a queue whose main is green, as the page lists it."""
+    page = queue_page(Queue(items=[item], main=MainCi(state="green")))
+    [row] = next(section for section in page.sections if section.title == "Pull requests").rows
+    return row
 
 
 def test_a_pull_request_row_is_repo_number_and_a_linked_title():
@@ -118,10 +91,10 @@ def test_a_pull_request_row_is_repo_number_and_a_linked_title():
         title="Show the release candidates in a widget on Today",
         url="https://github.com/example-org/steuermaschine/pull/239",
     )
-    entry = queue_widget(Queue(items=[item], main=MainCi(state="green"))).items[1]
-    assert entry.text == "sm #239"
-    assert entry.detail == "Waiting for CI · 3 min"
-    assert entry.effect.url == "https://github.com/example-org/steuermaschine/pull/239"
+    row = row_of(item)
+    assert (row.label, row.value) == ("sm #239", "waiting for CI")
+    assert row.detail == f"{item.title} · waiting 3 min: checks pending: Tests (shard 1/4)"
+    assert row.href == "https://github.com/example-org/steuermaschine/pull/239"
 
 
 NOTE = "state/merge-freeze since 12-18 08:47; sm release resume 0.9.99rc5 unfinished (before PyPI); it lifts the freeze"
@@ -134,16 +107,17 @@ def test_the_freeze_names_its_release_and_suppresses_speculative_merge_times():
         QueueItem(key="c", state="needs work", reason="merge conflicts", repo="o/heinzel", number=7, idle_days=1),
     ]
     eta = QueueEta(after_blockers=True, items=[{"key": "a", "minutes": 12.0}])
-    card = queue_widget(Queue(items=items, freeze=True, freeze_note=NOTE, eta=eta, main=MainCi(state="green")))
-    texts = [entry.text for entry in card.items]
-    assert texts[:3] == [
-        "3 wait to get in, 1 of them needs somebody, 1 left for days",
-        "Merge freeze · 0.9.99rc5",
-        "Core #5",
+    value = Queue(items=items, freeze=True, freeze_note=NOTE, eta=eta, main=MainCi(state="green"))
+    page = queue_page(value)
+    assert page.headline.startswith("3 wait to get in, 1 of them needs somebody, 1 left for days")
+    assert [(row.label, row.value) for row in page.sections[0].rows] == [
+        ("Core #7", "Resolve conflicts"),
+        ("Core #5", "waiting for CI"),
+        ("Core #6", "idle"),
     ]
-    assert texts[-1] == "Review PRs"
-    assert card.items[-1].detail == "Core #7"
-    assert card.items[-1].effect.path == "/plugins/sm/pull-requests"
+    assert "ETA" not in page.model_dump_json()
+    assert "Queue estimate" not in page.model_dump_json()
+    assert freeze_words(value) == "Merge freeze: release 0.9.99rc5 cutting since 08:47"
 
 
 def test_idle_pull_requests_that_need_work_do_not_turn_the_queue_to_attention():
@@ -166,8 +140,9 @@ def test_the_queue_page_lists_as_many_as_it_counts():
 
 
 def test_an_empty_queue_with_a_freeze_says_both():
-    card = queue_widget(Queue(freeze=True, main=MainCi(state="green")))
-    assert [entry.text for entry in card.items] == ["nothing waits to get in", "Merge freeze is on"]
+    page = queue_page(Queue(freeze=True, main=MainCi(state="green")))
+    assert page.headline.startswith("nothing waits to get in")
+    assert (page.sections[-1].rows[-1].label, page.sections[-1].rows[-1].value) == ("Merge freeze", "on")
 
 
 def test_the_queue_page_keeps_every_reason_whole(client):
@@ -192,16 +167,10 @@ def test_queue_tones():
     assert queue_page(Queue()).headline == "nothing waits to get in · main CI unknown"
 
 
-def test_the_runners_card_and_page(client):
+def test_the_runners_page(client):
     value = runners(client, "heinzel-mac")
-    card = runners_widget(value)
-    assert isinstance(card, GraphicWidget)
-    assert (card.value, card.caption) == ("2 of 3 online", "1 busy · 2 GitHub jobs")
-    assert [(row.label, row.value, row.detail) for row in card.rows] == [
-        ("Last 24 h", "41 jobs", "3 failed"),
-        ("macOS wait", "6 min", "max 19 min"),
-    ]
     page = runners_page(value)
+    assert page.headline == "Registered runners · 2 of 3 online · 1 busy · 2 GitHub jobs"
     assert [section.title for section in page.sections] == [
         "Host details",
         "Speed gain, last 7 days",
@@ -216,33 +185,20 @@ def test_the_runners_card_and_page(client):
     detail = page.sections[-1].rows[1].detail or ""
     assert detail.startswith("sm · build-mac · 15 Jan ")
     assert detail.endswith("· took 3 min · waited 12 s")
-    assert runners_widget(Runners()).tone == "bad"
+    assert runners_page(Runners()).tone == "bad"
 
 
 def test_an_old_sm_shows_only_that_it_needs_a_newer_one():
     problem = Problem(kind="outdated", message="Needs sm ≥ the version with --runners.", fix="Update sm.")
-    card = runners_widget(Runners(problem=problem))
-    assert isinstance(card, CardWidget)
-    assert card.body == "Needs sm ≥ the version with --runners."
     page = runners_page(Runners(problem=problem))
     assert (page.headline, page.sections, page.problem) == ("Needs sm ≥ the version with --runners.", [], None)
 
 
-@pytest.mark.parametrize(
-    ("widget", "page", "value"),
-    [
-        (releases_widget, releases_page, Releases),
-        (queue_widget, queue_page, Queue),
-        (runners_widget, runners_page, Runners),
-    ],
-)
-def test_a_signed_out_gh_is_a_readable_card_and_page(widget, page, value):
+@pytest.mark.parametrize(("page", "value"), [(releases_page, Releases), (queue_page, Queue), (runners_page, Runners)])
+def test_a_signed_out_gh_is_a_readable_page(page, value):
     problem = Problem(
         kind="signed-out", message="The GitHub CLI (gh) is signed out on this Mac.", fix="Run gh auth login."
     )
-    card = widget(value(problem=problem))
-    assert isinstance(card, CardWidget)
-    assert card.body == "The GitHub CLI (gh) is signed out on this Mac. Run gh auth login."
     assert page(value(problem=problem)).problem == problem
 
 
@@ -304,14 +260,15 @@ def test_job_outcomes_add_up_to_the_job_count(client):
 
 def test_an_empty_queue_names_no_eta_and_needs_work_shows_its_failure():
     value = Queue(eta=QueueEta(total_minutes=0, after_blockers=True), main=MainCi(state="green"))
-    assert not any(entry.text.startswith("ETA") for entry in queue_widget(value).items)
+    assert "ETA" not in queue_page(value).model_dump_json()
+    assert "Queue estimate" not in queue_page(value).model_dump_json()
     entry = {"status": "needs work", "detail": "checks Coverage", "wait_reason": "checks pending: plugin"}
     assert _reason(entry) == "checks Coverage"
     assert _reason(entry | {"status": "queued"}) == "checks pending: plugin"
 
 
 @pytest.mark.parametrize(("recorded", "detail"), [("1.4.2", "proof: v1.4.2"), ("", "no health proof")])
-def test_the_releases_card_and_page_say_running_but_unproven(fake_sm, recorded, detail):
+def test_the_releases_page_says_running_but_unproven(fake_sm, recorded, detail):
     release = json.loads((FIXTURES / "release.json").read_text())
     release["state"] = {**release.get("state", {}), "live": recorded, "running": "1.4.9"}
     unproven_stages = (FIXTURES / "why-1.4.3.json").read_text()  # no stage of either version has a health proof
@@ -320,18 +277,10 @@ def test_the_releases_card_and_page_say_running_but_unproven(fake_sm, recorded, 
         answers[("why", "1.4.2")] = (0, unproven_stages, "")
     value = releases(SmClient(SmSettings(executable=str(fake_sm)), run=FakeRun(answers), background=False))
     assert (value.unproven, value.live) == ("1.4.9", recorded or None)
-    card = releases_widget(value)
-    row = card.rows[-1]
-    assert (row.label, row.value, row.detail, row.tone) == ("Running", "v1.4.9", detail, "warn")
-    assert card.tone != "ok"
+    assert releases_page(value).tone != "ok"
     versions = next(s for s in releases_page(value).sections if s.title == "Versions").rows
     assert (versions[-1].label, versions[-1].value, versions[-1].tone) == ("Running", "v1.4.9", "warn")
     assert "Live" not in [r.label for r in versions]
-
-
-def test_the_runners_card_says_no_data_instead_of_a_dash_for_the_macos_wait():
-    card = runners_widget(Runners(runners=[]))
-    assert [(row.label, row.value, row.detail) for row in card.rows][1] == ("Hosted macOS", "no data", None)
 
 
 def _sample(fake_sm, **overrides):
@@ -343,29 +292,25 @@ def _sample(fake_sm, **overrides):
 @pytest.mark.parametrize("reason", ["workflow runs: private", "jobs of 2 of 7 runs", "jobs: private"])
 def test_failed_job_reads_do_not_turn_into_idle_runners(fake_sm, reason):
     value = _sample(fake_sm, unread=[reason], jobs_now=[])
-    card, page = runners_widget(value), runners_page(value)
-    assert card.value == "2 of 3 online"
-    assert card.tone == "warn"
-    assert "1 busy · GitHub jobs unknown" in card.caption
-    assert card.rows[0].value == "Incomplete"
+    page = runners_page(value)
+    assert page.headline == "Registered runners · 2 of 3 online · 1 busy · GitHub jobs unknown"
+    assert page.tone == "warn"
     assert value.macos_queued is None
     assert value.macos_wait_median is None
     assert value.wait_hosted is None
     assert value.speed_hosted is None
     assert page.sections[-3].empty == "Job data unavailable."
     assert page.sections[-1].rows[0].value == "Incomplete"
-    assert "private" not in page.model_dump_json() + card.model_dump_json()
+    assert "private" not in page.model_dump_json()
 
 
 def test_registration_failure_keeps_the_observed_release_jobs(fake_sm):
     jobs = [{"label": label, "job": label} for label in ("heinzel-mac-release", "ubuntu", "other-mac-ci")]
     value = _sample(fake_sm, unread=["runners: private"], runners=[], jobs_now=jobs)
     assert [job.job for job in value.jobs_now] == ["heinzel-mac-release"]
-    card = runners_widget(value)
-    assert card.value == "Runners unknown"
-    assert card.tone == "warn"
-    assert "Busy count unknown · 1 GitHub job" in card.caption
     page = runners_page(value)
+    assert page.headline == "Registered runners · Runners unknown · Busy count unknown · 1 GitHub job"
+    assert page.tone == "warn"
     assert page.sections[2].empty == "Registration data unavailable."
     assert "0 online" not in page.headline
     assert "private" not in page.model_dump_json()
@@ -388,13 +333,12 @@ def test_missing_samples_and_a_real_zero_are_distinct(fake_sm):
     assert idle.registrations_complete
     assert idle.jobs_complete
     assert idle.history_complete
-    assert "0 GitHub jobs" in runners_widget(idle).caption
+    assert "0 GitHub jobs" in runners_page(idle).headline
 
 
 def test_unscoped_freeze_is_ambiguous_but_release_receipt_still_names_the_cut():
     from heinzel_sm._models import QueueStats
     from heinzel_sm._overview import plain_blocker
-    from heinzel_sm._present import freeze_words
 
     blocker = "merge freeze (incident)"
     value = Queue(freeze=True, stats=QueueStats(blockers=[blocker]))
@@ -409,7 +353,7 @@ def test_a_hosted_job_does_not_inflate_a_zero_self_hosted_total(fake_sm):
     value = _sample(fake_sm, jobs_24h=day)
     assert value.jobs_total == 0
     assert value.history_complete
-    assert runners_widget(value).rows[0].value == "0 jobs"
+    assert runners_page(value).sections[-1].rows[0].value == "0"
 
 
 def test_runner_api_removes_failed_probe_details(fake_sm):
@@ -429,27 +373,27 @@ def test_diverged_pr_has_one_readable_action_even_if_the_queue_marked_it_armed()
         reason="green checks and unmerged for 84 min: branch is diverged against main",
         title="test: cover settings and loopback hygiene in every preflight",
     )
-    entry = queue_widget(Queue(items=[item], main=MainCi(state="green"))).items[1]
-    assert (entry.text, entry.detail, entry.tone) == ("Core #1376", "Update branch from main", "warn")
-    assert item.title in str(queue_page(Queue(items=[item], main=MainCi(state="green"))))
+    row = row_of(item)
+    assert (row.label, row.value, row.tone) == ("Core #1376", "Update branch", "warn")
+    assert item.title in row.detail
 
 
 def test_short_title_stays_visible_and_missing_wait_time_is_not_zero():
     item = QueueItem(key="1", repo="o/heinzel", number=1, state="queued", title="Fix wake", reason="checks pending")
-    entry = queue_widget(Queue(items=[item], main=MainCi(state="green"))).items[1]
-    assert (entry.text, entry.detail) == ("Core #1 Fix wake", "Waiting for CI")
+    row = row_of(item)
+    assert (row.label, row.value, row.detail) == ("Core #1", "waiting for CI", "Fix wake · checks pending")
 
 
 @pytest.mark.parametrize(
-    ("reason", "detail", "tone"),
+    ("reason", "said", "tone"),
     [
-        ("merge rule: #1376 (1b34e0aa): required checks not green: CI OK", "Checks not green yet", "neutral"),
-        ("waiting 10 min: GitHub mergeStateStatus UNKNOWN", "Checking merge status", "neutral"),
+        ("merge rule: #1376 (1b34e0aa): required checks not green: CI OK", "Checks not green yet", "warn"),
+        ("waiting 10 min: GitHub mergeStateStatus UNKNOWN", "waiting for CI", "neutral"),
         ("failing checks: Lint, contracts and types", "Fix failing checks", "bad"),
-        ("not armed: main's CI run 123 has not completed", "Waiting for main", "neutral"),
+        ("not armed: main's CI run 123 has not completed", "Waiting for main", "warn"),
     ],
 )
-def test_unconfirmed_is_not_failure(reason, detail, tone):
+def test_unconfirmed_is_not_failure(reason, said, tone):
     item = QueueItem(key="1", repo="o/heinzel", number=1, state="queued", reason=reason)
-    row = queue_widget(Queue(items=[item], main=MainCi(state="green"))).items[1]
-    assert (row.detail, row.tone) == (detail, tone)
+    row = row_of(item)
+    assert (row.value, row.tone) == (said, tone)

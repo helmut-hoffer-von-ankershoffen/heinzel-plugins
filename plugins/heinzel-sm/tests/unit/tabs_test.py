@@ -4,7 +4,7 @@ import json
 from datetime import datetime
 
 import pytest
-from heinzel import CardWidget, GraphicWidget, OperationLet, ViewLet
+from heinzel import OperationLet, ViewLet
 from sm_fakes import FIXTURES, FakeRun
 
 from heinzel_sm import ROUTES, TABS, module
@@ -12,7 +12,6 @@ from heinzel_sm._models import Activity, SmSettings, ThisHost, Waiting
 from heinzel_sm._present import (
     NONE,
     activity_page,
-    activity_widget,
     queue_page,
     runners_page,
     this_host_line,
@@ -76,19 +75,8 @@ def test_an_sm_without_the_heinzel_project_says_so(client, run):
 # Activity
 
 
-def test_the_activity_card_and_tab(client):
+def test_the_activity_tab(client):
     value = activity(client).model_copy(update={"waiting": Waiting(all=7, needs=2)})
-    card = activity_widget(value)
-    assert isinstance(card, GraphicWidget)
-    assert (card.value, card.caption, card.detail) == ("7 waiting", "to get in, 2 need somebody", None)
-    assert [(row.label, row.value) for row in card.rows] == [
-        ("Merged today", "4"),
-        ("Open bugs", "8"),
-    ]
-    assert card.rows[1].spark is not None
-    assert card.rows[1].spark.values[-1] == 8
-    assert card.rows[0].spark is not None
-    assert len(card.rows[0].spark.values) == 14
     page = activity_page(value)
     assert page.chart is not None
     assert [series.name for series in page.chart.series] == ["Closed issues"]
@@ -110,9 +98,6 @@ def test_an_unread_tracker_shows_unknown_tickets_never_zeros(client, run, unknow
     assert value.tickets_unknown == (
         "sm could not read it" if not unknown else "the tracker refused (bd list, exit 1): database locked"
     )
-    card = activity_widget(value)
-    assert isinstance(card, GraphicWidget)
-    assert (card.rows[1].label, card.rows[1].value, card.rows[1].spark) == ("Open bugs", "unknown", None)
     page = activity_page(value)
     assert [(row.label, row.value) for row in page.sections[1].rows] == [("Issues", "unknown")]
     assert page.chart is None
@@ -125,12 +110,10 @@ def test_activity_problems_and_odd_shapes(client, run):
     value = activity(client)
     assert value.problem is not None
     assert value.problem.message == "Needs sm ≥ the version with --activity."
-    assert isinstance(activity_widget(value), CardWidget)
     assert activity_page(value).headline == value.problem.message
     bad = SmClient(client._settings, run=FakeRun({("status", "--activity"): (0, '{"prs": {"open_list": [{}]}}', "")}))
     assert activity(bad).problem.kind == "failed"
     empty = Activity(open_by_priority={"P0": 1})
-    assert activity_widget(empty).tone == "neutral"
     assert activity_page(empty).chart is None
 
 
@@ -144,27 +127,19 @@ def test_activity_keeps_units_and_scope_even_with_a_large_backlog(client):
             "waiting": Waiting(all=136, needs=1),
         }
     )
-    card = activity_widget(value)
-    assert card.value == "136 waiting"
-    assert card.tone == "neutral"
-    assert card.caption == "to get in, 1 needs somebody"
-    assert card.rows[0].value == "17"
-    assert card.rows[1].value == "78"
-    assert card.rows[1].spark is None  # The last historical sample reports a different count.
-    assert "204" not in card.model_dump_json()
-    assert "…" not in card.model_dump_json()
-    assert "204 in 7 days" in activity_page(value).model_dump_json()
+    page = activity_page(value).model_dump_json()
+    assert "136 wait to get in, 1 of them needs somebody" in page
+    assert "204 in 7 days" in page
+    assert "…" not in page
 
 
 def test_partial_pr_data_does_not_count_an_unread_repo_as_zero(client, run):
     data = json.loads((FIXTURES / "activity.json").read_text())
     data["unknown"] = ["prs: repo unreachable"]
     run.overrides[("status", "--activity")] = (0, json.dumps(data), "")
-    card = activity_widget(activity(client))
-    assert card.value == "PRs unknown"
-    assert card.rows[0].value == "unknown"
-    assert card.rows[0].spark is None
-    assert card.rows[1].value == "8"
+    page = activity_page(activity(client))
+    assert page.headline.startswith("Not every pull request could be read")
+    assert "0 merged" not in page.model_dump_json()
 
 
 # Runners with hosts

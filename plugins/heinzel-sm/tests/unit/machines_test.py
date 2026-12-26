@@ -46,7 +46,16 @@ def mac(jobs=(), known=None, latest="", **host):
 @pytest.mark.parametrize(
     ("reason", "words", "why"),
     [
-        ("memory: 6 GB free, needs 12", "waits for memory", "6 GB free, needs 12 GB"),
+        ("memory: 6 GB free, needs 12", "waits for memory", "6 of 12 GB free"),
+        (
+            "memory: pressure level 1, swap used 5680 MB (limit 7800 MB), available memory 6246 MB (floor 8192 MB)",
+            "waits for memory",
+            "6.1 of 8 GB free",
+        ),
+        ("memory: pressure level 1, available memory 8190 MB (floor 8192 MB)", "waits for memory", "needs 8 GB free"),
+        ("memory: pressure level 1, available memory 0 MB (floor 8192 MB)", "waits for memory", "0 of 8 GB free"),
+        # it had enough again when it was asked: no figure is better than one that contradicts itself
+        ("memory: pressure level 1, available memory 9000 MB (floor 8192 MB)", "waits for memory", ""),
         (
             "memory: pressure level 1, swap used 9216 MB (limit 7800 MB), available memory floor 8192 MB",
             "waits for memory",

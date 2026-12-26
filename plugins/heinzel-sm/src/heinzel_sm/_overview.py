@@ -69,7 +69,7 @@ from heinzel_sm._models import (
     newest_image,
     runner_host,
 )
-from heinzel_sm._read import runner_gaps
+from heinzel_sm._read import main_ci, runner_gaps
 from heinzel_sm._routes import ROUTES
 from heinzel_sm._sm import Answer, SmClient
 from heinzel_sm._stage import promotions, was_candidate
@@ -211,10 +211,8 @@ def _verdict(releases: Reading, why: Reading, queue: Reading, main: Answer, now:
 
 
 def main_green(main: Answer) -> bool:
-    """Whether main's latest completed run succeeded, from `sm why main`."""
-    runs = [dict_of(run) for run in list_of((main.data or {}).get("runs"))]
-    done = next((run for run in runs if run.get("status") == "completed"), None)
-    return done is not None and done.get("conclusion") == "success"
+    """Whether the program passed its tests the last time they ended, from `sm why main`."""
+    return main_ci(main.data or {}).last_completed == "green"
 
 
 def _open_prs(activity: Reading, repo: str) -> list[dict[str, Any]] | None:

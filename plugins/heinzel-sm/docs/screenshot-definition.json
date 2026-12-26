@@ -8,10 +8,10 @@
       "surface": "ui",
       "route": "/plugins/sm/flow",
       "appearance": "dark",
-      "caption": "The Flow tab: how it goes in one sentence, what is being worked on, what was finished, and where every change is, for one clock on the whole page — a made-up day",
+      "caption": "The Flow tab: how it goes in one sentence, then the living picture, where every change is one sign on its way from asked for to out for everybody — a made-up day",
       "viewport": {
         "width": 1440,
-        "height": 1440
+        "height": 1620
       },
       "steps": [
         {
@@ -37,11 +37,11 @@
       ]
     },
     {
-      "name": "flow-week",
+      "name": "flow-over-time",
       "surface": "ui",
       "route": "/plugins/sm/flow",
       "appearance": "dark",
-      "caption": "The same page over 7 days: one choice at the top, and the sentence and every number follow it — a made-up week",
+      "caption": "Flow over 7 days, and its numbers over a month: every one as a curve, with its highest value, its target and its gaps — made-up data",
       "viewport": {
         "width": 1440,
         "height": 1440
@@ -74,7 +74,26 @@
         },
         {
           "action": "wait",
-          "text": "In the last 7 days."
+          "text": "in the last 7 days"
+        },
+        {
+          "action": "click",
+          "role": "radio",
+          "name": "Over time"
+        },
+        {
+          "action": "click",
+          "role": "radio",
+          "name": "30 days, the numbers"
+        },
+        {
+          "action": "wait",
+          "text": "The steps of the picture"
+        },
+        {
+          "action": "hover",
+          "role": "slider",
+          "name": "Bugs you found, over time"
         }
       ]
     },
@@ -123,7 +142,7 @@
       "name": "phone-flow",
       "surface": "ui",
       "route": "/plugins/sm/flow",
-      "caption": "On a phone the sentence comes first, and everything on it is a finger high — a made-up day",
+      "caption": "On a phone the line runs from top to bottom, and everything on it is a finger high — a made-up day",
       "viewport": {
         "width": 390,
         "height": 1400

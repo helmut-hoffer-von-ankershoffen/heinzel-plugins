@@ -1245,11 +1245,6 @@ class ReleaseMeasures(_Frozen):
     source: Source
     read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
 
-    @property
-    def stale(self) -> bool:
-        """Whether the numbers are older than they should be."""
-        return self.source.state == "stale"
-
     def result(self, key: str) -> Measure | None:
         """A result by its key; None when sm did not send it."""
         return next((m for m in self.results if m.key == key), None)
