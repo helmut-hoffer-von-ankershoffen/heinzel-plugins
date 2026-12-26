@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.10.8
+
+While hz does not pass its own tests, the picture on Flow shows where everything stands still: a red
+barrier before the next test version, with the sign the sentence has, and "they stand still: nothing
+gets in" under the number. The sentence says which changes that are: "Until it is mended, the 4
+changes being tested cannot get in." It also says since when an agent is on it, and one time: when
+the tests that judge the repair are usually through, or that nobody knows yet when it is mended.
+
+"You need do nothing" stands where "Nothing waits for you" stood. One line under the picture says
+what its signs mean: a bug, something new, upkeep. "On your Macs" says on how many of them, "all on
+2 of your 3 Macs", and a Mac that is not reached says whether it gets the newest version when it
+wakes. Both only as far as sm has looked; what it has not seen is not guessed.
+
+The bar of the day begins with "yesterday 17:35". On a good day a Mac that waits for memory has no
+line, as that is no trouble. "39 more changes" and "tests passed" stand where one had to guess what
+was meant.
+
 ## 0.10.7
 
 Flow is easier to understand. The first sentence says what is stuck and since when, whether somebody

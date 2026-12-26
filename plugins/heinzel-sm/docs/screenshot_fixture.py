@@ -345,8 +345,8 @@ for host in ANSWERS["status --runners"]["hosts"]:
         }
 
 
-# Thirty days of performance samples for the same three Macs: the Pro gets every test version, Mini and Air the
-# stable ones. The Air sleeps at night and joined two days ago; 1.5.0rc46 starts slower on the Pro; every ninth is busy.
+# Thirty days of performance samples for the same three Macs: Pro and Mini have the newest test version, the
+# Air does not yet. The Air sleeps at night and joined two days ago; 1.5.0rc46 starts slower on the Pro; every ninth is busy.
 FIGURES = {
     "cli_start_ms": 1900.0,
     "cli_start_cpu_ms": 1450.0,
@@ -365,7 +365,7 @@ HOSTS = {
 }  # its speed, and the first half hour it was measured
 VERSIONS = {
     "pro": ((0, "1.4.0"), (420, "1.4.1rc1"), (700, "1.4.1"), (980, "1.4.2"), (1180, "1.5.0rc46"), (1392, "1.5.0rc47")),
-    "mini": ((0, "1.4.0"), (712, "1.4.1"), (1002, "1.4.2")),
+    "mini": ((0, "1.4.0"), (712, "1.4.1"), (1002, "1.4.2"), (1392, "1.5.0rc47")),
     "air": ((0, "1.4.1"), (1400, "1.4.2")),
 }
 
@@ -395,7 +395,7 @@ def performance_sample(name, turn):
         "time": at.isoformat(),
         "host": name,
         "hz_version": version,
-        "channel": "dev" if name == "pro" else "stable",
+        "channel": "dev",
         "load_1m": 14.2 if busy else 2.1,
         "cores": 10,
         "high_load": busy,

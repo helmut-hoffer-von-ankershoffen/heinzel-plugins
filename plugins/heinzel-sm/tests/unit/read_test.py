@@ -118,18 +118,26 @@ def client_of(fake_sm):
 
 def mending(client_of, *entries, claims=None, state=None):
     """Who mends a red main, when the queue and the taken issues say this."""
-    listed = {"entries": [{"key": str(n), "status": "queued"} | entry for n, entry in enumerate(entries)]}
+    return broken(client_of, *entries, claims=claims, state=state).repair
+
+
+def broken(client_of, *entries, claims=None, state=None, **more):
+    """A red main as the page knows it: `runs` of it, how long one `usual`ly takes, and the `assigned` issues."""
+    runs, usual = more.get("runs", [FAILED]), more.get("usual")
+    listed = {"eta": {"main_ci_minutes": usual}} if usual else {}
+    listed |= {"entries": [{"key": str(n), "status": "queued"} | entry for n, entry in enumerate(entries)]}
     answers = {
-        ("why", "main"): (0, json.dumps({"queue_state": "red", "runs": [FAILED]}), ""),
+        ("why", "main"): (0, json.dumps({"queue_state": "red", "runs": runs}), ""),
         ("queue", "list"): (0, json.dumps(listed), ""),
         ("why",): (0, json.dumps({"queue": state or {}}), ""),
         ("work", "list"): claims if isinstance(claims, tuple) else (0, json.dumps({"rows": claims or []}), ""),
+        ("work", "stats", "--by", "worktree"): (0, json.dumps({"assignments": more.get("assigned", [])}), ""),
     }
-    return queue(client_of(answers)).main.repair
+    return queue(client_of(answers)).main
 
 
 def taken(**more):
-    return {"bead": "demo-1", "status": "in_progress", "repo": ["core"], "title": "A test fails", "notes": []} | more
+    return {"bead": "demo-a1b", "status": "in_progress", "repo": ["core"], "title": "A test fails", "notes": []} | more
 
 
 @pytest.mark.parametrize(
@@ -155,6 +163,30 @@ def test_a_repair_in_the_queue_says_more_than_a_taken_issue(client_of):
     assert mending(client_of, fix | {"status": "needs work"}) == "failing"
     assert mending(client_of, fix | {"status": "merged"}) == "nobody"  # it got in earlier, and main is red again
     assert mending(client_of, state={"red_main": {"fixed_by": ["1990"]}}) == "in"
+
+
+@pytest.mark.parametrize(
+    ("assigned", "since"),
+    [
+        ([{"bead": "demo-a1b", "assigned_at": "2026-01-15T09:20:00Z"}], "09:20"),
+        ([{"bead": "demo-a1b", "assigned_at": "2026-01-15T07:00:00Z"}], None),  # taken for another reason, before
+        ([{"bead": "demo-c2d", "assigned_at": "2026-01-15T09:20:00Z"}], None),
+        ([{"bead": "demo-a1b", "assigned_at": ""}], None),
+    ],
+)
+def test_since_when_somebody_is_on_it_is_the_time_he_took_it(client_of, assigned, since):
+    red = FAILED | {"created": "2026-01-15T09:00:00Z"}
+    main = broken(client_of, claims=[taken(description="Main is red.")], runs=[red], assigned=assigned)
+    assert main.repair == "agent"
+    assert (main.helped and f"{main.helped:%H:%M}") == since
+
+
+def test_a_run_that_judges_main_again_has_the_usual_time(client_of):
+    again = {"status": "in_progress", "conclusion": "", "run": 9100000202, "created": "2026-01-15T09:30:00Z"}
+    main = broken(client_of, runs=[again, FAILED], usual=18.0)
+    assert (main.state, f"{main.due:%H:%M}") == ("running", "09:48")
+    assert broken(client_of, runs=[again, FAILED]).due is None  # without the usual time nobody can say
+    assert broken(client_of, usual=18.0).due is None  # and none runs
 
 
 def test_a_main_that_is_well_asks_nobody_who_mends_it(fake_sm):

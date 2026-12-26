@@ -154,7 +154,9 @@ def test_the_page_reads_the_flow_its_past_and_what_other_tabs_know_and_each_only
             ["flow"],
             list(HOURS),
             list(DAYS),
-            *map(list, (*TOLD, _flow_wire.CLAIMS, _flow_page.WEEK, _performance.ARGS, _measures.ARGS)),
+            # main is red here: who is on it, and since when
+            *map(list, (*TOLD, _flow_wire.CLAIMS, _flow_wire.WORK)),
+            *map(list, (_flow_page.WEEK, _performance.ARGS, _measures.ARGS)),
         ]
     )
     assert allowed(HOURS)

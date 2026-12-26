@@ -201,6 +201,8 @@ class MainCi(_Frozen):
     last_completed: Literal["green", "red", "unknown"] = "unknown"
     since: AwareDatetime | None = Field(default=None, description="When the first of the failed runs began.")
     repair: Repair = Field(default="", description="Who mends a red main, as far as sm knows; empty: main is not red.")
+    helped: AwareDatetime | None = Field(default=None, description="Since when somebody is on it, where sm knows it.")
+    due: AwareDatetime | None = Field(default=None, description="When the run that judges it again usually ends.")
 
 
 class _Loose(BaseModel):
@@ -235,6 +237,7 @@ class QueueEta(_Loose):
     basis: str = ""
     total_minutes: float | None = None
     done_at: str = ""
+    main_ci_minutes: float | None = Field(default=None, gt=0, description="How long main's own tests usually run.")
     after_blockers: bool = False
     items: list[EtaItem] = Field(default_factory=list[EtaItem])
 
@@ -303,6 +306,9 @@ class First(_Frozen):
     what: str = Field(default="", description="What is stuck, to stand after `lead` and `since`; else empty.")
     mends: str = Field(default="", description="Whether somebody mends what is stuck, as far as sm knows.")
     is_alone: bool = Field(default=False, description="Whether nobody is on it: `mends` is then an alarm of its own.")
+    helped: AwareDatetime | None = Field(default=None, description="Since when somebody is on it, to end `mends`.")
+    due: AwareDatetime | None = Field(default=None, description="When its tests are usually through; else `when`.")
+    when: str = Field(default="", description="That nobody knows yet when it is mended; empty: `due`, or not stuck.")
     but: str = Field(default="", description="What got worse all the same, the two worst things at most; else empty.")
     since: AwareDatetime | None = Field(default=None, description="Since when that is so, where it is known.")
     rest: str = Field(
@@ -1174,6 +1180,7 @@ class MacNow(_Frozen):
     version: str
     channel: str = ""
     at: AwareDatetime | None = None
+    updates: bool | None = Field(default=None, description="Whether hz there updates itself; None: not known.")
 
 
 class Need(_Frozen):

@@ -91,7 +91,7 @@ export default function createToday(React) {
   /** Without what he asked for: that has a list of its own. */
   function Work({flow, next, isNarrow, onOpen}) {
     const most = FEW[isNarrow], {rows: wished} = wishes(flow, next), keys = (rows) => new Set(rows.map((row) => row.key)), his = keys(wished), shown = keys(wished.slice(0, most)), {count, idle: left, words, ...found} = working(flow), idle = left.filter((row) => !shown.has(row.key)), rows = found.rows.filter((row) => !his.has(row.key));
-    return h(Part, {title: rows.length < found.rows.length ? "Also being worked on" : "Being worked on", name: "work", aside: count > Math.min(most, rows.length) + Math.min(IDLE, idle.length) ? all(`all ${count}`, () => onOpen({type: "list", key: "under-way"})) : ""},
+    return h(Part, {title: rows.length < found.rows.length ? "Also being worked on" : "Being worked on", name: "work", aside: count > Math.min(most, rows.length) + Math.min(IDLE, idle.length) ? all(`all ${count}${rows.length < found.rows.length ? " with yours" : ""}`, () => onOpen({type: "list", key: "under-way"})) : ""},
       rows.length ? h(Changes, {label: "Being worked on", rows, most, onOpen}) : quiet(rows.length < found.rows.length ? "Nothing else right now." : "Nothing right now."),
       idle.length ? h("h3", {style: {margin: "0.25rem 0.25rem 0", fontSize: "0.9375rem", fontWeight: 600, color: "var(--color-warn)"}}, `${words}: begun and left`) : null, idle.length ? h(Changes, {label: "Nobody works on them", rows: idle, most: IDLE, onOpen}) : null);
   }

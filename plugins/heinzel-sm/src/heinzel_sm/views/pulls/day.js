@@ -9,7 +9,7 @@ import {averages, cameWords, columns, DAY, hourWords, total} from "./model.js";
 const HIGH = 84;
 const ABOUT = {source: "sm's record of every change, read every few minutes.", counted: "Every change once, in the hour it got into the program, in the colour of its kind. It comes to your Macs a little later, with a test version that passed its tests.",
   missing: "How many pull requests that were: one can carry several changes, so GitHub counts otherwise."};
-const NAMES = {bug: "bug", feature: "feature", chore: "housekeeping", release: "release"};
+const NAMES = {bug: "bug", feature: "feature", chore: "upkeep", release: "release"};
 
 export default function createDay(React) {
   const h = React.createElement;

@@ -74,13 +74,20 @@ export default function createPicture(sdk) {
     return h(React.Fragment, null,
       h("span", {style: {fontSize: isDown ? 15 : isShort ? 12 : 13, fontWeight: 600, lineHeight: 1.2, textWrap: "balance", minHeight: isDown ? undefined : "2.4em", display: "grid", alignContent: "end"}}, station.title),
       h("strong", {style: {fontSize: 28, fontWeight: 620, fontVariantNumeric: "tabular-nums", lineHeight: 1.15, color: station.count ? "inherit" : MUTED}}, station.count === null || station.count === undefined ? "–" : `${station.count}${station.isLeast ? "+" : ""}`),
-      notes.map(({words, isWarning}) => h("span", {key: words, style: {...line, color: isWarning ? "var(--color-warn)" : MUTED, fontWeight: isWarning ? 650 : 400}}, words)));
+      notes.map(({words, isWarning, isBad}) => h("span", {key: words, style: {...line, color: isBad ? "var(--color-bad)" : isWarning ? "var(--color-warn)" : MUTED, fontWeight: isBad || isWarning ? 650 : 400}}, words)));
   }
   /** What stands on and under a train. */
   function trainLabel(train, flow, next) {
     const isDone = train.state === "accepted" || train.state === "rejected", at = time(train.published || train.began || train.at), due = next?.version === train.version ? dueWords(next, next.now) : "";
-    if (isDone) return {name: Number.isFinite(at) ? clock(at) : "?", note: train.state === "accepted" ? "passed" : "", under: []};
+    if (isDone) return {name: Number.isFinite(at) ? clock(at) : "?", note: train.state === "accepted" ? "tests passed" : "", under: []};
     return {name: !due ? "in the making" : time(next.due) > next.now ? due : "late", note: "", under: train.state === "published" ? ["its tests run,", `${span(minutesBetween(time(train.state === "published" ? train.at : train.began || train.at), flow.now))} so far`] : [trainState(train), `for ${span(minutesBetween(time(train.began || train.at), flow.now))}`]};
+  }
+
+  /** Where everything stands still while hz fails its own tests: a barrier across the river, with the sign of the sentence. */
+  function Gate({plan}) {
+    const {x, y} = plan.necks[KEYS.indexOf("main")], half = plan.channel / 2 + 9, r = 10, line = {stroke: "var(--color-bad)", strokeWidth: 4, strokeLinecap: "round"}, cross = {stroke: "var(--color-card)", strokeWidth: 2.2, strokeLinecap: "round"};
+    return h("g", {"data-gate": "main", transform: `translate(${x} ${y})`}, h("path", {...line, d: plan.isDown ? `M${-half} 0H${half}` : `M0 ${-half}V${half}`}),
+      h("circle", {r, fill: "var(--color-bad)"}), h("path", {...cross, d: "M-3.6 -3.6L3.6 3.6M3.6 -3.6L-3.6 3.6"}));
   }
 
   // What the pointer or the keyboard is on, in words, next to it.
@@ -156,8 +163,9 @@ export default function createPicture(sdk) {
         plan.dots.map((dot) => h("g", {key: dot.item.key, ref: hold(`i:${dot.item.key}`), style: {transform: place(dot)}, "data-key": dot.item.key, "data-station": dot.item.station, className: near?.id === `i:${dot.item.key}` ? "sm-flow-near" : undefined},
           h("g", {opacity: isFaint(dot.item) ? 0.14 : 1}, doing === dot.item.key ? h("circle", {r: 12.5, fill: mix("var(--color-foreground)", 22)}) : null,
             h(Mark, {kind: dot.item.kind, isStuck: Boolean(dot.item.stuck)})))),
+        flow.isHeld ? h(Gate, {plan}) : null,
         plan.waits.map(({x, y, count}) => h("text", {key: y, x, y: y + 4, textAnchor: "middle", fontSize: 12, fill: MUTED}, `${count} for the one after`)),
-        plan.stacks.map((stack) => stack.isPlain ? h("text", {key: stack.id, x: stack.x, y: stack.y + 4, textAnchor: "middle", fontSize: 13, fill: MUTED}, `${stack.count} more`)
+        plan.stacks.map((stack) => stack.isPlain ? h("text", {key: stack.id, x: stack.x, y: stack.y + 4, textAnchor: "middle", fontSize: 13, fill: MUTED}, `${stack.count} more ${stack.count === 1 ? "change" : "changes"}`)
           : h("g", {key: stack.id, transform: `translate(${stack.x} ${stack.y}) scale(${plan.k * 0.82})`}, [7, 3.5].map((off) => h("rect", {key: off, x: -13 + off / 2, y: -10 - off, width: 26 - off, height: 14, rx: 7, fill: "var(--color-card)", stroke: MUTED, strokeWidth: 1})),
             h("rect", {x: stack.count > 99 ? -17 : -15, y: -10, width: stack.count > 99 ? 34 : 30, height: 20, rx: 10, fill: "var(--color-foreground)"}), h("text", {y: 4.3, textAnchor: "middle", fontSize: stack.count > 99 ? 11 : 12, fontWeight: 700, fill: "var(--color-background)"}, `+${stack.count}`), h("text", {y: 22, textAnchor: "middle", fontSize: 10.5, fill: MUTED}, "more")))),
       h("ol", {role: "list", style: {listStyle: "none", margin: 0, padding: 0}}, lists.map(({column, station, entries, head}) => h("li", {key: column.id},

@@ -99,6 +99,28 @@ function hzLine(next, waiting, now, count) {
     : !Number.isFinite(due) ? `It is being made for ${span(minutesBetween(time(next.began), now))}.` : `It is ready ${dueWords(next, now)}.`;
   return [when, inIt].filter(Boolean).join(" ");
 }
+/** The order of versions: 1.5.0rc9 before 1.5.0rc10, both before 1.5.0. */
+const rank = (version) => { const found = /^(\d+)\.(\d+)\.(\d+)(?:rc(\d+))?$/.exec(version || ""); return found && [...found.slice(1, 4), found[4] ?? Infinity].map(Number); };
+const isFrom = (version, other) => { const [a, b] = [rank(version), rank(other)], at = a && b ? a.findIndex((part, index) => part !== b[index]) : -1; return at < 0 || a[at] > b[at]; };
+/** For each Mac whether it has the newest test version that passed: true, false, or null where sm has not looked since. */
+export function having({flow, today}) {
+  const ready = flow.candidates.filter((train) => train.state === "accepted").sort((a, b) => time(b.at) - time(a.at))[0];
+  return !ready ? [] : (today?.macs || []).filter((mac) => rank(mac.version)).map((mac) => ({name: mac.name, updates: mac.updates ?? null, isStable: mac.channel === "stable", has: isFrom(mac.version, ready.version) ? true : mac.channel === "stable" || time(mac.at) > time(ready.at) ? false : null}));
+}
+/** On how many Macs all of it is, in a few words; empty when it is on each, or when sm has seen it on none yet. */
+function onMacs(page) {
+  const macs = having(page), many = macs.filter((mac) => mac.has).length;
+  return !many || many === macs.length ? "" : `all ${macs.some((mac) => mac.has === null) ? "seen " : ""}on ${many} of your ${macs.length} Macs`;
+}
+/** What a Mac that sm does not reach has, as far as that is known: the end of the sentence about it. */
+export function awayWords(page, name) {
+  const mac = having(page).find((one) => one.name.toLowerCase() === name.toLowerCase());
+  if (!mac) return "";
+  if (mac.has) return "it has the newest version";
+  if (mac.isStable) return "it gets stable versions only";
+  if (mac.updates) return "it gets the newest version when it wakes";
+  return mac.has === null ? "nobody knows whether it has the newest version" : "it does not have the newest version";
+}
 /** The Macs that do not have the newest version of their channel. */
 function behind(page) {
   const {macs = [], stable} = page.today || {}, ready = page.flow.candidates.filter((train) => train.state === "accepted").sort((a, b) => time(b.at) - time(a.at))[0];
@@ -145,22 +167,24 @@ export function seven(flow) {
   const at = new Map(KEYS.flatMap((key) => here(flow, key).map((item) => [item.key, key])));
   return {...flow, items: flow.items.filter((item) => at.has(item.key)).map((item) => ({...item, station: at.get(item.key)})), stations: stepsOf(flow).map(({key, title, of}) => ({id: key, title, count: countAt(flow, key), isLeast: flow.stations.some((station) => of.includes(station.id) && station.isLeast)}))};
 }
-/** Under each number of the picture: why it is so, in a few words; `isWarning`: it does not go on by itself. */
+/** Under each number of the picture: why it is so, in a few words; `isWarning`: it does not go on by itself; `isBad`: nothing gets past here. */
 export function notes(page, chosen, now) {
   const {flow, truth} = page, doc = chosen === "week" ? page.week || flow : flow, slow = longest(doc)?.step, due = dueWords(truth.next, now);
   return Object.fromEntries(stepsOf(flow).map(({key}) => {
     const items = here(flow, key), count = countAt(flow, key), stuck = key === "asked" ? "" : stuckWords(items, flow), station = doc.stations.find((entry) => entry.id === key), found = [];
-    const add = (words, isWarning = false) => found.push({words, isWarning});
+    const add = (words, isWarning = false, isBad = false) => found.push({words, isWarning, ...(isBad ? {isBad} : {})});
+    if (key === "checks" && flow.isHeld) add(count ? `${count === 1 ? "it stands" : "they stand"} still: nothing gets in` : "nothing gets in", false, true);
     if (stuck) add(stuck, true); // why stands in the panel of the step
     if (key === "asked" && count) add("not begun yet");
+    if (key === "checks" && flow.isHeld) return [key, found]; // how long it usually takes is no news now
     if (slow === key) add(`takes longest: about ${span(station.median_minutes)}`);
     else if ((key === "building" || key === "checks") && known(station?.median_minutes)) add(`usually ${span(station.median_minutes)}`);
     if (key === "review") add(count ? "another agent reads them" : "nothing waits");
     const own = key === "main" ? items.filter(isOwn).length : 0;
     if (own && own === count) { add(count === 1 ? "in a version of its own" : "in versions of their own"); return [key, found]; }
     if (key === "main" && truth.next?.began) { const inIt = items.filter((item) => item.station === "candidate" && item.version === truth.next.version).length; if (inIt && count - own > inIt) { add(`${inIt} ${inIt === 1 ? "is" : "are"} in it${due ? `, ready ${due}` : ", it is being made"}`); add(`${count - own - inIt} for the one after`); return [key, found]; } }
-    if (key === "main") add(!truth.next ? "nothing waits for one" : !truth.next.began ? "nobody has begun it yet" : due ? `ready ${due}` : "is being made");
-    if (key === "candidate") add(overWords(chosen));
+    if (key === "main") add(!truth.next ? "nothing waits for one" : !truth.next.began ? "nobody has begun it yet" : due ? `${flow.isHeld ? "begun before, " : ""}ready ${due}` : "is being made");
+    if (key === "candidate") { add(overWords(chosen)); if (count && onMacs(page)) add(onMacs(page)); }
     if (key === "released") add("with the stable version");
     return [key, found];
   }));

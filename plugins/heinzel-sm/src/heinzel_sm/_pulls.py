@@ -127,6 +127,8 @@ class Main(_Frozen):
     held: str = Field(default="", description="What holds every merge, e.g. a merge freeze; empty: nothing.")
     since: AwareDatetime | None = Field(default=None, description="When the first of the failed runs began.")
     repair: Repair = Field(default="", description="Who mends a red main, as far as sm knows.")
+    helped: AwareDatetime | None = Field(default=None, description="Since when somebody is on it.")
+    due: AwareDatetime | None = Field(default=None, description="When the run that judges it again usually ends.")
 
 
 class PullsPage(_Frozen):
@@ -298,6 +300,8 @@ def main(value: Queue) -> Main | None:
         held=freeze_words(value).removeprefix("Merge freeze: ") if freeze_on(value) else "",
         since=value.main.since,
         repair=value.main.repair,
+        helped=value.main.helped,
+        due=value.main.due,
     )
 
 

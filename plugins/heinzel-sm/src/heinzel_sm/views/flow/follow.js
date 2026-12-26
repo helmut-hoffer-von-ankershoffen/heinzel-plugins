@@ -23,10 +23,10 @@ export default function createFollow(React) {
       h("span", {style: {color: MUTED, fontSize: SMALL, paddingTop: 1, whiteSpace: "nowrap"}}, (isAt || isPast) && leg.at !== null ? timeOf(leg.at, now).replace(/ at .*/, "") : ""));
   }
 
-  /** `isPlaying`: whether it begins by itself. Whoever wants no motion sees the end and draws the bar himself. */
-  return function Follow({item, flow, starts = false, isCalm = false}) {
-    const last = Math.max(0, stepOf(item, flow)), legs = way(item, flow), isMoving = starts && !isCalm && last > 0;
-    const [reached, setReached] = useState(isMoving ? 0 : last), [isPlaying, setPlaying] = useState(isMoving), at = Math.min(reached, last);
+  /** It shows where the change is now and plays when asked. Whoever wants no motion draws the bar himself. */
+  return function Follow({item, flow, isCalm = false}) {
+    const last = Math.max(0, stepOf(item, flow)), legs = way(item, flow);
+    const [reached, setReached] = useState(last), [isPlaying, setPlaying] = useState(false), at = Math.min(reached, last);
     const says = at === last && !isPlaying ? [momentWords(item, flow, at), wholeWords(item, flow)].filter(Boolean).join(" ") : momentWords(item, flow, at);
     return h("section", {"aria-label": "The way of this change", style: {display: "grid", gap: "0.875rem"}},
       h("ol", {style: {listStyle: "none", margin: 0, padding: 0}}, legs.map((leg, index) => h(Step, {key: leg.key, leg, index, reached: at, isLast: index === legs.length - 1, now: flow.now}))),

@@ -22,6 +22,14 @@ process.env.TZ = "UTC";
 const model = await import("{folder}/model.js"), steps = await import("{folder}/steps.js");
 const layout = await import("{folder}/layout.js"), picture = await import("{folder}/picture.js");
 const around = await import("{folder}/around.js");
+const createElement = (type, props, ...children) => ({{type, props: props || {{}}, children: children.flat(9)}});
+const React = {{createElement, Fragment: "f"}};
+const made = (node) => (typeof node?.type === "function"
+  ? made(node.type({{...node.props, children: node.children}})) : node);
+const flat = (node) => [made(node)].filter((one) => one && typeof one === "object")
+  .flatMap((one) => [one, ...one.children.flatMap(flat)]);
+const said = (node) => [made(node)].filter((one) => one || one === 0)
+  .map((one) => (typeof one === "object" ? one.children.map(said).join("") : String(one))).join("");
 const known = model.at({json.dumps(data or flow(BUG, MOVED, IDEA, candidates=TRAINS), default=str)}, null);
 const flow = steps.seven(known);
 let out;
@@ -257,7 +265,7 @@ def notes(tmp_path, data, **more):
     page = {"week": None, "truth": {"next": None}, "today": {"macs": [], "stable": None}} | more
     steps = f"""const page = {{...{json.dumps(page)}, flow: known}};
 out = Object.fromEntries(Object.entries(steps.notes(page, "day", known.now))
-  .map(([key, rows]) => [key, rows.map((row) => (row.isWarning ? "! " : "") + row.words)]));"""
+  .map(([key, rows]) => [key, rows.map((row) => (row.isBad ? "x " : row.isWarning ? "! " : "") + row.words)]));"""
     return run(tmp_path, steps, data)
 
 
@@ -278,6 +286,97 @@ def test_each_number_says_why_in_a_few_words(tmp_path):
     helper = {"key": "x", "kind": "agent", "title": "Builder", "state": "busy", "doing": "bug", "since": None}
     told = notes(tmp_path, data | {"workers": [helper]}, truth={"next": due})
     assert told["checks"][0] == "! 1 stuck, an agent looks at it"
+
+
+def test_while_hz_fails_its_tests_the_place_where_all_stands_still_says_so(tmp_path):
+    due = {"version": "1.5.0rc9", "began": at("09:20"), "due": at("10:21"), "usual_minutes": 41, "changes": 1}
+    items = [
+        change("a", ("checks", at("09:30"))),
+        change("b", ("building", at("09:30"))),
+        change("w", ("main", at("09:50"))),
+    ]
+    told = notes(tmp_path, flow(*items) | {"isHeld": True}, truth={"next": due})
+    assert told["checks"][0] == "x it stands still: nothing gets in"
+    assert told["building"] == ["usually 40 min"]  # what is built goes on
+    assert told["main"] == ["begun before, ready about 10:21"]
+    assert notes(tmp_path, flow(*items[1:]) | {"isHeld": True})["checks"][0] == "x nothing gets in"
+    assert notes(tmp_path, flow(*items))["checks"] == ["takes longest: about 90 min"]
+
+
+@pytest.mark.parametrize("make", ["wide", "tall"])
+def test_a_barrier_stands_before_the_next_test_version_only_while_hz_fails_its_tests(tmp_path, make):
+    steps = f"""
+const now = known.now, plan = layout.{make}(flow, {{width: {1040 if make == "wide" else 366}, height: 430}});
+const useRef = (current) => ({{current}}), useState = (value) => [value, () => {{}}], none = () => {{}};
+const Picture = picture.default({{React: {{...React, useLayoutEffect: none, useRef, useState}}}});
+const props = {{plan, options: {{filter: "all"}}, onChoose: none}};
+const drawn = (isHeld) => flat(createElement(Picture, {{...props, flow: {{...flow, now, isHeld}}}}))
+  .filter((node) => node.props["data-gate"]).map((node) => node.props.transform);
+const neck = plan.necks[flow.stations.findIndex((one) => one.id === "main")];
+out = [drawn(false), drawn(true), `translate(${{neck.x}} ${{neck.y}})`];"""
+    free, held, place = run(tmp_path, steps)
+    assert (free, held) == ([], [place])
+
+
+NEWEST = {"version": "1.5.0rc10", "state": "accepted", "began": at("09:00"), "at": at("09:30"), "holds": []}
+
+
+def macs(**versions):
+    """Each Mac with its version, when sm looked, and whether hz there updates itself."""
+    found = [(name, *row) for name, row in versions.items()]
+    return [
+        {"name": name, "version": v, "channel": "dev", "at": at(clock), "updates": own} for name, v, clock, own in found
+    ]
+
+
+@pytest.mark.parametrize(
+    ("air", "note", "away"),
+    [
+        (("1.5.0rc10", "09:40", True), None, "it has the newest version"),
+        (("1.5.0rc11", "09:40", True), None, "it has the newest version"),  # and a newer one that is still tested
+        (("1.5.0rc9", "09:40", True), "all on 2 of your 3 Macs", "it gets the newest version when it wakes"),
+        (("1.5.0rc9", "09:40", False), "all on 2 of your 3 Macs", "it does not have the newest version"),
+        # sm looked before that version was there: nobody knows what the Mac has now
+        (("1.5.0rc9", "09:10", None), "all seen on 2 of your 3 Macs", "nobody knows whether it has the newest version"),
+    ],
+)
+def test_on_your_macs_says_on_how_many_as_far_as_sm_has_looked(tmp_path, air, note, away):
+    today = {"stable": None, "macs": macs(Mini=("1.5.0rc10", "09:40", True), Pro=("1.5.0rc10", "09:40", True), Air=air)}
+    data = flow(change("a", ("candidate", at("09:00")), version="1.5.0rc10"), candidates=[NEWEST])
+    assert notes(tmp_path, data, today=today)["candidate"] == ["in the last 24 hours", *([note] if note else [])]
+    steps = f"out = ['Air', 'Else'].map((name) => steps.awayWords({{flow: known, today: {json.dumps(today)}}}, name));"
+    assert run(tmp_path, steps, data) == [away, ""]
+
+
+def test_a_mac_that_waits_has_no_line_on_a_good_day_and_one_that_is_away_says_what_it_has(tmp_path):
+    machine = {"kind": "machine", "state": "idle", "places": 2, "doing": None}
+    crew = [
+        machine | {"key": f"m:{name}", "title": name, "place": name, "note": note}
+        for name, note in (("Mini", "waits for memory"), ("Air", "not reached, it may be asleep"))
+    ]
+    steps = """
+const {Crew} = around.default({React}), away = (name) => (name === "Air" ? "it has the newest version" : "");
+out = [true, false].map((isGood) => flat({type: Crew, children: [], props: {flow, isGood, away, onChoose: () => {}}})
+  .filter((node) => node.type === "button").map(said));"""
+    asleep = "Air not reached, it may be asleep; it has the newest version"
+    assert run(tmp_path, steps, flow(BUG, workers=crew)) == [
+        [asleep],
+        ["Mini waits for memory, goes on by itself", asleep],
+    ]
+
+
+def test_one_line_says_what_the_signs_on_the_picture_mean(tmp_path):
+    steps = (
+        "const {Signs} = around.default({React}); out = said({type: Signs, children: [], props: {items: flow.items}});"
+    )
+    assert run(tmp_path, steps, flow(BUG, MOVED, IDEA, candidates=TRAINS)) == "a bugsomething newupkeep"
+    assert run(tmp_path, steps, flow(BUG)) == "a bug"
+    assert run(tmp_path, steps, flow()) == ""
+
+
+def test_the_bar_of_the_day_begins_yesterday_and_says_so(tmp_path):
+    steps = "out = [known.since, '2026-01-15T07:00:00Z'].map((from) => model.fromWords(Date.parse(from), known.now));"
+    assert run(tmp_path, steps) == ["yesterday 10:00", "07:00"]
 
 
 def test_a_plugin_waits_for_no_test_version_of_hz(tmp_path):

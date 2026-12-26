@@ -20,7 +20,7 @@ Pull requests
 Releases
 Machines
 
-●Today goes well, but you found more bugs than in the days before. 45 changes came to your Macs. Nothing waits for you. Next: a test version, about 11:40.
+●Today goes well, but you found more bugs than in the days before. 45 changes came to your Macs. You need do nothing. Next: a test version, about 11:40.
 
 24 hours
 7 days
@@ -36,18 +36,18 @@ about 11:40
 is being built
 for 11 min
 09:48
-passed
+tests passed
 08:29
-passed
+tests passed
 05:43
-passed
+tests passed
 04:19
-passed
+tests passed
 03:03
-passed
+tests passed
 01:40
-passed
-34 more
+tests passed
+34 more changes
 Asked for
 7
 not begun yet
@@ -66,6 +66,12 @@ ready about 11:40
 On your Macs
 45
 in the last 24 hours
+all on 2 of your 3 Macs
+
+a bug
+something new
+upkeep
+
 3 agents at work, all on changes in this picture
 Mini 1 of 2 in use
 Pro all in use
@@ -73,7 +79,7 @@ Air off
 
 How the day went: press play and watch every change move. A green mark is a test version that passed, a red one failed.
 
-11:05
+yesterday 11:05
 changes that got in, per hour
 11:05
 Now
@@ -112,7 +118,7 @@ since 08:57
 Say what changed in a document
 since 08:57
 Also being worked on
-all 7 ›
+all 7 with yours ›
 Smaller pictures, same sharpness
 since 09:58
 Being tested.

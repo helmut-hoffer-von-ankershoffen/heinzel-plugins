@@ -3,7 +3,7 @@
 const ORDER = ["asked", "building", "review", "checks", "queue", "main", "candidate", "released"];
 const UNDER_WAY = new Set(ORDER.slice(1, 5)); // what got in is done: it only waits for a version
 const MINUTE = 60_000;
-export const KINDS = {bug: "Bug", feature: "Feature", chore: "Housekeeping", release: "Release"};
+export const KINDS = {bug: "Bug", feature: "Feature", chore: "Upkeep", release: "Release"};
 const GITHUB = "https://github.com/helmut-hoffer-von-ankershoffen/";
 const REPOS = {core: "heinzel", plugins: "heinzel-plugins", sm: "steuermaschine", management: "heinzel-management"};
 
@@ -145,6 +145,8 @@ export function when(moment, now) {
   return days < 7 ? `on ${weekday.format(moment)} at ${hourOf.format(moment)}` : `on ${dayMonth.format(moment)}`;
 }
 export const clock = (moment) => hourOf.format(moment);
+/** The first moment of a bar that ends now: "yesterday 17:35", as a day back stands on the same time. */
+export const fromWords = (moment, now) => timeOf(moment, now).replace(/^on /, "").replace(" at ", " ");
 /** "14:43", "yesterday at 14:43", "on Tuesday at 09:05": as short as the day allows. */
 export const timeOf = (moment, now) => when(moment, now).replace("today at ", "");
 /** The name a person can place: "Test version of 14:43". Its number stands where its details are. */

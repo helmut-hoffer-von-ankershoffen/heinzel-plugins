@@ -54,7 +54,7 @@ The card is offered in the Mac's menu bar window too. The tabs need nothing from
 | --- | --- |
 | Flow | `sm flow`, `sm flow --hours 168`, `sm flow --history` |
 | Releases | `sm status --releases`, `sm why`, `sm release`, `sm why VERSION` |
-| Merge queue | `sm why`, `sm queue list`, `sm why main`; while main is red also `sm work list`, to see whether somebody mends it |
+| Merge queue | `sm why`, `sm queue list`, `sm why main`; while main is red also `sm work list` and `sm work stats --by worktree`, to see whether somebody mends it and since when |
 | Activity and factory history | `sm status --activity` |
 | Factory assignments | `sm work stats --by worktree`, `sm work agents list` |
 | Factory PR and release links | `sm queue list`, `sm release`, `sm why`, `sm status --metrics` |
@@ -90,11 +90,14 @@ says "now".
 
 The sentence is one judgement (`_first.py`). **Red** means that something is stuck: hz does not pass its own tests,
 nothing gets in, or no test version passed. It says since when, whether somebody mends it, and what waits for that:
-"Stuck since 10:47: hz does not pass its own tests. An agent is on it. Until it is mended, 7 changes wait." If nobody is
-on it, that is red, too. Who mends it comes from sm alone: a pull request in the queue that repairs main, or an issue
-somebody has taken that says main is red or names the failed run or its commit. Where sm cannot tell, the sentence says
-that. **Amber** means that something waits for you, that somebody holds everything back, that a change stands still for
-more than a day, or that the newest test version failed. **Green** is all else, with how many changes came to your Macs.
+"Stuck since 10:47: hz does not pass its own tests. An agent is on it since 10:55. When it is mended is not known yet.
+Until it is mended, the 4 changes being tested cannot get in." If nobody is on it, that is red, too. Who mends it comes
+from sm alone: a pull request in the queue that repairs main, or an issue somebody has taken that says main is red or
+names the failed run or its commit. Since when is the time that issue was assigned, and only if main was red by then.
+While main's tests run again, the sentence says when they are usually through. Where sm cannot tell, it says that. The
+picture has a red barrier at the place where these changes stand still. **Amber** means that something waits for you,
+that somebody holds everything back, that a change stands still for more than a day, or that the newest test version
+failed. **Green** is all else, with how many changes came to your Macs.
 On a good day it says all the same what got worse, the two worst things at most: "Today goes well, but slower than in
 the days before, and you found more bugs." "Slower" is said only when no way to the Macs got faster; else it says which
 one is slower: "a begun change takes longer". What a number prints alike did not get worse.
@@ -106,7 +109,12 @@ itself; beside it stands whether an agent looks at it or nobody is on it.
 version, on your Macs. A seventh step, out for everybody, is there only once a stable version of hz holds a change of the
 time. Under each number stand a few words that say why; a click opens the step. A test version that failed is in the
 picture while it is the newest; once a later one passed, it stays as a red mark in the bar of the day. One play lets the
-day run again; with reduced motion the bar can be drawn by hand. The signs are explained behind the (i).
+day run again; with reduced motion the bar can be drawn by hand. One line under the picture says what the signs of the
+changes mean, the other signs are explained behind the (i).
+
+A Mac has the newest test version when the version sm last measured there is that one or a later one. It does not have it
+when sm looked after that version had passed its tests and saw an older one. Between the two nobody knows, and the page
+says "seen on 2 of your 3 Macs".
 
 **What you asked for** is the first list: each wish, where it is, and about when it is there. That time is the usual time
 of the steps before it and of a test version, rounded up to ten minutes. While hz does not pass its own tests, or when a

@@ -143,6 +143,9 @@ class _Found(NamedTuple):
     """What is stuck; then `more` says what waits for it, and `mends` whether somebody is on it."""
     mends: str = ""
     is_alone: bool = False
+    helped: datetime | None = None
+    due: datetime | None = None
+    when: str = ""
 
 
 MENDS: dict[Repair, str] = {
@@ -157,15 +160,20 @@ MENDS: dict[Repair, str] = {
 """What sm knows of the repair of a red main: its queue marks one, and an issue somebody took can be about it."""
 
 
+UNSURE: set[Repair] = {"agent", "tested", "failing"}
+"""Somebody is on it, and no answer of sm tells when that ends."""
+
+
 def _waits(known: Known) -> str:
-    """What stands until main is mended: what is finished, and the test version nobody has begun."""
+    """What stands until main is mended: which changes, by the step the picture shows them at, and the test version.
+
+    Those that are built go on; only what is tested has to get in next.
+    """
     is_begun = any(one.state not in DONE for one in known.flow.candidates)
-    changes = _plural(known.waiting.all, "change", "changes") if known.waiting and known.waiting.all else ""
-    found = [part for part in (changes, "" if is_begun else "the next test version") if part]
-    if not found:
-        return ""
-    is_one = len(found) == 1 and (not changes or (known.waiting and known.waiting.all == 1))
-    return f"Until it is mended, {' and '.join(found)} {'waits' if is_one else 'wait'}."
+    many = known.waiting.all if known.waiting else 0
+    changes = "" if not many else f"the {f'{many} changes' if many > 1 else 'one change'} being tested cannot get in"
+    found = [part for part in (changes, "" if is_begun else "no new test version begins") if part]
+    return f"Until it is mended, {' and '.join(found)}." if found else ""
 
 
 def _decided(span: Span, known: Known) -> list[FlowCandidate]:
@@ -191,6 +199,9 @@ def _stopped(span: Span, known: Known) -> Iterator[_Found]:
             "hz does not pass its own tests." if is_red else "hz did not pass its own tests, they run again.",
             MENDS[main.repair],
             main.repair == "nobody",
+            main.helped,
+            main.due,
+            "When it is mended is not known yet." if main.repair in UNSURE and not main.due else "",
         )
     if known.merged.get(span) == 0 and known.waiting and known.waiting.all:
         waits = _plural(known.waiting.all, "change waits.", "changes wait.")
@@ -273,8 +284,8 @@ def spoken(first: First) -> str:
 
 
 def after(first: First) -> str:
-    """What follows the judgement: who mends what is stuck, then the rest."""
-    return " ".join(filter(None, (first.mends, first.rest)))
+    """What follows the judgement: who mends what is stuck and that nobody knows when, then the rest."""
+    return " ".join(filter(None, (first.mends, first.when, first.rest)))
 
 
 def inside(first: First) -> str:
@@ -299,7 +310,7 @@ def sentence(span: Span, known: Known) -> First:
     found = next(chain(_stopped(span, known), _held(span, known), _untold(known)), good)
     done = None if found.what else known.done.get(span)
     came = f"{_plural(done, 'change', 'changes')} came to your Macs." if done else ""
-    yours = "" if known.needs else "Nothing waits for you."
+    yours = "" if known.needs else "You need do nothing."
     rest = " ".join(filter(None, (found.more, came, yours)))
     but = _worsened(span, known) if found.mood == "good" else ""
     return First(
@@ -308,6 +319,9 @@ def sentence(span: Span, known: Known) -> First:
         what=found.what,
         mends=found.mends,
         is_alone=found.is_alone,
+        helped=found.helped,
+        due=found.due,
+        when=found.when,
         but=but,
         since=found.since,
         rest=rest,
