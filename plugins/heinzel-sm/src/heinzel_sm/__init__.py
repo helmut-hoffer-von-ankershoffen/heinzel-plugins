@@ -105,6 +105,13 @@ TOLD = (("queue", "list"), ("why",), ("why", "main"), ("status", "--runners"), (
 """What the numbers of more than one tab are made of, besides the flow."""
 
 
+def _came(week: FlowDocument) -> FlowDocument:
+    """The 7 days for the page: of the changes only those that came to the Macs, without their way."""
+    since = week.as_of - _first.SPANS["week"]
+    came = [one.model_copy(update={"trail": []}) for one in week.items if one.ready and one.ready > since]
+    return week.model_copy(update={"items": came, "workers": []})
+
+
 class SmService:
     """One cached sm client per process: phone, Mac and menu bar views share each answer for five minutes."""
 
@@ -211,7 +218,7 @@ class SmService:
         if value.problem:
             return value
         truth = self.facts().truth
-        said = {"waiting": truth.waiting, "got_in_day": truth.merged_day, "got_in_week": truth.changes_week}
+        said = {"waiting": truth.waiting, "done_day": truth.done.get("day"), "done_week": truth.done.get("week")}
         return value.model_copy(update=said)
 
     def _activity_read(self) -> Activity:
@@ -237,7 +244,7 @@ class SmService:
         measures = self._measures(now())
         problems = [told.queue.problem, told.runners.problem, told.activity.problem]
         today = _today.build(problems, told.macs, measures.channels if measures else ())
-        week = told.week.model_copy(update={"items": [], "workers": []}) if told.week else None
+        week = _came(told.week) if told.week else None
         found = {"flow": flow, "week": week, "truth": facts.truth, "today": today, "history": history}
         return page.model_copy(update=found)
 
@@ -522,7 +529,7 @@ def render_flow(value: FlowPage) -> Table:
     table = Table("Flow", f"as of {flow.as_of:%d %b %H:%M %Z}")
     if value.today is not None:
         if first := value.truth.first.get("day"):
-            table.add_row(escape(_first.spoken(first)), escape(first.rest))
+            table.add_row(escape(_first.spoken(first)), escape(_first.after(first)))
         for need in value.today.needs:
             table.add_row("Needs you", escape(" ".join(filter(None, (need.says, need.how)))))
     for station in flow.stations:
@@ -531,7 +538,7 @@ def render_flow(value: FlowPage) -> Table:
         table.add_row(escape(station.title), count + ("" if station.id == "released" else f" · {usual}"))
     for item in flow.items:
         if item.stuck:
-            table.add_row("Needs somebody", escape(f"{item.title}: {item.stuck}"))
+            table.add_row("Stuck", escape(f"{item.title}: {item.stuck}"))
     for gap in flow.gaps:
         table.add_row("Missing", escape(gap))
     return table

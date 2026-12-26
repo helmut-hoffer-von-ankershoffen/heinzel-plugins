@@ -37,7 +37,7 @@ One page with five tabs, each its own route under `/plugins/sm/`.
 
 | Tab | Shows |
 | --- | --- |
-| `flow` | How it goes, in one sentence; what waits for you, what is being worked on, what was finished since you looked; where every change is, in seven numbers; speed and quality |
+| `flow` | How it goes, in one sentence; a living picture of every change on its way to your Macs; what you asked for and about when it is there; what is new for you; what else is worked on; speed and quality |
 | `issues` | How many issues came and went, how urgent the open ones are, the issues closed on each of the last 7 days, and the history of the bugs |
 | `pull-requests` | What needs somebody and whom; the line from work to the program; what got in, by the hour or by the day; behind one sentence each: how long it takes, the program now, every pull request with its reason |
 | `releases` | What is on its way, the version on Dev and Stable (and on Beta once it has one), the test versions of the last 24 hours or 7 days |
@@ -54,7 +54,7 @@ The card is offered in the Mac's menu bar window too. The tabs need nothing from
 | --- | --- |
 | Flow | `sm flow`, `sm flow --hours 168`, `sm flow --history` |
 | Releases | `sm status --releases`, `sm why`, `sm release`, `sm why VERSION` |
-| Merge queue | `sm why`, `sm queue list`, `sm why main` |
+| Merge queue | `sm why`, `sm queue list`, `sm why main`; while main is red also `sm work list`, to see whether somebody mends it |
 | Activity and factory history | `sm status --activity` |
 | Factory assignments | `sm work stats --by worktree`, `sm work agents list` |
 | Factory PR and release links | `sm queue list`, `sm release`, `sm why`, `sm status --metrics` |
@@ -88,35 +88,43 @@ Every tab begins with the same sentence and the same clock. **24 hours** or **7 
 sentence and every number follow it, on all five tabs, and the browser remembers it. A number that does not depend on it
 says "now".
 
-The sentence is one judgement (`_first.py`). **Red** means that nothing gets in, or that no test version passed its tests.
-**Amber** means that something waits for you, that somebody holds everything back, that a change stands still for more
-than a day, or that the newest test version failed. **Green** is all else. On a good day it says all the same what got
-worse, the two worst things at most: "Today goes well, but slower than in the days before, and you found more bugs."
-"Slower" is said only when no way to the Macs got faster; else it says which one is slower: "a begun change takes longer".
-What a number prints alike did not get worse. When the newest test version failed and no Mac runs it, both are named: that
-one, and the one your Macs stay on.
+The sentence is one judgement (`_first.py`). **Red** means that something is stuck: hz does not pass its own tests,
+nothing gets in, or no test version passed. It says since when, whether somebody mends it, and what waits for that:
+"Stuck since 10:47: hz does not pass its own tests. An agent is on it. Until it is mended, 7 changes wait." If nobody is
+on it, that is red, too. Who mends it comes from sm alone: a pull request in the queue that repairs main, or an issue
+somebody has taken that says main is red or names the failed run or its commit. Where sm cannot tell, the sentence says
+that. **Amber** means that something waits for you, that somebody holds everything back, that a change stands still for
+more than a day, or that the newest test version failed. **Green** is all else, with how many changes came to your Macs.
+On a good day it says all the same what got worse, the two worst things at most: "Today goes well, but slower than in
+the days before, and you found more bugs." "Slower" is said only when no way to the Macs got faster; else it says which
+one is slower: "a begun change takes longer". What a number prints alike did not get worse.
 
-Below it stand what waits for you (only what no program can do, such as a sign-in that ended), what is being worked on
-(what you asked for first) and what was finished since you looked last. A change is named by what it does for a person,
-where its builder wrote that down (`says` in `sm flow`), with the builder's own title small under it. The plugin never
-makes up such a sentence.
+"Waits for you" is only what no program can do, such as a sign-in that ended. "Stuck" is a change that does not go on by
+itself; beside it stands whether an agent looks at it or nobody is on it.
 
-**Where the changes are** is seven numbers with one line each: asked for, being built, being reviewed, being tested,
-waiting for the next test version, in a test version, out for everybody. The line says why: which step takes longest,
-who works there, when the next test version is ready and what is in it, which Mac does not have the newest one yet.
+**The picture** shows every change as one sign on its way: asked for, being built, being reviewed, being tested, next test
+version, on your Macs. A seventh step, out for everybody, is there only once a stable version of hz holds a change of the
+time. Under each number stand a few words that say why; a click opens the step. A test version that failed is in the
+picture while it is the newest; once a later one passed, it stays as a red mark in the bar of the day. One play lets the
+day run again; with reduced motion the bar can be drawn by hand. The signs are explained behind the (i).
 
-- **Follow this change** plays one change through its seven steps, with its real times. A dot is red only where a step
-  failed. Every change opens that way, with a click, a tap or Enter; Escape closes.
-- **Play what happened** goes through all steps of all changes since you looked last, over the seven numbers. The bar
-  can be drawn by hand or with the arrow keys. With reduced motion nothing plays by itself.
-- **Speed and quality** has six numbers, each with how it stands against the 7 days before, its goal while it is not
-  reached, and its curve over the chosen time. A gap in a curve is a time nobody recorded.
-- **The (i)** beside a number says where it comes from and when it was read, what is counted, how it is worked out and
-  what is missing.
-- **A test version is called by its time**, "Test version of 14:43". Its number stands where its details are.
+**What you asked for** is the first list: each wish, where it is, and about when it is there. That time is the usual time
+of the steps before it and of a test version, rounded up to ten minutes. While hz does not pass its own tests, or when a
+step takes far longer than usual, there is no time. A change that goes on after a part of it came to your Macs is called
+"Second part".
+
+**New for you** has three lines at most, in the words the builder wrote for a person (`says` in `sm flow`); the plugin
+never makes up such a sentence. **Finished** says one time, the one from which a change can be used on your Macs, and the
+same sum as the sentence and the picture. A repair without such words is called "Mended: ". Upkeep that nobody would
+notice stands only behind "all".
+
+**The numbers** are six cards, each with how it stands against the 7 days before, its goal and its curve over the chosen
+time. A gap in a curve is a time nobody recorded. The name of a card opens the longer past. **The (i)** beside a number
+says where it comes from and when it was read, what is counted, how it is worked out and what is missing. **A test version
+is called by its time**, "Test version of 14:43". Its number stands where its details are.
 
 The same number on two tabs is the same function (`_truth.py`): how many changes wait, the longest step, how long it takes
-to get in, what got in, day by day too, and the state of a test version. Where the queue and the flow disagree, the one
+to get in, what got in, day by day too, what came to your Macs, and the state of a test version. Where the queue and the flow disagree, the one
 that was there last is right: a change that got in no longer waits, and a pull request that only carries others is no
 change.
 
@@ -184,7 +192,8 @@ system's reduced motion preference disables these transitions.
 **Releases** shows what is on its way, the channels and the test versions of the chosen time. The goals, the tokens and
 where the time goes are in `hz sm releases`; sm computes them (`sm status --releases`). **Issues** contains
 quality history. Swipe or choose a dot to inspect other measures. Open a disclosure for the full list of jobs,
-PRs or events. **Machines** distinguishes a host's offered slots, VMs already in jobs and free capacity.
+PRs or events. **Machines** distinguishes a host's offered slots, VMs already in jobs and free capacity,
+and says where hz does not update itself, why and since when (`hosts[].updates` of `sm status --performance`).
 Unreachable hosts do not contribute free slots.
 
 Optionally a Mac can read snapshots instead of asking sm on every read, because sm needs gh and gh keeps its token in
@@ -259,17 +268,17 @@ Under launchd hz's PATH is short: the plugin also looks in `~/.local/bin`, `/opt
 <!-- screenshots:start -->
 ## Screenshots
 
-<img src="docs/assets/screenshots/flow-tab.png" alt="The Flow tab: how it goes in one sentence, then the living picture, where every change is one sign on its way from asked for to out for everybody — a made-up day" width="960">
+<img src="docs/assets/screenshots/flow-tab.png" alt="The Flow tab: how it goes in one sentence, every change as one sign on its way to your Macs, then what you asked for and what is new — a made-up day" width="960">
 
-The Flow tab: how it goes in one sentence, then the living picture, where every change is one sign on its way from asked for to out for everybody — a made-up day
+The Flow tab: how it goes in one sentence, every change as one sign on its way to your Macs, then what you asked for and what is new — a made-up day
 
-<img src="docs/assets/screenshots/flow-over-time.png" alt="Flow over 7 days, and its numbers over a month: every one as a curve, with its highest value, its target and its gaps — made-up data" width="960">
+<img src="docs/assets/screenshots/flow-over-time.png" alt="Flow over 7 days: one switch at the top, and every number with its curve and its target; a click goes further back — made-up data" width="960">
 
-Flow over 7 days, and its numbers over a month: every one as a curve, with its highest value, its target and its gaps — made-up data
+Flow over 7 days: one switch at the top, and every number with its curve and its target; a click goes further back — made-up data
 
-<img src="docs/assets/screenshots/flow-story.png" alt="Follow this change: its seven steps with their real times, played one after the other — a made-up day" width="960">
+<img src="docs/assets/screenshots/flow-story.png" alt="The way of one change: its steps with their real times, and since when it can be used — a made-up day" width="960">
 
-Follow this change: its seven steps with their real times, played one after the other — a made-up day
+The way of one change: its steps with their real times, and since when it can be used — a made-up day
 
 <img src="docs/assets/screenshots/phone-flow.png" alt="On a phone the line runs from top to bottom, and everything on it is a finger high — a made-up day" width="960">
 
@@ -283,9 +292,9 @@ The Releases tab: what is on its way, the version on each channel, and the test 
 
 How hz is made on Today: one card with the sentence every tab begins with — fictional sm answers
 
-<img src="docs/assets/screenshots/machines-tab.png" alt="The Machines tab: what each Mac tests now, why one waits, and the last 24 hours — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/machines-tab.png" alt="The Machines tab: what each Mac tests now, why one waits, where hz does not update itself, and the last 24 hours — fictional sm answers" width="960">
 
-The Machines tab: what each Mac tests now, why one waits, and the last 24 hours — fictional sm answers
+The Machines tab: what each Mac tests now, why one waits, where hz does not update itself, and the last 24 hours — fictional sm answers
 
 <details>
 <summary>Command line</summary>

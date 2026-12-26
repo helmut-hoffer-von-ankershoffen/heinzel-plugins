@@ -8,7 +8,7 @@ export const CSS = `
 .sm-flow-legs{transition:transform .25s ease}.sm-flow-near .sm-flow-legs{transform:rotate(12deg)}
 .sm-flow-bed{transition:d .75s cubic-bezier(.45,0,.2,1)}
 .sm-flow button:focus-visible,.sm-flow input:focus-visible,.sm-flow summary:focus-visible,.sm-flow-sheet button:focus-visible{outline:2px solid var(--color-ring);outline-offset:1px}
-.sm-flow-open{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.2em;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent)}
+.sm-flow-open{background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.2em;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent)}
 .sm-flow-open:hover{text-decoration-color:currentColor}
 .sm-flow-button,.sm-flow-icon,.sm-flow-play,.sm-flow-row{font:inherit;color:inherit;cursor:pointer;background:none;border:0;border-radius:var(--radius-lg,.5rem)}
 .sm-flow-button{border:1px solid var(--color-border);padding:0 .75rem;min-height:2.75rem;font-size:var(--text-ui-sm,.8125rem)}

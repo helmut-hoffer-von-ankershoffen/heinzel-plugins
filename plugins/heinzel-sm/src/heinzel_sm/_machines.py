@@ -32,7 +32,7 @@ from heinzel_sm._models import (
     plugin_version,
     runner_host,
 )
-from heinzel_sm._performance import Performance
+from heinzel_sm._performance import HostUpdates, Performance
 
 type MacState = Literal["works", "free", "waits", "off", "silent"]
 type SlotState = Literal["busy", "ready", "free", "waits"]
@@ -101,6 +101,7 @@ class Mac(_Frozen):
     notes: list[str] = Field(default_factory=list[str], description="Warnings as sm wrote them.")
     history: list[HostPoint] = Field(default_factory=list[HostPoint])
     usage: HostUsage | None = None
+    updates: HostUpdates = Field(default_factory=HostUpdates, description="Whether hz on this Mac updates itself.")
 
 
 class Day(_Frozen):
@@ -338,6 +339,13 @@ def macs(value: Runners, flow: FlowDocument | None) -> list[Mac]:
     return [mac(host, jobs, flow, latest) for host in value.hosts]
 
 
+def _with_updates(macs: Sequence[Mac], performance: Performance) -> list[Mac]:
+    """Each Mac with what its hz says of its own updates: also one whose test machines are off."""
+    told = {host.host.lower(): host.updates for host in performance.hosts}
+    unknown = HostUpdates(why="sm does not measure this Mac" if told else "sm gave no answer about it")
+    return [mac.model_copy(update={"updates": told.get(mac.name.lower(), unknown)}) for mac in macs]
+
+
 SECTIONS = ("Active GitHub jobs", "Waiting for a runner", "Job history, last 24 hours", "Speed gain, last 7 days")
 """What the former Runners tab listed and the rows of the Macs do not say."""
 
@@ -353,7 +361,7 @@ def build(
         age_minutes=round(age, 1),
         is_stale=age > value.stale_minutes,
         problem=value.problem,
-        macs=macs(value, flow),
+        macs=_with_updates(macs(value, flow), around.performance),
         flow=flow,
         day=Day(
             total=value.jobs_total if value.history_complete and not value.problem else None,

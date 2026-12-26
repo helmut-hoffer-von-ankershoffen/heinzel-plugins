@@ -5,13 +5,16 @@ import createFrame from "./frame.js";
 import createMarks, {mix, MUTED, SMALL, WATER} from "./marks.js";
 import {tie} from "./panel.js";
 
-export const FILTERS = [["all", "All"], ["mine", "You asked for"], ["bugs", "Bugs"], ["stuck", "Needs somebody"]];
+export const FILTERS = [["all", "All"], ["mine", "You asked for"], ["bugs", "Bugs"], ["stuck", "Stuck"]];
 export const SPEEDS = [[600, "fast"], [120, "slow"]]; // how many seconds of the past pass in one
 /** The agents at work: all of them, and those of whom nobody knows which change they work on. */
 export function agents(flow) {
   const busy = flow.workers.filter((worker) => worker.kind === "agent" && worker.state === "busy"), items = new Set(flow.items.map((item) => item.key));
   return {all: busy.length, lost: busy.filter((worker) => !items.has(worker.doing))};
 }
+
+/** A Mac that waits goes on by itself: said there, or a reader asks what he has to do. */
+const calm = (note) => (/^waits\b/.test(note) ? `${note}, goes on by itself` : note);
 
 export default function createAround(sdk) {
   const React = sdk.React, h = React.createElement;
@@ -32,18 +35,18 @@ export default function createAround(sdk) {
     return h("div", {role: "group", "aria-label": "Who is at work", style: {display: "flex", flexWrap: "wrap", gap: "0 0.25rem", alignItems: "center", fontSize: SMALL, color: MUTED}},
       all ? h("button", {type: "button", className: "sm-flow-quiet", onClick: () => onChoose({type: "agents", key: "all"})}, h(Person, {kind: "agent", size: 20}), h("span", null, name(plural(all, "agent")), tie(` at work${lost.length < all ? `, ${all - lost.length === all ? "all" : all - lost.length} on changes in this picture` : ""}`))) : null,
       rows.map(({machine, busy, places}) => h("button", {key: machine.key, type: "button", className: "sm-flow-quiet", onClick: () => onChoose({type: "worker", key: machine.key})}, h(Person, {kind: "vm", size: 20}),
-        h("span", null, name(machine.title), ` ${machine.note || (machine.state === "off" ? "off" : places === null ? "not known" : `tests in ${busy.length} of ${places} places`)}`))));
+        h("span", null, name(machine.title), ` ${machine.note ? calm(machine.note) : (machine.state === "off" ? "off" : places === null ? "not known" : `tests in ${busy.length} of ${places} places`)}`))));
   }
 
-  /** Only what is on the picture now, in the words the rest of the page uses. */
-  function Legend({flow, isNarrow}) {
+  /** The signs, behind the (i) of the picture: only what is on it now, in the words the rest of the page uses. */
+  function Legend({flow}) {
     const has = (test) => flow.items.some(test), at = (kind) => flow.workers.some((worker) => worker.kind === kind && worker.state === "busy" && worker.doing);
     const entry = (icon, words) => h("span", {key: words, style: {display: "inline-flex", alignItems: "center", gap: 5, whiteSpace: "nowrap"}}, icon, words);
     const kinds = Object.keys(KINDS).filter((kind) => has((item) => item.kind === kind)).map((kind) => entry(h(Icon, {kind, size: 18}), KINDS[kind].toLowerCase()));
-    return h("div", {"aria-hidden": "true", style: {display: "flex", flexWrap: "wrap", gap: "0.125rem 0.75rem", justifyContent: isNarrow ? "flex-start" : "flex-end", fontSize: 12, color: MUTED, alignItems: "center"}},
+    return h("div", {"aria-hidden": "true", style: {display: "flex", flexWrap: "wrap", gap: "0.125rem 0.75rem", fontSize: 12, color: MUTED, alignItems: "center"}},
       kinds, has((item) => !KINDS[item.kind]) ? entry(h(Icon, {kind: null, size: 18}), "other change") : null,
-      has((item) => item.stuck) ? entry(h("svg", {width: 14, height: 14, viewBox: "-6 -6 12 12"}, h("circle", {r: 5, fill: "var(--color-warn)"}), h("path", {d: "M0 -2.4V0.5M0 2.3V2.4", stroke: "var(--color-card)", strokeWidth: 1.5, strokeLinecap: "round"})), "needs somebody") : null,
-      at("agent") ? entry(h(Person, {kind: "agent", size: 18}), "AI agent at work") : null, at("vm") ? entry(h(Person, {kind: "vm", size: 18}), "test machine") : null, at("hosted") ? entry(h(Person, {kind: "hosted", size: 18}), "test machine at GitHub") : null,
+      has((item) => item.stuck) ? entry(h("svg", {width: 14, height: 14, viewBox: "-6 -6 12 12"}, h("circle", {r: 5, fill: "var(--color-warn)"}), h("path", {d: "M0 -2.4V0.5M0 2.3V2.4", stroke: "var(--color-card)", strokeWidth: 1.5, strokeLinecap: "round"})), "stuck") : null,
+      at("agent") ? entry(h(Person, {kind: "agent", size: 18}), "AI agent at work") : null, at("vm") || at("hosted") ? entry(h(Person, {kind: "vm", size: 18}), "test machine") : null,
       flow.stations.some((station) => station.id !== "candidate" && station.count > FULL) ? entry(h("span", {style: {padding: "0 5px", borderRadius: 8, background: "var(--color-foreground)", color: "var(--color-background)", fontSize: 10.5, fontWeight: 700, lineHeight: "15px"}}, "+9"), "more, not drawn") : null,
       [["accepted", "var(--color-ok)", "test version that passed"], ["rejected", "var(--color-bad)", "one that failed"]].filter(([state]) => flow.candidates.some((train) => train.state === state))
         .map(([, background, words]) => entry(h("span", {style: {width: 16, height: 10, borderRadius: "3px 7px 3px 3px", border: `2px solid ${background}`, boxSizing: "border-box"}}), words)));
@@ -56,9 +59,9 @@ export default function createAround(sdk) {
     const hours = (flow.hours || []).filter((hour) => Number.isInteger(hour.merged) && time(hour.at) + 3_600_000 > start), most = Math.max(1, ...hours.map((hour) => hour.merged));
     const words = moment === null ? "Now" : when(value, end).replace(/^./, (letter) => letter.toUpperCase());
     // What just happened stands over the bar, so that a mark that moves has a name.
-    return h("div", {style: {minWidth: 0}}, h("p", {style: {margin: "0 0 0.25rem", minHeight: isNarrow && moment !== null ? "2.8em" : "1.4em", lineHeight: 1.4, color: moment === null ? MUTED : undefined, fontSize: moment === null ? SMALL : undefined}}, moment === null ? isNarrow ? "How the day went: press play." : "How the day went: press play and watch every change move." : says || "Nothing has moved yet."), h("div", {role: "group", "aria-label": "Play the past hours", style: {display: "flex", alignItems: "center", gap: "0.5rem", minWidth: 0,
-      // On a phone the line is longer than the screen: the controls stay in reach while the past is shown.
-      ...(isNarrow && moment !== null ? {position: "sticky", top: 0, zIndex: 4, background: "var(--color-background)", borderBottom: "1px solid var(--color-border)", padding: "0.25rem 0 0.5rem"} : {})}},
+    // On a phone the picture is longer than the screen: words and controls stay in reach below it while the past is shown.
+    return h("div", {style: {minWidth: 0, ...(isNarrow && moment !== null ? {position: "sticky", bottom: 0, zIndex: 4, background: "var(--color-background)", borderTop: "1px solid var(--color-border)", padding: "0.5rem 0 calc(0.5rem + var(--hz-viewport-safe-bottom, 0px))"} : {})}}, h("p", {style: {margin: "0 0 0.25rem", minHeight: moment !== null ? "2.8em" : "1.4em", lineHeight: 1.4, color: moment === null ? MUTED : undefined, fontSize: moment === null ? SMALL : undefined}}, moment === null ? isNarrow ? "How the day went: press play." : "How the day went: press play and watch every change move. A green mark is a test version that passed, a red one failed." : says || "Nothing has moved yet."), h("div", {role: "group", "aria-label": "Play the past hours", style: {display: "flex", alignItems: "center", gap: "0.5rem", minWidth: 0,
+}},
       h("button", {type: "button", className: "sm-flow-play", "aria-label": isPlaying ? "Pause" : moment === null ? "Play the past hours" : "Play", title: isPlaying ? "Pause" : "Play", onClick: onPlay},
         h("svg", {width: 20, height: 20, viewBox: "0 0 24 24", fill: "currentColor", "aria-hidden": "true"}, h("path", {d: isPlaying ? "M7 5h4v14H7zM13 5h4v14h-4z" : "M8 5l11 7-11 7z"}))),
       h("div", {style: {position: "relative", flex: "1 1 auto", minWidth: 0, height: 52}},

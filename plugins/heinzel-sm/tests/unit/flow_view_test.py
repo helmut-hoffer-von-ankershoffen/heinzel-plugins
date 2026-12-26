@@ -7,6 +7,10 @@ from flow_sample import BUG, IDEA, MOVED, TRAINS, at, change, flow
 from view_harness import VIEW, run_view_script
 
 pytestmark = pytest.mark.unit
+TEST_VERSIONS = (
+    "These are test versions for your own Macs. Everybody else gets them with the next stable version, "
+    "and nobody has set a day for it."
+)
 SAID = (None, "Pages open faster.", "Every page is there at once")
 
 
@@ -82,11 +86,15 @@ def test_a_forecast_needs_every_usual_time_and_a_change_that_moves(tmp_path):
     steps = "out = ['bug', 'moved', 'idea', 'queued'].map((key) => model.outlook(item(key), flow));"
     queued = change("queued", ("queue", at("09:55")))
     assert run(tmp_path, steps, flow(BUG, MOVED, IDEA, queued)) == [
-        "Nobody can say when it is ready while it needs somebody.",
+        "Nobody can say when it is ready while it is stuck.",
         "",
         "Once somebody begins, it is usually in a test version after about 3 h 5 min.",  # without the hour in "asked"
         "If the rest goes as usual, it is in a test version in about 35 min.",
     ]
+    held = f"flow.isHeld = true; {steps}"  # hz does not pass its own tests: nothing gets in, so no time is told
+    assert run(tmp_path, held, flow(BUG, MOVED, IDEA, queued))[3] == (
+        "Nobody can say when it is ready: nothing gets in until hz passes its own tests again."
+    )
     blind = flow(BUG, MOVED, IDEA, queued)
     blind["stations"][5]["median_minutes"] = None
     assert run(tmp_path, steps, blind)[3] == "Nobody can say when it is ready: the usual time of a step is unknown."
@@ -136,12 +144,12 @@ def test_a_measure_says_what_it_counts_and_over_which_time(tmp_path):
     assert run(tmp_path, steps, flow(measures=figures)) == [
         [
             "5 h",
-            "The usual time of the 47 changes that came out in the last 24 hours.",
+            "The usual time of a change that came to your Macs in the last 24 hours.",
             "In the 7 days before: 7 h.", "", True,
         ],
         [
             "6 h 40 min",
-            "The usual time of the requested changes of the last 24 hours, with the wait before the work.",
+            "The same from the moment somebody asked for it, with the wait before the work.",
             "In the 7 days before it was about the same.", "Target: at most 4 h", None,
         ],
         [
@@ -149,7 +157,7 @@ def test_a_measure_says_what_it_counts_and_over_which_time(tmp_path):
             "In the 7 days before: 0.8 an hour.", "Target: at least 2 an hour", False,
         ],
         [
-            "93 %", "Of the 58 changes tested yesterday and today, this share needed no second try.",
+            "93 %", "Of the changes tested yesterday and today, this share needed no second try.",
             "In the 7 days before: 70 %.", "Target: at least 90 %", True,
         ],
         ["1 bug", "Known and not yet repaired, right now.", "", "", None],
@@ -157,7 +165,6 @@ def test_a_measure_says_what_it_counts_and_over_which_time(tmp_path):
             "4 bugs", "Reported by you in the last 24 hours.",
             "In the 7 days before: about 3 bugs a day.", "", False,
         ],
-        ["unknown", "Nothing is recorded for it yet.", "", "", None],
     ]  # fmt: skip
 
 
@@ -202,7 +209,7 @@ def test_every_measure_says_behind_its_mark_what_it_counts(tmp_path):
     }  # fmt: skip
     figures = {key: {"now": 1, "before": 1, "target": None, "unit": unit, "cases": 47} for key, unit in units.items()}
     rows = run(tmp_path, "out = measures.measures(flow).map((row) => row.about);", flow(measures=figures))
-    assert len(rows) == 8
+    assert len(rows) == 6  # who is at work stands under the picture
     for about in rows:
         assert set(about) >= {"source", "worked", "missing"}
         assert all(len(line) < 260 for line in about.values())
@@ -313,7 +320,7 @@ out = [then.stations.map((one) => one.count),
     stations, counts, later = run(tmp_path, steps, flow(*lost))
     assert stations == [None, None, None, None, 0, 0, 0, 0]  # at the checks or before them, never behind them
     assert counts == {
-        "asked": None, "building": None, "review": None, "checks": None, "main": 0, "candidate": 0, "released": 0,
+        "asked": None, "building": None, "review": None, "checks": None, "main": 0, "candidate": 0,
     }  # fmt: skip
     assert later == 2  # since 09:30 it is known
 
@@ -349,7 +356,7 @@ def test_each_of_the_seven_numbers_has_one_line_that_says_why(tmp_path):
     data = flow(BUG, IDEA, waiting, built, workers=agents)
     data["stations"][3] |= {"median_before": 60}
     rows = numbers(tmp_path, data, truth={"next": due})
-    assert list(rows) == ["asked", "building", "review", "checks", "main", "candidate", "released"]
+    assert list(rows) == ["asked", "building", "review", "checks", "main", "candidate"]
     assert rows == {
         "asked": (1, "asked for", "Nobody has begun it yet."),
         "building": (1, "being built", "2 agents work on them."),
@@ -357,15 +364,14 @@ def test_each_of_the_seven_numbers_has_one_line_that_says_why(tmp_path):
         "checks": (
             1,
             "being tested",
-            "It needs somebody. The longest step, about 90 min.",
+            "1 stuck, nobody is on it. The longest step, about 90 min.",
         ),
         "main": (
             1,
             "waits for the next test version",
             'It is ready about 10:21. In it: "Pages open faster".',
         ),
-        "candidate": (0, "in a test version, not yet for everybody", ""),
-        "released": (0, "out for everybody", "In the last 24 hours."),
+        "candidate": (0, "on your Macs", "In the last 24 hours."),
     }
 
 
@@ -382,40 +388,60 @@ def test_what_a_version_holds_that_is_still_tested_waits_with_the_rest(tmp_path)
 
 
 @pytest.mark.parametrize(
-    ("macs", "words", "line"),
+    ("macs", "line"),
     [
-        (
-            {"mini": "1.5.0rc8", "pro": "1.5.0rc8"},
-            "on your Macs, not yet for everybody",
-            "Nobody has set a day for the next stable version.",
-        ),
-        (
-            {"mini": "1.5.0rc7", "pro": "1.5.0rc8"},
-            "in a test version, not yet for everybody",
-            "Mini gets the newest one with its next update. Nobody has set a day for the next stable version.",
-        ),
+        ({"mini": "1.5.0rc8", "pro": "1.5.0rc8"}, ""),
+        ({"mini": "1.5.0rc7", "pro": "1.5.0rc8"}, " Mini gets the newest one with its next update."),
     ],
 )
-def test_a_test_version_is_on_your_macs_only_when_every_mac_has_it(tmp_path, macs, words, line):
+def test_the_last_step_says_which_mac_is_behind_and_that_nobody_else_has_it(tmp_path, macs, line):
     ready = change("b", ("candidate", at("09:00")), version="1.5.0rc8")
     today = {
         "macs": [{"name": name.capitalize(), "version": version, "channel": "dev"} for name, version in macs.items()]
         + [{"name": "Old", "version": "1.4.2", "channel": "stable"}],
         "stable": {"name": "Stable", "version": "1.4.2"},
     }
-    assert numbers(tmp_path, flow(ready, candidates=TRAINS), today=today)["candidate"] == (1, words, line)
+    assert numbers(tmp_path, flow(ready, candidates=TRAINS), today=today)["candidate"] == (
+        1, "on your Macs", f"In the last 24 hours.{line} {TEST_VERSIONS}",
+    )  # fmt: skip
+
+
+def test_what_is_no_part_of_hz_comes_in_a_version_of_its_own(tmp_path):
+    own = change("own", ("main", at("09:55")), repo="sm")
+    waits = change("w", ("main", at("09:50")), title="Pages open faster")
+    due = {"version": "", "began": None, "due": None, "usual_minutes": 41, "changes": 1}
+    assert numbers(tmp_path, flow(own), truth={"next": due})["main"][2] == "1 comes in a version of its own."
+    assert numbers(tmp_path, flow(own, waits), truth={"next": due})["main"][2] == (
+        'Nobody has begun it yet; from then on it takes about 41 min. In it: "Pages open faster". '
+        "1 comes in a version of its own."
+    )
+
+
+def test_only_what_a_stable_version_holds_is_out_for_everybody(tmp_path):
+    """A plugin has versions of its own, and so far they come to the owner's Macs only, like every test version."""
+    own = change("own", ("main", at("09:00")), ("released", at("09:20")), repo="plugins", version="0.8.2")
+    assert list(numbers(tmp_path, flow(own)))[-1] == "candidate"
+    assert numbers(tmp_path, flow(own))["candidate"][0] == 1
+    out = numbers(tmp_path, flow(own, MOVED))
+    assert (list(out)[-1], out["released"][:2]) == ("released", (1, "out for everybody"))
 
 
 def test_the_chosen_time_changes_what_happened_and_never_what_is_now(tmp_path):
     data, week = flow(BUG, MOVED), flow(BUG, MOVED)
-    week["stations"][7]["count"], week["stations"][3]["count"] = 12, 99
-    day, long, gone = (
-        numbers(tmp_path, data, chosen, week=told) for chosen, told in (("day", week), ("week", week), ("week", None))
-    )
-    assert (day["released"][0], long["released"][0]) == (1, 12)
-    assert long["released"][2] == "In the last 7 days."
+    week["stations"][3]["count"] = 99
+    steps = """const page = %s;
+out = ["day", "week"].map((chosen) => {
+  const over = seven.over(flow, page, chosen);
+  const rows = seven.numbers({...page, flow: over}, chosen, flow.now);
+  return Object.fromEntries(rows.map((row) => [row.key, [row.count, row.line]]));
+});"""
+    told = page(data, week=week, truth={"next": None, "done": {"day": 1, "week": 12}})
+    day, long = run(tmp_path, steps % json.dumps(told), data)
+    assert (day["candidate"][0], long["candidate"][0]) == (1, 12)
+    assert long["candidate"][1].startswith("In the last 7 days.")
     assert day["checks"][0] == long["checks"][0] == 1
-    assert gone["released"] == (None, "out for everybody", "The 7 days are not there yet.")
+    gone = page(data, truth={"next": None, "done": {"day": 1, "week": None}})
+    assert run(tmp_path, steps % json.dumps(gone), data)[1]["candidate"] == [None, "In the last 7 days: not there yet."]
 
 
 def test_what_nobody_told_is_never_a_zero(tmp_path):
@@ -426,28 +452,21 @@ def test_what_nobody_told_is_never_a_zero(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("stay", "macs", "line"),
+    ("stay", "line"),
     [
-        ("1.5.0rc8", ["1.5.0rc8"], "The test version of 09:45 failed its tests, your Macs stay on the one of 09:00."),
-        (
-            "1.5.0rc8",
-            ["1.5.0rc8", "1.5.0rc6"],
-            (
-                "The test version of 09:45 failed its tests, your Macs stay on the one of 09:00. "
-                "Mac 1 gets that one with its next update."
-            ),
-        ),
-        ("", [], "The test version of 09:45 failed its tests, the one of 09:00 passed."),
+        ("1.5.0rc8", "The test version of 09:45 failed its tests, your Macs stay on the one of 09:00."),
+        ("", "The test version of 09:45 failed its tests, the one of 09:00 passed."),
     ],
 )
-def test_a_version_that_failed_is_named_beside_the_one_the_macs_have(tmp_path, stay, macs, line):
+def test_a_version_that_failed_is_named_until_a_later_one_passes(tmp_path, stay, line):
     failed = {"version": "1.5.0rc9", "state": "rejected", "began": at("09:45"), "at": at("09:55"), "holds": []}
+    passed = failed | {"version": "1.5.0rc10", "state": "accepted", "began": at("09:50"), "at": at("09:58")}
     aboard = change("a", ("candidate", at("09:00")), version="1.5.0rc8")
-    runs = [{"name": f"Mac {n}", "version": version, "channel": "dev", "at": None} for n, version in enumerate(macs)]
-    today = {"needs": [], "macs": runs, "stable": None}
-    data = flow(aboard, candidates=[*TRAINS, failed])
-    said = numbers(tmp_path, data, today=today, truth={"stay": stay, "next": None})["candidate"]
-    assert said[2] == f"{line} Nobody has set a day for the next stable version."
+    truth = {"stay": stay, "next": None}
+    now = numbers(tmp_path, flow(aboard, candidates=[*TRAINS, failed]), truth=truth)
+    assert now["main"][2] == f"Every change that got in is on your Macs. {line}"
+    later = numbers(tmp_path, flow(aboard, candidates=[*TRAINS, failed, passed]), truth=truth)
+    assert "failed" not in str(later)
 
 
 def test_the_builders_title_stands_below_only_when_it_says_something_else(tmp_path):
@@ -496,23 +515,25 @@ def test_the_film_says_when_the_macs_could_have_it_not_when_it_went_aboard(tmp_p
     known = {"version": "1.5.0rc7", "began": at("08:20"), "holds": [], "at": None, "published": None}
     trains = [
         known | {"state": "building"},
-        known | {"state": "testing", "published": at("08:50")},
+        known | {"state": "published", "published": at("08:50")},
         known | {"state": "rejected", "published": at("08:50"), "at": at("09:15")},
         known | {"state": "accepted", "published": at("08:50"), "at": at("09:15")},
     ]
-    steps = "out = seven.momentWords(item('a'), flow, 5);"
-    assert [run(tmp_path, steps, flow(aboard) | {"candidates": [one]}) for one in trains] == [
-        "08:20. It goes into a test version that is still being made.",
-        "08:20. It goes into the test version of 08:50, which is still being tested.",
-        "08:20. It goes into the test version of 08:50, which failed its tests.",
-        "08:20. It goes into the test version of 08:50. It was ready for your Macs today at 09:15.",
+    steps = "out = [4, 5].map((index) => seven.momentWords(item('a'), flow, index));"
+    told = [run(tmp_path, steps, flow(aboard, candidates=[one])) for one in trains]
+    assert [waits for waits, _ in told] == [
+        "08:10. It is in a test version that is still being made.",
+        "08:10. It is in the test version of 08:50, which is still being tested.",
+        "08:10. It is in the test version of 08:50, which failed its tests; it goes into the next one.",
+        "08:10. It gets into the program and waits for the next test version.",
     ]
+    assert told[3][1] == "09:15. The test version of 08:50 passed its tests: it can be used on your Macs."
 
 
 def test_the_whole_way_names_its_longest_part_or_what_is_still_before_it(tmp_path):
     steps = "out = ['moved', 'idea'].map((key) => seven.wholeWords(item(key), flow));"
     assert run(tmp_path, steps) == [
-        "90 min from the first work to a test version. The longest part: being tested, 50 min.",
+        "3 h 10 min from the first work to your Macs.",
         "Once somebody begins, it is usually in a test version after about 3 h 5 min.",
     ]
 

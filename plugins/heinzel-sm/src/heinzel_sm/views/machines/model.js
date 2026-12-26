@@ -1,6 +1,6 @@
 // The Macs in plain functions: the sentence, what each slot does, the stories, the averages. No React, no DOM, so the
 // unit tests run them in Node. The input is the `machines-page` operation; unknown is null, never a guess.
-import {plural, span, time} from "../flow/model.js";
+import {plural, span, time, when} from "../flow/model.js";
 
 const known = (value) => value !== null && value !== undefined;
 const isWord = (name) => /^[a-z]+$/i.test(name);
@@ -12,10 +12,11 @@ export const isOn = (mac) => mac.state !== "off" && mac.state !== "silent";
 export const count = (mac, ...states) => (mac.slots || []).filter((slot) => states.includes(slot.state)).length;
 const amount = (value) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
 const list = (words) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`);
-export const STATES = {off: "off", silent: "not reached", waits: "waiting", free: "with a free place"};
+export const STATES = {off: "off", silent: "not reached", waits: "waiting", free: "with a free place", stale: "where hz doesn't update itself"};
 
 /** How it goes, in one sentence: how many test machines run, then every Mac that takes no test or less than it could, and why. A place is the room for one test machine. */
 export function headline(macs) {
+  const stale = listed(macs, "stale");
   const parts = [], add = (words, opens = null, rest = "") => parts.push({words, opens, rest});
   const on = macs.filter(isOn), busy = on.reduce((sum, mac) => sum + count(mac, "busy"), 0);
   if (!macs.length) return [{words: "No Mac is listed", opens: null, rest: ""}];
@@ -24,10 +25,14 @@ export function headline(macs) {
     else add("No test machine is at work");
   } else add("No Mac can test now");
   const held = macs.filter((mac) => mac.state === "waits" || (isOn(mac) && mac.holds.length)), silent = macs.filter((mac) => mac.state === "silent"), off = macs.filter((mac) => mac.state === "off");
+  const addStale = () => {
+    if (stale.length) add(`hz on ${stale.length === 1 ? the(stale[0]) : plural(stale.length, "Mac")}`, stale.length === 1 ? {type: "mac", key: stale[0].name} : {type: "macs", key: "stale"}, " doesn't update itself");
+    return parts;
+  };
   if (held.length + silent.length + off.length > 3) {
     for (const [key, group, one, many] of [["waits", held, "waits", "wait"], ["silent", silent, "is not reached", "are not reached"], ["off", off, "is off", "are off"]])
       if (group.length) add(plural(group.length, "Mac"), {type: "macs", key}, ` ${group.length === 1 ? one : many}`);
-    return parts;
+    return addStale();
   }
   for (const mac of held) {
     const [hold] = mac.holds, isPartly = mac.state !== "waits" && hold?.kind !== "restart";
@@ -38,11 +43,11 @@ export function headline(macs) {
   const free = on.reduce((sum, mac) => sum + count(mac, "free", "ready"), 0);
   if (free) add(plural(free, "place"), {type: "macs", key: "free"}, free === 1 ? " is free" : " are free");
   else if (parts.length === 1 && busy) add("every place is taken");
-  return parts;
+  return addStale();
 }
 export const sentence = (macs) => `${headline(macs).map((part) => part.words + part.rest).join(", ")}.`;
 /** The Macs a list in the panel shows. */
-export const listed = (macs, key) => macs.filter({waits: (mac) => isOn(mac) && mac.holds.length > 0, free: (mac) => count(mac, "free", "ready") > 0}[key] || ((mac) => mac.state === key));
+export const listed = (macs, key) => macs.filter({waits: (mac) => isOn(mac) && mac.holds.length > 0, free: (mac) => count(mac, "free", "ready") > 0, stale: (mac) => mac.updates?.itself === false}[key] || ((mac) => mac.state === key));
 
 /** Title and note of one slot; `item` is the change its job belongs to. */
 export function says(slot, mac, item) {
@@ -65,6 +70,16 @@ export const aboutMemory = (mac) => (isOn(mac) && mac.holds[0]?.kind === "memory
   worked: "A further test machine needs its own memory and a reserve for the Mac.",
 } : null);
 
+/** Whether hz on this Mac updates itself, where that is worth a line: in hz's own words why not, and since when. */
+export function updateWords(mac, now) {
+  const {itself = null, why = "", since = null, changed = false} = mac.updates || {};
+  if (itself !== false) return null;
+  const day = since ? when(time(since), now) : "";
+  return [`hz here ${changed && day ? `stopped updating itself ${day}` : `doesn't update itself${day ? `, first seen ${day}` : ""}`}.`, why].filter(Boolean).join(" ");
+}
+/** The same for its story, which also says when all is well; what nobody knows stands nowhere. */
+const updateStory = (mac, now) => ((mac.updates?.itself ?? null) === null ? [] : [updateWords(mac, now) || "hz updates itself here."]);
+
 /** Why a Mac starts no further test machine; `more` is " further" when one works already. */
 const holdStory = (hold, more = "") => ({
   memory: `It starts no${more} test machine until it has the memory${hold.why ? `: ${hold.why}` : ""}.`,
@@ -73,10 +88,10 @@ const holdStory = (hold, more = "") => ({
   restart: "It finishes its tests, then the service that takes them starts anew.",
 }[hold.kind] || `It starts no${more} test machine: ${hold.why || "sm gave no reason"}.`);
 /** What one Mac does and what it is, in sentences. */
-export function macStory(mac) {
+export function macStory(mac, now) {
   const who = capital(the(mac));
-  if (mac.state === "silent") return [`${who} did not answer. It may be asleep or away from the network; nobody knows what runs on it.`];
-  if (mac.state === "off") return [`${who} is off: the service that takes tests is stopped.`];
+  if (mac.state === "silent") return [`${who} did not answer. It may be asleep or away from the network; nobody knows what runs on it.`, ...updateStory(mac, now)];
+  if (mac.state === "off") return [`${who} is off: the service that takes tests is stopped.`, ...updateStory(mac, now)];
   const lines = [], busy = count(mac, "busy"), all = mac.slots?.length;
   lines.push(!mac.slots ? "Nobody told how many test machines have room on it." : `${busy || "None"} of its ${plural(all, "place")} for test machines ${busy > 1 ? "are" : "is"} in use.`);
   lines.push(...mac.holds.map((hold) => holdStory(hold, busy ? " further" : "")));
@@ -85,7 +100,7 @@ export function macStory(mac) {
   const share = [mac.vm_cores ? plural(mac.vm_cores, "core") : "", mac.vm_memory_gb ? `${amount(mac.vm_memory_gb)} GB` : ""].filter(Boolean);
   if (size.length) lines.push(`It has ${list(size)}${share.length ? `; one test machine takes ${list(share)}` : ""}.`);
   if (mac.newest) lines.push(imageWords(mac));
-  return lines;
+  return [...lines, ...updateStory(mac, now)];
 }
 /** Why an old system in the test machines matters, where there is one. */
 export const imageWords = (mac) => (mac.image && mac.image !== mac.newest ? `New test machines still start with the system ${mac.image}; the newest is ${mac.newest}.`

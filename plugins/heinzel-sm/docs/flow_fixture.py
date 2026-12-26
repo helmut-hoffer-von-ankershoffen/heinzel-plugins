@@ -1,8 +1,8 @@
 """Made-up answers of `sm flow` for tests, pictures and trying the view: no sm, no network, nobody's real work.
 
 `flow(scene, now)` returns the document of the contract (format 1). A small simulation lets changes travel from "asked"
-to "released", so times, medians, release candidates and the hours agree with each other. The same scene and time give
-the same document; `history(scene, now, days)` tells how its numbers went, `week(scene, now)` is the flow of 7 days. From
+to "released", so times, medians, release candidates and the hours agree with each other. The same scene and time
+give the same document; `history(scene, now, days)` tells how its numbers went, `week(scene, now)` is the flow of 7 days. From
 a shell: `python docs/flow_fixture.py busy > flow.json`, `python docs/flow_fixture.py busy 90 > history.json`.
 """
 
@@ -58,8 +58,78 @@ _THINGS = (
     ("bug", "Night mode flashes white at the start"),
     ("feature", "Undo for a moved meeting"),
     (None, "Tidy the settings page"),
+    ("bug", "The first press after waking does nothing"),
+    ("feature", "Say good night to all lights"),
+    ("bug", "A deleted note comes back"),
+    ("feature", "Read the news while you cook"),
+    ("chore", "Shorter waits between two tests"),
+    ("bug", "The cursor hides behind the menu"),
+    ("feature", "A timer that speaks"),
+    ("bug", "Umlauts break the file name"),
+    ("feature", "Pin a chat to the top"),
+    ("chore", "The log keeps two weeks"),
+    ("bug", "Volume jumps to full at the start"),
+    ("feature", "Find a photo by what is on it"),
+    ("bug", "The card stays grey after a sign-in"),
+    ("feature", "Show the way to the next meeting"),
+    ("chore", "One list of all settings"),
+    ("bug", "The list scrolls back to the top"),
+    ("feature", "Sort the mail by who waits longest"),
+    ("bug", "A swipe opens two pages"),
+    ("feature", "Remember where you stopped reading"),
+    ("chore", "Fewer files at the first start"),
+    ("bug", "The badge counts read messages"),
+    ("feature", "Ask twice before a file is deleted"),
+    ("bug", "The search box eats the first letter"),
+    ("feature", "Plan the week by voice"),
+    ("chore", "The same words in every notice"),
+    ("bug", "The picture turns on its side"),
+    ("feature", "Share a card with one tap"),
+    ("bug", "A quiet Mac still makes a sound"),
+    ("feature", "A birthday is never late again"),
+    ("chore", "Old downloads leave by themselves"),
+    ("bug", "The weather shows the wrong town"),
+    ("feature", "Keep a list open beside the chat"),
+    ("bug", "A dark page has white edges"),
+    ("feature", "Say what changed in a document"),
+    ("chore", "The updater asks less often"),
+    ("bug", "The keyboard covers the button"),
+    ("feature", "Move a card with the keyboard"),
+    ("bug", "The second screen stays black"),
+    ("feature", "Answer from the lock screen"),
+    ("chore", "Smaller pictures, same sharpness"),
+    ("bug", "An old alarm rings again"),
+    ("feature", "Hear a mail in your own language"),
+    ("bug", "The undo button does nothing"),
+    ("feature", "See a week at one glance"),
+    ("chore", "Clean names for all tests"),
+    ("bug", "The page jumps while it loads"),
+    ("feature", "A note for later from any page"),
+    ("bug", "Two clicks count as three"),
+    ("feature", "Compare two versions side by side"),
+    ("chore", "The help pages load first"),
 )
+_WISHES = (
+    ("feature", "Tell me when the washing is done"),
+    ("feature", "Turn a photo of a recipe into a shopping list"),
+    ("bug", "The night light stays on by day"),
+    ("feature", "Read my last three mails to me in the car"),
+    ("feature", "Draw a chart from a table in the chat"),
+    ("bug", "The first word of a dictation is missing"),
+    ("feature", "Find a free evening for four people"),
+)
+"""What is asked for and not begun."""
 _SAYS = {
+    "Drag a document into the chat": "Drop a document into the chat and ask about it",
+    "Read a page aloud": "hz reads any page aloud, also while you do something else",
+    "Pin a chat to the top": "A chat you pin stays at the top of the list",
+    "Find a photo by what is on it": "Search your photos by what is on them, such as a red bicycle",
+    "Sort the mail by who waits longest": "Your mail shows first who has waited longest for you",
+    "Share a card with one tap": "One tap sends a card to somebody else",
+    "See a week at one glance": "The whole week fits on one page",
+    "Plan the week by voice": "Say what you plan, and it stands in your week",
+    "The card stays grey after a sign-in": "A card has its colours again right after a sign-in",
+    "The keyboard covers the button": "The keyboard no longer covers the button you need",
     "Fewer reads of the calendar": "The calendar opens without waiting",
     "Tests of the updater run side by side": "Updates arrive sooner, tested on empty Macs",
     "One place for all icons": "The same icon means the same on every page",
@@ -98,7 +168,7 @@ class Scene:
 _USUAL = {"asked": 60, "building": 52, "review": 16, "checks": 96, "queue": 9, "main": 0, "candidate": 0}
 _BEFORE = {"asked": 120, "building": 58, "review": 15, "checks": 81, "queue": 14, "main": 41, "candidate": 52}
 _DAYS = {
-    "busy": Scene(7, 15, _USUAL, _BEFORE, 82, rejected=(3,), waiting=5),
+    "busy": Scene(7, 34, _USUAL, _BEFORE, 82, rejected=(3,), waiting=5),
     "quiet": Scene(
         3, 260, {**_USUAL, "asked": 40, "building": 35, "checks": 38}, _BEFORE, 400, agents=1, vms=0, waiting=2
     ),
@@ -130,6 +200,11 @@ class _Change:
     version: str | None = None
     stuck: str | None = None
     asked_by: str | None = None
+
+    @property
+    def repo(self) -> str:
+        """Three of five belong to the program; a plugin and sm have versions of their own."""
+        return ("core", "core", "core", "plugins", "sm")[self.number % 5] if self.kind else "core"
 
     @property
     def station(self) -> str:
@@ -172,7 +247,9 @@ def _travel(day: Scene, now: datetime, dice: random.Random) -> list[_Change]:
     stop = now - timedelta(hours=day.held_for)
     while at < now:
         number += dice.randint(1, 3)
-        kind, title = _THINGS[len(changes) % len(_THINGS)]
+        turn, thing = divmod(len(changes), len(_THINGS))
+        kind, title = _THINGS[thing]
+        title += f", round {turn + 1}" if turn else ""  # on a crowded day; else the same thing would be made twice
         change = _Change(number, kind, title, asked_by=dice.choice(("owner", "owner", "agent")) if kind else None)
         moment = at
         for station in ORDER[:6]:
@@ -188,14 +265,26 @@ def _travel(day: Scene, now: datetime, dice: random.Random) -> list[_Change]:
             changes.append(change)
         at += timedelta(minutes=day.every * dice.uniform(0.4, 1.6))
     for wait in range(day.waiting):
-        kind, title = _THINGS[(len(changes) + wait) % (len(_THINGS) - 1)]
+        turn, thing = divmod(wait, len(_WISHES))
+        kind, title = _WISHES[thing]
+        title += f", round {turn + 1}" if turn else ""
         asked = now - timedelta(minutes=dice.uniform(20, 2800))
         changes.append(_Change(number + 5 + wait, kind, title, [("asked", asked)], asked_by="owner"))
     return changes
 
 
 def _trains(day: Scene, now: datetime, changes: list[_Change], dice: random.Random) -> list[_Train]:
-    """Every candidate takes what is on main at its cut; one that fails gives it back to the next."""
+    """Every candidate takes what is on main at its cut; one that fails gives it back to the next.
+
+    A plugin and sm are out soon after they got in, each with a version of its own. The program is not: what its
+    candidates hold stays there until a stable version comes, and none came on these days.
+    """
+    for change in changes:
+        if change.station == "main" and change.repo != "core":
+            out = change.trail[-1][1] + timedelta(minutes=dice.uniform(12, 30))
+            if out <= now:
+                change.trail.append(("released", out))
+                change.version = f"0.{8 if change.repo == 'plugins' else 70}.{change.number % 100}"
     cuts = [now - timedelta(minutes=11 + day.cut * index) for index in range(int(day.hours * 60 / day.cut))]
     trains: list[_Train] = []
     for number, cut in enumerate(reversed(cuts)):
@@ -214,18 +303,17 @@ def _trains(day: Scene, now: datetime, changes: list[_Change], dice: random.Rand
         elif day.held and cut > now - timedelta(hours=day.held_for + 1):
             continue
         for change in changes:
-            if change.station == "main" and change.trail[-1][1] <= train.cut:
+            if change.station == "main" and change.repo == "core" and change.trail[-1][1] <= train.cut:
                 change.trail.append(("candidate", train.cut))
                 change.version = train.version
                 train.holds.append(change)
         if not train.holds:
             continue
         trains.append(train)
-        if train.done <= now:
+        if train.done <= now and not train.passed:
             for change in train.holds:
-                change.trail.append(("released" if train.passed else "main", train.done))
-                if not train.passed:
-                    change.version = None
+                change.trail.append(("main", train.done))
+                change.version = None
     return trains
 
 
@@ -241,7 +329,7 @@ def _item(change: _Change, now: datetime, day: Scene, dice: random.Random) -> di
         "says": _SAYS.get(change.title),
         "kind": change.kind,
         "priority": dice.choice((1, 2, 2, 3)) if change.kind else None,
-        "repo": dice.choice(("core", "core", "core", "plugins", "sm")) if change.kind else "core",
+        "repo": change.repo,
         "station": change.station,
         "since": _stamp(since),
         "stuck": stuck,
@@ -369,6 +457,13 @@ def _nothing(now: datetime) -> dict[str, Any]:
     }
 
 
+def _go_on(items: list[dict[str, Any]]) -> None:
+    """One thing whose first part can be used while somebody makes the second."""
+    first = next(item for item in items if item["version"] and item["kind"] == "feature" and item["says"])
+    second = next(item for item in items if item["station"] == "building" and not item["stuck"])
+    second |= {name: first[name] for name in ("title", "says", "kind", "bead", "asked_by")}
+
+
 def flow(scene: str, now: datetime) -> dict[str, Any]:
     """The document `sm --format json flow` would print on such a day."""
     document = _nothing(now)
@@ -398,6 +493,10 @@ def flow(scene: str, now: datetime) -> dict[str, Any]:
     slowest = max((name for name in ORDER if usual[name]), key=lambda name: usual[name] or 0, default=None)
     workers = _workers(day, now, items, dice)
     recent = [train for train in trains if train.state(now)[1] >= since]
+    came = {change.key for train in recent if train.state(now)[0] == "accepted" for change in train.holds}
+    came |= {change.key for change in shown if change.station == "released"}
+    if scene == "busy":
+        _go_on(items)
     return document | {
         "items": items,
         "workers": workers,
@@ -413,7 +512,7 @@ def flow(scene: str, now: datetime) -> dict[str, Any]:
             for train in reversed(recent)
         ],
         "hours": _hours(changes, trains, now, dice),
-        "measures": _measures(day, items, workers, lead, len(spent["main"])),
+        "measures": _measures(day, items, workers, lead, len(came)),
         "slowest": {"station": slowest, "share": round((usual[slowest] or 0) / lead, 2)} if slowest else None,
         "unlisted": max(0, len(shown) - MOST),
         "gaps": list(day.gaps),
@@ -529,6 +628,8 @@ def week(scene: str, now: datetime) -> dict[str, Any]:
         dice.uniform(0.4, 1.4) * a_day / len(waking) if at.astimezone(BERLIN).hour in waking else 0 for at in earlier
     ]
     hours = [{"at": _stamp(at), "merged": round(value)} for at, value in zip(earlier, share, strict=True)]
+    before = sum(row["merged"] for row in hours)
+    held = round(before * 0.75 / 17)  # what the 17 good ones of those days brought; the rest was out on its own
     done = document["candidates"][-1]["at"] if document["candidates"] else _stamp(now)
     oldest = min(datetime.fromisoformat(done), now - WINDOW)
     trains = []
@@ -537,7 +638,8 @@ def week(scene: str, now: datetime) -> dict[str, Any]:
         built, tested = cut + timedelta(minutes=dice.uniform(15, 22)), cut + timedelta(minutes=dice.uniform(42, 60))
         state = "rejected" if number in {6, 11} else "accepted"
         trains.append({"version": f"1.5.0rc{number}", "state": state, "began": _stamp(cut)})
-        trains[-1] |= {"published": _stamp(built), "at": _stamp(tested), "holds": []}
+        trains[-1] |= {"published": _stamp(built), "at": _stamp(tested)}
+        trains[-1]["holds"] = [f"b:old-{number}-{index}" for index in range(held)] if state == "accepted" else []
     digits = {"min": None, "share": 2, "per hour": 2}
     measures = {name: dict(card) for name, card in document["measures"].items()}
     for name, card in measures.items():
@@ -545,11 +647,11 @@ def week(scene: str, now: datetime) -> dict[str, Any]:
             card.update(now=11, before=16)
         elif name in past["measures"] and name not in {"bugs_open", "agents_busy", "vms_busy"}:
             card["now"] = usual(past["measures"][name]["values"], digits.get(card["unit"]))
-            card["cases"] = card["cases"] and card["cases"] * 6
+            card["cases"] = card["cases"] and card["cases"] + before
     for station, told in zip(document["stations"], past["stations"], strict=True):
         station["median_minutes"] = usual(told["minutes"], None)
         if station["id"] == "released":
-            station["count"] = sum(row["merged"] for row in hours) + station["count"]
+            station["count"] += before - held * 17
     recent = [one for one in trains if datetime.fromisoformat(one["at"]) >= now - WEEK]
     longer = {"hours": [*hours, *document["hours"]], "candidates": [*document["candidates"], *recent]}
     return document | longer | {"measures": measures}

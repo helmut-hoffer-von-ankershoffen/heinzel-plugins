@@ -178,6 +178,9 @@ def test_new_reports_are_projected_before_persistence_and_never_run_writers(fake
         assert "private" not in str(data)
     assert reader.read(*_flow_wire.WORK).data["building"][0]["worktree"] == "chart"
     assert reader.read(*_flow_wire.AGENTS).data["agents"][0]["title"] == ""
+    claims = reader.read(*_flow_wire.CLAIMS).data["claims"]
+    assert claims[0] == {"bead": "demo-4a1", "is_taken": True, "is_core": True, "is_red": True, "names": ["9100000201"]}
+    assert not claims[1]["is_red"]
     assert not allowed(("work", "agents", "add"))
     assert not allowed((*_flow_wire.WORK, "--apply"))
     failed = SmClient(settings, run=FakeRun({_flow_wire.AGENTS: (1, "", "/private/table")}))

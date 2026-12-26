@@ -1,5 +1,7 @@
 """A small made-up flow for the tests of the views: three changes and two test versions."""
 
+from heinzel_sm._flow_page import document
+
 USUAL = {"asked": 60, "building": 40, "review": 15, "checks": 90, "queue": 10, "main": 30, "candidate": 45}
 
 
@@ -25,10 +27,20 @@ def flow(*items, **more):
         }
         for name in names
     ]  # fmt: skip
-    return {
+    data = {
         "as_of": at("10:00"), "since": at("10:00", 14), "stations": stations, "items": list(items), "workers": [],
         "candidates": [], "hours": [], "measures": {}, "slowest": {"station": "checks", "share": 0.31}, "gaps": [],
     } | more  # fmt: skip
+    return data | {"items": ready(data)}
+
+
+def ready(data):
+    """The changes with the time from which each can be used, as the page adds it; the rest stays as sm sent it."""
+    trains = [{"at": at("10:00"), **{key: value for key, value in one.items() if value}} for one in data["candidates"]]
+    known = document({"format": 1} | data | {"candidates": trains, "workers": [], "measures": {}, "slowest": None})
+    assert known is not None
+    found = {item.key: item.ready and item.ready.strftime("%Y-%m-%dT%H:%M:%SZ") for item in known.items}
+    return [item | {"ready": found.get(item["key"])} for item in data["items"]]
 
 
 BUG = change(

@@ -99,6 +99,24 @@ for (const station of flow.stations) {{
     assert plan["lost"] == {}  # what is drawn, in its train or in a stack adds up to the number of its step
 
 
+@pytest.mark.parametrize("size", [(1040, 576), (696, 755), (1130, 800), (1900, 900), (610, 430)])
+def test_who_works_under_a_step_is_named_inside_the_picture_also_in_two_rows(tmp_path, size):
+    """On a wide window "6 AI agents" had lost its lower edge: the foot had room for one row and one name."""
+    items = [change(f"n{index}", ("checks", at(f"09:{index:02d}"))) for index in range(3)]
+    people = [
+        {"key": f"{kind}{index}", "kind": kind, "title": "", "place": None, "state": "busy", "doing": "n1"}
+        for kind in ("agent", "vm")
+        for index in range(6)
+    ]
+    steps = f"""
+const plan = layout.wide(flow, {{width: {size[0]}, height: {size[1]}}});
+out = {{height: plan.height, groups: plan.groups.map((group) => [group.y, group.names])}};"""
+    plan = run(tmp_path, steps, flow(*items, workers=people))
+    [[y, names]] = plan["groups"]
+    assert [name[:2] for name in names] == [["AI agent", 6], ["test machine", 6]]
+    assert y + names[-1][2] + 4 <= plan["height"]  # the letters that go below the line, too
+
+
 def test_a_crowded_step_shows_a_stack_with_the_rest(tmp_path):
     many = [change(f"n{index:02d}", ("checks", at(f"09:{index:02d}"))) for index in range(30)]
     many[29] |= {"stuck": "a test failed twice"}
@@ -209,11 +227,27 @@ def test_the_seven_steps_hold_what_sm_has_at_eight_stations(tmp_path):
     queued, aboard = change("q", ("queue", at("09:55"))), change("a", ("candidate", at("09:30")), version="1.5.0rc9")
     train = {"version": "1.5.0rc9", "state": "published", "began": at("09:20"), "at": at("09:40"), "holds": ["a"]}
     steps = """out = [flow.stations.map((one) => [one.id, one.count]).filter(([, count]) => count),
-  Object.fromEntries(flow.items.map((item) => [item.key, item.station])), steps.seven(known, 12).stations[6].count];"""
-    counts, where, week = run(tmp_path, steps, flow(BUG, queued, aboard, candidates=[train]))
+  Object.fromEntries(flow.items.map((item) => [item.key, item.station])), flow.stations.at(-1).id,
+  steps.seven({...known, done: 12}).stations.at(-1).count];"""
+    counts, where, last, week = run(tmp_path, steps, flow(BUG, queued, aboard, candidates=[train]))
     assert counts == [["checks", 2], ["main", 1]]
     assert where == {"bug": "checks", "q": "checks", "a": "main"}
-    assert week == 12
+    assert (last, week) == ("candidate", 12)  # nothing is out for everybody, so there is no step for it
+
+
+@pytest.mark.parametrize("make", ["wide", "tall"])
+def test_a_version_that_failed_leaves_the_picture_once_a_later_one_passed(tmp_path, make):
+    begun = {"began": at("08:00"), "holds": []}
+    passed = begun | {"version": "1.5.0rc7", "state": "accepted", "at": at("08:40")}
+    failed = begun | {"version": "1.5.0rc8", "state": "rejected", "at": at("09:00")}
+    later = begun | {"version": "1.5.0rc9", "state": "accepted", "at": at("09:30")}
+    aboard = change("a", ("candidate", at("08:10")), version="1.5.0rc7")
+    steps = f"""
+const plan = layout.{make}(flow, {{width: {1040 if make == "wide" else 366}, height: 430}});
+out = plan.wagons.map((one) => [one.train.version, plan.columns[one.column].id]);"""
+    assert ["1.5.0rc8", "main"] in run(tmp_path, steps, flow(aboard, candidates=[passed, failed]))
+    drawn = run(tmp_path, steps, flow(aboard, candidates=[passed, failed, later]))
+    assert "1.5.0rc8" not in [version for version, _ in drawn]
 
 
 # The few words under each number
@@ -235,13 +269,26 @@ def test_each_number_says_why_in_a_few_words(tmp_path):
     data = flow(BUG, IDEA, left, aboard, change("w", ("main", at("09:50"))), candidates=[train])
     assert notes(tmp_path, data, truth={"next": due}) == {
         "asked": ["not begun yet"],
-        "building": ["! 1 needs somebody", "usually 40 min"],
+        "building": ["! 1 stuck, nobody is on it", "usually 40 min"],
         "review": ["nothing waits"],
-        "checks": ["! 1 needs somebody", "takes longest: about 90 min"],
+        "checks": ["! 1 stuck, nobody is on it", "takes longest: about 90 min"],
         "main": ["1 is in it, ready about 10:21", "1 for the one after"],
-        "candidate": ["not yet for everybody"],
-        "released": ["in the last 24 hours"],
+        "candidate": ["in the last 24 hours"],
     }
+    helper = {"key": "x", "kind": "agent", "title": "Builder", "state": "busy", "doing": "bug", "since": None}
+    told = notes(tmp_path, data | {"workers": [helper]}, truth={"next": due})
+    assert told["checks"][0] == "! 1 stuck, an agent looks at it"
+
+
+def test_a_plugin_waits_for_no_test_version_of_hz(tmp_path):
+    due = {"version": "1.5.0rc9", "began": at("09:20"), "due": at("10:21"), "usual_minutes": 41, "changes": 1}
+    train = {"version": "1.5.0rc9", "state": "published", "began": at("09:20"), "at": at("09:40"), "holds": ["a"]}
+    own, aboard = (
+        change("own", ("main", at("09:55")), repo="plugins"),
+        change("a", ("candidate", at("09:30")), version="1.5.0rc9"),
+    )
+    assert notes(tmp_path, flow(own), truth={"next": {"began": None}})["main"] == ["in a version of its own"]
+    assert notes(tmp_path, flow(own, aboard, candidates=[train]), truth={"next": due})["main"] == ["ready about 10:21"]
 
 
 def test_a_time_that_is_over_never_stands_for_the_next_version(tmp_path):

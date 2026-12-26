@@ -1,6 +1,6 @@
 [project]
 name = "heinzel-sm"
-version = "0.10.6"
+version = "0.10.7"
 description = "Heinzel's changes on one living line, with releases, merge queue and machines, from the local steuermaschine (sm)."
 readme = "README.md"
 license = "MIT"
@@ -145,17 +145,17 @@ highlights = [
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/flow-tab.png"
 surface = "ui"
-caption = "The Flow tab: how it goes in one sentence, then the living picture, where every change is one sign on its way from asked for to out for everybody — a made-up day"
+caption = "The Flow tab: how it goes in one sentence, every change as one sign on its way to your Macs, then what you asked for and what is new — a made-up day"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/flow-over-time.png"
 surface = "ui"
-caption = "Flow over 7 days, and its numbers over a month: every one as a curve, with its highest value, its target and its gaps — made-up data"
+caption = "Flow over 7 days: one switch at the top, and every number with its curve and its target; a click goes further back — made-up data"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/flow-story.png"
 surface = "ui"
-caption = "Follow this change: its seven steps with their real times, played one after the other — a made-up day"
+caption = "The way of one change: its steps with their real times, and since when it can be used — a made-up day"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/phone-flow.png"
@@ -175,7 +175,7 @@ caption = "How hz is made on Today: one card with the sentence every tab begins 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/machines-tab.png"
 surface = "ui"
-caption = "The Machines tab: what each Mac tests now, why one waits, and the last 24 hours — fictional sm answers"
+caption = "The Machines tab: what each Mac tests now, why one waits, where hz does not update itself, and the last 24 hours — fictional sm answers"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/cli-queue.png"

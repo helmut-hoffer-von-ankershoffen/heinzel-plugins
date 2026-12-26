@@ -111,6 +111,21 @@ def got_in(flow: FlowDocument, span: timedelta) -> int | None:
     return sum(count for _, count in counts) if counts else None
 
 
+def done(flow: FlowDocument, span: timedelta) -> int:
+    """The changes that came to the owner's Macs within a time: the one sum of a day and of a week.
+
+    A long time has more of them than sm lists by name. Then what a test version held counts by its keys, and what was
+    out on its own by the number of the last station.
+    """
+    since = flow.as_of - span
+    named = {item.key for item in flow.items if item.ready and item.ready > since}
+    held = {key for one in flow.candidates if one.state == "accepted" and one.at > since for key in one.holds}
+    last = next((one.count for one in flow.stations if one.id == "released"), None)
+    listed = [item for item in flow.items if item.station == "released"]
+    is_split = all(item.repo != "core" for item in listed)  # a stable version repeats what its test versions held
+    return len(named | held) + (max(0, last - len(listed)) if last and flow.cut and is_split else 0)
+
+
 def days(week: FlowDocument) -> list[DayDone]:
     """The last 7 days one by one; the first begins at this hour, the last ends now."""
     since, counts = week.as_of - _first.SPANS["week"], _arrivals(week, _first.SPANS["week"])
@@ -272,6 +287,7 @@ def _judged(told: Told, known: FlowDocument, truth: Truth, value: Queue) -> Trut
         flow=known,
         spans=spans,
         merged={"day": truth.merged_day, "week": truth.changes_week},
+        done=truth.done,
         waiting=truth.waiting,
         main=_pulls.main(value),
         needs=_first.needs([told.queue.problem, told.runners.problem, told.activity.problem]),
@@ -299,6 +315,10 @@ def agree(told: Told, now: datetime) -> Facts:
         waiting=waiting(rows, known, queue),
         slowest=slowest(known),
         to_main_minutes=to_main(known, queue.stats),
+        done={
+            "day": done(known, _first.SPANS["day"]) if known else None,
+            "week": done(week, _first.SPANS["week"]) if week else None,
+        },
         merged_day=merged_day(known, queue.stats),
         changes_week=got_in(week, _first.SPANS["week"]) if week else None,
         days=days(week) if week else [],

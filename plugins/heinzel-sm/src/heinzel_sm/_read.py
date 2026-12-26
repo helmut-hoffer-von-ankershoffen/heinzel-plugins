@@ -3,12 +3,12 @@
 import re
 import time
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Literal, cast
 
 from pydantic import ValidationError
 
-from heinzel_sm import _candidates, _forecast
+from heinzel_sm import _candidates, _flow_wire, _forecast
 from heinzel_sm._facts import Reading, bug_totals, proof_gap, running_version, time_of
 from heinzel_sm._flow_wire import version as candidate_version
 from heinzel_sm._models import (
@@ -23,6 +23,7 @@ from heinzel_sm._models import (
     QueueItem,
     QueueStats,
     Releases,
+    Repair,
     RepoActivity,
     Runner,
     Runners,
@@ -48,6 +49,10 @@ LIVE = "Mini follow"
 RECENT_RELEASES = 8
 DAY_SECONDS = 24 * 60 * 60
 IN_QUEUE = ("queued", "needs work")
+SHORT = 8
+"""So many characters name a commit wherever people write one."""
+SAME_LOOK = timedelta(minutes=15)
+"""How far apart two answers of sm may be and still speak of the same moment."""
 """Queue-list states still in the queue; the list also keeps every merged entry."""
 
 
@@ -292,6 +297,45 @@ def _judged(data: dict[str, Any], runs: list[dict[str, Any]]) -> Literal["green"
     return ended
 
 
+def _red_since(runs: list[dict[str, Any]]) -> datetime | None:
+    """When the first of the failed runs began that no good one followed."""
+    since: datetime | None = None
+    for run in runs:
+        end = ENDED.get(str(run.get("conclusion"))) if run.get("status") == "completed" else None
+        if end == "green":
+            break
+        if end == "red":
+            since = time_of(run.get("created")) or since
+    return since
+
+
+def _repair(state: dict[str, Any], entries: list[dict[str, Any]]) -> Repair:
+    """How far the repair of a red main is in the queue: sm marks a pull request that mends it."""
+    if _dict(state.get("red_main")).get("fixed_by"):
+        return "in"
+    found = {
+        str(entry.get("status")) for entry in entries if entry.get("fixes_main") and entry.get("status") != "merged"
+    }
+    return "tested" if "queued" in found else "failing" if "needs work" in found else ""
+
+
+def _claimed(claims: Answer, main: MainCi, asked: datetime) -> Repair:
+    """Whether an issue somebody has taken is about the red main: it says so, or names the failed run or its commit.
+
+    An answer that is much older than main's own knows nothing of this fault: then nobody can say.
+    """
+    rows = (claims.data or {}).get("claims")
+    if claims.problem is not None or not isinstance(rows, list) or abs(asked - claims.read_at) > SAME_LOOK:
+        return "unknown"
+
+    def is_about(row: dict[str, Any]) -> bool:
+        names, head = _strings(row.get("names")), main.head[:SHORT]
+        is_named = str(main.run) in names or any(head and name.startswith(head) for name in names)
+        return bool(row.get("is_taken") and ((row.get("is_core") and row.get("is_red")) or is_named))
+
+    return "agent" if any(is_about(_dict(row)) for row in cast("list[object]", rows)) else "nobody"
+
+
 def main_ci(data: dict[str, Any]) -> MainCi:
     """Main's latest run from `sm why main`, and how the latest one that judged something ended."""
     runs = [_dict(run) for run in _list(data.get("runs"))]
@@ -307,6 +351,7 @@ def main_ci(data: dict[str, Any]) -> MainCi:
         head=str(latest.get("head") or "")[:12],
         failing=_strings(latest.get("failing")),
         last_completed=last,
+        since=_red_since(runs) if last == "red" else None,
     )
 
 
@@ -381,6 +426,9 @@ def queue(client: SmClient, *, as_of: datetime | None = None) -> Queue:
     if problem is not None or why.data is None or listed.data is None or main.data is None:
         return Queue(problem=problem, read_at=read_at(why, listed, main))
     result = queue_snapshot(why, listed, main, _titles(client))
+    if result.main and result.main.state == "red" and not result.main.repair:
+        repair = _claimed(client.read(*_flow_wire.CLAIMS), result.main, main.read_at)
+        result = result.model_copy(update={"main": result.main.model_copy(update={"repair": repair})})
     return _forecast.project(result, listed.read_at, as_of) if as_of else result
 
 
@@ -421,6 +469,8 @@ def queue_snapshot(why: Answer, listed: Answer, main: Answer, titles: dict[tuple
                 idle_days=int((time.time() - added) // DAY_SECONDS) if added else None,
             )
         )
+    found = main_ci(main.data or {})
+    is_red = found.last_completed == "red"
     try:
         eta = _queue_forecast(listed.data, state, items)
         stats = QueueStats.model_validate(listed.data["stats"]) if isinstance(listed.data.get("stats"), dict) else None
@@ -438,7 +488,7 @@ def queue_snapshot(why: Answer, listed: Answer, main: Answer, titles: dict[tuple
         stats=stats,
         this_host=this,
         items=items,
-        main=main_ci(main.data or {}),
+        main=found.model_copy(update={"repair": _repair(state, list(entries.values()))}) if is_red else found,
         freeze=bool(state.get("merge_freeze")),
         freeze_note=str(state.get("freeze_holder") or ""),
         verdict=str(state.get("verdict") or ""),

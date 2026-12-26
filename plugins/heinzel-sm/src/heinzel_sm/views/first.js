@@ -8,21 +8,22 @@ export const SPANS = [["day", "24 hours"], ["week", "7 days"]];
 const LOOK = {good: ["●", "var(--color-ok)"], mixed: ["▲", "var(--color-warn)"], bad: ["✕", "var(--color-bad)"], unknown: ["○", "var(--color-muted-foreground)"]};
 const NOBODY = {mood: "unknown", lead: "Nobody can say yet how it goes.", rest: ""};
 
-/** What comes next, in a few words: about when, or why nobody can say. */
-export function nextWords(next, now) {
+/** What comes next, in a few words: about when, or why nobody can say. While hz is stuck only what was begun before still comes. */
+export function nextWords(next, now, isStuck = false) {
   if (!next) return "";
+  if (isStuck) return next.began ? `The test version that was begun before still comes${dueWords(next, now) ? `, ${dueWords(next, now)}` : ""}.` : "";
   if (!next.began) return "Next: a test version, nobody has begun it yet.";
   return `Next: a test version, ${dueWords(next, now) || `being made for ${span((now - time(next.began)) / 60_000)}`}.`;
 }
 /** The sentence for a time: the judgement, then the rest. The past has none: it is told where it plays. */
 export function firstWords(truth, chosen, now) {
   const first = truth?.first?.[chosen] || truth?.first?.day || NOBODY, since = time(first.since);
-  const lead = first.lead.replace(/\.$/, ""), but = first.but ? `, but ${first.but}.` : "";
-  return {mood: first.mood, lead: Number.isFinite(since) ? `${lead} since ${timeOf(since, now)}.` : but ? lead : first.lead, but, rest: [first.rest, nextWords(truth?.next, now)].filter(Boolean).join(" ")};
+  const but = first.but ? `, but ${first.but}.` : "", lead = first.lead.replace(/\.$/, "") + (Number.isFinite(since) ? ` since ${timeOf(since, now)}` : "");
+  return {mood: first.mood, lead: first.what ? `${lead}: ${first.what}` : but ? lead : `${lead}.`, but, mends: first.mends || "", isAlone: Boolean(first.is_alone), rest: [first.rest, nextWords(truth?.next, now, Boolean(first.what))].filter(Boolean).join(" ")};
 }
-export const about = (truth, now, read) => ({source: `sm's record of every change${Number.isFinite(read) ? `, read ${timeOf(read, now)}` : ""}.`, counted: "Changes that got into the program and test versions whose tests ended.",
-  worked: "Red: nothing gets in, or no test version passed. Amber: something waits for you, somebody holds everything back, a change stands for more than a day, or the newest test version failed. Green: none of these. After \"but\" stands what got worse by a tenth or more, the two worst things at most.",
-  missing: "How good the changes are: only their tests are known here."});
+export const about = (truth, now, read) => ({source: `sm's record of every change${Number.isFinite(read) ? `, read ${timeOf(read, now)}` : ""}.`, counted: "Changes from the moment on from which your Macs could have them, and test versions whose tests ended.",
+  worked: "Red: hz does not pass its own tests, so nothing goes on, or no test version passed. Amber: something waits for you, somebody holds everything back, a change stands for more than a day, or the newest test version failed. Green: none of these. After \"but\" stands what got worse by a tenth or more, the two worst things at most.",
+  missing: "How good the changes are: only their tests are known here. Whether somebody mends a fault is known only when he told sm."});
 
 const KEY = "heinzel-sm.span", CHANGED = "heinzel-sm:span";
 const stored = () => { try { return globalThis.localStorage?.getItem(KEY) === "week" ? "week" : "day"; } catch { return "day"; } };
@@ -63,11 +64,11 @@ export default function createFirst(React) {
   /** `children`: what this tab adds in a sentence of its own. */
   function First({truth, now: known, read, chosen, onChange, children = null}) {
     const now = useNow(known, truth?.next);
-    const {mood, lead, but, rest} = firstWords(truth, chosen, now), [sign, color] = LOOK[mood] || LOOK.unknown;
+    const {mood, lead, but, mends, isAlone, rest} = firstWords(truth, chosen, now), [sign, color] = LOOK[mood] || LOOK.unknown;
     return h("div", {"data-first": mood, style: {position: "relative", display: "flex", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", gap: "0.5rem 1.5rem", paddingRight: "2.75rem"}},
       h("div", {style: {flex: "1 1 24rem", minWidth: 0, display: "grid", gap: "0.375rem"}},
         h("p", {role: "status", style: {margin: 0, fontSize: "1.125rem", lineHeight: 1.45, maxWidth: "46rem", textWrap: "pretty"}},
-          h("strong", {style: {color, fontWeight: 650}}, h("span", {"aria-hidden": "true", style: {fontSize: "0.875em", marginRight: "0.4em"}}, sign), lead), but, rest ? ` ${rest}` : null), children),
+          h("strong", {style: {color, fontWeight: 650}}, h("span", {"aria-hidden": "true", style: {fontSize: "0.875em", marginRight: "0.4em"}}, sign), lead), but, mends ? " " : null, mends ? isAlone ? h("strong", {style: {color: "var(--color-bad)", fontWeight: 650}}, mends) : mends : null, rest ? ` ${rest}` : null), children),
       h(Segments, {label: "Over which time", options: SPANS, value: chosen, onChange}), h(About, {about: about(truth, now, read), of: "How it goes"}));
   }
   return {First, useNow, useSpan};

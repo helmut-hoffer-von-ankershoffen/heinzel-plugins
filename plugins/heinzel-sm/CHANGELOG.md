@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.10.7
+
+Flow is easier to understand. The first sentence says what is stuck and since when, whether somebody
+mends it, and what waits for it: "Stuck since 10:47: hz does not pass its own tests. An agent is on
+it. Until it is mended, 7 changes wait." If nobody is on it, that stands there in red. sm's own
+answers say so, never a guess; where they do not, the sentence says that nobody can tell.
+
+"What you asked for" is the first list under the picture: each wish, where it is and about when it
+is there. "New for you today" has up to three lines in plain words. Finished says one time, the one
+from which a change can be used, and leaves out what only a builder notices. What is worked on again
+after a part of it came is called "Second part".
+
+"Waits for you" is only what you alone can do. What does not go on by itself is "stuck", with an
+agent on it or nobody.
+
+What a test version brings is "on your Macs", and one sum counts it in the sentence, in the picture,
+in the lists and on the other tabs. "Out for everybody" is a step of the picture only once a stable
+version of hz has a change. A test version that failed leaves the picture as soon as a later one
+passed, and stays as a red mark in the bar of the day.
+
+The page has one switch for the time and one play. The cards show each number with its curve; the
+name of a card opens the longer past. The cards about agents and test machines are gone, as who is
+at work stands under the picture. On a phone the picture comes right after the sentence, and what
+the signs mean waits behind the (i).
+
+Machines says where hz does not update itself. The row of that Mac shows it in amber, with the
+reason in hz's own words and since when: "hz here stopped updating itself today at 07:12." The first
+sentence of the page names the Mac, also when its test machines are off. That needs an sm that asks
+each Mac and an hz that answers; until then nothing is said.
+
+The names under the agents and test machines on Flow have their room again: on a wide window they had
+lost their lower edge.
+
 ## 0.10.6
 
 The living picture is back on Flow, right below the sentence, and this time it says what one sees.

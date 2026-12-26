@@ -1,31 +1,46 @@
 {
  "read_at": "2026-01-15T10:05:00+00:00",
- "source": "alpha",
+ "source": "mini",
  "interval_minutes": 30,
  "days": 30,
  "problem": "",
  "read_only": true,
  "hosts": [
   {
-   "host": "alpha",
+   "host": "mini",
    "attempted_at": "2026-01-15T10:00:00+00:00",
-   "error": ""
+   "error": "",
+   "updates": false,
+   "updates_why": "hz was installed from a file or folder on this computer, not from a release, so it doesn't update itself.",
+   "updates_since": "2026-01-15T07:12:00+00:00",
+   "updates_at": "2026-01-15T10:00:00+00:00",
+   "updates_changed": true
   },
   {
-   "host": "beta",
+   "host": "pro",
    "attempted_at": "2026-01-15T10:00:00+00:00",
-   "error": ""
+   "error": "",
+   "updates": true,
+   "updates_why": "",
+   "updates_since": "2026-01-14T18:00:00+00:00",
+   "updates_at": "2026-01-15T10:00:00+00:00",
+   "updates_changed": false
   },
   {
-   "host": "gamma",
+   "host": "air",
    "attempted_at": "2026-01-15T10:00:00+00:00",
-   "error": "not reachable over ssh"
+   "error": "not reachable over ssh",
+   "updates": null,
+   "updates_why": "no sample says so yet",
+   "updates_since": "",
+   "updates_at": "",
+   "updates_changed": false
   }
  ],
  "samples": [
   {
    "time": "2026-01-15T05:00:00+00:00",
-   "host": "alpha",
+   "host": "mini",
    "hz_version": "1.4.2",
    "channel": "dev",
    "load_1m": 2.0,
@@ -46,7 +61,7 @@
   },
   {
    "time": "2026-01-15T05:00:00+00:00",
-   "host": "beta",
+   "host": "pro",
    "hz_version": "1.4.2",
    "channel": "stable",
    "load_1m": 2.0,
@@ -67,7 +82,7 @@
   },
   {
    "time": "2026-01-15T05:30:00+00:00",
-   "host": "alpha",
+   "host": "mini",
    "hz_version": "1.4.2",
    "channel": "dev",
    "load_1m": 2.0,
@@ -86,7 +101,7 @@
   },
   {
    "time": "2026-01-15T05:30:00+00:00",
-   "host": "beta",
+   "host": "pro",
    "hz_version": "1.4.2",
    "channel": "stable",
    "load_1m": 2.0,
@@ -105,7 +120,7 @@
   },
   {
    "time": "2026-01-15T06:00:00+00:00",
-   "host": "alpha",
+   "host": "mini",
    "hz_version": "1.4.2",
    "channel": "dev",
    "load_1m": 2.0,
@@ -124,7 +139,7 @@
   },
   {
    "time": "2026-01-15T06:00:00+00:00",
-   "host": "beta",
+   "host": "pro",
    "hz_version": "1.4.2",
    "channel": "stable",
    "load_1m": 2.0,
@@ -143,7 +158,7 @@
   },
   {
    "time": "2026-01-15T06:30:00+00:00",
-   "host": "alpha",
+   "host": "mini",
    "hz_version": "1.4.2",
    "channel": "dev",
    "load_1m": 2.0,
@@ -162,7 +177,7 @@
   },
   {
    "time": "2026-01-15T06:30:00+00:00",
-   "host": "beta",
+   "host": "pro",
    "hz_version": "1.4.2",
    "channel": "stable",
    "load_1m": 2.0,
@@ -181,7 +196,7 @@
   },
   {
    "time": "2026-01-15T07:00:00+00:00",
-   "host": "alpha",
+   "host": "mini",
    "hz_version": "1.4.2",
    "channel": "dev",
    "load_1m": 2.0,
@@ -200,7 +215,7 @@
   },
   {
    "time": "2026-01-15T07:30:00+00:00",
-   "host": "alpha",
+   "host": "mini",
    "hz_version": "1.4.3rc1",
    "channel": "dev",
    "load_1m": 2.0,
@@ -219,7 +234,7 @@
   },
   {
    "time": "2026-01-15T08:00:00+00:00",
-   "host": "alpha",
+   "host": "mini",
    "hz_version": "1.4.3rc1",
    "channel": "dev",
    "load_1m": 2.0,
@@ -238,7 +253,7 @@
   },
   {
    "time": "2026-01-15T08:30:00+00:00",
-   "host": "alpha",
+   "host": "mini",
    "hz_version": "1.4.3rc1",
    "channel": "dev",
    "load_1m": 2.0,
@@ -257,7 +272,7 @@
   },
   {
    "time": "2026-01-15T08:30:00+00:00",
-   "host": "beta",
+   "host": "pro",
    "hz_version": "1.4.2",
    "channel": "stable",
    "load_1m": 2.0,
@@ -276,7 +291,7 @@
   },
   {
    "time": "2026-01-15T09:00:00+00:00",
-   "host": "alpha",
+   "host": "mini",
    "hz_version": "1.4.3rc1",
    "channel": "dev",
    "load_1m": 12.0,
@@ -295,7 +310,7 @@
   },
   {
    "time": "2026-01-15T09:00:00+00:00",
-   "host": "beta",
+   "host": "pro",
    "hz_version": "1.4.2",
    "channel": "stable",
    "load_1m": 2.0,
@@ -314,7 +329,7 @@
   },
   {
    "time": "2026-01-15T09:30:00+00:00",
-   "host": "alpha",
+   "host": "mini",
    "hz_version": "1.4.3rc1",
    "channel": "dev",
    "load_1m": 2.0,
@@ -333,7 +348,7 @@
   },
   {
    "time": "2026-01-15T09:30:00+00:00",
-   "host": "beta",
+   "host": "pro",
    "hz_version": "1.4.2",
    "channel": "stable",
    "load_1m": 2.0,
@@ -352,7 +367,7 @@
   },
   {
    "time": "2026-01-15T10:00:00+00:00",
-   "host": "alpha",
+   "host": "mini",
    "hz_version": "1.4.3rc1",
    "channel": "dev",
    "load_1m": 2.0,
@@ -371,7 +386,7 @@
   },
   {
    "time": "2026-01-15T10:00:00+00:00",
-   "host": "beta",
+   "host": "pro",
    "hz_version": "1.4.2",
    "channel": "stable",
    "load_1m": 2.0,

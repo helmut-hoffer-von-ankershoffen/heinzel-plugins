@@ -1,4 +1,4 @@
-// Where everything stands: plain maths from the flow of seven steps (steps.js) and a width to positions in px. The river
+// Where everything stands: plain maths from the flow of six or seven steps (steps.js) and a width to positions in px. The river
 // is as wide as what stands in it, and what is drawn adds up to the number of its step.
 import {time} from "./model.js";
 import {KEYS, nameOf} from "./steps.js";
@@ -90,13 +90,14 @@ export function settle(items, area, isHit, count = items.length) {
 const newestFirst = (a, b) => time(b.published || b.at) - time(a.published || a.at);
 const DECIDED = new Set(["accepted", "rejected"]);
 /** Who sits in a train. A failed one is empty: what it held waits for the next one. */
-const riders = (flow, train) => (train.state === "rejected" ? [] : flow.items.filter((item) => item.version === train.version && (train.holds || []).includes(item.key)));
-/** The test versions by the step they stand at: the one that is made or tested where its changes wait, then those that are
- *  through their tests, the newest first; one whose changes are out for everybody stands at the end. */
+const riders = (flow, train) => { const holds = new Set(train.state === "rejected" ? [] : train.holds || []); return flow.items.filter((item) => item.version === train.version && holds.has(item.key)); };
+/** The test versions by the step they stand at: the one that is made or tested where its changes wait, then those that
+ *  passed, the newest first; one whose changes are out for everybody stands at the end. One that failed is there only while
+ *  no later one passed, beside the next: what it held goes into that. From then on it is a red mark in the bar of the day. */
 export function trains(flow) {
   const sorted = [...flow.candidates].sort(newestFirst), isOut = (train) => riders(flow, train).some((item) => item.station === "released");
-  const done = sorted.filter((train) => DECIDED.has(train.state));
-  return {main: sorted.filter((train) => !DECIDED.has(train.state)).slice(0, 2), candidate: done.filter((train) => !isOut(train)), released: done.filter(isOut).slice(0, 2)};
+  const decided = sorted.filter((train) => DECIDED.has(train.state)), done = decided.filter((train) => train.state === "accepted"), failed = decided.slice(0, 1).filter((train) => train.state === "rejected");
+  return {main: [...sorted.filter((train) => !DECIDED.has(train.state)), ...failed].slice(0, 2), candidate: done.filter((train) => !isOut(train)), released: done.filter(isOut).slice(0, 2)};
 }
 /** A train of width `w`: its name on top, then its changes; as many seats as fit. */
 function carriage(w, h, scale, pitch) {
@@ -125,11 +126,19 @@ function board(flow, {here, size, step}, {x, y, column, isBig}, dots, wagons) {
   });
 }
 
+/** Who works under a step, by what they are: [["AI agent", 6], ["test machine", 2]]; each name takes a line. */
+export function namesOf(workers) {
+  const names = new Map();
+  for (const worker of workers) { const name = {vm: "test machine", hosted: "test machine", agent: "AI agent"}[worker.kind] || worker.title; names.set(name, (names.get(name) || 0) + 1); }
+  return [...names];
+}
+const NAME = 15; // from one of these lines to the next
+
 /** The whole picture for a wide window: the line runs from left to right and fills the height it is given. */
 export function wide(flow, {width, height}, options = {}) {
   // Marks grow with the picture; a narrow but high one (a tablet, a panel beside it) stacks them higher, not smaller.
   const k = clamp(1.15, Math.min(Math.sqrt((width / 1030) * (height / 560)), width / 760, height / 560) * 1.55, 1.95);
-  const pitch = 22 * k, channel = 15 * k, head = width < 900 ? 156 : 138, foot = 58 + 30 * k, most = Math.max(170, height - head - foot - 8), centre = head + most / 2, train = clamp(112, width / 6.4, 200);
+  const pitch = 22 * k, channel = 15 * k, head = width < 900 ? 156 : 138, names = Math.max(1, ...[...working(flow).values()].map((here) => namesOf(here).length)), foot = Math.max(58 + 30 * k, 26 + 50 * k) + NAME * (names - 1), most = Math.max(170, height - head - foot - 8), centre = head + most / 2, train = clamp(112, width / 6.4, 200);
   const found = trains(flow), columns = stretches(flow.stations, width, {least: Math.min(104, width / 9.6), train, isEndOnTrains: found.released.length > 0}), dots = [], stacks = [], wagons = [], waits = [];
   const room = Math.min(...["main", "candidate", ...(found.released.length ? ["released"] : [])].map((id) => columns[KEYS.indexOf(id)].size)) - 8;
   const big = carriage(Math.min(room, 200), 48 * k, 0.86 * k, 18.5 * k), small = carriage(Math.min(room, 190), 34 * k, 0.6 * k, 13 * k), below = big.w < 170 ? 44 : 30;
@@ -144,7 +153,7 @@ export function wide(flow, {width, height}, options = {}) {
     if (seen.more) stacks.push({id: column.id, x: column.middle, y: top + seen.trainsHigh + 9, count: seen.more, isPlain: true, items: seen.items});
   });
   const heads = columns.map((column) => ({id: column.id, x: column.start + 2, y: 0, w: column.size - 4, h: head + most}));
-  return {isDown: false, width, height, k, centre, channel, head, room: most, columns, heads, dots, stacks, wagons, waits, river: river(columns, {channel, centre}),
+  return {isDown: false, width, height: Math.max(height, head + most + foot + 8), k, centre, channel, head, room: most, columns, heads, dots, stacks, wagons, waits, river: river(columns, {channel, centre}),
     necks: columns.map((column) => ({x: column.start, y: centre})), ...crew(flow, columns, dots, stacks, {y: head + most + 16 + 13 * k, gap: 21 * k, k})};
 }
 
@@ -207,7 +216,7 @@ export function crew(flow, columns, dots, stacks, {y, gap, k, isBeside = false})
         : `M${n(x)} ${n(from)}C${n(x)} ${n(from - 40)} ${n(end.x)} ${n(end.y + 46)} ${n(end.x)} ${n(end.y)}`});
     });
     const last = spot(count - 1);
-    groups.push({id: column.id, x: column.middle, y: last.y + 13 * k + 12, workers: here, more: here.length - shown.length, moreAt: last, isBeside});
+    groups.push({id: column.id, x: column.middle, y: last.y + 13 * k + 12, names: namesOf(here).map(([name, many], index) => [name, many, index * NAME]), workers: here, more: here.length - shown.length, moreAt: last, isBeside});
   }
   return {crewed, threads, groups};
 }

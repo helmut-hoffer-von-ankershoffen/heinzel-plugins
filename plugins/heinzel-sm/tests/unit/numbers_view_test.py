@@ -1,4 +1,4 @@
-"""The cards below the lists: the numbers over time, the words of each point, the curve, and the switch."""
+"""The cards below the lists: the numbers over time, the words of each point and the curve, and what a card opens."""
 
 import json
 import runpy
@@ -58,22 +58,22 @@ const points = row.points.map((point) => [point.long, point.text, point.note]);
 out = [points, row.first, row.better, row.gap, row.says];"""
     points, first, better, gap, says = run(tmp_path, steps, history)
     assert points == [
-        ["Fri 9 Jan", "5 h", "of 5 changes"],  # the first day nobody recorded is not offered at all
-        ["Sat 10 Jan", "4 h", "of 4 changes"],
+        ["Fri 9 Jan", "5 h", ""],  # the first day nobody recorded is not offered at all
+        ["Sat 10 Jan", "4 h", ""],
         ["Sun 11 Jan", "none known", ""],
-        ["Mon 12 Jan", "3 h", "of 6 changes"],
-        ["Tue 13 Jan", "2 h 50 min", "of 7 changes"],
-        ["Wed 14 Jan", "2 h 40 min", "of 8 changes"],
-        ["the last 24 hours", "2 h", "of 9 changes"],
+        ["Mon 12 Jan", "3 h", ""],
+        ["Tue 13 Jan", "2 h 50 min", ""],
+        ["Wed 14 Jan", "2 h 40 min", ""],
+        ["the last 24 hours", "2 h", ""],  # how many there were is one number, and it stands in the picture
     ]
     assert (first, better, gap) == ("on 9 Jan it was 5 h.", True, "")
-    assert says == "For each day: the usual time of the changes that came out."
+    assert says == "For each day: the usual time of the changes that came to your Macs."
 
 
 def test_records_that_begin_later_say_since_when(tmp_path):
     history = {
         "days": days(
-            lead_time=("min", [60] * 8, None), agents_busy=("agents", [None, None, None, None, None, 4.4, 0.3, 5], None)
+            lead_time=("min", [60] * 8, None), bugs_open=("bugs", [None, None, None, None, None, 4, 3, 5], None)
         )
     }
     steps = """
@@ -82,9 +82,9 @@ out = rows.map((row) => [row.key, row.points.slice(-4).map((point) => point.text
     assert run(tmp_path, steps, history) == [
         ["lead_time", ["60 min"] * 4, "on 8 Jan it was about the same.", ""],
         [
-            "agents_busy",
-            ["not recorded", "about 4 agents", "less than 1 agent", "5 agents"],
-            "on 13 Jan there were about 4 agents.",
+            "bugs_open",
+            ["not recorded", "4 bugs", "3 bugs", "5 bugs"],
+            "on 13 Jan there were 4 bugs.",
             "No records before 13 Jan.",
         ],
     ]
@@ -94,8 +94,9 @@ def test_a_few_marks_are_no_curve_and_the_card_says_so(tmp_path):
     history = {
         "days": days(
             lead_time=("min", [60] * 8, None),
-            agents_busy=("agents", [None] * 7 + [5], None),
-            vms_busy=("VMs", [None] * 8, None),
+            ask_to_candidate=("min", [None] * 7 + [5], None),
+            first_try_green=("share", [None] * 8, None),
+            agents_busy=("agents", [5] * 8, None),  # sm still counts them; who is at work stands under the picture
             bugs_open=("bugs", [None, 9, None, None, None, None, None, 5], None),
             candidates_per_hour=("an hour", [4, 5, None, None, None, None, 6, 5], None),
             bugs_found_by_owner=("bugs", [4, 5, None, None, 3, 2, 6, 4], None),
@@ -109,8 +110,8 @@ out = Object.fromEntries(rows.map((row) => [row.key, [row.isShort, row.gap, row.
         "candidates_per_hour": [True, "Too few days for a curve yet.", "", None],
         "bugs_found_by_owner": [False, "", "on 8 Jan it was about the same.", None],
         "bugs_open": [True, "Too few days for a curve yet.", "", None],
-        "agents_busy": [True, "Too few days for a curve yet.", "", None],
-        "vms_busy": [True, "Nothing is recorded for it yet.", "", None],
+        "ask_to_candidate": [True, "Too few days for a curve yet.", "", None],
+        "first_try_green": [True, "Nothing is recorded for it yet.", "", None],
     }
 
 
@@ -132,13 +133,12 @@ def test_a_period_longer_than_the_records_goes_as_far_back_as_they_do(tmp_path, 
     assert run(tmp_path, steps, history) == offered
     if offered:
         steps = """
-const offered = past.periods(history), longest = past.chosen(offered, 90);
-out = [past.measuresPast(history, longest)[0].points.length, past.chosen(offered, 1).days];"""
-        assert run(tmp_path, steps, history) == [min(known, offered[-1][0]) + 1, 7]
+out = past.measuresPast(history, past.periods(history).at(-1))[0].points.length;"""
+        assert run(tmp_path, steps, history) == min(known, offered[-1][0]) + 1
 
 
 def test_without_a_history_there_is_nothing_to_choose(tmp_path):
-    assert run(tmp_path, "out = [past.periods(null), past.periods({}), past.chosen([], 7)];") == [[], [], None]
+    assert run(tmp_path, "out = [past.periods(null), past.periods({})];") == [[], []]
 
 
 def test_the_hours_say_the_time_each_point_speaks_of(tmp_path):
@@ -146,17 +146,16 @@ def test_the_hours_say_the_time_each_point_speaks_of(tmp_path):
     steps = """
 const rows = past.measuresPast(history, {days: 1}), of = (key) => rows.find((row) => row.key === key);
 const say = (key) => [of(key).points.at(-3).long, of(key).points.at(-1).long, of(key).says];
-out = [past.periods(history), ...["lead_time", "bugs_open", "agents_busy"].map(say),
+out = [past.periods(history), ...["lead_time", "bugs_open"].map(say),
   of("bugs_found_by_owner").says, of("first_try_green").gap, of("first_try_green").points.at(-1).long];"""
     assert run(tmp_path, steps, history) == [
         [{"days": 1, "label": "24 hours"}],
         [
             "the 24 hours until 10:00",
             "the last 24 hours",
-            "For the 24 hours before each point: the usual time of the changes that came out.",
+            "For the 24 hours before each point: the usual time of the changes that came to your Macs.",
         ],
         ["10:00", "right now", "Known and not yet repaired at the end of each hour."],
-        ["09:00 to 10:00", "right now", "AI agents at work at the same time, the average of each hour."],
         "Reported by you, in the 24 hours before each point.",
         "This is counted by the day: choose 7 days to see its curve.",
         "yesterday and today",
@@ -166,12 +165,12 @@ out = [past.periods(history), ...["lead_time", "bugs_open", "agents_busy"].map(s
 def test_a_step_has_how_many_were_there_and_how_long_they_stayed(tmp_path):
     stays = {
         "checks": {"counts": [9.4] * 7 + [3], "minutes": [40, None] + [50] * 6, "left": [12, 0] + [20] * 6},
-        "released": {"counts": [14] * 7 + [15], "minutes": [None] * 8, "left": [0] * 8},
+        "candidate": {"counts": [40] * 8, "minutes": [30] * 8, "left": [1] * 8},
     }
-    history = {"days": days(station=stays, lead_time=("min", [60] * 8, None))}
+    history = {"days": days(*[14] * 8, station=stays, lead_time=("min", [60] * 8, None))}
     steps = """
 const names = [{id: "asked", title: "Asked"}, {id: "checks", title: "Checks", count: 3},
-  {id: "released", title: "Released", count: 99}];
+  {id: "candidate", title: "On your Macs", count: 15}];
 out = past.stationsPast(history, {days: 7}, names).map((station) => [station.title, station.rows.map((row) =>
   [row.label, row.says, row.points[1].text, row.points.at(-1).text, row.first, row.better])]);"""
     assert run(tmp_path, steps, history) == [
@@ -189,13 +188,8 @@ out = past.stationsPast(history, {days: 7}, names).map((station) => [station.tit
             ],
         ],
         [
-            "Released",
-            [
-                [
-                    "How many were released", "on each day", "14 changes", "15 changes",
-                    "on 8 Jan there were 14 changes.", None,
-                ]
-            ],
+            "On your Macs",  # how many came, not how many versions hold them
+            [["How many came", "on each day", "14 changes", "15 changes", "on 8 Jan there were 14 changes.", None]],
         ],
     ]  # fmt: skip
 
@@ -235,9 +229,6 @@ HARNESS = """
 import assert from "node:assert/strict";
 process.env.TZ = "Europe/Berlin";
 %(helpers)s
-const kept = new Map(%(kept)s);
-const storage = {getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value)};
-Object.defineProperty(globalThis, "localStorage", {configurable: true, value: storage});
 let mounted = new Map(), next, hooks, index;
 const React = {
   createElement: element, Fragment: "fragment",
@@ -249,11 +240,11 @@ const React = {
   useRef: () => ({current: {getBoundingClientRect: () => ({left: 100, width: 700})}}),
   useEffect: () => {}, useLayoutEffect: () => {}, useMemo: (make) => make(), useCallback: (run) => run,
 };
-const {default: createNumbers, remembered} = await import(%(view)s);
-const Numbers = createNumbers({React});
-const {seven} = await import(%(steps_of)s);
-const flow = %(flow)s, history = %(history)s, chosen = [];
-let clock = "day";
+const {default: createNumbers, further} = await import(%(view)s);
+const {Numbers, Measure, Step} = createNumbers({React});
+const flow = %(flow)s, history = %(history)s, opened = [];
+const onOpen = (what) => opened.push(what);
+let clock = "day", shown = () => React.createElement(Numbers, {flow, history, clock, onOpen});
 const expand = (node, path = "page") => {
   if (!node || typeof node !== "object") return node;
   if (typeof node.type === "function") {
@@ -265,19 +256,17 @@ const expand = (node, path = "page") => {
   return {...node, children: (node.children || []).map(inside)};
 };
 let tree;
-const draw = () => { next = new Map(); tree = expand(React.createElement(Numbers, {flow, history, clock,
-  stations: seven(flow).stations, onClock: (next) => { clock = next; chosen.push(next); }})); mounted = next; };
+const draw = () => { next = new Map(); tree = expand(shown()); mounted = next; };
 const content = (node) => (node && typeof node === "object" ? node.children.map(content).join("") : node ?? "");
 const labelled = (label) => all(tree, (node) => node.props["aria-label"] === label)[0];
-const radios = (label) => all(labelled(label), (node) => node.props.role === "radio");
-const pick = (label, words) => { radios(label).find((node) => content(node) === words).props.onClick(); draw(); };
+const sliders = () => all(tree, (node) => node.props.role === "slider").length;
 const card = (key) => all(tree, (node) => node.props["data-measure"] === key)[0];
 draw();
 %(steps)s
 """
 
 
-def numbers(tmp_path, steps, *, history=True, kept=()):
+def numbers(tmp_path, steps, *, history=True):
     flow = MADE_UP["flow"]("busy", NOW)
     told = {"hours": MADE_UP["history"]("busy", NOW, 1), "days": MADE_UP["history"]("busy", NOW, 90)}
     run_view_script(
@@ -285,9 +274,7 @@ def numbers(tmp_path, steps, *, history=True, kept=()):
         HARNESS
         % {
             "helpers": TREE_HELPERS,
-            "kept": json.dumps(list(kept)),
             "view": json.dumps((FOLDER / "numbers.js").as_uri()),
-            "steps_of": json.dumps((FOLDER / "steps.js").as_uri()),
             "flow": json.dumps(flow),
             "history": json.dumps(
                 {**told, "days": _named(told["days"]), "hours": _named(told["hours"])} if history else None
@@ -302,67 +289,57 @@ def _named(told):
     return told | {"stations": {row["id"]: row for row in told["stations"]}}
 
 
-def test_an_sm_without_a_history_has_no_switch(tmp_path):
+def test_an_sm_without_a_history_shows_a_bar_and_opens_nothing(tmp_path):
     steps = """
-assert.equal(labelled("Show the numbers"), undefined);
-assert.equal(labelled("How far back"), undefined);
-assert.equal(all(tree, (node) => node.props["data-measure"]).length, 8);
+assert.equal(all(tree, (node) => node.props["data-measure"]).length, 6);
 assert.equal(card("reruns_per_merge"), undefined);
+assert.equal(card("agents_busy"), undefined); // who is at work stands under the picture
+assert.equal(sliders(), 0);
+assert.equal(all(tree, (node) => node.props.className === "sm-flow-open").length, 0);
 """
     numbers(tmp_path, steps, history=False)
-    numbers(
-        tmp_path, steps, history=False, kept=[["heinzel-sm.flow.view", "past:30"]]
-    )  # the choice waits for an sm with one
 
 
-def test_one_switch_changes_all_numbers_and_is_remembered(tmp_path):
+def test_the_cards_have_no_switch_of_their_own_and_follow_the_one_of_the_page(tmp_path):
     steps = """
-const shown = (label) => radios(label).map((node) => [content(node), node.props["aria-checked"]]);
-const periods = (at) => ["24 hours", "7 days", "30 days", "Since 28 Nov"].map((name, index) => [name, index === at]);
-assert.deepEqual(shown("Show the numbers"), [["Now", true], ["Over time", false]]);
-assert.deepEqual(shown("How far back"), periods(0));
-assert.equal(all(tree, (node) => node.props.role === "slider").length, 0);
-assert.match(content(card("lead_time")), /The usual time of the \\d+ changes that came out in the last 24 hours[.]/);
-pick("Show the numbers", "Over time");
-assert.equal(kept.get("heinzel-sm.flow.view"), "past:0");
-assert.deepEqual(shown("How far back"), periods(0));
-assert.equal(all(tree, (node) => node.props["data-measure"]).length, 8);
-assert.equal(all(tree, (node) => node.props["data-station-past"]).length, 7);
-// The first tries are counted by the day; of what is out nobody asks how long it stayed.
-assert.equal(all(tree, (node) => node.props.role === "slider").length, 7 + 6 * 2 + 1);
-pick("How far back", "30 days");
-assert.equal(kept.get("heinzel-sm.flow.view"), "past:30");
-assert.deepEqual(shown("How far back"), periods(2));
-pick("Show the numbers", "Now");
-assert.equal(kept.get("heinzel-sm.flow.view"), "now:30");
-assert.deepEqual(shown("How far back"), periods(0));
+assert.equal(all(tree, (node) => node.props.role === "radio").length, 0);
+assert.match(content(card("lead_time")), /The usual time of a change that came to your Macs in the last 24 hours[.]/);
+const start = () => labelled("From first work to ready for your Macs, over time").props["aria-valuemax"];
+assert.equal(sliders(), 5); // the first tries are counted by the day
+assert.equal(start(), 24);
+clock = "week"; draw();
+assert.equal(sliders(), 6);
+assert.equal(start(), 7);
 """
     numbers(tmp_path, steps)
 
 
-def test_a_day_and_a_week_are_the_clock_of_the_page_and_a_month_opens_the_curves(tmp_path):
+def test_a_card_opens_what_was_longer_ago(tmp_path):
     steps = """
-const chosenNow = () => content(radios("How far back").find((node) => node.props["aria-checked"]));
-pick("How far back", "7 days");
-assert.deepEqual([chosen, chosenNow(), kept.get("heinzel-sm.flow.view")], [["week"], "7 days", "now:0"]);
-pick("How far back", "30 days");
-assert.deepEqual([chosen, chosenNow(), kept.get("heinzel-sm.flow.view")], [["week"], "30 days", "past:30"]);
-pick("How far back", "24 hours");
-assert.deepEqual([chosen, chosenNow(), kept.get("heinzel-sm.flow.view")], [["week", "day"], "24 hours", "past:0"]);
+const open = labelled("Open bugs: further back");
+open.props.onClick();
+assert.deepEqual(opened, [{type: "measure", key: "bugs_open", title: "Open bugs"}]);
+assert.deepEqual(further(history, "day").map(({label}) => label), ["7 days", "30 days", "Since 28 Nov"]);
+assert.deepEqual(further(history, "week").map(({label}) => label), ["30 days", "Since 28 Nov"]);
+shown = () => React.createElement(Measure, {measure: "bugs_open", flow, history}); draw();
+assert.deepEqual(all(tree, (node) => node.type === "h3").map(content), ["7 days", "30 days", "Since 28 Nov"]);
+assert.equal(sliders(), 3);
+assert.match(content(tree), /Missing: /);
 """
     numbers(tmp_path, steps)
 
 
-def test_the_choice_of_the_last_visit_is_there_again(tmp_path):
-    numbers(
-        tmp_path,
-        """
-assert.equal(radios("How far back").find((node) => node.props["aria-checked"]).children[0], "30 days");
-assert.deepEqual(["", "past:90", "now:0", "past:7", "<b>"].map(remembered),
-  [[false, 0], [true, 90], [false, 0], [false, 0], [false, 0]].map(([isPast, beyond]) => ({isPast, beyond})));
-""",
-        kept=[["heinzel-sm.flow.view", "past:30"]],
-    )
+def test_a_step_shows_its_own_past_over_the_time_of_the_page(tmp_path):
+    steps = """
+const step = (id) => () => React.createElement(Step, {step: id, count: 3, history, clock});
+shown = step("checks"); draw();
+assert.equal(sliders(), 2);
+assert.match(content(tree), /How many were there.*How long they usually stayed/);
+shown = step("candidate"); draw();
+assert.equal(sliders(), 1);
+assert.match(content(tree), /How many came/);
+"""
+    numbers(tmp_path, steps)
 
 
 def test_a_curve_says_its_value_and_its_day_to_the_pointer_a_finger_and_the_keyboard(tmp_path):
@@ -377,11 +354,11 @@ const press = (key) => {
   return prevented;
 };
 const says = () => slider().props["aria-valuetext"];
-assert.match(says(), /^the last 24 hours: 5 h 16 min, of 101 changes$/);
+assert.match(says(), /^the last 24 hours: [0-9]+ h [0-9]+ min$/);
 assert.equal(slider().props.tabIndex, 0);
 assert.equal(press("ArrowLeft"), true);
 assert.match(says(), /^Wed 14 Jan: /);
-assert.ok(content(card("lead_time")).includes("Wed 14 Jan, of "));
+assert.ok(content(card("lead_time")).includes("Wed 14 Jan"));
 press("ArrowDown");
 assert.match(says(), /^Tue 13 Jan: /);
 press("ArrowUp"); press("Home");
@@ -404,7 +381,7 @@ slider().props.onPointerMove({pointerType: "touch", buttons: 0, clientX: 400}); 
 assert.match(says(), /^Thu 8 Jan: /);
 slider().props.onBlur(); draw();
 assert.match(says(), /^the last 24 hours: /);
-assert.match(content(card("first_try_green")), /▼ worse: on 8 Jan it was 95.%/); // a mark and a word, not only a colour
+assert.match(content(card("first_try_green")), /▲ better, still short of 90/); // a mark and a word, not only a colour
 assert.ok(content(card("first_try_green")).includes("Target: at least 90"));
 """
-    numbers(tmp_path, steps, kept=[["heinzel-sm.flow.view", "past:0"]])
+    numbers(tmp_path, steps)

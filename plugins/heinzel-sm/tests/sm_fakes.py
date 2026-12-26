@@ -14,6 +14,7 @@ ANSWERS = {
     ("why", "1.4.3"): "why-1.4.3.json",
     ("why", "1.4.2"): "why-1.4.2.json",
     ("queue", "list"): "queue-list.json",
+    ("work", "list"): "work-list.json",
     ("why", "main"): "why-main.json",
     ("status", "--runners"): "runners.json",
     ("status", "--activity"): "activity.json",
