@@ -280,8 +280,11 @@ def _judged(data: dict[str, Any], runs: list[dict[str, Any]]) -> Literal["green"
     The merge queue also holds as for red while nothing has judged main's newest commit (`not_judged`), and lets a red
     pass that is no fault of the program (`queue_state`): neither is a program that fails its tests.
     """
-    ends = (ENDED.get(str(run.get("conclusion"))) for run in runs if run.get("status") == "completed")
-    ended: Literal["green", "red", "unknown"] = next((end for end in ends if end), "unknown")
+    ended: Literal["green", "red", "unknown"] = "unknown"
+    for run in runs:
+        if run.get("status") == "completed" and (end := ENDED.get(str(run.get("conclusion")))):
+            ended = end
+            break
     if data.get("not_judged"):
         return "unknown"
     if ended == "red" and data.get("queue_state") in {"green", "unknown"}:
