@@ -342,6 +342,25 @@ def test_the_picture_comes_right_after_the_first_sentence_and_the_signs_wait_beh
     assert lists == ["asked", "new", "finished", "work"]
 
 
+@pytest.mark.parametrize(("window", "along"), [((1440, 900), "x"), ((390, 844), "y")])
+def test_while_hz_fails_its_tests_a_barrier_stands_in_the_picture_and_the_signs_have_words(open_flow, window, along):
+    page = open_flow(*window)
+    expect(page.locator("[data-first]")).to_contain_text("When it is mended is not known yet.")
+    tests, barrier, comes = (
+        page.locator(sign).bounding_box() for sign in ("[data-step='checks']", "[data-gate]", "[data-step='main']")
+    )
+    assert tests is not None
+    assert barrier is not None
+    assert comes is not None
+    middle = barrier[along] + barrier["width" if along == "x" else "height"] / 2
+    assert tests[along] < middle
+    assert abs(middle - comes[along]) < 6  # where the way into the next test version begins
+    expect(page.locator("[data-step='checks']")).to_contain_text("still: nothing gets in")
+    signs = page.locator("[data-signs]")
+    expect(signs).to_contain_text("something new")
+    assert signs.locator("svg").count() >= 3
+
+
 def test_what_you_asked_for_opens_the_whole_list(open_flow):
     page = open_flow()
     wishes = page.locator("[data-part-of-page='asked']")

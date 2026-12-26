@@ -20,7 +20,7 @@ Pull requests
 Releases
 Machines
 
-●Today goes well, but you found more bugs than in the days before. 45 changes came to your Macs. Nothing waits for you. Next: a test version, about 11:40.
+●Today goes well, but more bugs were found than in the days before. 45 changes came to your Macs. You need do nothing. Next: a test version, about 11:40.
 
 The test version of 10:54 is being built with 2 changes, 1.4.3 is in its first tests, the test version of 09:48 passed its tests 51 min ago, Stable has 1.4.2.
 

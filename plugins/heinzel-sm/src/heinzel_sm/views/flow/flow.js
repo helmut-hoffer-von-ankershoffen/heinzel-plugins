@@ -11,7 +11,7 @@ import {at, moments, span, time, when} from "./model.js";
 import createNumbers from "./numbers.js";
 import createPanel, {PANEL} from "./panel.js";
 import createPicture from "./picture.js";
-import {eventWords, lastEvent, notes, numbers, over, seven} from "./steps.js";
+import {awayWords, eventWords, lastEvent, notes, numbers, over, seven} from "./steps.js";
 import createToday from "./today.js";
 
 /** How many lines the words under each number take beside the line of a phone. */
@@ -34,7 +34,7 @@ export default function createFlow(sdk) {
   const {useCallback, useEffect, useMemo, useRef, useState} = React;
   const {useSize, useSeen, useCalm} = createFrame(React), {First, useNow, useSpan} = createFirst(React), About = createAbout(React);
   const Picture = createPicture(sdk), Panel = createPanel(sdk), {Numbers, Measure, Step} = createNumbers(sdk), {Needs, Asked, Work, Finished} = createToday(React);
-  const {Filters, Crew, Legend, Replay} = createAround(sdk);
+  const {Filters, Crew, Legend, Replay, Signs} = createAround(sdk);
 
   return function Flow({page, visible = true}) {
     const live = page.flow, end = time(live.as_of), start = time(live.since);
@@ -107,7 +107,7 @@ export default function createFlow(sdk) {
           isNarrow ? null : filters, h(About, {about: ABOUT, of: "Every change on its way"}, h(Legend, {flow: drawn}))),
         h("div", {style: {position: "relative", minWidth: 0, minHeight: isNarrow ? 0 : 430}},
           h("div", {ref: box, style: {minWidth: 0, overflow: "hidden"}}, picture),
-          h("div", {style: {marginRight: isBeside ? PANEL + 12 : 0}}, moment === null ? h(Crew, {flow: whole, onChoose: choose}) : null),
+          h("div", {style: {marginRight: isBeside ? PANEL + 12 : 0}}, h(Signs, {items: plan ? plan.dots.map((dot) => dot.item) : []}), moment === null ? h(Crew, {flow: whole, isGood: page.truth?.first?.[clock]?.mood === "good", away: (name) => awayWords(page, name), onChoose: choose}) : null),
           chosen ? h(Panel, {chosen, flow: whole, says, next: comes, past, isCalm, isSheet: isNarrow || isDrawer, isDrawer, isBeside, side, canGoBack: path.length > 1, onGo: (opens) => setPath([...path, opens]), onBack: () => setPath(path.slice(0, -1)), onClose: close}) : null),
         replay, isNarrow ? filters : null),
       h(Needs, {needs: page.today?.needs || []}),

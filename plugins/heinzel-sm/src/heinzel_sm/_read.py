@@ -319,21 +319,42 @@ def _repair(state: dict[str, Any], entries: list[dict[str, Any]]) -> Repair:
     return "tested" if "queued" in found else "failing" if "needs work" in found else ""
 
 
-def _claimed(claims: Answer, main: MainCi, asked: datetime) -> Repair:
-    """Whether an issue somebody has taken is about the red main: it says so, or names the failed run or its commit.
+def _taken(work: Answer, beads: set[str], since: datetime | None) -> datetime | None:
+    """Since when somebody is on a red main: when the first of these issues was assigned after it broke.
+
+    One taken before had another reason then, and an issue sm has no such time for leaves it unknown.
+    """
+    rows = [_dict(row) for row in _list((work.data or {}).get("assignments"))]
+    told = [time_of(row.get("assigned_at")) for row in rows if row.get("bead") in beads]
+    return min((at for at in told if at and (since is None or at >= since)), default=None)
+
+
+def _claimed(claims: Answer, main: MainCi, asked: datetime) -> tuple[Repair, set[str]]:
+    """Whether an issue somebody has taken is about the red main, and which: it says so, or names the run or its commit.
 
     An answer that is much older than main's own knows nothing of this fault: then nobody can say.
     """
     rows = (claims.data or {}).get("claims")
     if claims.problem is not None or not isinstance(rows, list) or abs(asked - claims.read_at) > SAME_LOOK:
-        return "unknown"
+        return "unknown", set()
 
     def is_about(row: dict[str, Any]) -> bool:
         names, head = _strings(row.get("names")), main.head[:SHORT]
         is_named = str(main.run) in names or any(head and name.startswith(head) for name in names)
         return bool(row.get("is_taken") and ((row.get("is_core") and row.get("is_red")) or is_named))
 
-    return "agent" if any(is_about(_dict(row)) for row in cast("list[object]", rows)) else "nobody"
+    found = [row for row in map(_dict, cast("list[object]", rows)) if is_about(row)]
+    return "agent" if found else "nobody", {str(row["bead"]) for row in found if row.get("bead")}
+
+
+def _mended(main: MainCi, data: dict[str, Any], eta: QueueEta | None, repair: Repair) -> MainCi:
+    """A red main with what the queue knows of its repair, and when the run that judges it again usually ends."""
+    began = (
+        time_of(_dict(next(iter(_list(data.get("runs"))), None)).get("created")) if main.state == "running" else None
+    )
+    usual = eta.main_ci_minutes if eta else None
+    due = began + timedelta(minutes=usual) if began and usual else None
+    return main.model_copy(update={"repair": repair, "due": due})
 
 
 def main_ci(data: dict[str, Any]) -> MainCi:
@@ -427,8 +448,10 @@ def queue(client: SmClient, *, as_of: datetime | None = None) -> Queue:
         return Queue(problem=problem, read_at=read_at(why, listed, main))
     result = queue_snapshot(why, listed, main, _titles(client))
     if result.main and result.main.state == "red" and not result.main.repair:
-        repair = _claimed(client.read(*_flow_wire.CLAIMS), result.main, main.read_at)
-        result = result.model_copy(update={"main": result.main.model_copy(update={"repair": repair})})
+        repair, beads = _claimed(client.read(*_flow_wire.CLAIMS), result.main, main.read_at)
+        helped = _taken(client.read(*_flow_wire.WORK), beads, result.main.since) if beads else None
+        said = {"repair": repair, "helped": helped}
+        result = result.model_copy(update={"main": result.main.model_copy(update=said)})
     return _forecast.project(result, listed.read_at, as_of) if as_of else result
 
 
@@ -488,7 +511,7 @@ def queue_snapshot(why: Answer, listed: Answer, main: Answer, titles: dict[tuple
         stats=stats,
         this_host=this,
         items=items,
-        main=found.model_copy(update={"repair": _repair(state, list(entries.values()))}) if is_red else found,
+        main=_mended(found, main.data or {}, eta, _repair(state, list(entries.values()))) if is_red else found,
         freeze=bool(state.get("merge_freeze")),
         freeze_note=str(state.get("freeze_holder") or ""),
         verdict=str(state.get("verdict") or ""),

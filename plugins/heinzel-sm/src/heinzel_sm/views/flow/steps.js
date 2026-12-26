@@ -5,7 +5,7 @@ import {dueWords, minutesBetween, outlook, shortVersion, span, steps, time, time
 
 /** `of`: the stations of sm that are one step to a reader; `title`: over its number in the picture; `words`: after the number in a sentence; `name`: on the way of one change. */
 export const STEPS = [
-  {key: "asked", of: ["asked"], title: "Asked for", words: "asked for", name: "Asked for"},
+  {key: "asked", of: ["asked"], title: "Not begun", words: "not begun", name: "Asked for"},
   {key: "building", of: ["building"], title: "Being built", words: "being built", name: "Being built"},
   {key: "review", of: ["review"], title: "Being reviewed", words: "being reviewed", name: "Reviewed"},
   {key: "checks", of: ["checks", "queue"], title: "Being tested", words: "being tested", name: "Being tested"},
@@ -41,8 +41,8 @@ export const builderOf = (item) => (item.says && bare(item.says) !== bare(item.t
 
 /** Where a change is now, as an index of STEPS: aboard a version that is still made or tested, it waits for that one. */
 export const stepOf = (item, flow) => KEYS.indexOf(keyOf(item) === "candidate" && !isReady(item, flow) ? "main" : keyOf(item));
-/** Begun, but nobody is at it. */
-export const isLeft = (item) => item.station === "building" && Boolean(item.stuck);
+/** Begun, but sm sees nobody at it. It knows the agents of this Mac only, so this is no alarm. */
+export const isLeft = (item) => item.station === "building" && Boolean(item.is_left);
 /** Whether an agent works on a change right now. */
 export const isHelped = (item, flow) => flow.workers.some((worker) => worker.kind === "agent" && worker.state === "busy" && worker.doing === item.key);
 /** "2 stuck, an agent looks at 1": what does not go on by itself, and whether anybody is on it. */
@@ -51,6 +51,10 @@ export function stuckWords(items, flow) {
   if (!all) return "";
   return `${all} stuck, ${helped === all ? (all === 1 ? "an agent looks at it" : "agents look at them") : helped ? `an agent looks at ${helped}` : `nobody is on ${all === 1 ? "it" : "them"}`}`;
 }
+/** "4 without an agent on this Mac": begun, and nobody seen at them. */
+export const leftWords = (items) => { const count = items.filter(isLeft).length; return count ? `${count} without an agent on this Mac` : ""; };
+/** "6 automatic updates, taken in together": a robot opened them, and nobody has to do anything about them yet. */
+export const updateWords = (items) => { const count = items.filter((item) => item.is_update).length; return count ? `${count} automatic ${count === 1 ? "update, taken in with others" : "updates, taken in together"}` : ""; };
 /** The changes at a step. On your Macs: what came there in the chosen time, not everything that ever did. */
 export const here = (flow, key) => flow.items.filter((item) => KEYS[stepOf(item, flow)] === key && (key !== "candidate" || readyAt(item, flow) > fromOf(flow)));
 /** How many are at a step; null when nobody told. What a test version holds that is still made or tested waits with the rest. */
@@ -99,6 +103,28 @@ function hzLine(next, waiting, now, count) {
     : !Number.isFinite(due) ? `It is being made for ${span(minutesBetween(time(next.began), now))}.` : `It is ready ${dueWords(next, now)}.`;
   return [when, inIt].filter(Boolean).join(" ");
 }
+/** The order of versions: 1.5.0rc9 before 1.5.0rc10, both before 1.5.0. */
+const rank = (version) => { const found = /^(\d+)\.(\d+)\.(\d+)(?:rc(\d+))?$/.exec(version || ""); return found && [...found.slice(1, 4), found[4] ?? Infinity].map(Number); };
+const isFrom = (version, other) => { const [a, b] = [rank(version), rank(other)], at = a && b ? a.findIndex((part, index) => part !== b[index]) : -1; return at < 0 || a[at] > b[at]; };
+/** For each Mac whether it has the newest test version that passed: true, false, or null where sm has not looked since. */
+export function having({flow, today}) {
+  const ready = flow.candidates.filter((train) => train.state === "accepted").sort((a, b) => time(b.at) - time(a.at))[0];
+  return !ready ? [] : (today?.macs || []).filter((mac) => rank(mac.version)).map((mac) => ({name: mac.name, updates: mac.updates ?? null, isStable: mac.channel === "stable", has: isFrom(mac.version, ready.version) ? true : mac.channel === "stable" || time(mac.at) > time(ready.at) ? false : null}));
+}
+/** On how many Macs all of it is, in a few words; empty when it is on each, or when sm has seen it on none yet. */
+function onMacs(page) {
+  const macs = having(page), many = macs.filter((mac) => mac.has).length;
+  return !many || many === macs.length ? "" : `all ${macs.some((mac) => mac.has === null) ? "seen " : ""}on ${many} of your ${macs.length} Macs`;
+}
+/** What a Mac that sm does not reach has, as far as that is known: the end of the sentence about it. */
+export function awayWords(page, name) {
+  const mac = having(page).find((one) => one.name.toLowerCase() === name.toLowerCase());
+  if (!mac) return "";
+  if (mac.has) return "it has the newest version";
+  if (mac.isStable) return "it gets stable versions only";
+  if (mac.updates) return "it gets the newest version when it wakes";
+  return mac.has === null ? "nobody knows whether it has the newest version" : "it does not have the newest version";
+}
 /** The Macs that do not have the newest version of their channel. */
 function behind(page) {
   const {macs = [], stable} = page.today || {}, ready = page.flow.candidates.filter((train) => train.state === "accepted").sort((a, b) => time(b.at) - time(a.at))[0];
@@ -124,9 +150,11 @@ export function numbers(page, chosen, now) {
     const count = countAt(flow, key), lines = [], stuck = key === "asked" ? "" : stuckWords(here(flow, key), flow), add = (...found) => lines.push(...found.filter(Boolean));
     if (key === "asked") add(count ? `Nobody has begun ${count === 1 ? "it" : "them"} yet.` : "");
     if (stuck) add(`${stuck}.`);
+    if (leftWords(here(flow, key))) add(`${leftWords(here(flow, key))}.`);
     if (slow?.step === key) add(slow.line);
     if (key === "building") add(agents ? `${agents === 1 ? "An agent works" : `${agents} agents work`} on ${agents === 1 ? "one of them" : "them"}.` : "");
-    if (key === "review") add(count ? "Another agent reads them before they are tested." : "Nothing waits there.");
+    if (updateWords(here(flow, key))) add(`${updateWords(here(flow, key))}.`);
+    if (key === "review" && !(count && here(flow, key).every((item) => item.is_update))) add(count ? "Another agent reads them before they are tested." : "Nothing waits there.");
     if (key === "checks") add(crew(flow));
     if (key === "main") add(count ? nextLine(page, now, count) : "Every change that got in is on your Macs.", failure(page, now).line);
     if (key === "candidate") {
@@ -145,22 +173,24 @@ export function seven(flow) {
   const at = new Map(KEYS.flatMap((key) => here(flow, key).map((item) => [item.key, key])));
   return {...flow, items: flow.items.filter((item) => at.has(item.key)).map((item) => ({...item, station: at.get(item.key)})), stations: stepsOf(flow).map(({key, title, of}) => ({id: key, title, count: countAt(flow, key), isLeast: flow.stations.some((station) => of.includes(station.id) && station.isLeast)}))};
 }
-/** Under each number of the picture: why it is so, in a few words; `isWarning`: it does not go on by itself. */
+/** Under each number of the picture: why it is so, in a few words; `isWarning`: it does not go on by itself; `isBad`: nothing gets past here. */
 export function notes(page, chosen, now) {
   const {flow, truth} = page, doc = chosen === "week" ? page.week || flow : flow, slow = longest(doc)?.step, due = dueWords(truth.next, now);
   return Object.fromEntries(stepsOf(flow).map(({key}) => {
     const items = here(flow, key), count = countAt(flow, key), stuck = key === "asked" ? "" : stuckWords(items, flow), station = doc.stations.find((entry) => entry.id === key), found = [];
-    const add = (words, isWarning = false) => found.push({words, isWarning});
+    const add = (words, isWarning = false, isBad = false) => found.push({words, isWarning, ...(isBad ? {isBad} : {})});
+    if (key === "checks" && flow.isHeld) add(count ? `${count === 1 ? "it stands" : "they stand"} still: nothing gets in` : "nothing gets in", false, true);
     if (stuck) add(stuck, true); // why stands in the panel of the step
-    if (key === "asked" && count) add("not begun yet");
+    for (const words of [leftWords(items), updateWords(items)]) if (words) add(words);
+    if (key === "checks" && flow.isHeld) return [key, found]; // how long it usually takes is no news now
     if (slow === key) add(`takes longest: about ${span(station.median_minutes)}`);
     else if ((key === "building" || key === "checks") && known(station?.median_minutes)) add(`usually ${span(station.median_minutes)}`);
-    if (key === "review") add(count ? "another agent reads them" : "nothing waits");
+    if (key === "review" && !(count && items.every((item) => item.is_update))) add(count ? "another agent reads them" : "nothing waits");
     const own = key === "main" ? items.filter(isOwn).length : 0;
     if (own && own === count) { add(count === 1 ? "in a version of its own" : "in versions of their own"); return [key, found]; }
     if (key === "main" && truth.next?.began) { const inIt = items.filter((item) => item.station === "candidate" && item.version === truth.next.version).length; if (inIt && count - own > inIt) { add(`${inIt} ${inIt === 1 ? "is" : "are"} in it${due ? `, ready ${due}` : ", it is being made"}`); add(`${count - own - inIt} for the one after`); return [key, found]; } }
-    if (key === "main") add(!truth.next ? "nothing waits for one" : !truth.next.began ? "nobody has begun it yet" : due ? `ready ${due}` : "is being made");
-    if (key === "candidate") add(overWords(chosen));
+    if (key === "main") add(!truth.next ? "nothing waits for one" : !truth.next.began ? "nobody has begun it yet" : due ? `${flow.isHeld ? "begun before, " : ""}ready ${due}` : "is being made");
+    if (key === "candidate") { add(overWords(chosen)); if (count && onMacs(page)) add(onMacs(page)); }
     if (key === "released") add("with the stable version");
     return [key, found];
   }));

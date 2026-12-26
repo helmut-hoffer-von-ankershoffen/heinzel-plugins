@@ -2,7 +2,7 @@
 // him, what else was finished and what is being worked on. The answers in plain functions, then the lists that show them.
 import {listed, remaining, span, time, timeOf, underWay, windowWords} from "./model.js";
 import createRows from "./rows.js";
-import {here, isHelped, isLeft, nameOf, partName, readyAt, stepOf, stuckWords} from "./steps.js";
+import {here, isHelped, isLeft, nameOf, partName, readyAt, stepOf} from "./steps.js";
 
 const DOING = {building: "Being built.", review: "Being reviewed.", checks: "Being tested.", queue: "Its tests passed, it gets in next."};
 const FEW = {true: 3, false: 4}, IDLE = 3; // rows of a list on a phone, else; of those nobody works on
@@ -17,10 +17,10 @@ const stuckLine = (item, flow) => `Stuck: ${item.stuck}. ${isHelped(item, flow) 
  *  what is furthest; `idle`: begun, but nobody is at it. */
 export function working(flow) {
   const items = listed(flow, "under-way"), now = nowOf(flow), busy = new Set(flow.workers.filter((worker) => worker.state === "busy").map((worker) => worker.doing));
-  const rank = (item) => (busy.has(item.key) ? 0 : 2) + (item.asked_by === "owner" ? 0 : 1), isIdle = isLeft;
+  const rank = (item) => (item.is_update ? 4 : 0) + (busy.has(item.key) ? 0 : 2) + (item.asked_by === "owner" ? 0 : 1), isIdle = isLeft;
   const row = (item) => ({key: item.key, title: partName(item, flow), tone: item.stuck ? "warn" : "",
-    said: item.stuck ? stuckLine(item, flow) : item.station === "building" && busy.has(item.key) ? "An agent builds it now." : DOING[item.station], when: sinceWords(time(item.since), now)});
-  return {count: underWay(flow, items.length), rows: items.filter((item) => !isIdle(item)).sort((a, b) => rank(a) - rank(b)).map(row), idle: items.filter(isIdle).map((item) => ({...row(item), said: "", tone: ""})), words: stuckWords(items.filter(isIdle), flow)};
+    said: item.stuck ? stuckLine(item, flow) : item.is_update ? "An automatic update, taken in together with others." : item.station === "building" && busy.has(item.key) ? "An agent builds it now." : DOING[item.station], when: sinceWords(time(item.since), now)});
+  return {count: underWay(flow, items.length), rows: items.filter((item) => !isIdle(item)).sort((a, b) => rank(a) - rank(b)).map(row), idle: items.filter(isIdle).map((item) => ({...row(item), said: "", tone: ""}))};
 }
 
 /** Whether a change stays much longer at its step than others do: nobody can say then when it goes on. */
@@ -33,7 +33,7 @@ const rounded = (moment) => Math.ceil(moment / (10 * MINUTE)) * 10 * MINUTE; // 
 export function dueOf(item, flow, next) {
   const now = nowOf(flow), whole = next?.usual_minutes, ready = next?.began ? time(next.due) : NaN;
   if (item.station === "candidate") return next?.version === item.version && ready > now ? ready : null;
-  if (item.station === "asked" || item.stuck || flow.isHeld || whole === null || whole === undefined) return null;
+  if (item.station === "asked" || item.stuck || isLeft(item) || flow.isHeld || whole === null || whole === undefined) return null;
   if (item.station === "main") return item.repo === "core" && ready > now ? rounded(ready + whole * MINUTE) : null; // it goes into the one after
   const left = remaining(item, flow);
   return left === null || isLate(item, flow) ? null : rounded(now + (left + whole) * MINUTE);
@@ -41,7 +41,7 @@ export function dueOf(item, flow, next) {
 /** Where a wish is, in one or two sentences; `due`: about when it is there, null when nobody can say. */
 function wishWords(item, flow, next, due) {
   if (item.station === "asked") return "Nobody has begun it yet.";
-  if (isLeft(item)) return "Stuck: it was begun, but nobody works on it.";
+  if (isLeft(item)) return "It was begun, but no agent on this Mac works on it.";
   if (item.stuck) return stuckLine(item, flow);
   if (item.station === "candidate") return `In the test version that comes next.${due === null ? " Nobody can say when it is there." : ""}`;
   if (item.station === "main") return item.repo !== "core" ? "Its tests passed, its own version comes next." : `Its tests passed, it waits for the next test version.${next && !next.began ? " Nobody has begun that one yet." : ""}`;
@@ -90,10 +90,10 @@ export default function createToday(React) {
   }
   /** Without what he asked for: that has a list of its own. */
   function Work({flow, next, isNarrow, onOpen}) {
-    const most = FEW[isNarrow], {rows: wished} = wishes(flow, next), keys = (rows) => new Set(rows.map((row) => row.key)), his = keys(wished), shown = keys(wished.slice(0, most)), {count, idle: left, words, ...found} = working(flow), idle = left.filter((row) => !shown.has(row.key)), rows = found.rows.filter((row) => !his.has(row.key));
-    return h(Part, {title: rows.length < found.rows.length ? "Also being worked on" : "Being worked on", name: "work", aside: count > Math.min(most, rows.length) + Math.min(IDLE, idle.length) ? all(`all ${count}`, () => onOpen({type: "list", key: "under-way"})) : ""},
+    const most = FEW[isNarrow], {rows: wished} = wishes(flow, next), keys = (rows) => new Set(rows.map((row) => row.key)), his = keys(wished), shown = keys(wished.slice(0, most)), {count, idle: left, ...found} = working(flow), idle = left.filter((row) => !shown.has(row.key)), rows = found.rows.filter((row) => !his.has(row.key));
+    return h(Part, {title: rows.length < found.rows.length ? "Also being worked on" : "Being worked on", name: "work", aside: count > Math.min(most, rows.length) + Math.min(IDLE, idle.length) ? all(`all ${count}${rows.length < found.rows.length ? " with yours" : ""}`, () => onOpen({type: "list", key: "under-way"})) : ""},
       rows.length ? h(Changes, {label: "Being worked on", rows, most, onOpen}) : quiet(rows.length < found.rows.length ? "Nothing else right now." : "Nothing right now."),
-      idle.length ? h("h3", {style: {margin: "0.25rem 0.25rem 0", fontSize: "0.9375rem", fontWeight: 600, color: "var(--color-warn)"}}, `${words}: begun and left`) : null, idle.length ? h(Changes, {label: "Nobody works on them", rows: idle, most: IDLE, onOpen}) : null);
+      idle.length ? h("h3", {style: {margin: "0.25rem 0.25rem 0", fontSize: "0.9375rem", fontWeight: 600}}, "Begun, but no agent on this Mac works on them") : null, idle.length ? h(Changes, {label: "No agent on this Mac works on them", rows: idle, most: IDLE, onOpen}) : null);
   }
   /** `seen`: when he looked last; what came since then says so. The number is the one the first sentence and the picture have. */
   function Finished({flow, seen, isNarrow, onOpen}) {

@@ -1,5 +1,5 @@
 // What stands around the picture: filters and search, the legend, who is at work, the bar that plays the past.
-import {clock, KINDS, plural, time, when} from "./model.js";
+import {clock, fromWords, KINDS, plural, time, when} from "./model.js";
 import {FULL, hosts} from "./layout.js";
 import createFrame from "./frame.js";
 import createMarks, {mix, MUTED, SMALL, WATER} from "./marks.js";
@@ -29,13 +29,22 @@ export default function createAround(sdk) {
   }
 
   // Who is at work: the agents, also those sm does not know the change of, and the Macs in the words of the Machines tab.
-  function Crew({flow, onChoose}) {
-    const rows = hosts(flow), {all, lost} = agents(flow), name = (words) => h("span", {style: {color: "var(--color-foreground)", fontWeight: 600}}, words);
+  // On a good day a Mac that waits is no trouble and has no line; one that is not reached says what it has.
+  function Crew({flow, isGood = false, away = () => "", onChoose}) {
+    const rows = hosts(flow).filter(({machine}) => !isGood || !/^waits\b/.test(machine.note || "")), {all, lost} = agents(flow), name = (words) => h("span", {style: {color: "var(--color-foreground)", fontWeight: 600}}, words);
     if (!rows.length && !all) return null;
+    const aside = (machine) => (/^not reached/.test(machine.note) && away(machine.title) ? `; ${away(machine.title)}` : "");
     return h("div", {role: "group", "aria-label": "Who is at work", style: {display: "flex", flexWrap: "wrap", gap: "0 0.25rem", alignItems: "center", fontSize: SMALL, color: MUTED}},
       all ? h("button", {type: "button", className: "sm-flow-quiet", onClick: () => onChoose({type: "agents", key: "all"})}, h(Person, {kind: "agent", size: 20}), h("span", null, name(plural(all, "agent")), tie(` at work${lost.length < all ? `, ${all - lost.length === all ? "all" : all - lost.length} on changes in this picture` : ""}`))) : null,
       rows.map(({machine, busy, places}) => h("button", {key: machine.key, type: "button", className: "sm-flow-quiet", onClick: () => onChoose({type: "worker", key: machine.key})}, h(Person, {kind: "vm", size: 20}),
-        h("span", null, name(machine.title), ` ${machine.note ? calm(machine.note) : (machine.state === "off" ? "off" : places === null ? "not known" : `tests in ${busy.length} of ${places} places`)}`))));
+        h("span", null, name(machine.title), ` ${machine.note ? calm(machine.note) + aside(machine) : (machine.state === "off" ? "off" : places === null ? "not known" : `tests in ${busy.length} of ${places} places`)}`))));
+  }
+
+  /** What the signs of the changes mean, in one line under the picture: a word for each sign that is on it. */
+  function Signs({items}) {
+    const words = {bug: "a bug", feature: "something new", chore: "upkeep", release: "a version"}, kinds = Object.keys(KINDS).filter((kind) => items.some((item) => item.kind === kind)), isOther = items.some((item) => !KINDS[item.kind]);
+    const sign = (kind, said) => h("span", {key: said, style: {display: "inline-flex", alignItems: "center", gap: 5, whiteSpace: "nowrap"}}, h(Icon, {kind, size: 18}), said);
+    return kinds.length || isOther ? h("p", {"data-signs": "", style: {margin: "0 0.5rem", display: "flex", flexWrap: "wrap", gap: "0.125rem 1rem", fontSize: SMALL, color: MUTED}}, kinds.map((kind) => sign(kind, words[kind])), isOther ? sign(null, "not known") : null) : null;
   }
 
   /** The signs, behind the (i) of the picture: only what is on it now, in the words the rest of the page uses. */
@@ -73,11 +82,11 @@ export default function createAround(sdk) {
           h("div", {style: {position: "absolute", left: share(value), top: 0, bottom: -8, width: 2, marginLeft: -1, background: "var(--color-foreground)"}})),
         h("input", {type: "range", min: 0, max: Math.round(length / 60_000), step: 1, value: Math.round((value - start) / 60_000), "aria-label": "Moment shown", "aria-valuetext": words, className: "sm-flow-range",
           onChange: (event) => { const at = Number(event.target.value); onMoment(at >= Math.round(length / 60_000) ? null : start + at * 60_000); }}),
-        h("div", {"aria-hidden": "true", style: {position: "absolute", left: 0, right: 0, bottom: -4, display: "flex", justifyContent: "space-between", fontSize: 11, color: MUTED, pointerEvents: "none"}}, h("span", null, clock(start)), h("span", null, isNarrow ? "" : "changes that got in, per hour"), h("span", null, clock(end)))),
+        h("div", {"aria-hidden": "true", style: {position: "absolute", left: 0, right: 0, bottom: -4, display: "flex", justifyContent: "space-between", fontSize: 11, color: MUTED, pointerEvents: "none"}}, h("span", null, fromWords(start, end)), h("span", null, isNarrow ? "" : "changes that got in, per hour"), h("span", null, clock(end)))),
       h("div", {style: {flex: "none", width: moment === null ? "3rem" : isNarrow ? "7.25rem" : "9rem", display: "grid", justifyItems: "end", fontSize: SMALL, lineHeight: 1.3}}, h("strong", {style: {fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap"}}, words),
         moment === null ? null : h("span", {style: {display: "flex"}}, h("button", {type: "button", className: "sm-flow-quiet", onClick: onSpeed, "aria-label": `Speed: ${speed[1]}. Change.`, title: "Speed"}, speed[1]),
           h("button", {type: "button", className: "sm-flow-quiet", onClick: () => onMoment(null)}, "To now")))));
   }
 
-  return {Filters, Crew, Legend, Replay};
+  return {Filters, Crew, Legend, Replay, Signs};
 }

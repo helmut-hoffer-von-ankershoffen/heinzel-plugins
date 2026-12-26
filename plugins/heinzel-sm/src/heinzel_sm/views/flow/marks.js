@@ -16,7 +16,7 @@ export const coded = (h, text) => text.split("`").map((part, index) => (index % 
 export default function createMarks(React) {
   const h = React.createElement;
 
-  // Shape before colour: a bug is a beetle, a feature a full dot, housekeeping a ring, a release a square, unknown a dashed ring.
+  // Shape before colour: a bug is a beetle, a feature a full dot, upkeep a ring, a release a square, unknown a dashed ring.
   function Mark({kind, isStuck = false}) {
     const color = KIND_COLORS[kind] || MUTED;
     return h(React.Fragment, null,
@@ -43,15 +43,16 @@ export default function createMarks(React) {
   }
 
   /** The train of a test version: its `name`, its changes in a row, and in words those this page does not know by name. */
-  function Train({wagon, name, note}) {
+  function Train({wagon, name, note = ""}) {
     const {w, h: tall, train, isBig} = wagon, left = -w / 2, right = w / 2, top = -tall / 2, low = tall / 2, nose = tall * 0.42, size = isBig ? 16 : 13;
     const color = trainColor(train.state), wheel = isBig ? 5.5 : 4, shown = wagon.total - wagon.more, last = wagon.first + shown * wagon.pitch;
+    const says = [note, note.split(" ").at(-1)].find((words) => words && words.length * 6.2 + name.length * size * 0.58 + 24 <= w - nose * 0.75); // "tests passed", on a small one "passed"
     const body = `M${left + 8} ${top}H${right - nose}C${right - nose * 0.3} ${top} ${right} ${top + tall * 0.4} ${right} ${low - 7}Q${right} ${low} ${right - 7} ${low}H${left + 8}Q${left} ${low} ${left} ${low - 8}V${top + 8}Q${left} ${top} ${left + 8} ${top}Z`;
     return h("g", null,
       [left + w * 0.16, left + w * 0.3, right - w * 0.3, right - w * 0.16].map((x) => h("circle", {key: x, cx: x, cy: low + 1, r: wheel, fill: "var(--color-card)", stroke: color, strokeWidth: 1.8})),
       h("path", {d: body, fill: mix(color, 18, "var(--color-card)"), stroke: color, strokeWidth: isBig ? 2 : 1.5}),
       h("text", {x: left + 10, y: top + (isBig ? 24 : 17), fill: "var(--color-foreground)", fontSize: size, fontWeight: 650}, name),
-      note && note.length * 6.2 + name.length * size * 0.58 + 24 <= w - nose * 0.75 ? h("text", {x: right - nose * 0.75, y: top + (isBig ? 24 : 17), textAnchor: "end", fill: MUTED, fontSize: 12}, note) : null,
+      says ? h("text", {x: right - nose * 0.75, y: top + (isBig ? 24 : 17), textAnchor: "end", fill: MUTED, fontSize: 12}, says) : null,
       train.state === "rejected" ? h("text", {x: left + 10, y: wagon.window + 5, fill: color, fontSize: 12, fontWeight: 600}, "failed") : null,
       isBig && shown && !wagon.more && right - last > 74 ? h("text", {x: right - 10, y: wagon.window + 4, textAnchor: "end", fill: MUTED, fontSize: 12}, `${plural(wagon.total, "change")}`) : null,
       wagon.more ? h("text", {x: shown ? last : left + 10, y: wagon.window + 4, fill: "var(--color-foreground)", fontSize: isBig ? 13 : 12, textAnchor: shown ? "middle" : "start"}, shown ? `+${wagon.more}` : plural(wagon.more, "change")) : null);

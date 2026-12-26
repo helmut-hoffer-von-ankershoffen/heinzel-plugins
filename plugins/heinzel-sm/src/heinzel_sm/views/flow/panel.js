@@ -34,13 +34,13 @@ export default function createPanel(sdk, extend = null) {
       note: whereabouts(item, flow)}))));
   }
 
-  function Item({item, flow, onGo, starts = false, isCalm = false}) {
+  function Item({item, flow, onGo, isCalm = false}) {
     const worker = flow.workers.find((entry) => entry.key === item.worker) || flow.workers.find((entry) => entry.doing === item.key);
     const train = flow.candidates.find((entry) => entry.version === item.version);
     const ids = [["Issue", item.bead], ["Branch", item.branch], ["Commit", item.sha?.slice(0, 10)], ["To do", ["at once", "next", "later", "some day"][item.priority]], ["Repository", item.repo]].filter(([, value]) => value);
     return h(React.Fragment, null, builderOf(item) ? h("p", {style: quiet}, builderOf(item)) : null,
-      item.stuck ? h("p", {style: {...text, color: "var(--color-warn)", fontWeight: 600}}, h("span", {"aria-hidden": "true"}, "▲ "), `Stuck: ${item.stuck}. ${isHelped(item, flow) ? "An agent looks at it." : "Nobody is on it."}`) : item.waits ? h("p", {style: text}, `Nobody has to do anything: it ${itWords(item.waits)}.`) : null,
-      h(Follow, {key: item.key, item, flow, starts, isCalm}),
+      item.stuck ? h("p", {style: {...text, color: "var(--color-warn)", fontWeight: 600}}, h("span", {"aria-hidden": "true"}, "▲ "), `Stuck: ${item.stuck}. ${isHelped(item, flow) ? "An agent looks at it." : "Nobody is on it."}`) : item.is_left ? h("p", {style: text}, "No agent on this Mac works on it.") : item.waits ? h("p", {style: text}, `Nobody has to do anything: it ${itWords(item.waits)}.`) : null,
+      h(Follow, {key: item.key, item, flow, isCalm}),
       worker || train ? h("div", {style: {margin: "0 -0.5rem"}}, worker ? h(Row, {icon: h(Person, {kind: worker.kind}), title: worker.title, note: workerStory(worker, flow), onClick: () => onGo({type: "worker", key: worker.key})}) : null,
         train ? h(Row, {icon: h("span", {"aria-hidden": "true", style: {width: 22, height: 14, borderRadius: "4px 9px 4px 4px", border: `2px solid ${trainColor(train.state)}`, flex: "none"}}), title: trainName(train, flow.now), note: trainState(train), onClick: () => onGo({type: "train", key: train.version})}) : null) : null,
       h(Links, {found: links(item)}),
@@ -55,7 +55,7 @@ export default function createPanel(sdk, extend = null) {
     if (found !== undefined) return found;
     if (chosen.type === "item") {
       const item = flow.items.find((entry) => entry.key === chosen.key);
-      return item && {over: KINDS[item.kind] || "Change", icon: h(Icon, {kind: item.kind, isStuck: Boolean(item.stuck), size: 26}), title: nameOf(item), body: h(Item, {item, flow, onGo, starts: chosen.starts, isCalm})};
+      return item && {over: KINDS[item.kind] || "Change", icon: h(Icon, {kind: item.kind, isStuck: Boolean(item.stuck), size: 26}), title: nameOf(item), body: h(Item, {item, flow, onGo, isCalm})};
     }
     if (chosen.type === "train") {
       const train = flow.candidates.find((entry) => entry.version === chosen.key);

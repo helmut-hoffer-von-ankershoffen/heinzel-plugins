@@ -3,7 +3,7 @@
 const ORDER = ["asked", "building", "review", "checks", "queue", "main", "candidate", "released"];
 const UNDER_WAY = new Set(ORDER.slice(1, 5)); // what got in is done: it only waits for a version
 const MINUTE = 60_000;
-export const KINDS = {bug: "Bug", feature: "Feature", chore: "Housekeeping", release: "Release"};
+export const KINDS = {bug: "Bug", feature: "Feature", chore: "Upkeep", release: "Release"};
 const GITHUB = "https://github.com/helmut-hoffer-von-ankershoffen/";
 const REPOS = {core: "heinzel", plugins: "heinzel-plugins", sm: "steuermaschine", management: "heinzel-management"};
 
@@ -145,6 +145,8 @@ export function when(moment, now) {
   return days < 7 ? `on ${weekday.format(moment)} at ${hourOf.format(moment)}` : `on ${dayMonth.format(moment)}`;
 }
 export const clock = (moment) => hourOf.format(moment);
+/** The first moment of a bar that ends now: "yesterday 17:35", as a day back stands on the same time. */
+export const fromWords = (moment, now) => timeOf(moment, now).replace(/^on /, "").replace(" at ", " ");
 /** "14:43", "yesterday at 14:43", "on Tuesday at 09:05": as short as the day allows. */
 export const timeOf = (moment, now) => when(moment, now).replace("today at ", "");
 /** The name a person can place: "Test version of 14:43". Its number stands where its details are. */
@@ -204,7 +206,7 @@ export function story(item, flow) {
 /** Minutes until it is in a test version if the rest goes as usual, for an unbegun one from its beginning on; null when it is stuck or a time is unknown. */
 export function remaining(item, flow) {
   const index = ORDER.indexOf(item.station);
-  if (item.stuck || index < 0 || index > 5) return null;
+  if (item.stuck || item.is_left || index < 0 || index > 5) return null;
   // What nobody has begun yet has its whole way before it, but not the time it waits to be begun.
   const isBegun = item.station !== "asked";
   const usual = ORDER.slice(isBegun ? index : 1, 6).map((id) => flow.stations.find((station) => station.id === id)?.median_minutes);
@@ -216,6 +218,8 @@ export function outlook(item, flow) {
   if (item.station === "released") return "";
   if (item.station === "candidate") return item.ready ? "You can use it on your Macs." : "You can use it on your Macs once that version has passed its tests.";
   if (item.stuck) return "Nobody can say when it is ready while it is stuck.";
+  if (item.is_update) return "Nobody can say when it is ready: it goes in together with the other automatic updates.";
+  if (item.is_left) return "Nobody can say when it is ready: no agent on this Mac works on it.";
   const left = remaining(item, flow);
   if (left === null) return "Nobody can say when it is ready: the usual time of a step is unknown.";
   if (flow.isHeld) return "Nobody can say when it is ready: nothing gets in until hz passes its own tests again.";
@@ -224,12 +228,12 @@ export function outlook(item, flow) {
 
 /** "it waits for a Mac", "its tests run" as the rest of a sentence that begins with "it": what is no verb gets a "waits: ". */
 export const itWords = (words) => (/^(waits|changes|changed|gets|goes|has|is|needs) /.test(words) ? words : `waits: ${words}`);
-const PLACE = {asked: "Asked for", building: "Being built", review: "Being reviewed", checks: "Being tested", queue: "Its tests passed, it gets in next", main: "Waits for the next test version", candidate: "In the next test version"};
+const PLACE = {asked: "Not begun", building: "Being built", review: "Being reviewed", checks: "Being tested", queue: "Its tests passed, it gets in next", main: "Waits for the next test version", candidate: "In the next test version"};
 /** Where a change is, for how long, whose it is, and whether it is stuck; what can be used says only since when. */
 export function whereabouts(item, flow) {
   const ready = time(item.ready), isReady = ready <= flow.now;
   return [isReady ? `On your Macs since ${timeOf(ready, flow.now).replace(/^on /, "")}` : `${PLACE[item.station] || item.station}, ${span(minutesBetween(time(item.since), flow.now))}`,
-    item.asked_by === "owner" ? "You asked for it" : "", item.stuck ? `Stuck: ${item.stuck}` : item.waits ? `Nobody has to do anything: it ${itWords(item.waits)}` : ""].filter(Boolean).join(". ");
+    item.asked_by === "owner" ? "You asked for it" : "", item.stuck ? `Stuck: ${item.stuck}` : item.is_left ? "No agent on this Mac works on it" : item.waits ? `Nobody has to do anything: it ${itWords(item.waits)}` : ""].filter(Boolean).join(". ");
 }
 /** The same after its kind and title: one line for a list and a screen reader. */
 export const brief = (item, flow) => `${KINDS[item.kind] || "Change"}: ${item.title}. ${whereabouts(item, flow)}`;

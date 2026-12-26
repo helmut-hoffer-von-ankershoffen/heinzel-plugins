@@ -57,7 +57,7 @@ from heinzel_sm import (
     _truth,
 )
 from heinzel_sm._facts import MINUTE, Reading, words
-from heinzel_sm._flow_page import FlowDocument, FlowPage
+from heinzel_sm._flow_page import FlowDocument, FlowItem, FlowPage
 from heinzel_sm._machines import Around, MachinesPage
 from heinzel_sm._metrics import samples_words
 from heinzel_sm._models import (
@@ -515,6 +515,13 @@ def overview(service: SmService) -> Overview:
     return service.overview()
 
 
+def _stands_still(item: FlowItem) -> tuple[str, str] | None:
+    """Why a change does not go on, for the terminal; None for one that does."""
+    if item.stuck:
+        return "Stuck", escape(f"{item.title}: {item.stuck}")
+    return ("Begun", escape(f"{item.title}: no agent on this Mac works on it")) if item.is_left else None
+
+
 def render_flow(value: FlowPage) -> Table:
     """The flow in the terminal: each station with its count and time, then what is stuck and what is missing.
 
@@ -536,9 +543,8 @@ def render_flow(value: FlowPage) -> Table:
         usual = "time unknown" if station.median_minutes is None else f"usually {words(station.median_minutes)}"
         count = "count unknown" if station.count is None else f"{station.count}"
         table.add_row(escape(station.title), count + ("" if station.id == "released" else f" · {usual}"))
-    for item in flow.items:
-        if item.stuck:
-            table.add_row("Stuck", escape(f"{item.title}: {item.stuck}"))
+    for row in filter(None, map(_stands_still, flow.items)):
+        table.add_row(*row)
     for gap in flow.gaps:
         table.add_row("Missing", escape(gap))
     return table

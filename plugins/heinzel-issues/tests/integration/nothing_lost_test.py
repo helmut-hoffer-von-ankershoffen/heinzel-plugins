@@ -1,7 +1,9 @@
 """Nothing a person asked for is lost, done twice, or shown as saved while it is not, whatever the tracker does."""
 
+import fcntl
 import json
 import subprocess
+import threading
 import time
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -13,6 +15,7 @@ from heinzel.heads import web
 from heinzel.heads.cli import build
 from typer.testing import CliRunner
 
+import heinzel_issues._beads as beads_module
 import heinzel_issues._copy as copy_module
 from heinzel_issues import TOASTS, Asked, Attachment, TrackerError, _render_asked, report_fields, setup
 from heinzel_issues._identity import authenticated
@@ -672,6 +675,34 @@ def test_what_waits_for_a_tracker_that_is_gone_for_good_can_be_put_away(
     assert again.board().left == []
     assert again.connect(NOWHERE, str(other)).ready
     assert list(shown(again)) == ["demo-new"]
+
+
+def test_what_is_put_away_while_the_carrier_has_it_in_hand_does_not_come_back(
+    service, waiting, made_up, tmp_path, restarted, monkeypatch
+):
+    in_hand, go_on, begin = threading.Event(), threading.Event(), beads_module._begin
+
+    def held(write, turn):
+        in_hand.set()
+        assert go_on.wait(30)
+        begin(write, turn)
+
+    carrier = service.copy().carrier
+    with (carrier.outbox.folder / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # no try is under way while the tracker comes free
+        monkeypatch.setattr(beads_module, "_begin", held)
+        made_up.switch("held", is_on=False)
+    carrier.wake()
+    assert in_hand.wait(30)
+    made_up.folder.rename(tmp_path / "deleted")
+    again = restarted()
+    (left,) = again.board().left
+    again.again(left.name, is_wanted=False)
+    go_on.set()
+    with (carrier.outbox.folder / "lock").open() as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # the carrier holds it until it is done with what it had in hand
+    assert again.board().left == []
+    assert again.connect(NOWHERE, str(another(made_up, tmp_path / "other"))).ready
 
 
 @pytest.mark.parametrize("is_given_up", [False, True])

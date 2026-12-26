@@ -358,7 +358,7 @@ def test_each_of_the_seven_numbers_has_one_line_that_says_why(tmp_path):
     rows = numbers(tmp_path, data, truth={"next": due})
     assert list(rows) == ["asked", "building", "review", "checks", "main", "candidate"]
     assert rows == {
-        "asked": (1, "asked for", "Nobody has begun it yet."),
+        "asked": (1, "not begun", "Nobody has begun it yet."),
         "building": (1, "being built", "2 agents work on them."),
         "review": (0, "being reviewed", "Nothing waits there."),
         "checks": (
