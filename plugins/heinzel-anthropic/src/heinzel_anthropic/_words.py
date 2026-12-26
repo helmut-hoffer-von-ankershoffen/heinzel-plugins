@@ -12,6 +12,7 @@ UPDATE = "hz system update"
 
 NEEDS_NEWER = "This needs hz 0.9.99 or newer."
 NOT_SIGNED_IN = "The Claude API has no key yet. Add an API key in Settings, AI."
+NO_KEY_YET = "No key yet. You need one only when hz uses the Claude API: add it in Settings, AI."
 USES_KEY = "Uses the API key from your keychain."
 ADD_KEY = "Add an API key"
 NO_CREDITS = "Your Claude API credits are used up. Add credits at platform.claude.com under Billing, then ask again."

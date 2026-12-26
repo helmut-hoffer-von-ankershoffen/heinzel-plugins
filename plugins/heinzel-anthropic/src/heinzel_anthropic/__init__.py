@@ -4,17 +4,20 @@ from heinzel import Check, Credentials, HeinzelError, Prompter, Status
 
 from heinzel_anthropic._api import NAME, ClaudeApi
 from heinzel_anthropic._module import API_KEY, LIMITS_HOLD, AnthropicSettings, module
-from heinzel_anthropic._words import NEEDS_NEWER, NOT_SIGNED_IN, STORE_KEY, UPDATE, USES_KEY
+from heinzel_anthropic._words import NEEDS_NEWER, NO_KEY_YET, UPDATE, USES_KEY
 
 
 @module.health
 def key_there(credentials: Credentials) -> list[Check]:
-    """Whether there is a key for the Claude API; no request is made."""
+    """Whether there is a key for the Claude API; no request is made.
+
+    No key is no fault: hz may reach its AI another way, and its own check of the way in use says when that one fails.
+    """
     if not LIMITS_HOLD:
         return [Check(name="claude api", status=Status.DEGRADED, detail=NEEDS_NEWER, fix=UPDATE)]
     if ClaudeApi(credentials).signed_in:
         return [Check(name="claude api", status=Status.UP, detail=USES_KEY)]
-    return [Check(name="claude api", status=Status.DEGRADED, detail=NOT_SIGNED_IN, fix=STORE_KEY)]
+    return [Check(name="claude api", status=Status.UP, detail=NO_KEY_YET)]
 
 
 @module.setup(required=False)

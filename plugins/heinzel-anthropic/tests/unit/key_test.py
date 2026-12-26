@@ -94,15 +94,15 @@ def test_the_test_says_ok_or_why_and_marks_no_model_for_the_account(option, api,
     assert "credits are used up" in poor.detail
 
 
-def test_doctor_shows_whether_there_is_a_key(api, stored_key, monkeypatch, make_kernel):
+def test_doctor_calls_a_missing_key_no_fault(api, stored_key, monkeypatch, make_kernel):
     from heinzel_anthropic import module
 
     credentials = make_kernel(builtins=True, anthropic=module).resolve(Credentials)
-    assert [c.status.value for c in key_there(credentials)] == ["up"]
+    assert [(c.status.value, c.detail) for c in key_there(credentials)] == [("up", USES_KEY)]
     monkeypatch.delenv("HZ_CREDENTIAL_ANTHROPIC_API_KEY")
     (check,) = key_there(credentials)
-    assert check.status.value == "degraded"
-    assert check.fix == "hz system credential set api-key --service anthropic"
+    assert (check.status.value, check.fix) == ("up", "")
+    assert check.detail.startswith("No key yet.")
 
 
 def test_a_locked_keychain_is_said_and_never_raised_from_the_summary():
