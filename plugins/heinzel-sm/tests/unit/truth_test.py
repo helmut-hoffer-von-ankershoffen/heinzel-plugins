@@ -14,7 +14,7 @@ import pytest
 from view_harness import TREE_HELPERS, VIEW, run_view_script
 
 import heinzel_sm as sm
-from heinzel_sm import SmService, SmSettings, _first, _snapshot, _truth
+from heinzel_sm import SmService, SmSettings, _first, _flow_wire, _snapshot, _truth
 from heinzel_sm._flow_page import FlowPage, document
 from heinzel_sm._models import Activity, MacNow, Problem, Queue, QueueItem, QueueStats, Runners
 
@@ -82,8 +82,8 @@ def runners():
     return data
 
 
-@pytest.fixture
-def service(tmp_path, monkeypatch):
+def saved(folder, main):
+    """sm's answers of one moment, as a round keeps them; `main`: how the program's own tests ended."""
     why = fixture("why.json")
     why["queue"] |= {"queued": [], "stalls": [], "merge_freeze": False}
     answers = {
@@ -91,35 +91,43 @@ def service(tmp_path, monkeypatch):
         ("flow", "--hours", "168"): fixture("flow-hours-168.json"),
         ("queue", "list"): queue(),
         ("why",): why,
-        ("why", "main"): fixture("why-main.json"),
+        ("why", "main"): main,
         ("status", "--runners"): runners(),
         ("status", "--activity"): fixture("activity.json"),
         ("status", "--releases"): fixture("releases.json"),
         ("status", "--metrics"): fixture("metrics.json"),
         ("release",): fixture("release.json"),
+        _flow_wire.CLAIMS: _flow_wire.project(_flow_wire.CLAIMS, fixture("work-list.json")),
     }
     for args, data in answers.items():
-        _snapshot.save(tmp_path, args, data, None, NOW)
+        _snapshot.save(folder, args, data, None, NOW)
+    return SmService(SmSettings(snapshot_dir=str(folder), read_from="snapshots"))
+
+
+@pytest.fixture
+def service(tmp_path, monkeypatch):
     monkeypatch.setattr(sm, "now", lambda: NOW)
-    return SmService(SmSettings(snapshot_dir=str(tmp_path), read_from="snapshots"))
+    return saved(tmp_path, fixture("why-main.json"))
 
 
 READ = """
 process.env.TZ = "UTC";
 const load = (name) => import(`${views}/${name}/model.js`);
 const [f, p, r, m] = await Promise.all(["flow", "pulls", "releases", "machines"].map(load));
-const s = await import(`${views}/flow/steps.js`);
+const s = await import(`${views}/flow/steps.js`), {finished} = await import(`${views}/flow/today.js`);
 const {pulls, truth} = pages.pulls, {trains} = pages.releases, {macs} = pages.machines;
 const flow = f.at(pages.flow.flow, null), now = f.at(pages.releases.flow, null).now;
-const station = (id) => flow.stations.find((entry) => entry.id === id);
+const today = s.over(flow, pages.flow, "day"), station = (id) => flow.stations.find((entry) => entry.id === id);
 const dev = {name: "Dev", version: "1.5.0rc24", age: "8 h", note: ""};
 const workers = (kind) => flow.workers.filter((worker) => worker.kind === kind);
 console.log(JSON.stringify({
-  seven: Object.fromEntries(s.numbers({...pages.flow, flow}, "day", now).map((row) => [row.key, row])),
+  seven: Object.fromEntries(s.numbers({...pages.flow, flow: today}, "day", now).map((row) => [row.key, row])),
   wait: station("queue").median_minutes,
   stuck: f.listed(flow, "stuck").map((item) => item.pr),
   macs: workers("machine"),
   vms: workers("vm"),
+  finished: finished(today).length,
+  got: p.cameWords(truth, "day"),
   pulls: p.sentence(pages.pulls),
   rows: pulls,
   needs: p.listed(pulls, "work", null).found.map((pull) => pull.item),
@@ -168,8 +176,8 @@ def test_what_needs_somebody_is_the_same_change_everywhere(said, service):
     assert said["needs"] == ["b:2042"]
     assert number(r"(\d+) of them needs? somebody", said["pulls"]) == 1
     assert number(r"(\d+) of them needs? somebody", service.control().queue) == 1
-    assert "1 of them needs somebody" in said["seven"]["checks"]["line"]
-    assert "It needs somebody" in said["seven"]["building"]["line"]
+    assert "1 stuck, nobody is on it" in said["seven"]["checks"]["line"]
+    assert "1 stuck, nobody is on it" in said["seven"]["building"]["line"]
 
 
 def test_the_time_to_get_in_is_one_number(said):
@@ -186,10 +194,34 @@ def test_a_test_version_stands_everywhere_the_same(said):
 
 def test_what_got_in_is_one_number(said, service):
     truth = service.facts().truth
-    assert number(r"(\d+) changes? got in", truth.first["day"].rest) == truth.merged_day == said["day"]
-    week = number(r"(\d+) changes? got in", truth.first["week"].rest)
+    assert truth.merged_day == said["day"]
+    week = number(r"(\d+) changes got in within 7 days", said["pace"])
     assert week == truth.changes_week == sum(day.merged or 0 for day in truth.days)
-    assert number(r"(\d+) changes got in within 7 days", said["pace"]) == week
+
+
+def test_what_came_to_the_macs_is_one_sum_everywhere(said, service):
+    """The page has one number for a day: the first sentence, the last step, the list and the other tabs."""
+    truth = service.facts().truth
+    day = truth.done["day"]
+    assert day
+    assert said["seven"]["candidate"]["count"] == day == said["finished"]
+    assert said["got"] == f", {day} came to your Macs"
+    rows = [row for section in sm.activity_page(service).sections for row in section.rows]
+    assert number(r"(\d+)", next(row.value for row in rows if row.label == "Came to your Macs")) == day
+    assert "came to your Macs" not in truth.first["day"].rest  # while something is stuck, only that counts
+
+
+def test_a_day_without_a_fault_says_how_much_came(tmp_path, service):
+    runs = [{"status": "completed", "conclusion": "success", "head": "76543210", "run": 9100000202}]
+    good = saved(tmp_path / "good", {"queue_state": "green", "runs": runs}).facts().truth
+    assert good.done == service.facts().truth.done
+    assert number(r"(\d+) changes? came to your Macs", good.first["day"].rest) == good.done["day"]
+
+
+def test_who_mends_what_is_stuck_stands_in_the_first_sentence(service):
+    first = service.facts().truth.first["day"]
+    assert first.mends == "An agent is on it."
+    assert first.is_alone is False
 
 
 def test_the_macs_and_their_jobs_are_one_number(said, service):
@@ -288,7 +320,12 @@ def test_without_any_answer_nothing_is_counted():
     gone = Problem(kind="failed", message="sm did not answer")
     facts = agreed(Queue(problem=gone), Runners(problem=gone), Activity(problem=gone))
     assert facts.flow is None
-    assert facts.truth.model_dump(exclude_none=True) == {"days": [], "first": {}, "stay": ""}
+    assert facts.truth.model_dump(exclude_none=True) == {
+        "days": [],
+        "done": {"day": None, "week": None},
+        "first": {},
+        "stay": "",
+    }
 
 
 def test_how_many_bugs_are_open_now_is_one_number_on_either_clock(service, tmp_path):
@@ -306,7 +343,7 @@ def test_the_bottom_bar_and_the_card_on_today_judge_as_the_tabs_do(service):
     first = sm.flow(service).truth.first["day"]
     bar, card = sm.health_item(service.control()), sm.flow_card(sm.flow(service))
     assert bar.text == f"How hz is made: {_first.inside(first)}"
-    assert card.body == f"{_first.spoken(first)} {first.rest}"
+    assert card.body == f"{_first.spoken(first)} {_first.after(first)}"
     assert bar.tone == card.tone
     assert not re.search(r"\bsm\b|median|24 h\b|auto-merge|[Rr]unner|\bRC", f"{bar.text} {card.title} {card.body}")
 

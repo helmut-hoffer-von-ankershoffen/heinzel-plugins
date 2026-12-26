@@ -100,6 +100,8 @@ export function columns(flow, hours) {
     return {at: start, from, items, count: known(said) || items.length ? Math.max(said || 0, items.length) : null};
   });
 }
+/** Beside what got in: how many of them came to the Macs, the sum every other tab names. A test version stands between the two. */
+export const cameWords = (truth, chosen) => (known(truth.done?.[chosen]) ? `, ${truth.done[chosen]} came to your Macs` : "");
 export const total = (found) => found.reduce((sum, column) => sum + (column.count || 0), 0);
 /** "3 got in today between 09:00 and 10:00". */
 export function hourWords(column, now) {

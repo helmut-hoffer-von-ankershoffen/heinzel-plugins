@@ -7,7 +7,7 @@ import {tie} from "../flow/panel.js";
 import createShell, {NOTHING} from "../flow/shell.js";
 import createDay from "./day.js";
 import createDays from "../flow/days.js";
-import {columns, DAY, headline, hourWords, idle, isStuck, listed, mainSays, mainStory, mainWords, paceWords, rowsWords, says, story, titleOf, total, toWorkOn, waiting} from "./model.js";
+import {cameWords, columns, DAY, headline, hourWords, idle, isStuck, listed, mainSays, mainStory, mainWords, paceWords, rowsWords, says, story, titleOf, total, toWorkOn, waiting} from "./model.js";
 
 const LOOK = {green: "solid", red: "stuck", running: "busy"};
 const WEEK = {source: "sm's record of every change.", counted: "Every change once, on the day it got into the program, in Berlin time.", worked: "The first day begins at this hour, 7 days ago; today is not over.", missing: "Which changes those were: only the last 24 hours have them by name."};
@@ -70,7 +70,7 @@ export default function createPulls(sdk) {
       page.advice.length && ["advice", "What to do about it", `${page.advice[0].replace(/\.$/, "")}.`, bodies.advice], ["rows", "Every pull request", rowsWords(page.pulls), bodies.rows]].filter(Boolean);
     return h(Shell, {label: "The way in", parts: headline(page), unknown: "Nobody can say what waits to get in now.", page, end: time(page.read_at), flow: {...flow, pulls: page.pulls, main: page.main, macs: page.macs_do, usual: page.truth.to_main_minutes}, folds, part,
       draw: ({open, chosen, clock, isNarrow, width}) => (page.problem ? null : h(React.Fragment, null, h(Line, {page, flow, isNarrow, width, chosen, onOpen: open}),
-        clock === "week" && page.truth.days.length ? h(Days, {title: `What got in, the last 7 days, ${plural(page.truth.changes_week ?? 0, "change")}`, days: page.truth.days, about: WEEK, parts: [["merged", "var(--color-ok)", (count) => `${count} got in`]]})
+        clock === "week" && page.truth.days.length ? h(Days, {title: `What got in, the last 7 days, ${plural(page.truth.changes_week ?? 0, "change")}${cameWords(page.truth, "week")}`, days: page.truth.days, about: WEEK, parts: [["merged", "var(--color-ok)", (count) => `${count} got in`]]})
           : h(Day, {flow, truth: page.truth, width, isNarrow, chosen, onOpen: open})))});
   };
 }

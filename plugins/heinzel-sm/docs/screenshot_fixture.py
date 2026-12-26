@@ -404,13 +404,19 @@ def performance_sample(name, turn):
     }
 
 
+PINNED = "hz was installed from a file or folder on this computer, not from a release, so it doesn't update itself."
 ANSWERS["status --performance"] = {
     "read_at": READ_AT.isoformat(),
     "source": "pro",
     "interval_minutes": 30,
     "days": 30,
     "problem": "",
-    "hosts": [{"host": name, "attempted_at": READ_AT.isoformat(), "error": ""} for name in HOSTS],
+    "hosts": [
+        {"host": name, "attempted_at": READ_AT.isoformat(), "error": "", "updates": name != "mini"}
+        | {"updates_at": READ_AT.isoformat(), "updates_since": "2026-01-15T07:12:00+00:00", "updates_changed": True}
+        | {"updates_why": PINNED if name == "mini" else ""}
+        for name in HOSTS
+    ],
     "samples": [row for turn in range(1440) for name in HOSTS if (row := performance_sample(name, turn))],
 }
 

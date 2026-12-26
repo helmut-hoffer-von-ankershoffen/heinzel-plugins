@@ -15,6 +15,7 @@ from typing import Any, Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from heinzel_sm._facts import MINUTE, Reading, dict_of, int_of, list_of, time_of
+from heinzel_sm._flow_page import one_line
 from heinzel_sm._models import READ_AT, Problem, Source, Tone, Verdict, plugin_version
 
 ARGS = ("status", "--performance")
@@ -112,6 +113,15 @@ class PerformanceRelease(_Data):
     hosts: list[str]
 
 
+class HostUpdates(_Data):
+    """Whether hz on a host updates itself, as that hz said it."""
+
+    itself: bool | None = Field(default=None, description="None: not known.")
+    why: str = Field(default="", description="In hz's words why it does not, or why nobody knows.")
+    since: AwareDatetime | None = Field(default=None, description="The first sample that said so.")
+    changed: bool = Field(default=False, description="Whether one before said the opposite; else maybe for longer.")
+
+
 class PerformanceHost(_Data):
     """A host, what it runs and when it was measured last."""
 
@@ -120,6 +130,7 @@ class PerformanceHost(_Data):
     channel: str = ""
     sampled_at: AwareDatetime | None = None
     note: str = Field(default="", description="Why it is not measured now, when it is not.")
+    updates: HostUpdates = Field(default_factory=HostUpdates)
 
 
 class Performance(_Data):
@@ -296,6 +307,18 @@ def _verdict(metrics: Sequence[PerformanceMetric], late: dict[str, str]) -> Verd
     return Verdict(tone="warn" if details else "ok", sentence=sentence, details=details)
 
 
+def _updates(row: dict[str, Any]) -> HostUpdates:
+    """What hz on that host said of its own updates; anything but a plain yes or no is not known."""
+    if "updates" not in row:
+        return HostUpdates(why="this sm is too old to ask")
+    said, why = row["updates"], one_line(str(row.get("updates_why") or "")).replace("`", "")
+    if not isinstance(said, bool):
+        return HostUpdates(why=why)
+    return HostUpdates(
+        itself=said, why=why, since=time_of(row.get("updates_since")), changed=row.get("updates_changed") is True
+    )
+
+
 def _without(reading: Reading, problem: Problem | None, sentence: str) -> Performance:
     return Performance(
         verdict=Verdict(tone="warn", sentence=sentence),
@@ -324,6 +347,7 @@ def build(reading: Reading) -> Performance:
     names = list(dict.fromkeys([*states, *(s.host for s in rows)]))
     samples = {title(name): [s for s in rows if s.host == name] for name in names}
     errors = {title(name): str(row.get("error") or "") for name, row in states.items()}
+    updates = {title(name): _updates(row) for name, row in states.items()}
     late = {h: _late(own[-1] if own else None, errors.get(h, ""), until, step) for h, own in samples.items()}
     metrics = [
         PerformanceMetric(
@@ -343,6 +367,7 @@ def build(reading: Reading) -> Performance:
             channel=own[-1].channel if own else "",
             sampled_at=own[-1].at if own else None,
             note=late[host],
+            updates=updates.get(host) or HostUpdates(),
         )
         for host, own in samples.items()
     ]

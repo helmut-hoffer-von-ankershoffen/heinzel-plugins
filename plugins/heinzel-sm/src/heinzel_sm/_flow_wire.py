@@ -10,7 +10,9 @@ from typing import Any, cast
 
 WORK = ("work", "stats", "--by", "worktree")
 AGENTS = ("work", "agents", "list")
-REPORTS = (WORK, AGENTS)
+CLAIMS = ("work", "list")
+"""What somebody has taken: only read while main is red, to tell whether anybody mends it."""
+REPORTS = (WORK, AGENTS, CLAIMS)
 
 _SECRET = re.compile(r"(?i)gh[pousr]_|github_pat_|sk-|xox[baprs]-|bearer|password|token[ =:]")
 _OPAQUE_ID = re.compile(r"[a-z0-9]{40,}", re.IGNORECASE)
@@ -23,6 +25,8 @@ _BRANCH_KEY = re.compile(r"[0-9a-f]{64}")
 _STAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|\+00:00)")
 VERSION = re.compile(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(?:rc[1-9][0-9]{0,5})?")
 _STATE = re.compile(r"[A-Za-z][A-Za-z _-]{0,28}")
+_MAIN_RED = re.compile(r"(?i)\bmain(?:'s)?\b[^.\n]{0,24}\bred\b|\bred\b[^.\n]{0,12}\bmain\b")
+_RUN = re.compile(r"\b(?:[0-9]{9,14}|[0-9a-f]{8,40})\b")
 _MAX_LABEL = 110
 _TITLE = re.compile(r"[\w #.,:()+-]{1,110}")
 
@@ -118,8 +122,32 @@ def assignment(value: object) -> dict[str, str]:
     }
 
 
+def _claim(row: dict[str, Any]) -> dict[str, Any]:
+    """One issue somebody has taken: does it speak of a red main, which runs and commits does it name; no word of it."""
+    noted = cast("list[object]", row.get("notes") or [])
+    notes = [cast("dict[str, Any]", note).get("text") for note in noted if isinstance(note, dict)]
+    text = " ".join(str(part) for part in (row.get("title"), row.get("description"), *notes) if part)
+    return {
+        "bead": safe(row.get("bead"), _BEAD),
+        "is_taken": row.get("status") == "in_progress",
+        "is_core": "core" in cast("list[object]", row.get("repo") or []),
+        "is_red": bool(_MAIN_RED.search(text)),
+        "names": sorted(set(_RUN.findall(text)))[:20],
+    }
+
+
+def _claims(rows: object) -> dict[str, Any]:
+    """What `sm work list` says of the issues somebody has taken; without a list nothing is known."""
+    if not isinstance(rows, list):
+        return {}
+    known = [cast("dict[str, Any]", row) for row in cast("list[object]", rows) if isinstance(row, dict)]
+    return {"claims": [_claim(row) for row in known]}
+
+
 def project(args: tuple[str, ...], data: dict[str, Any]) -> dict[str, Any]:
     """Discard private fields before caching. Missing collections stay missing."""
+    if args == CLAIMS:
+        return _claims(data.get("rows"))
     if args == WORK:
         result: dict[str, Any] = {}
         if type(data.get("open")) is int and data["open"] >= 0:

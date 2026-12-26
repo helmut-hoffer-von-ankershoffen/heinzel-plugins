@@ -17,11 +17,11 @@ export default function createRows(React) {
   }
   const Box = ({children, label, columns = 1}) => h("ul", {role: "list", "aria-label": label, style: {display: columns > 1 ? "grid" : undefined, gridTemplateColumns: columns > 1 ? `repeat(${columns}, minmax(0, 1fr))` : undefined, listStyle: "none", margin: 0, padding: 0, border: "1px solid var(--color-border)", borderRadius: "var(--radius-xl, 0.75rem)", background: "var(--color-card)", minWidth: 0}}, children);
 
-  /** One line of a list. `builder`: the builder's own words, only where a person's words stand above them. */
-  function Line({title, builder = "", said = "", when = "", tone = "", index = 0, onClick = null}) {
+  /** One line of a list. `isNew`: it came after the reader looked last. */
+  function Line({title, said = "", when = "", tone = "", isNew = false, index = 0, onClick = null}) {
     const inside = h("span", {style: {display: "grid", gap: "0.125rem", minWidth: 0, flex: 1}},
-      h("span", {style: {display: "flex", justifyContent: "space-between", gap: "0.75rem", alignItems: "baseline"}}, h("strong", {style: {fontWeight: 620, minWidth: 0, overflowWrap: "anywhere"}}, title), when ? h("span", {style: {flex: "none", color: MUTED, fontSize: SMALL}}, when) : null),
-      builder ? h("span", {style: {color: MUTED, fontSize: SMALL, overflowWrap: "anywhere"}}, builder) : null, said ? h("span", {style: {color: TONES[tone], fontSize: "0.9375rem", overflowWrap: "anywhere"}}, said) : null);
+      h("span", {style: {display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "0 0.75rem", alignItems: "baseline"}}, h("strong", {style: {fontWeight: 620, flex: "1 1 13rem", minWidth: 0, overflowWrap: "anywhere"}}, title, isNew ? h("span", {style: {marginLeft: "0.5rem", padding: "0 0.375rem", borderRadius: 999, border: "1px solid var(--color-ok)", color: "var(--color-ok)", fontSize: "0.75rem", fontWeight: 600, whiteSpace: "nowrap"}}, "new") : null), when ? h("span", {style: {flex: "none", color: MUTED, fontSize: SMALL}}, when) : null),
+      said ? h("span", {style: {color: TONES[tone], fontSize: "0.9375rem", overflowWrap: "anywhere"}}, said) : null);
     return h("li", {style: edge(index)}, onClick ? h("button", {type: "button", className: "sm-flow-line", onClick}, inside) : h("div", {className: "sm-flow-line", style: {cursor: "default", background: "none"}}, inside));
   }
 

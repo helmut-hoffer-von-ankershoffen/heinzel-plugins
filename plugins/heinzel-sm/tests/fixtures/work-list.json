@@ -1,0 +1,39 @@
+{
+  "rows": [
+    {
+      "area": "tests",
+      "assignee": "mira",
+      "bead": "demo-4a1",
+      "created": "2026-01-15T09:20:00Z",
+      "description": "Main is red since run 9100000201. The log is in /private/tmp/demo.",
+      "due": null,
+      "kind": "bug",
+      "notes": [{"at": "2026-01-15T09:30:00Z", "text": "Found it, a test waits too short."}],
+      "overdue": false,
+      "phase": "building",
+      "priority": 0,
+      "repo": ["core"],
+      "status": "in_progress",
+      "title": "A browser test fails on a slow machine",
+      "updated": "2026-01-15T09:30:00Z"
+    },
+    {
+      "area": "pages",
+      "assignee": "tom",
+      "bead": "demo-4a2",
+      "created": "2026-01-14T09:20:00Z",
+      "description": "The last line hides behind the footer.",
+      "due": null,
+      "kind": "bug",
+      "notes": [],
+      "overdue": false,
+      "phase": "building",
+      "priority": 2,
+      "repo": ["core"],
+      "status": "in_progress",
+      "title": "The footer covers the last line",
+      "updated": "2026-01-14T09:30:00Z"
+    }
+  ],
+  "view": "in progress"
+}

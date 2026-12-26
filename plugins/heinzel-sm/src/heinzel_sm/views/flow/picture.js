@@ -113,7 +113,7 @@ export default function createPicture(sdk) {
         entries.push({id: `i:${dot.item.key}`, opens: {type: "item", key: dot.item.key}, item: dot.item.key, x: dot.x, y: dot.y, w: dot.aboard ? 14 * dot.scale + 6 : size, h: size, label: brief(dot.item, flow), says: brief(dot.item, flow)});
       }
       for (const stack of plan.stacks.filter((entry) => entry.id === column.id)) entries.push({id: `k:${stack.id}`, opens: {type: "step", key: stack.id}, x: stack.x, y: stack.y, w: stack.isPlain ? 120 : 34 * plan.k, h: target || 26 * plan.k,
-        label: stack.isPlain ? `${stack.count} more in earlier test versions. Open the list.` : `${stack.count} more in ${station.title}. Open the list.`, says: `${stack.count} more: open the list`});
+        label: stack.isPlain ? `${stack.count} more came to your Macs. Open the list.` : `${stack.count} more in ${station.title}. Open the list.`, says: `${stack.count} more: open the list`});
       for (const one of plan.crewed.filter((entry) => entry.station === column.id)) entries.push({id: `w:${one.worker.key}`, opens: {type: "worker", key: one.worker.key}, item: one.worker.doing, x: one.x, y: one.y, w: target || 20 * plan.k, h: target || 24 * plan.k,
         label: workerStory(one.worker, flow, true), says: workerStory(one.worker, flow, true)});
       return {column, station, entries, head: plan.heads[index]};
@@ -148,12 +148,8 @@ export default function createPicture(sdk) {
         plan.threads.map((thread) => h("path", {key: thread.worker, d: thread.d, fill: "none", stroke: "var(--color-foreground)", strokeWidth: doing === thread.item ? 2 : 1.1, opacity: doing === thread.item ? 0.95 : 0.34})),
         h("g", {ref: pulses}),
         plan.crewed.map(({worker, x, y}) => h("g", {key: worker.key, transform: `translate(${x} ${y}) scale(${plan.k * 0.92})`, color: "var(--color-foreground)"}, h(Figure, {kind: worker.kind}))),
-        plan.groups.map((group) => {
-          const names = new Map();
-          for (const worker of group.workers) { const name = {vm: "test machine", hosted: "test machine", agent: "AI agent"}[worker.kind] || worker.title; names.set(name, (names.get(name) || 0) + 1); }
-          return h("g", {key: group.id, fill: MUTED, fontSize: 12}, group.more ? h("text", {x: group.moreAt.x, y: group.moreAt.y + 4, textAnchor: "middle", fontSize: 13, fontWeight: 600}, `+${group.more}`) : null,
-            group.isBeside ? null : [...names].map(([name, count], index) => h("text", {key: name, x: group.x, y: group.y + index * 15, textAnchor: "middle"}, count > 1 ? `${count} ${name}s` : name)));
-        }),
+        plan.groups.map((group) => h("g", {key: group.id, fill: MUTED, fontSize: 12}, group.more ? h("text", {x: group.moreAt.x, y: group.moreAt.y + 4, textAnchor: "middle", fontSize: 13, fontWeight: 600}, `+${group.more}`) : null,
+            group.isBeside ? null : group.names.map(([name, count, down]) => h("text", {key: name, x: group.x, y: group.y + down, textAnchor: "middle"}, count > 1 ? `${count} ${name}s` : name)))),
         plan.wagons.map((wagon) => h("g", {key: wagon.train.version, ref: hold(`t:${wagon.train.version}`), style: {transform: place({...wagon, scale: 1})}, "data-train": wagon.train.version},
           h(Train, {wagon, ...trainLabel(wagon.train, flow, next)}),
           trainLabel(wagon.train, flow, next).under.map((words, index) => h("text", {key: index, y: wagon.h / 2 + 20 + index * 14, textAnchor: "middle", fontSize: 12, fill: MUTED}, words)))),
@@ -161,7 +157,7 @@ export default function createPicture(sdk) {
           h("g", {opacity: isFaint(dot.item) ? 0.14 : 1}, doing === dot.item.key ? h("circle", {r: 12.5, fill: mix("var(--color-foreground)", 22)}) : null,
             h(Mark, {kind: dot.item.kind, isStuck: Boolean(dot.item.stuck)})))),
         plan.waits.map(({x, y, count}) => h("text", {key: y, x, y: y + 4, textAnchor: "middle", fontSize: 12, fill: MUTED}, `${count} for the one after`)),
-        plan.stacks.map((stack) => stack.isPlain ? h("text", {key: stack.id, x: stack.x, y: stack.y + 4, textAnchor: "middle", fontSize: 13, fill: MUTED}, `${stack.count} in earlier ones`)
+        plan.stacks.map((stack) => stack.isPlain ? h("text", {key: stack.id, x: stack.x, y: stack.y + 4, textAnchor: "middle", fontSize: 13, fill: MUTED}, `${stack.count} more`)
           : h("g", {key: stack.id, transform: `translate(${stack.x} ${stack.y}) scale(${plan.k * 0.82})`}, [7, 3.5].map((off) => h("rect", {key: off, x: -13 + off / 2, y: -10 - off, width: 26 - off, height: 14, rx: 7, fill: "var(--color-card)", stroke: MUTED, strokeWidth: 1})),
             h("rect", {x: stack.count > 99 ? -17 : -15, y: -10, width: stack.count > 99 ? 34 : 30, height: 20, rx: 10, fill: "var(--color-foreground)"}), h("text", {y: 4.3, textAnchor: "middle", fontSize: stack.count > 99 ? 11 : 12, fontWeight: 700, fill: "var(--color-background)"}, `+${stack.count}`), h("text", {y: 22, textAnchor: "middle", fontSize: 10.5, fill: MUTED}, "more")))),
       h("ol", {role: "list", style: {listStyle: "none", margin: 0, padding: 0}}, lists.map(({column, station, entries, head}) => h("li", {key: column.id},

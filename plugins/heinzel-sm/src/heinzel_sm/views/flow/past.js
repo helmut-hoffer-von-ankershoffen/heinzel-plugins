@@ -31,8 +31,6 @@ export function periods(history) {
   }
   return found;
 }
-/** The period for a remembered choice: itself, or the longest that is offered now. */
-export const chosen = (offered, days) => offered.find((period) => period.days >= days) || offered[offered.length - 1] || null;
 
 // What one point speaks of, in words that go on after "On ..." or stand alone.
 function moment(slot, {kind, span}, {isNow, isHours}) {
@@ -77,23 +75,25 @@ export function measuresPast(history, period) {
   return MEASURES.filter(({key}) => past.measures[key]).map((measure) => {
     const {values, cases, target, unit} = past.measures[measure.key];
     const about = {...measure, unit, says: spoken(period, measure),
-      of: measure.slower || measure.key === "first_try_green" ? (count) => `of ${plural(count, "change")}` : null, once: measure.key === "first_try_green" && period.days === 1 ? "This is counted by the day: choose 7 days to see its curve." : ""};
+      once: measure.key === "first_try_green" && period.days === 1 ? "This is counted by the day: choose 7 days to see its curve." : ""};
     return series(period, past, about, values, cases, target);
   });
 }
 
-/** How many were at a step: at all stations of sm that are one step to a reader; the last value is the number of the picture. */
+/** How many were at a step: at all stations of sm that are one step to a reader; the last value is the number of the picture.
+ *  What came to the Macs is no station of sm: it is the number of changes the time to them was measured of. */
 function countsOf(past, id, now) {
+  if (id === "candidate") { const cases = past.measures.lead_time?.cases || past.slots.map(() => null); return isKnown(now) ? [...cases.slice(0, -1), now] : cases; }
   const all = STEPS.find((step) => step.key === id).of.map((station) => past.stations[station]?.counts).filter(Boolean);
   const found = all[0].map((_, at) => (all.every((counts) => isKnown(counts[at])) ? all.reduce((sum, counts) => sum + counts[at], 0) : null));
-  return id === "released" || !isKnown(now) ? found : [...found.slice(0, -1), now];
+  return !isKnown(now) ? found : [...found.slice(0, -1), now];
 }
-/** Each station over the chosen period: how many changes were there, and how long they usually stayed. */
+/** Each step over the chosen period: how many changes were there, and how long they usually stayed; on the Macs, how many came. */
 export function stationsPast(history, period, stations) {
   const past = period.days === 1 ? history.hours : history.days, unit = each(period);
-  return stations.filter(({id}) => past.stations[id]).map(({id, title, count}) => {
-    const {minutes, left} = past.stations[id], isEnd = id === "released", counts = countsOf(past, id, count), isLate = id === "main" && counts.at(-1) !== past.stations.main.counts.at(-1);
-    const span = {key: `${id}-counts`, unit: "changes", up: null, label: isEnd ? "How many were released" : "How many were there", kind: isEnd ? "during" : "average"};
+  return stations.filter(({id}) => id !== "released" && past.stations[id]).map(({id, title, count}) => {
+    const {minutes, left} = past.stations[id], isEnd = id === "candidate", counts = countsOf(past, id, count), isLate = id === "main" && counts.at(-1) !== past.stations.main.counts.at(-1);
+    const span = {key: `${id}-counts`, unit: "changes", up: null, label: isEnd ? "How many came" : "How many were there", kind: isEnd ? "during" : "average"};
     const stay = {key: `${id}-minutes`, unit: "min", up: false, label: "How long they usually stayed", kind: "during", of: (count) => `of ${plural(count, "change")}`};
     const both = [series(period, past, {...span, says: isEnd ? period.days === 1 ? "in the 24 hours before each point" : "on each day" : `the average of each ${unit}${isLate ? "; now with those in a version that is still being tested" : ""}`}, counts, null, null)];
     if (!isEnd) both.push(series(period, past, {...stay, says: period.days === 1 ? "of those that left in the 24 hours before each point" : "of those that left on that day"}, minutes, left, null));

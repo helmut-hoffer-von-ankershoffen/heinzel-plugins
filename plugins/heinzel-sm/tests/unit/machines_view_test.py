@@ -22,7 +22,15 @@ def busy(number=1, **more):
 def mac(name="pro", state="works", *slots, **more):
     empty = {"holds": [], "roles": ["checks"], "slots": list(slots), "cores": 18, "vm_cores": 6, "memory_gb": 48}
     empty |= {"vm_memory_gb": 7, "disk_gb": 9, "jobs": 14, "failed": 0, "image": "v7", "newest": "", "old_vms": 0}
+    empty |= {"updates": {"itself": True, "why": "", "since": None, "changed": False}}
     return empty | {"name": name, "state": state, "notes": [], "history": [], "usage": None} | more
+
+
+PINNED = "hz was installed from a file or folder on this computer, not from a release, so it doesn't update itself."
+
+
+def stopped(since="2026-01-15T07:12:00Z", *, changed=True, itself=False, why=PINNED):
+    return {"updates": {"itself": itself, "why": why, "since": since, "changed": changed}}
 
 
 def gone(name, state):
@@ -92,16 +100,56 @@ def test_only_a_mac_that_waits_for_memory_says_what_free_means(tmp_path):
 
 def test_the_story_of_a_mac_and_of_one_that_is_silent(tmp_path):
     one = mac("mini", "works", busy(), slot("waits", 2), holds=[MEMORY], image="v6", newest="v7", failed=1)
-    assert run(tmp_path, "out = m.macStory(one);", one=one) == [
+    assert run(tmp_path, "out = m.macStory(one, end);", one=one) == [
         "1 of its 2 places for test machines is in use.",
         "It starts no further test machine until it has the memory: 6.1 of 8 GB free.",
         "It ran 14 jobs in the last 24 hours, 1 failed.",
         "It has 18 cores and 48 GB of memory; one test machine takes 6 cores and 7 GB.",
         "New test machines still start with the system v6; the newest is v7.",
+        "hz updates itself here.",
     ]
-    assert run(tmp_path, "out = m.macStory(one);", one=gone("air", "silent")) == [
-        "The Air did not answer. It may be asleep or away from the network; nobody knows what runs on it."
+    assert run(tmp_path, "out = m.macStory(one, end);", one=gone("air", "silent")) == [
+        "The Air did not answer. It may be asleep or away from the network; nobody knows what runs on it.",
+        "hz updates itself here.",
     ]
+
+
+def test_a_mac_whose_hz_does_not_update_itself_says_why_and_since_when(tmp_path):
+    macs = [
+        mac("mini", "works", busy(), **stopped()),
+        mac("pro", "works", busy(), **stopped("2026-01-14T21:40:00Z", changed=False)),
+        mac("air", "off", **stopped(None, itself=None, why="this hz is too old to say whether it updates itself")),
+        mac("new-1", "free", slot()),
+    ]
+    assert run(tmp_path, "out = macs.map((mac) => m.updateWords(mac, end));", macs=macs) == [
+        f"hz here stopped updating itself today at 07:12. {PINNED}",
+        f"hz here doesn't update itself, first seen yesterday at 21:40. {PINNED}",
+        None,  # nobody knows: a sign nobody can use is no sign
+        None,
+    ]
+
+
+def test_the_story_of_a_mac_says_whether_its_hz_updates_itself(tmp_path):
+    told = 'out = macs.map((mac) => m.macStory(mac, end).filter((line) => line.startsWith("hz ")));'
+    old = stopped(None, itself=None, why="this hz is too old to say whether it updates itself")
+    macs = [mac("mini", "works", busy(), **stopped()), mac("pro", "works", busy()), gone("air", "off") | old]
+    assert run(tmp_path, told, macs=macs) == [
+        [f"hz here stopped updating itself today at 07:12. {PINNED}"],
+        ["hz updates itself here."],
+        [],  # nobody knows, so nothing is said
+    ]
+
+
+def test_the_sentence_names_the_mac_whose_hz_does_not_update_itself(tmp_path):
+    mini, pro = mac("mini", "works", busy(), **stopped()), mac("pro", "works", busy(), busy(2))
+    assert sentence(tmp_path, mini, pro) == (
+        "3 test machines are at work, every place is taken, hz on the Mini doesn't update itself."
+    )
+    both = [mini, mac("pro", "works", busy(), **stopped()), gone("air", "off")]
+    assert sentence(tmp_path, *both) == (
+        "2 test machines are at work, the Air is off, hz on 2 Macs doesn't update itself."
+    )
+    assert run(tmp_path, 'out = m.listed(macs, "stale").map((mac) => mac.name);', macs=both) == ["mini", "pro"]
 
 
 def point(quarter, **more):

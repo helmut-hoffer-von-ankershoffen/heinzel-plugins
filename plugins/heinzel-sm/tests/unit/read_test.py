@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+from datetime import UTC, datetime
 
 import pytest
 from sm_fakes import FIXTURES, FakeRun
@@ -100,6 +101,78 @@ def test_the_queue_lists_each_pull_request_with_its_state_and_reason(client):
     assert value.main.state == "red"
     assert value.main.failing == ["End-to-end web-3 (ubuntu-24.04)", "CI OK"]
     assert not value.freeze
+
+
+FAILED = {"status": "completed", "conclusion": "failure", "run": 9100000201, "head": "fedcba98"}
+
+
+@pytest.fixture
+def client_of(fake_sm):
+    """A client of an sm that answers some commands in its own way."""
+
+    def make(answers):
+        return SmClient(SmSettings(executable=str(fake_sm)), run=FakeRun(answers), background=False)
+
+    return make
+
+
+def mending(client_of, *entries, claims=None, state=None):
+    """Who mends a red main, when the queue and the taken issues say this."""
+    listed = {"entries": [{"key": str(n), "status": "queued"} | entry for n, entry in enumerate(entries)]}
+    answers = {
+        ("why", "main"): (0, json.dumps({"queue_state": "red", "runs": [FAILED]}), ""),
+        ("queue", "list"): (0, json.dumps(listed), ""),
+        ("why",): (0, json.dumps({"queue": state or {}}), ""),
+        ("work", "list"): claims if isinstance(claims, tuple) else (0, json.dumps({"rows": claims or []}), ""),
+    }
+    return queue(client_of(answers)).main.repair
+
+
+def taken(**more):
+    return {"bead": "demo-1", "status": "in_progress", "repo": ["core"], "title": "A test fails", "notes": []} | more
+
+
+@pytest.mark.parametrize(
+    ("claims", "said"),
+    [
+        ([], "nobody"),
+        ([taken()], "nobody"),  # somebody is at work, but not on this
+        ([taken(description="Main is red since this morning.")], "agent"),
+        ([taken(description="This holds main red.", repo=["sm"])], "nobody"),  # another program has a main of its own
+        ([taken(notes=[{"text": "Run 9100000201 fails"}], repo=["sm"])], "agent"),  # it names the very run
+        ([taken(notes=[{"text": "since fedcba98765"}])], "agent"),
+        ([taken(description="Main is red.", status="open")], "nobody"),  # written down, but nobody has taken it
+        ((1, "", "disk full"), "unknown"),
+    ],
+)
+def test_who_mends_a_red_main_is_known_from_the_taken_issues_or_nobody_can_say(client_of, claims, said):
+    assert mending(client_of, claims=claims) == said
+
+
+def test_a_repair_in_the_queue_says_more_than_a_taken_issue(client_of):
+    fix = {"fixes_main": True}
+    assert mending(client_of, fix) == "tested"
+    assert mending(client_of, fix | {"status": "needs work"}) == "failing"
+    assert mending(client_of, fix | {"status": "merged"}) == "nobody"  # it got in earlier, and main is red again
+    assert mending(client_of, state={"red_main": {"fixed_by": ["1990"]}}) == "in"
+
+
+def test_a_main_that_is_well_asks_nobody_who_mends_it(fake_sm):
+    green = {"runs": [{"status": "completed", "conclusion": "success", "run": 1, "head": "abc"}]}
+    run = FakeRun({("why", "main"): (0, json.dumps(green), "")})
+    client = SmClient(SmSettings(executable=str(fake_sm)), run=run, background=False)
+    assert queue(client).main.repair == ""
+    assert ["work", "list"] not in run.sm_calls()
+
+
+def test_red_begins_with_the_first_run_that_failed():
+    ended = [("failure", "11"), ("cancelled", "10"), ("failure", "09"), ("success", "08")]
+    runs = [
+        {"status": "completed", "conclusion": how, "run": int(hour), "created": f"2026-01-15T{hour}:00:00Z"}
+        for how, hour in ended
+    ]
+    assert main_ci({"runs": runs}).since == datetime(2026, 1, 15, 9, tzinfo=UTC)
+    assert main_ci({"runs": runs[3:]}).since is None
 
 
 def test_main_running_remembers_how_the_last_run_ended():

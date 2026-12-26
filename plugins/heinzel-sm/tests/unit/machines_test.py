@@ -9,7 +9,8 @@ import pytest
 
 from heinzel_sm import _machines
 from heinzel_sm._flow_page import FlowDocument
-from heinzel_sm._models import Host, HostUsage, Job, Problem, Runners, Vm
+from heinzel_sm._models import Host, HostUsage, Job, Problem, Runners, Verdict, Vm
+from heinzel_sm._performance import HostUpdates, Performance, PerformanceHost
 
 pytestmark = pytest.mark.unit
 NOW = datetime(2026, 1, 15, 10, 5, tzinfo=UTC)
@@ -155,8 +156,25 @@ def test_an_average_sm_did_not_give_is_unknown_and_not_nought():
     assert (usage.slots_open, usage.vms_busy) == (None, None)
 
 
+def test_a_mac_carries_what_its_hz_says_of_its_updates_also_when_its_runners_are_off():
+    hosts = [Host(name="mini", availability="offline"), Host(name="pro", availability="free"), Host(name="new-1")]
+    told = HostUpdates(itself=False, why="Update checks are off.", since=NOW)
+    speed = Performance(
+        verdict=Verdict(tone="ok", sentence=""),
+        hosts=[
+            PerformanceHost(host="Mini", updates=told),
+            PerformanceHost(host="Pro", updates=HostUpdates(itself=True)),
+        ],
+    )
+    around = _machines.Around.model_construct(performance=speed)
+    page = _machines.build(Runners(read_at=NOW, hosts=hosts), [], None, NOW, around)
+    assert [mac.updates.itself for mac in page.macs] == [False, True, None]
+    assert (page.macs[0].state, page.macs[0].updates) == ("off", told)
+    assert page.macs[2].updates.why == "sm does not measure this Mac"
+
+
 def test_the_day_is_unknown_when_not_every_job_was_read():
-    around = _machines.Around.model_construct()
+    around = _machines.Around.model_construct(performance=Performance(verdict=Verdict(tone="ok", sentence="")))
     value = Runners(read_at=NOW, jobs_total=9, jobs_failed=1, history_complete=False)
     page = _machines.build(value, [], None, NOW, around)
     assert (page.day.total, page.day.failed, page.macs) == (None, None, [])
