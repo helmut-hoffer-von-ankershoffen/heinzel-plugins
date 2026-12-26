@@ -124,7 +124,8 @@ def assignment(value: object) -> dict[str, str]:
 
 def _claim(row: dict[str, Any]) -> dict[str, Any]:
     """One issue somebody has taken: does it speak of a red main, which runs and commits does it name; no word of it."""
-    notes = [cast("dict[str, Any]", note).get("text") for note in row.get("notes") or [] if isinstance(note, dict)]
+    noted = cast("list[object]", row.get("notes") or [])
+    notes = [cast("dict[str, Any]", note).get("text") for note in noted if isinstance(note, dict)]
     text = " ".join(str(part) for part in (row.get("title"), row.get("description"), *notes) if part)
     return {
         "bead": safe(row.get("bead"), _BEAD),
