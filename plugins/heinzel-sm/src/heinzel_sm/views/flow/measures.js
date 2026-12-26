@@ -65,7 +65,7 @@ export function measures(flow) {
     const {key, label, up} = measure, {target, unit} = flow.measures[key];
     const now = flow.measures[key].now ?? null, before = flow.measures[key].before ?? null;
     return {key, label, unit, about: aboutMeasure(measure, flow), now, before, target: target ?? null, text: amount(now, unit), better: isBetter(now, before, up, unit), isMore: now !== null && before !== null && now > before,
-      short: shortOf(now, target, unit, up), reached: now === null || !isKnown(target) || up === null ? null : up ? now >= target : now <= target,
+      short: shortOf(now, target, unit, up), reached: now === null || !isKnown(target) ? null : up ? now >= target : now <= target,
       says: now === null ? "Nothing is recorded for it yet." : measure.now(hours), against: against(measure, {now, before, unit}, hours), targetText: targetWords(target, unit, up)};
   });
 }

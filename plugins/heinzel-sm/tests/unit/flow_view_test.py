@@ -469,6 +469,20 @@ def test_a_version_that_failed_is_named_until_a_later_one_passes(tmp_path, stay,
     assert "failed" not in str(later)
 
 
+@pytest.mark.parametrize(
+    ("mini", "line"),
+    [("1.5.0rc8", ""), ("1.5.0rc6", " Mini gets the last good one with its next update.")],
+)
+def test_a_mac_behind_a_version_that_failed_gets_the_last_good_one(tmp_path, mini, line):
+    failed = {"version": "1.5.0rc9", "state": "rejected", "began": at("09:45"), "at": at("09:55"), "holds": []}
+    aboard = change("a", ("candidate", at("09:00")), version="1.5.0rc8")
+    runs = [
+        {"name": name, "version": version, "channel": "dev"} for name, version in (("Pro", "1.5.0rc8"), ("Mini", mini))
+    ]
+    said = numbers(tmp_path, flow(aboard, candidates=[*TRAINS, failed]), today={"macs": runs, "stable": None})
+    assert said["candidate"][2] == f"In the last 24 hours.{line} {TEST_VERSIONS}"
+
+
 def test_the_builders_title_stands_below_only_when_it_says_something_else(tmp_path):
     items = [change("a", ("building", at("09:00")), title="Pages open faster", says=says) for says in SAID]
     steps = "out = flow.items.map((one) => [seven.nameOf(one), seven.builderOf(one)]);"

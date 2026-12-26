@@ -2,9 +2,9 @@
   "format": 2,
   "plugin": "heinzel-sm",
   "core_version": "0.9.98",
-  "inputs_sha256": "1c58a40d2452c152e41d1fd30b6a40f003f250b88b883fa7a77f5dfe570008ae",
+  "inputs_sha256": "62699738a698c98a6c691c28162bfdcee0bdb9871b5daf2dee79c452de7e51ae",
   "images": {
-    "docs/assets/screenshots/flow-tab.png": "642ab020c1e66193ebc5c8c8cfd2441299ff4f618ffd8f6e6e5b648289ba741a",
+    "docs/assets/screenshots/flow-tab.png": "c8a140c21d3aeb3e51797b3f25b5dcaa626a5c21e1884021262127b2db5e5d07",
     "docs/assets/screenshots/flow-over-time.png": "59fb79fb236d663cf19b9b044a6b27165b6804590a6adc20af955635db070bd8",
     "docs/assets/screenshots/flow-story.png": "26a8d5c266bf4f7b1f3578fe46f72c5254aa0a6d2750158df5cad2be30cdffec",
     "docs/assets/screenshots/phone-flow.png": "4f3b1a0afca8bb9a428e49209d20519308e9232e2d3ec5d8a857e18b00b9880c",

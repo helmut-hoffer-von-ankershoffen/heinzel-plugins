@@ -368,6 +368,19 @@ def test_the_bar_of_the_day_can_be_drawn_by_hand_and_ends_at_now(open_flow):
     expect(picture.get_by_role("heading", name="Every change on its way, now")).to_be_visible()
 
 
+def test_only_what_came_since_the_last_look_is_called_new(open_flow):
+    page = open_flow()
+    lists = page.locator("[data-part-of-page='new'] li, [data-part-of-page='finished'] li")
+    marked = lists.get_by_text("new", exact=True)
+    expect(marked).to_have_count(0)  # nobody knows of an earlier look
+    whole = lists.count()
+    page.add_init_script("localStorage.setItem('heinzel-sm.flow.seen', String(Date.now() - 3 * 3600000))")
+    page.reload()
+    page.locator("[data-flow-picture]").first.wait_for(timeout=30_000)
+    expect(marked.first).to_be_visible()
+    assert 0 < marked.count() < whole
+
+
 @pytest.mark.parametrize("motion", ["reduce", "no-preference"])
 def test_a_mark_moves_when_its_change_goes_on_and_a_line_says_which(open_flow, motion):
     page = open_flow(reduced_motion=motion)
