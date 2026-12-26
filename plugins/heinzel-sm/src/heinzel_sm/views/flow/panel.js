@@ -1,5 +1,6 @@
 // One panel for anything on the line: its story in sentences, the time each step took against the usual one, its links.
-import {itWords, absent, KINDS, links, listed, release, shortVersion, time, trainName, trainState, trainStory, underWay, whereabouts, workerStory} from "./model.js";
+import {itWords, absent, KINDS, links, listed, plural, release, shortVersion, time, trainName, trainState, trainStory, underWay, whereabouts, workerStory} from "./model.js";
+import {agents} from "./around.js";
 import createFollow from "./follow.js";
 import {finished} from "./today.js";
 import createMarks, {MUTED, SMALL, trainColor} from "./marks.js";
@@ -49,7 +50,7 @@ export default function createPanel(sdk, extend = null) {
 
   const own = extend?.({h, text, quiet, Row, Links, Changes, Icon, Person, Story: Item});
   /** Title and body for what was chosen; null when it is no longer there. */
-  function content(chosen, flow, onGo, isCalm) {
+  function content(chosen, flow, onGo, isCalm, says) {
     const found = own?.(chosen, flow, onGo);
     if (found !== undefined) return found;
     if (chosen.type === "item") {
@@ -70,6 +71,13 @@ export default function createPanel(sdk, extend = null) {
       return {over: {agent: "Heinzel at work", vm: "Test machine", hosted: "Test machine at GitHub", machine: "Mac", loop: "Service"}[worker.kind] || "Worker", icon: h(Person, {kind: worker.kind, size: 26}), title: worker.title,
         body: h(React.Fragment, null, h("p", {style: text}, tie(workerStory(worker, flow))), h(Changes, {items: doing, flow, onGo}))};
     }
+    if (chosen.type === "agents") {
+      const {all, lost} = agents(flow), named = flow.items.map((item) => ({item, crew: flow.workers.filter((worker) => worker.kind === "agent" && worker.state === "busy" && worker.doing === item.key)})).filter(({crew}) => crew.length), places = new Map();
+      for (const worker of lost) places.set(worker.note || "", (places.get(worker.note || "") || 0) + 1);
+      return {over: "At work", icon: h(Person, {kind: "agent", size: 26}), title: plural(all, "agent"), body: h(React.Fragment, null, named.length ? h(Changes, {items: named.map(({item}) => item), flow, onGo}) : null,
+        lost.length ? h("p", {style: quiet}, `${named.length ? `The other ${lost.length} are` : "They are"} not on a change in this picture. This is where they work:`) : null,
+        lost.length ? h("ul", {style: {...text, paddingLeft: "1.25rem"}}, [...places].sort((a, b) => b[1] - a[1]).map(([note, count]) => h("li", {key: note}, `${plural(count, "agent")} ${note || "in other folders"}`))) : null)};
+    }
     if (chosen.type === "list" && chosen.key === "finished") {
       const rows = new Map(finished(flow, chosen.from).rows.map((row) => [row.key, `${row.said} ${row.when}`]));
       return {over: "Changes", title: "Finished: you can use them", body: h("ul", {role: "list", style: {listStyle: "none", margin: "0 -0.5rem", padding: 0}}, flow.items.filter((item) => rows.has(item.key)).sort((a, b) => [...rows.keys()].indexOf(a.key) - [...rows.keys()].indexOf(b.key)).map((item) => h("li", {key: item.key},
@@ -82,13 +90,14 @@ export default function createPanel(sdk, extend = null) {
     const step = STEPS.find((entry) => entry.key === chosen.key);
     if (!step) return null;
     const items = here(flow, step.key).sort((a, b) => (step.key === "released" ? time(b.since) - time(a.since) : time(a.since) - time(b.since))), count = countAt(flow, step.key);
-    return {over: "Changes", title: step.key === "main" ? "They wait for the next test version" : step.words[0].toUpperCase() + step.words.slice(1), body: h(React.Fragment, null,
+    return {over: "Changes", title: step.key === "main" ? "They wait for the next test version" : step.words[0].toUpperCase() + step.words.slice(1), body: h(React.Fragment, null, says[step.key] ? h("p", {style: text}, tie(says[step.key])) : null,
       items.length ? h(Changes, {items, flow, onGo}) : h("p", {style: quiet}, "None at this moment."), count > items.length ? h("p", {style: quiet}, absent(count - items.length, flow)) : null)};
   }
 
-  return function Panel({chosen, flow, isSheet, isDrawer = false, isBeside, side, canGoBack, isCalm = false, onGo, onBack, onClose}) {
+  /** `says`: why each step has its number, in whole sentences. */
+  return function Panel({chosen, flow, says = {}, isSheet, isDrawer = false, isBeside, side, canGoBack, isCalm = false, onGo, onBack, onClose}) {
     const box = useRef(null), title = useRef(null);
-    const found = content(chosen, flow, onGo, isCalm) || {over: "", title: "No longer there", body: h("p", {style: quiet}, "It moved too long ago to be on this page.")};
+    const found = content(chosen, flow, onGo, isCalm, says) || {over: "", title: "No longer there", body: h("p", {style: quiet}, "It moved too long ago to be on this page.")};
     useEffect(() => { title.current?.focus({preventScroll: true}); if (box.current) box.current.scrollTop = 0; }, [chosen.type, chosen.key]);
     const onKeyDown = (event) => {
       if (event.key === "Escape") { event.stopPropagation(); onClose(); return; }

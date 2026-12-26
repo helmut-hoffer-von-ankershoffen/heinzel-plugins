@@ -270,16 +270,32 @@ def releases(
     )
 
 
+ENDED: dict[str, Literal["green", "red"]] = {"success": "green", "failure": "red", "timed_out": "red"}
+"""The ends of a run that say something about the program; a cancelled or skipped one judged nothing."""
+
+
+def _judged(data: dict[str, Any], runs: list[dict[str, Any]]) -> Literal["green", "red", "unknown"]:
+    """How the newest finished run that judged something ended, unless sm itself says otherwise.
+
+    The merge queue also holds as for red while nothing has judged main's newest commit (`not_judged`), and lets a red
+    pass that is no fault of the program (`queue_state`): neither is a program that fails its tests.
+    """
+    ends = (ENDED.get(str(run.get("conclusion"))) for run in runs if run.get("status") == "completed")
+    ended: Literal["green", "red", "unknown"] = next((end for end in ends if end), "unknown")
+    if data.get("not_judged"):
+        return "unknown"
+    if ended == "red" and data.get("queue_state") in {"green", "unknown"}:
+        return "green" if data["queue_state"] == "green" else "unknown"
+    return ended
+
+
 def main_ci(data: dict[str, Any]) -> MainCi:
-    """Main's latest run from `sm why main`, and how the latest completed one ended."""
+    """Main's latest run from `sm why main`, and how the latest one that judged something ended."""
     runs = [_dict(run) for run in _list(data.get("runs"))]
     if not runs:
         return MainCi(state="unknown")
     latest = runs[0]
-    completed = next((run for run in runs if run.get("status") == "completed"), None)
-    last: Literal["green", "red", "unknown"] = "unknown"
-    if completed is not None:
-        last = "green" if completed.get("conclusion") == "success" else "red"
+    last = _judged(data, runs)
     state: Literal["green", "red", "running", "unknown"] = "running" if latest.get("status") != "completed" else last
     run = latest.get("run")
     return MainCi(

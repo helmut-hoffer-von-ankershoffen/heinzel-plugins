@@ -3,57 +3,10 @@
 import json
 
 import pytest
+from flow_sample import BUG, IDEA, MOVED, TRAINS, at, change, flow
 from view_harness import VIEW, run_view_script
 
 pytestmark = pytest.mark.unit
-USUAL = {"asked": 60, "building": 40, "review": 15, "checks": 90, "queue": 10, "main": 30, "candidate": 45}
-
-
-def at(clock, day=15):
-    return f"2026-01-{day:02d}T{clock}:00Z"
-
-
-def change(key, *trail, **more):
-    steps = [{"station": station, "at": moment} for station, moment in trail]
-    row = dict.fromkeys(("stuck", "bead", "branch", "pr", "sha", "version", "worker", "priority", "asked_by"))
-    return row | {
-        "key": key, "title": f"Change {key}", "kind": "feature", "repo": "core",
-        "station": steps[-1]["station"], "since": steps[-1]["at"], "trail": steps,
-    } | more  # fmt: skip
-
-
-def flow(*items, **more):
-    names = ("asked", "building", "review", "checks", "queue", "main", "candidate", "released")
-    stations = [
-        {
-            "id": name, "title": name.capitalize(), "count": sum(item["station"] == name for item in items),
-            "oldest_minutes": None, "median_minutes": USUAL.get(name), "median_before": USUAL.get(name), "left": 9,
-        }
-        for name in names
-    ]  # fmt: skip
-    return {
-        "as_of": at("10:00"), "since": at("10:00", 14), "stations": stations, "items": list(items), "workers": [],
-        "candidates": [], "hours": [], "measures": {}, "slowest": {"station": "checks", "share": 0.31}, "gaps": [],
-    } | more  # fmt: skip
-
-
-BUG = change(
-    "bug", ("asked", at("07:00")), ("building", at("07:30")), ("checks", at("08:00")), ("building", at("08:20")),
-    ("checks", at("08:30")), kind="bug", title="The tray loses its icon", pr=41, stuck="a test failed twice",
-    asked_by="owner", bead="demo-1", branch="fix/tray",
-)  # fmt: skip
-MOVED = change(
-    "moved", ("asked", at("06:00")), ("building", at("06:30")), ("checks", at("07:00")), ("queue", at("07:40")),
-    ("main", at("07:50")), ("candidate", at("08:00")), ("main", at("08:30")), ("candidate", at("09:00")),
-    ("released", at("09:40")), version="1.5.0rc8", asked_by="agent",
-)  # fmt: skip
-IDEA = change("idea", ("asked", at("09:00")), asked_by="agent", kind="chore")
-TRAINS = [
-    {"version": "1.5.0rc7", "state": "rejected", "began": at("08:00"), "at": at("08:30"), "holds": ["moved"]},
-    {"version": "1.5.0rc8", "state": "accepted", "began": at("09:00"), "at": at("09:40"), "holds": ["moved"]},
-]
-
-
 SAID = (None, "Pages open faster.", "Every page is there at once")
 
 
@@ -64,6 +17,7 @@ def run(tmp_path, steps, data=None):
 process.env.TZ = "UTC";
 const model = await import({json.dumps((folder / "model.js").as_uri())});
 const seven = await import({json.dumps((folder / "steps.js").as_uri())});
+const measures = await import({json.dumps((folder / "measures.js").as_uri())});
 const flow = model.at({json.dumps(data or flow(BUG, MOVED, IDEA, candidates=TRAINS))}, null);
 const item = (key) => flow.items.find((entry) => entry.key === key);
 let out;
@@ -167,52 +121,92 @@ out = [of({pr: 41}), of({version: "1.5.0rc8"}), of({pr: "41/../x"}), of({repo: "
     ]  # fmt: skip
 
 
-@pytest.mark.parametrize(
-    ("key", "figure", "text", "line"),
-    [
-        ("lead_time", (300, 420, None, "min"), "5 h", "Faster than in the 7 days before: 7 h."),
-        ("lead_time", (145, 108, None, "min"), "2 h 25 min", "Slower than in the 7 days before: 1 h 48 min."),
-        ("ask_to_candidate", (400, 401, 240, "min"), "6 h 40 min", "As in the 7 days before, still above 4 h."),
-        (
-            "candidates_per_hour",
-            (0.5, 0.8, 2, "per hour"),
-            "0.5 an hour",
-            "Fewer than in the 7 days before: 0.8 an hour, still short of 2 an hour.",
-        ),
-        ("candidates_per_hour", (2.5, None, 2, "per hour"), "2.5 an hour", "The goal of 2 an hour is reached."),
-        (
-            "first_try_green",
-            (0.93, 0.7, 0.9, "share"),
-            "93 %",
-            "Better than in the 7 days before: 70 %, the goal of 90 % is reached.",
-        ),
-        ("bugs_open", (4, 8, None, "bugs"), "4 bugs", "Fewer than 7 days ago: 8 bugs."),
-        ("bugs_open", (4, 4, None, "bugs"), "4 bugs", "As 7 days ago."),
-        ("bugs_open", (1, None, None, "bugs"), "1 bug", ""),
-        ("bugs_found_by_owner", (4, 3.3, None, "bugs"), "4 bugs", "More than in the 7 days before: about 3 bugs."),
-        ("bugs_found_by_owner", (3, 3.3, None, "bugs"), "3 bugs", "As in the 7 days before."),
-        ("bugs_found_by_owner", (None, None, None, "bugs"), "unknown", "Nothing is recorded for it yet."),
-    ],
-)
-def test_a_measure_says_how_it_stands_and_what_it_is_short_of(tmp_path, key, figure, text, line):
-    row = dict(zip(("now", "before", "target", "unit"), figure, strict=True))
-    steps = "out = model.measures(flow).map((row) => [row.text, row.line]);"
-    assert run(tmp_path, steps, flow(measures={key: row})) == [[text, line]]
+def test_a_measure_says_what_it_counts_and_over_which_time(tmp_path):
+    figures = {
+        "lead_time": {"now": 300, "before": 420, "target": None, "unit": "min", "cases": 47},
+        "ask_to_candidate": {"now": 400, "before": 401, "target": 240, "unit": "min"},
+        "candidates_per_hour": {"now": 0.5, "before": 0.8, "target": 2, "unit": "per hour", "cases": 8},
+        "first_try_green": {"now": 0.93, "before": 0.7, "target": 0.9, "unit": "share", "cases": 58},
+        "bugs_open": {"now": 1, "before": None, "target": None, "unit": "bugs"},
+        "bugs_found_by_owner": {"now": 4, "before": 3.3, "target": None, "unit": "bugs"},
+        "agents_busy": {"now": None, "before": None, "target": None, "unit": "agents"},
+        "reruns_per_merge": {"now": None, "before": None, "target": None, "unit": "per merge"},
+    }
+    steps = "out = measures.measures(flow).map((row) => [row.text, row.says, row.against, row.targetText, row.better]);"
+    assert run(tmp_path, steps, flow(measures=figures)) == [
+        [
+            "5 h",
+            "The usual time of the 47 changes that came out in the last 24 hours.",
+            "In the 7 days before: 7 h.", "", True,
+        ],
+        [
+            "6 h 40 min",
+            "The usual time of the requested changes of the last 24 hours, with the wait before the work.",
+            "In the 7 days before it was about the same.", "Target: at most 4 h", None,
+        ],
+        [
+            "0.5 an hour", "How many came out in an hour, between 7:00 and 23:00, in the last 24 hours.",
+            "In the 7 days before: 0.8 an hour.", "Target: at least 2 an hour", False,
+        ],
+        [
+            "93 %", "Of the 58 changes tested yesterday and today, this share needed no second try.",
+            "In the 7 days before: 70 %.", "Target: at least 90 %", True,
+        ],
+        ["1 bug", "Known and not yet repaired, right now.", "", "", None],
+        [
+            "4 bugs", "Reported by you in the last 24 hours.",
+            "In the 7 days before: about 3 bugs a day.", "", False,
+        ],
+        ["unknown", "Nothing is recorded for it yet.", "", "", None],
+    ]  # fmt: skip
+
+
+def test_better_names_the_target_it_has_not_reached(tmp_path):
+    figures = {
+        "ask_to_candidate": {"now": 300, "before": 400, "target": 240, "unit": "min"},
+        "candidates_per_hour": {"now": 2.5, "before": 0.8, "target": 2, "unit": "per hour"},
+        "first_try_green": {"now": 0.77, "before": 0.6, "target": 0.9, "unit": "share"},
+        "bugs_open": {"now": 4, "before": 8, "target": None, "unit": "bugs"},
+    }
+    steps = "out = measures.measures(flow).map((row) => [row.better, row.short]);"
+    assert run(tmp_path, steps, flow(measures=figures)) == [
+        [True, ", still above 4 h"],
+        [True, ""],
+        [True, ", still short of 90 %"],
+        [True, ""],
+    ]
+
+
+def test_open_bugs_stand_against_a_week_ago_and_whole_things_stay_whole(tmp_path):
+    figures = {
+        "bugs_open": {"now": 4, "before": 8, "target": None, "unit": "bugs"},
+        "bugs_found_by_owner": {"now": 3, "before": 3.3, "target": None, "unit": "bugs"},
+    }
+    steps = "out = measures.measures(flow).map((row) => [row.against, row.better]);"
+    assert run(tmp_path, steps, flow(measures=figures)) == [
+        ["7 days ago: 8 bugs.", True],
+        ["In the 7 days before there were as many.", None],
+    ]
+    figures["bugs_open"] |= {"before": 4}
+    figures["bugs_found_by_owner"] |= {"now": 1, "before": 0.3}
+    assert run(tmp_path, steps, flow(measures=figures)) == [
+        ["As many as 7 days ago.", None],
+        ["In the 7 days before: less than 1 bug a day.", False],
+    ]
 
 
 def test_every_measure_says_behind_its_mark_what_it_counts(tmp_path):
     units = {
         "lead_time": "min", "ask_to_candidate": "min", "candidates_per_hour": "per hour", "first_try_green": "share",
-        "bugs_open": "bugs", "bugs_found_by_owner": "bugs", "agents_busy": "agents",
+        "bugs_open": "bugs", "bugs_found_by_owner": "bugs", "agents_busy": "agents", "vms_busy": "VMs",
     }  # fmt: skip
     figures = {key: {"now": 1, "before": 1, "target": None, "unit": unit, "cases": 47} for key, unit in units.items()}
-    rows = run(tmp_path, "out = model.measures(flow).map((row) => row.about);", flow(measures=figures))
-    assert len(rows) == 6  # how many agents are at work is no speed and no quality
+    rows = run(tmp_path, "out = measures.measures(flow).map((row) => row.about);", flow(measures=figures))
+    assert len(rows) == 8
     for about in rows:
-        assert set(about) == {"source", "counted", "worked", "missing"}
-        assert about["source"].endswith("read today at 10:00.")
+        assert set(about) >= {"source", "worked", "missing"}
         assert all(len(line) < 260 for line in about.values())
-    assert rows[0]["counted"].startswith("In the last 24 hours: 47 changes that went into")
+    assert "half took less, half took more" in rows[0]["worked"]
 
 
 def test_a_list_that_is_cut_counts_as_a_least(tmp_path):
@@ -251,7 +245,7 @@ def test_a_list_shows_what_needs_somebody_only_while_it_is_worked_on(tmp_path):
     ],
 )
 def test_a_small_figure_never_prints_as_nothing(tmp_path, value, unit, words):
-    assert run(tmp_path, f"out = model.amount({value}, {json.dumps(unit)});") == words
+    assert run(tmp_path, f"out = measures.amount({value}, {json.dumps(unit)});") == words
 
 
 # The past
@@ -312,7 +306,8 @@ def test_a_change_nobody_followed_is_unknown_in_the_past_and_not_absent(tmp_path
     steps = (
         THEN
         + """
-out = [then.stations.map((one) => one.count), seven.countsAt(flow, then.now),
+out = [then.stations.map((one) => one.count),
+  Object.fromEntries(seven.seven(then).stations.map((one) => [one.id, one.count])),
   model.at(flow, Date.parse("2026-01-15T09:45:00Z")).stations[3].count];"""
     )
     stations, counts, later = run(tmp_path, steps, flow(*lost))
@@ -347,16 +342,17 @@ out = seven.numbers(page, {json.dumps(chosen)}, flow.now);"""
 
 
 def test_each_of_the_seven_numbers_has_one_line_that_says_why(tmp_path):
-    agents = {"agents_busy": {"now": 3, "before": None, "target": None, "unit": "agents"}}
+    agents = [{"key": f"a{n}", "kind": "agent", "state": "busy", "doing": doing} for n, doing in enumerate("bbx")]
+    built = change("b", ("building", at("09:10")))
     due = {"version": "1.5.0rc9", "began": at("09:40"), "due": at("10:21"), "usual_minutes": 41, "changes": 1}
     waiting = change("w", ("main", at("09:00")), title="Pages open faster")
-    data = flow(BUG, IDEA, waiting, measures=agents)
+    data = flow(BUG, IDEA, waiting, built, workers=agents)
     data["stations"][3] |= {"median_before": 60}
     rows = numbers(tmp_path, data, truth={"next": due})
     assert list(rows) == ["asked", "building", "review", "checks", "main", "candidate", "released"]
     assert rows == {
         "asked": (1, "asked for", "Nobody has begun it yet."),
-        "building": (0, "being built", "3 agents are at work."),
+        "building": (1, "being built", "2 agents work on them."),
         "review": (0, "being reviewed", "Nothing waits there."),
         "checks": (
             1,
@@ -521,18 +517,16 @@ def test_the_whole_way_names_its_longest_part_or_what_is_still_before_it(tmp_pat
     ]
 
 
-def test_what_happened_is_told_in_order_and_the_counts_follow(tmp_path):
-    steps = """const from = Date.parse("2026-01-15T08:45:00Z"), found = seven.events(flow, from);
-out = [found.map((event) => seven.eventWords(event, flow.now)), seven.countsAt(flow, found[0].at),
-  seven.countsAt(flow, flow.now)];"""
-    words, then, now = run(tmp_path, steps)
-    assert words == [
+def test_while_the_past_plays_the_last_step_is_told(tmp_path):
+    steps = """out = ["08:50", "09:05", "10:00"].map((clock) => {
+  const event = seven.lastEvent(flow, Date.parse(`2026-01-15T${clock}:00Z`));
+  return event && seven.eventWords(event, flow.now);
+});"""
+    assert run(tmp_path, steps) == [
+        '08:30. "The tray loses its icon" is being tested.',
         '09:00. "Change moved" goes into a test version.',
-        '09:00. "Change idea" is asked for.',
         '09:40. "Change moved" is out for everybody.',
     ]
-    assert (then["checks"], then["main"], then["released"]) == (1, 1, 0)  # its version is still being tested
-    assert (now["checks"], now["main"], now["released"]) == (1, 0, 1)
 
 
 def test_a_change_is_called_what_a_person_calls_it(tmp_path):

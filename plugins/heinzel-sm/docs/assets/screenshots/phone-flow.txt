@@ -11,17 +11,83 @@ Machines
 
 24 hours
 7 days
+Every change on its way, now
+All
+You asked for
+Bugs
+Needs somebody
+
+Each sign is one change on its way down. Wide: many are there. A test version is the whole program: your Macs get it first, everybody later.
+
+bug
+feature
+housekeeping
+other change
+needs somebody
+AI agent at work
+test machine
+test machine at GitHub
++9
+more, not drawn
+test version that passed
+one that failed
+
+How the day went: press play.
+
+11:05
+11:05
+Now
++5
++4
+about 11:43
++4
+is being built
+for 11 min
+07:06
+failed
+09:52
+passed
+08:31
+passed
++3
++65
+more
+Asked for
+7
+not begun yet
+Being built
+7
+usually 50 min
+Being reviewed
+2
+another agent reads them
+Being tested
+8
+1 needs somebody
+takes longest: about 96 min
+Next test version
+8
+ready about 11:43
+In a test version
+0
+on your Macs, not yet for everybody
+Out for everybody
+88
+in the last 24 hours
+6 agents at work, all on changes in this picture
+Mini 1 of 2 in use
+Pro all in use
+Air off
 Being worked on
 all 17 ›
-Updates arrive sooner, tested on empty Macs
-since 11:03
-Tests of the updater run side by side
-Its tests passed, it gets in next.
 The map opens behind the window
 since 09:44
 Being tested.
 Night mode flashes white at the start
 since 10:21
+Being tested.
+A quiet hour for all notices
+since 10:48
 Being tested.
 Finished in the last 24 hours
 The meeting card shows yesterday's room
@@ -35,49 +101,68 @@ Drag a document into the chat
 For your Macs, in the test version of 09:52.
 ▶ Play what happened
 All 88 changes
-Where the changes are
-now
-7
-asked for
-Nobody has begun them yet.
-7
-being built
-6 agents are at work.
-2
-being reviewed
-Another agent reads them before they are tested.
-8
-being tested
-1 of them needs somebody. The longest step, about 96 min. Mini: 1 of 2 in use, Pro: all in use, Air: off.
-8
-wait for the next test version
-It is ready about 11:43. In it: "The calendar opens without waiting", "A long title pushes the buttons away" and 6 more.
-0
-on your Macs, not yet for everybody
-88
-out for everybody
-In the last 24 hours.
 ▶ Follow this change: The meeting card shows yesterday's room
-Speed and quality
-last 24 hours
+The numbers
+Now
+Over time
+24 hours
+7 days
+30 days
+Since 28 Nov
 From first work to ready for your Macs
-Faster than in the 7 days before: 6 h 42 min.
 5 h 16 min
+▼ better
+
+The usual time of the 101 changes that came out in the last 24 hours.
+
+In the 7 days before: 6 h 42 min.
 From request to ready for your Macs
-Faster than in the 7 days before: 8 h 55 min.
 6 h 51 min
+▼ better
+
+The usual time of the 71 requested changes of the last 24 hours, with the wait before the work.
+
+In the 7 days before: 8 h 55 min.
 New test versions
-More than in the 7 days before: 0.6 an hour, still short of 2 an hour.
 0.7 an hour
+▲ better, still short of 2 an hour
+
+How many came out in an hour, between 7:00 and 23:00, in the last 24 hours.
+
+In the 7 days before: 0.6 an hour.
+Target: at least 2 an hour.
 Tests passed at the first try
-Better than in the 7 days before: 72 %, still short of 90 %.
 81 %
-Open bugs, now
-Fewer than 7 days ago: 17 bugs.
+▲ better, still short of 90 %
+
+Of the 58 changes tested yesterday and today, this share needed no second try.
+
+In the 7 days before: 72 %.
+Target: at least 90 %.
+Open bugs
 13 bugs
+▼ better
+
+Known and not yet repaired, right now.
+
+7 days ago: 17 bugs.
 Bugs you found
-More than in the 7 days before: about 2 bugs.
 3 bugs
+▲ worse
+
+Reported by you in the last 24 hours.
+
+In the 7 days before: about 2 bugs a day.
+Agents at work
+6 agents
+
+AI agents that did something in the last 10 minutes.
+
+Test machines at work
+3 machines
+
+Machines inside your Macs that run a test right now.
+
 v0.9.98
 Updates are off here, off
 0

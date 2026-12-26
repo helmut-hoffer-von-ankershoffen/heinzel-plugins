@@ -145,12 +145,12 @@ highlights = [
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/flow-tab.png"
 surface = "ui"
-caption = "The Flow tab: how it goes in one sentence, what is being worked on, what was finished, and where every change is, for one clock on the whole page — a made-up day"
+caption = "The Flow tab: how it goes in one sentence, then the living picture, where every change is one sign on its way from asked for to out for everybody — a made-up day"
 
 [[tool.heinzel.catalog.screenshots]]
-path = "docs/assets/screenshots/flow-week.png"
+path = "docs/assets/screenshots/flow-over-time.png"
 surface = "ui"
-caption = "The same page over 7 days: one choice at the top, and the sentence and every number follow it — a made-up week"
+caption = "Flow over 7 days, and its numbers over a month: every one as a curve, with its highest value, its target and its gaps — made-up data"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/flow-story.png"
@@ -160,7 +160,7 @@ caption = "Follow this change: its seven steps with their real times, played one
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/phone-flow.png"
 surface = "ui"
-caption = "On a phone the sentence comes first, and everything on it is a finger high — a made-up day"
+caption = "On a phone the line runs from top to bottom, and everything on it is a finger high — a made-up day"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/releases-tab.png"

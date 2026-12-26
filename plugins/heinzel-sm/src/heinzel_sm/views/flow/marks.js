@@ -1,4 +1,6 @@
-// The small drawings of the pages: a change by its kind, a worker by what it is.
+// The small drawings of the pages: a change by its kind, a worker by what it is, a test version as a train.
+import {plural} from "./model.js";
+
 export const MUTED = "var(--color-muted-foreground)";
 export const SMALL = "var(--text-ui-sm, 0.8125rem)";
 export const WATER = "var(--color-series-2)";
@@ -6,7 +8,7 @@ export const mix = (color, percent, base = "transparent") => `color-mix(in srgb,
 // Red says "failed" everywhere in hz, and the first series is as good as red: no kind may have it.
 export const KIND_COLORS = {bug: "var(--color-series-4)", feature: "var(--color-series-5)", chore: "var(--color-series-3)", release: "var(--color-series-2)"};
 const LEGS = "M-5.5 -4L-9 -6.2M-6.5 0H-10M-5.5 4L-9 6.2M5.5 -4L9 -6.2M6.5 0H10M5.5 4L9 6.2M-2.2 -6.4L-4 -9M2.2 -6.4L4 -9";
-export const trainColor = (state) => ({rejected: "var(--color-bad)", accepted: "var(--color-ok)"})[state] || "var(--color-series-4)";
+export const trainColor = (state) => ({rejected: "var(--color-bad)", accepted: "var(--color-ok)"})[state] || "var(--color-series-2)";
 
 /** A sentence whose words between backticks are commands. */
 export const coded = (h, text) => text.split("`").map((part, index) => (index % 2 ? h("code", {key: index}, part) : part));
@@ -19,7 +21,7 @@ export default function createMarks(React) {
     const color = KIND_COLORS[kind] || MUTED;
     return h(React.Fragment, null,
       kind === "bug" ? h("g", {stroke: color, strokeWidth: 1.5, strokeLinecap: "round"},
-        h("path", {d: LEGS, fill: "none"}), h("ellipse", {rx: 5.6, ry: 6.8, fill: color, stroke: "none"}),
+        h("path", {d: LEGS, className: "sm-flow-legs", fill: "none"}), h("ellipse", {rx: 5.6, ry: 6.8, fill: color, stroke: "none"}),
         h("path", {d: "M0 -2.6V6.4M-4.9 -2.8H4.9", stroke: "var(--color-card)", strokeWidth: 1.1, fill: "none"})) : null,
       kind === "feature" ? h("circle", {r: 6.8, fill: color}) : null,
       kind === "chore" ? h("circle", {r: 5.4, fill: "var(--color-card)", stroke: color, strokeWidth: 2.8}) : null,
@@ -40,6 +42,21 @@ export default function createMarks(React) {
       h("path", {d: "M5 10 H19", stroke: "var(--color-primary)"}), h("path", {d: "M10 13 H10.01 M14 13 H14.01"}), h("path", {d: "M9 17 Q12 22 15 17"}));
   }
 
+  /** The train of a test version: its `name`, its changes in a row, and in words those this page does not know by name. */
+  function Train({wagon, name, note}) {
+    const {w, h: tall, train, isBig} = wagon, left = -w / 2, right = w / 2, top = -tall / 2, low = tall / 2, nose = tall * 0.42, size = isBig ? 16 : 13;
+    const color = trainColor(train.state), wheel = isBig ? 5.5 : 4, shown = wagon.total - wagon.more, last = wagon.first + shown * wagon.pitch;
+    const body = `M${left + 8} ${top}H${right - nose}C${right - nose * 0.3} ${top} ${right} ${top + tall * 0.4} ${right} ${low - 7}Q${right} ${low} ${right - 7} ${low}H${left + 8}Q${left} ${low} ${left} ${low - 8}V${top + 8}Q${left} ${top} ${left + 8} ${top}Z`;
+    return h("g", null,
+      [left + w * 0.16, left + w * 0.3, right - w * 0.3, right - w * 0.16].map((x) => h("circle", {key: x, cx: x, cy: low + 1, r: wheel, fill: "var(--color-card)", stroke: color, strokeWidth: 1.8})),
+      h("path", {d: body, fill: mix(color, 18, "var(--color-card)"), stroke: color, strokeWidth: isBig ? 2 : 1.5}),
+      h("text", {x: left + 10, y: top + (isBig ? 24 : 17), fill: "var(--color-foreground)", fontSize: size, fontWeight: 650}, name),
+      note && note.length * 6.2 + name.length * size * 0.58 + 24 <= w - nose * 0.75 ? h("text", {x: right - nose * 0.75, y: top + (isBig ? 24 : 17), textAnchor: "end", fill: MUTED, fontSize: 12}, note) : null,
+      train.state === "rejected" ? h("text", {x: left + 10, y: wagon.window + 5, fill: color, fontSize: 12, fontWeight: 600}, "failed") : null,
+      isBig && shown && !wagon.more && right - last > 74 ? h("text", {x: right - 10, y: wagon.window + 4, textAnchor: "end", fill: MUTED, fontSize: 12}, `${plural(wagon.total, "change")}`) : null,
+      wagon.more ? h("text", {x: shown ? last : left + 10, y: wagon.window + 4, fill: "var(--color-foreground)", fontSize: isBig ? 13 : 12, textAnchor: shown ? "middle" : "start"}, shown ? `+${wagon.more}` : plural(wagon.more, "change")) : null);
+  }
+
   /** A mark on its own, for the legend and the lists. */
   function Icon({kind, isStuck, size = 20}) {
     return h("svg", {width: size, height: size, viewBox: "-12 -12 24 24", "aria-hidden": "true", style: {flex: "none", overflow: "visible"}}, h(Mark, {kind, isStuck}));
@@ -47,5 +64,5 @@ export default function createMarks(React) {
   function Person({kind, size = 22}) {
     return h("svg", {width: size, height: size, viewBox: "-11 -11 22 22", "aria-hidden": "true", style: {flex: "none", overflow: "visible"}}, h(Figure, {kind}));
   }
-  return {Icon, Person};
+  return {Mark, Figure, Train, Icon, Person};
 }

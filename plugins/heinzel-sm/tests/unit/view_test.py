@@ -61,7 +61,7 @@ console.log(JSON.stringify({style: strip.props.style, dots: dots.props.style, se
 """
 
 
-SLIDE, HEIGHT = 2, 3
+SLIDE, HEIGHT = 3, 4
 """The `useState` calls of a gallery in the order they are drawn, after the clock and its (i)."""
 
 

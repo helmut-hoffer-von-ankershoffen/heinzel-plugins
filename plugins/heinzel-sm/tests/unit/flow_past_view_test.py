@@ -1,4 +1,4 @@
-"""One clock for the whole page: the chosen time, the curves beside the numbers, and the days as columns."""
+"""One clock for the whole page: the chosen time every tab knows, and the days as columns."""
 
 import json
 import runpy
@@ -55,13 +55,7 @@ def run(tmp_path, steps, *, week=True, kept=()):
 
 
 CLOCK = """
-const {default: createFirst, SPANS, lastWords} = await import(`${views}/first.js`);
-"""
-SPEED = """
-const {default: createNumbers} = await import(`${views}/flow/numbers.js`);
-const {Speed} = createNumbers(React);
-const drawn = (chosen) => expand(React.createElement(Speed, {page, chosen}));
-const rows = (tree) => all(tree, (node) => node.props["data-measure"]);
+const {default: createFirst, SPANS} = await import(`${views}/first.js`);
 """
 
 
@@ -82,8 +76,7 @@ one()[1]("week");
 assert.equal(kept.get("heinzel-sm.span"), "week");
 assert.equal(one()[0], "week");
 assert.equal(other()[0], "week");
-assert.deepEqual(SPANS.map(([key, label]) => [key, label, lastWords(key)]),
-  [["day", "24 hours", "last 24 hours"], ["week", "7 days", "last 7 days"]]);
+assert.deepEqual(SPANS, [["day", "24 hours"], ["week", "7 days"]]);
 """,
     )
 
@@ -92,47 +85,6 @@ def test_the_choice_of_the_last_visit_is_there_again_and_nonsense_is_not(tmp_pat
     steps = CLOCK + "assert.equal(createFirst(React).useSpan()[0], %s);"
     run(tmp_path, steps % '"week"', kept=[["heinzel-sm.span", "week"]])
     run(tmp_path, steps % '"day"', kept=[["heinzel-sm.span", "<b>"]])
-
-
-def test_every_measure_follows_the_clock_with_its_value_and_its_curve(tmp_path):
-    run(
-        tmp_path,
-        SPEED
-        + """
-const [day, week] = ["day", "week"].map(drawn);
-assert.equal(rows(day).length, 6);
-assert.equal(rows(week).length, 6);
-assert.match(content(day), /last 24 hours/);
-assert.match(content(week), /last 7 days/);
-const texts = (tree) => rows(tree).map((row) => all(row, (node) => node.type === "strong").map(content).join());
-assert.notDeepEqual(texts(day), texts(week));
-const open = (tree) => texts(tree)[rows(tree).findIndex((row) => row.props["data-measure"] === "bugs_open")];
-assert.equal(open(day), open(week)); // how many bugs are open now does not depend on the chosen time
-const isDrawn = (row) => all(row, (node) => node.type === "path").length > 0;
-assert.ok([...rows(day), ...rows(week)].every(isDrawn));
-""",
-    )
-
-
-def test_an_sm_that_has_not_told_the_week_says_so(tmp_path):
-    steps = SPEED + 'assert.match(content(drawn("week")), /The 7 days are not there yet[.] Choose 24 hours/);'
-    run(tmp_path, steps, week=False)
-
-
-def test_the_curve_breaks_at_a_gap_and_a_level_one_stands_in_the_middle(tmp_path):
-    run(
-        tmp_path,
-        """
-const {curve, points} = await import(`${views}/flow/past.js`);
-const of = (...values) => curve(values.map((value) => ({value}))).lines;
-assert.deepEqual(of(4, null, 2, 4), ["M66.7 100L100 0"]);
-assert.deepEqual(of(3, 3), ["M0 50L100 50"]);
-assert.deepEqual(of(null, 3), []);
-assert.deepEqual(points(null, "week", "lead_time"), []);
-assert.equal(points(page.history, "week", "lead_time").length, 8);
-assert.ok(points(page.history, "day", "lead_time").length >= 24);
-""",
-    )
 
 
 def test_a_day_nobody_counted_is_a_dash_and_never_a_zero(tmp_path):

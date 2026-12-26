@@ -214,3 +214,16 @@ def test_a_queue_nobody_could_read_shows_nothing_as_known():
     page = build(problem=SILENT)
     assert (page.pulls, page.main, page.truth.waiting) == ([], None, None)
     assert page.problem.message == "sm did not answer"
+
+
+@pytest.mark.parametrize(
+    ("text", "title"),
+    [
+        ("fix: the picture is back", "The picture is back"),
+        ("feat(ios): iOS shows the day", "iOS shows the day"),
+        ("fix: sm says why", "sm says why"),
+        ("smaller pictures", "Smaller pictures"),
+    ],
+)
+def test_a_title_begins_with_a_capital_unless_it_begins_with_a_name(text, title):
+    assert _pulls.title_of(text) == title

@@ -4,11 +4,18 @@ import {mix, MUTED, SMALL, WATER} from "./marks.js";
 export const NARROW = 600; // below it the line runs down; a tablet held upright still shows it from left to right
 export const BESIDE = 1000; // from this width on the panel stands beside the picture, below it lies over it
 export const CSS = `
+.sm-flow-stop{background:none;border:0;color:inherit;font:inherit;cursor:pointer;border-radius:var(--radius-lg,.5rem);-webkit-tap-highlight-color:transparent}.sm-flow-stop:focus-visible,.sm-flow-curve:focus-visible{outline:2px solid var(--color-ring);outline-offset:1px}
+.sm-flow-legs{transition:transform .25s ease}.sm-flow-near .sm-flow-legs{transform:rotate(12deg)}
+.sm-flow-bed{transition:d .75s cubic-bezier(.45,0,.2,1)}
 .sm-flow button:focus-visible,.sm-flow input:focus-visible,.sm-flow summary:focus-visible,.sm-flow-sheet button:focus-visible{outline:2px solid var(--color-ring);outline-offset:1px}
 .sm-flow-open{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.2em;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent)}
 .sm-flow-open:hover{text-decoration-color:currentColor}
 .sm-flow-button,.sm-flow-icon,.sm-flow-play,.sm-flow-row{font:inherit;color:inherit;cursor:pointer;background:none;border:0;border-radius:var(--radius-lg,.5rem)}
 .sm-flow-button{border:1px solid var(--color-border);padding:0 .75rem;min-height:2.75rem;font-size:var(--text-ui-sm,.8125rem)}
+.sm-flow-quiet{font:inherit;cursor:pointer;background:none;border:0;border-radius:var(--radius-lg,.5rem);display:inline-flex;align-items:center;gap:6px;padding:0 .5rem;min-height:2.75rem;color:var(--color-muted-foreground);font-size:var(--text-ui-sm,.8125rem);text-align:left}.sm-flow-quiet:hover{background:var(--color-accent)}
+.sm-flow-search{font:inherit;font-size:var(--text-ui-sm,.8125rem);color:inherit;background:var(--color-input);border:1px solid var(--color-border);border-radius:var(--radius-lg,.5rem);min-height:2.5rem;padding:0 .75rem;width:13rem;max-width:100%;min-width:0;box-sizing:border-box}
+.sm-flow-curve{height:4rem;padding:6px 5px 5px;box-sizing:border-box;cursor:crosshair;touch-action:pan-y;border-bottom:1px solid var(--color-border)}
+.sm-flow-range{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}.sm-flow-range:focus-visible{opacity:.35}
 .sm-flow-icon,.sm-flow-play{display:inline-flex;align-items:center;justify-content:center;width:2.75rem;height:2.75rem;flex:none}
 .sm-flow-play{background:var(--color-ok);color:var(--color-background);border-radius:999px}
 .sm-flow-row{display:flex;align-items:center;gap:.625rem;width:100%;min-height:2.75rem;padding:.375rem .5rem;text-align:left;line-height:1.35}
@@ -35,7 +42,7 @@ export const CSS = `
 .sm-flow-fold>summary::before{content:"▸";color:var(--color-muted-foreground)}.sm-flow-fold[open]>summary::before{content:"▾"}
 .sm-flow-fold>summary::-webkit-details-marker{display:none}
 @media (max-width:699px){.sm-flow-segments button{padding:0 .5rem}}
-@media (max-width:699px),(pointer:coarse){.sm-flow-segments button{min-height:2.75rem}.sm-flow-open{position:relative}.sm-flow-open::after{content:"";position:absolute;inset:-8px 0}}
+@media (max-width:699px),(pointer:coarse){.sm-flow-segments button,.sm-flow-search{min-height:2.75rem}.sm-flow-search{font-size:16px;flex:1 1 10rem}.sm-flow-open{position:relative}.sm-flow-open::after{content:"";position:absolute;inset:-8px 0}}
 @media (prefers-reduced-motion:reduce){.sm-flow *,.sm-flow-sheet,.sm-flow-shade{animation:none!important;transition:none!important}}
 `;
 
@@ -141,7 +148,7 @@ export default function createFrame(React) {
       onChange(options[next][0]);
       event.currentTarget.querySelectorAll("[role=radio]")[next]?.focus();
     };
-    return h("div", {role: "radiogroup", "aria-label": label, onKeyDown, className: "sm-flow-segments"}, options.map(([id, words]) => h("button", {key: id, type: "button", role: "radio", "aria-checked": id === value, tabIndex: id === value ? 0 : -1, onClick: () => onChange(id)}, words)));
+    return h("div", {role: "radiogroup", "aria-label": label, onKeyDown, className: "sm-flow-segments"}, options.map(([id, words, name]) => h("button", {key: id, type: "button", role: "radio", "aria-label": name, "aria-checked": id === value, tabIndex: id === value ? 0 : -1, onClick: () => onChange(id)}, words)));
   }
   return {Segments, useSize, useSeen, useCalm, Sentence, Tile, Fold, Station, Stop, Stops};
 }

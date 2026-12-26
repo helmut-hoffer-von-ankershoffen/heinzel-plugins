@@ -1,4 +1,4 @@
-"""The first page below the sentence: what is worked on, what was finished since the last look, and the film of it."""
+"""The first page below the sentence: what is worked on, what was finished since the last look."""
 
 import json
 import runpy
@@ -37,7 +37,7 @@ def flow(*items, trains=(), **more):
     count = {name: sum(item["station"] == name for item in items) for name in names}
     stations = [{"id": name, "title": name, "count": count[name], "median_minutes": 10} for name in names]
     data = {"as_of": at("10:00"), "since": at("10:00", 14), "stations": stations, "items": list(items)}
-    return data | {"candidates": list(trains), "measures": {}} | more
+    return data | {"candidates": list(trains), "workers": [], "measures": {}} | more
 
 
 def run(tmp_path, steps, data):
@@ -46,7 +46,6 @@ def run(tmp_path, steps, data):
     source = f"""
 process.env.TZ = "UTC";
 const today = await import("{folder}/today.js"), view = await import("{folder}/flow.js");
-const film = await import("{folder}/numbers.js");
 const flow = {json.dumps(data)}, now = Date.parse(flow.as_of);
 let out;
 {steps}
@@ -74,11 +73,29 @@ def test_the_work_shows_what_you_asked_for_first_and_leaves_out_what_got_in(tmp_
         change("d", "asked"),
     ]
     found = run(tmp_path, "out = today.working(flow);", flow(*items))
-    assert found["count"] == 2
+    assert (found["count"], found["idle"]) == (2, [])
     assert [(row["title"], row["builder"], row["said"], row["when"]) for row in found["rows"]] == [
         ("Pages open faster", "fix: change b", "Being built.", "since 09:00"),
         ("fix: change a", "", "A test failed: Lint. Its builder has to look.", "since 09:30"),
     ]
+
+
+def test_what_somebody_works_on_comes_first_and_what_lies_still_stands_apart(tmp_path):
+    items = [
+        change("a", "building", "07:00", stuck="no agent on this Mac works on it", asked_by="owner"),
+        change("b", "building", asked_by="owner"),
+        change("c", "building"),
+        change("d", "checks", stuck="a test failed: Lint"),
+    ]
+    agent = {"key": "x", "kind": "agent", "title": "Builder", "state": "busy", "doing": "c", "since": None}
+    found = run(tmp_path, "out = today.working(flow);", flow(*items) | {"workers": [agent]})
+    assert found["count"] == 4
+    assert [(row["key"], row["said"]) for row in found["rows"]] == [
+        ("c", "An agent builds it now."),
+        ("b", "Being built."),
+        ("d", "A test failed: Lint. Its builder has to look."),
+    ]
+    assert [(row["key"], row["said"], row["when"]) for row in found["idle"]] == [("a", "", "since 07:00")]
 
 
 def test_finished_is_what_can_be_used_and_only_since_the_last_look(tmp_path):
@@ -113,19 +130,6 @@ out = [[ago(180), ago(900)], [ago(5), ago(180)], [ago(5)], []].map((looks) => {
   return found === null || found === undefined ? null : Math.round((now - found) / 60000);
 });"""
     assert run(tmp_path, steps, flow()) == [180, 180, None, None]
-
-
-def test_the_film_ends_with_the_last_event_however_many_there_were(tmp_path):
-    steps = """
-const from = Date.parse(flow.since), shots = film.reel(flow, from);
-const told = flow.items.flatMap((item) => item.trail.filter((step) => step.station !== "queue"));
-const last = Math.max(...told.map((step) => Date.parse(step.at)));
-const inOrder = shots.every((shot, index) => !index || shot.at >= shots[index - 1].at);
-out = [shots.length, shots.at(-1).at === last, inOrder];"""
-    many, is_last, in_order = run(tmp_path, steps, MADE_UP["flow"]("busy", NOW))
-    assert 20 <= many <= 40
-    assert is_last
-    assert in_order
 
 
 # About these numbers

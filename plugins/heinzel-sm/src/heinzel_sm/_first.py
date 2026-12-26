@@ -1,7 +1,8 @@
 """The first sentence of every tab: one judgement of the time the reader chose, made here once and shown word for word.
 
 Red: nothing gets in, or no test version came through. Amber: something waits for the owner, somebody holds everything
-back, a change stands for more than a day, or the newest test version failed. Green: none of these. What a single tab
+back, a change stands for more than a day, or the newest test version failed. Grey: nobody
+knows whether the program passes its tests. Green: none of these. What a single tab
 knows besides, such as issues to be done at once, stands on that tab without a colour of its own. A good day that got
 worse in something says so in the same sentence, after a "but": the two worst things at most.
 """
@@ -155,7 +156,8 @@ def _stopped(span: Span, known: Known) -> Iterator[_Found]:
     """
     main, done = known.main, _decided(span, known)
     if main and (main.state == "red" or (main.state == "running" and main.before == "red")):
-        yield _Found("bad", "Nothing gets in.", "The program does not pass its tests.", _last_in(known.flow))
+        why = "does not pass its tests." if main.state == "red" else "did not pass its last tests, they run again."
+        yield _Found("bad", "Nothing gets in.", f"The program {why}", _last_in(known.flow))
     if known.merged.get(span) == 0 and known.waiting and known.waiting.all:
         waits = _plural(known.waiting.all, "change waits.", "changes wait.")
         yield _Found("bad", f"Nothing got in {WITHIN[span]}.", waits)
@@ -182,6 +184,18 @@ def _held(span: Span, known: Known) -> Iterator[_Found]:
     if done and done[-1].state == "rejected":
         macs = "Your Macs stay on the one before." if known.stay else "What it held goes into the next one."
         yield _Found("mixed", "The newest test version failed its tests.", macs)
+
+
+def _untold(known: Known) -> Iterator[_Found]:
+    """What nobody knows of the program: no alarm, and no good day either.
+
+    Yields:
+        The one thing not known.
+    """
+    if known.main and known.main.before == "unknown" and known.main.state == "running":
+        yield _Found("unknown", "The program is being tested.", "Nobody knows yet whether it passes.")
+    elif known.main and known.main.state == "unknown":
+        yield _Found("unknown", "Nobody can say whether the program passes its tests.")
 
 
 def _at(one: FlowCandidate) -> datetime:
@@ -238,7 +252,7 @@ def sentence(span: Span, known: Known) -> First:
     """How it goes, in one judgement: what is wrong first, then what got in, whose turn it is and what comes next."""
     merged = known.merged.get(span)
     good = _Found("good", GOOD[span]) if merged is not None or _decided(span, known) else _Found("unknown", UNKNOWN)
-    found = next(chain(_stopped(span, known), _held(span, known)), good)
+    found = next(chain(_stopped(span, known), _held(span, known), _untold(known)), good)
     got_in = f"{_plural(merged, 'change', 'changes')} got in." if merged else ""
     yours = "" if known.needs else "Nothing waits for you."
     rest = " ".join(filter(None, (found.more, got_in, yours)))

@@ -75,6 +75,8 @@ def test_a_good_time_says_so_with_what_got_in_and_whose_turn_it_is():
     [
         (known(main=Main(state="red")), "bad", "Nothing gets in."),
         (known(main=Main(state="running", before="red")), "bad", "Nothing gets in."),
+        (known(main=Main(state="running")), "unknown", "The program is being tested."),
+        (known(main=Main(state="unknown")), "unknown", "Nobody can say whether the program passes its tests."),
         (known(merged=0), "bad", "Nothing got in within 24 hours."),
         (
             known(flow(trains=[train(1, "rejected"), train(2, "rejected")])),
@@ -239,7 +241,7 @@ def test_the_view_says_the_judgement_since_when_and_what_comes(tmp_path):
     ("coming", "said"),
     [
         ({"began": None, "due": None}, "Next: a test version, nobody has begun it yet."),
-        ({"began": ago(1), "due": ago(0.2)}, "Next: a test version, it takes longer than usual."),
+        ({"began": ago(1), "due": ago(0.2)}, "Next: a test version, later than planned."),
         ({"began": ago(1), "due": None}, "Next: a test version, being made for 60 min."),
     ],
 )

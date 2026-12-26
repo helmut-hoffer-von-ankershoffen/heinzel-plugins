@@ -111,6 +111,43 @@ def test_main_running_remembers_how_the_last_run_ended():
     assert main_ci({}).state == "unknown"
 
 
+def run_of(conclusion, status="completed", **more):
+    return {"status": status, "conclusion": conclusion, "head": "cc3d1e7e", "run": 7, "failing": []} | more
+
+
+GOOD_MAIN = [run_of("success"), run_of("success", head="30c35711"), run_of("success", head="ca01ac4b")]
+"""As sm answered on 26 December at 09:43, when a page of made-up answers had said that main fails."""
+
+
+@pytest.mark.parametrize(
+    ("answer", "state", "before"),
+    [
+        ({"queue_state": "green", "not_judged": "", "next": "", "runs": GOOD_MAIN}, "green", "green"),
+        ({"runs": GOOD_MAIN}, "green", "green"),  # an sm without its own verdict
+        ({"queue_state": "red", "runs": [run_of("failure"), *GOOD_MAIN]}, "red", "red"),
+        ({"queue_state": "red", "runs": [run_of("timed_out"), *GOOD_MAIN]}, "red", "red"),
+        ({"queue_state": "red", "runs": [run_of("", "in_progress"), run_of("failure")]}, "running", "red"),
+        ({"queue_state": "green", "runs": [run_of("cancelled"), *GOOD_MAIN]}, "green", "green"),  # it judged nothing
+        ({"queue_state": "unknown", "runs": [run_of("cancelled")]}, "unknown", "unknown"),
+        ({"queue_state": "unknown", "runs": [run_of("failure"), *GOOD_MAIN]}, "unknown", "unknown"),
+        (
+            {"queue_state": "green", "runs": [run_of("failure"), *GOOD_MAIN]},
+            "green",
+            "green",
+        ),  # sm lets it pass
+        ({"queue_state": "red", "not_judged": "not judged yet", "runs": GOOD_MAIN}, "unknown", "unknown"),
+        (
+            {"queue_state": "red", "not_judged": "not judged yet", "runs": [run_of("", "in_progress"), *GOOD_MAIN]},
+            "running",
+            "unknown",
+        ),
+    ],
+)
+def test_main_is_red_only_after_a_run_that_ended_and_failed(answer, state, before):
+    found = main_ci(answer)
+    assert (found.state, found.last_completed) == (state, before)
+
+
 def test_runners_count_and_filter_the_label(client):
     value = runners(client, "heinzel-mac")
     assert [runner.name for runner in value.runners] == ["runner-a", "runner-b", "runner-c"]

@@ -2,6 +2,28 @@
 
 ## 0.10.6
 
+The living picture is back on Flow, right below the sentence, and this time it says what one sees.
+Every change is one sign that really moves when it goes on, from asked for to out for everybody,
+in the seven steps of 0.10.5. The line is as wide as what stands in it. Under each number stand a
+few words that say why: "3 need somebody", "1 is in it, ready about 21:38"; a click says the rest.
+The next test version stands with its changes before those that have ended, passed or failed, each
+named by its time. Agents and test machines stand under the change they work on. Press play, and
+the day runs again with a line that says what just moved; "Play what happened" begins at your last
+look. A click or a tap opens a change, a step, a test version or who is at work.
+
+The large cards are back, too: each number now, or over time as a curve with its highest value and
+its target, for 24 hours, 7 days, 30 days and as far back as the records go. They follow the clock
+at the top and end with the number the picture shows. Where only a few days are known, the number
+stands alone and says so.
+
+"Being worked on" begins with what an agent works on. What was begun and lies still stands below
+it, in a list of its own. A time that is over never stands for the next test version: then it says
+"later than planned". A title that begins with a name keeps its letters, as in iOS.
+
+"Nothing gets in" stands in red only when the tests of the program ended and failed. A run that was
+cancelled, a change nobody has tested yet and a failure sm lets pass no longer count as one. Where
+nobody knows whether the program passes its tests, the page says that, in grey.
+
 A Mac that waits for memory says how much it has: "Waits for memory, 6.1 of 8 GB free". That
 needs an sm that sends the measured number; with an older one it says how much must be free, as
 before. An (i) beside the Mac's name says what "free" means there: memory that is empty or was

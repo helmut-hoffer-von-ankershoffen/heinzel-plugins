@@ -1,0 +1,366 @@
+Skip to content
+Heinzelmännchen
+Contracts
+Team graph
+Organisation
+Team roster
+Steuermaschine
+M
+Mira
+· EM
+Flow
+
+Steuermaschine
+
+How hz is made
+
+Flow
+Issues
+Pull requests
+Releases
+Machines
+
+●This week went well. 598 changes got in. Nothing waits for you. Next: a test version, about 11:43.
+
+24 hours
+7 days
+Every change on its way, now
+All
+You asked for
+Bugs
+Needs somebody
+
+Each sign is one change. It goes from left to right. The blue line is wide where many are, narrow where few are. A test version is the whole program with its newest changes: your Macs get it first, everybody gets it later.
+
+bug
+feature
+housekeeping
+other change
+needs somebody
+AI agent at work
+test machine
+test machine at GitHub
++9
+more, not drawn
+test version that passed
+one that failed
++2
+6 AI agents
+5 test machines
+about 11:43
++5
+is being built
+for 11 min
+07:06
+failed
+09:52
+passed
+08:31
+passed
++3
++561
+more
+Asked for
+7
+not begun yet
+Being built
+7
+usually 42 min
+Being reviewed
+2
+another agent reads them
+Being tested
+8
+1 needs somebody
+takes longest: about 1 h 58 min
+Next test version
+8
+ready about 11:43
+In a test version
+0
+on your Macs, not yet for everybody
+Out for everybody
+590
+in the last 7 days
+6 agents at work, all on changes in this picture
+Mini 1 of 2 in use
+Pro all in use
+Air off
+
+How the day went: press play and watch every change move.
+
+11:05
+changes that got in, per hour
+11:05
+Now
+Being worked on
+all 17 ›
+The map opens behind the window
+since 09:44
+Being tested.
+Night mode flashes white at the start
+since 10:21
+Being tested.
+A quiet hour for all notices
+since 10:48
+Being tested.
+Answer a mail in one line
+since 10:55
+Being tested.
+Finished in the last 24 hours
+The meeting card shows yesterday's room
+10:15
+For your Macs, in the test version of 09:52.
+Search forgets the last word on a phone
+10:15
+For your Macs, in the test version of 09:52.
+Drag a document into the chat
+10:15
+For your Macs, in the test version of 09:52.
+Read a page aloud
+10:15
+For your Macs, in the test version of 09:52.
+▶ Play what happened
+All 88 changes
+▶ Follow this change: The meeting card shows yesterday's room
+The numbers
+Now
+Over time
+24 hours
+7 days
+30 days
+Since 28 Nov
+From first work to ready for your Macs
+
+For each day: the usual time of the changes that came out.
+
+5 h 16 min
+the last 24 hours, of 101 changes
+16 Dec
+highest: 8 h 46 min
+now
+▲ worse: on 30 Dec it was 4 h 39 min.
+No records before 30 Dec.
+From request to ready for your Macs
+
+For each day: the usual time of the requested changes, with the wait before the work.
+
+6 h 51 min
+the last 24 hours, of 71 changes
+16 Dec
+highest: 8 h 9 min
+now
+▼ better: on 30 Dec it was 7 h 46 min.
+No records before 30 Dec.
+New test versions
+
+For each day: how many came out in an hour, between 7:00 and 23:00.
+
+0.7 an hour
+the last 24 hours
+16 Dec
+highest: 0.9 an hour
+now
+On 30 Dec it was about the same.
+No records before 30 Dec.
+Target: at least 2 an hour.
+Tests passed at the first try
+
+For each day: the share of the tested changes that needed no second try.
+
+81 %
+yesterday and today, of 58 changes
+16 Dec
+highest: 100 %
+now
+▼ worse: on 2 Jan it was 100 %.
+No records before 2 Jan.
+Target: at least 90 %.
+Open bugs
+
+Known and not yet repaired at the end of each day.
+
+13 bugs
+right now
+16 Dec
+highest: 34 bugs
+now
+▼ better: on 16 Dec there were 29 bugs.
+Bugs you found
+
+Reported by you, for each day.
+
+4 bugs
+Wed 31 Dec
+16 Dec
+highest: 5 bugs
+now
+On 16 Dec it was about the same.
+Agents at work
+
+AI agents at work at the same time, the average of each day.
+
+6 agents
+right now
+16 Dec
+highest: about 8 agents
+now
+On 13 Jan there were about 8 agents.
+No records before 13 Jan.
+Test machines at work
+
+Machines inside your Macs that ran tests at the same time, the average of each day.
+
+3 machines
+right now
+16 Dec
+highest: about 4 machines
+now
+On 13 Jan it was about the same.
+No records before 13 Jan.
+The steps of the picture
+Asked for
+
+How many were there, the average of each day
+
+7 changes
+right now
+16 Dec
+highest: about 9
+now
+On 30 Dec there were about 8 changes.
+No records before 30 Dec.
+
+How long they usually stayed, of those that left on that day
+
+59 min
+the last 24 hours, of 94 changes
+16 Dec
+highest: 76 min
+now
+▲ worse: on 30 Dec it was 42 min.
+No records before 30 Dec.
+Being built
+
+How many were there, the average of each day
+
+7 changes
+right now
+16 Dec
+highest: about 19
+now
+On 30 Dec there were about 19 changes.
+No records before 30 Dec.
+
+How long they usually stayed, of those that left on that day
+
+50 min
+the last 24 hours, of 92 changes
+16 Dec
+highest: 50 min
+now
+▲ worse: on 30 Dec it was 38 min.
+No records before 30 Dec.
+Being reviewed
+
+How many were there, the average of each day
+
+2 changes
+right now
+16 Dec
+highest: about 3
+now
+On 30 Dec there were about 3 changes.
+No records before 30 Dec.
+
+How long they usually stayed, of those that left on that day
+
+15 min
+the last 24 hours, of 93 changes
+16 Dec
+highest: 19 min
+now
+▼ better: on 30 Dec it was 16 min.
+No records before 30 Dec.
+Being tested
+
+How many were there, the average of each day
+
+8 changes
+right now
+16 Dec
+highest: about 16
+now
+On 30 Dec there were about 16 changes.
+No records before 30 Dec.
+
+How long they usually stayed, of those that left on that day
+
+96 min
+the last 24 hours, of 93 changes
+16 Dec
+highest: 2 h 10 min
+now
+▼ better: on 30 Dec it was 1 h 59 min.
+No records before 30 Dec.
+Next test version
+
+How many were there, the average of each day; now with those in a version that is still being tested
+
+8 changes
+right now
+16 Dec
+highest: 8
+now
+On 30 Dec there were 0 changes.
+No records before 30 Dec.
+
+How long they usually stayed, of those that left on that day
+
+38 min
+the last 24 hours, of 101 changes
+16 Dec
+highest: 46 min
+now
+▲ worse: on 30 Dec it was 36 min.
+No records before 30 Dec.
+In a test version
+
+How many were there, the average of each day
+
+0 changes
+right now
+16 Dec
+highest: about 11
+now
+On 30 Dec there were about 8 changes.
+No records before 30 Dec.
+
+How long they usually stayed, of those that left on that day
+
+49 min
+the last 24 hours, of 93 changes
+16 Dec
+highest: 66 min
+now
+▲ worse: on 30 Dec it was 37 min.
+No records before 30 Dec.
+Out for everybody
+
+How many were released, on each day
+
+88 changes
+the last 24 hours
+16 Dec
+highest: 150
+now
+On 30 Dec there were 150 changes.
+No records before 30 Dec.
+v0.9.98
+Updates are off here, off
+0
+System health, warning
+?
+How hz is made: today goes well, OK
+Background service not installed, off
+Audio
