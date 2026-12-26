@@ -72,7 +72,7 @@ export default function createAround(sdk) {
             background: train.state === "accepted" ? "var(--color-ok)" : "var(--color-bad)", transform: train.state === "accepted" ? undefined : "rotate(45deg)"}})),
           h("div", {style: {position: "absolute", left: share(value), top: 0, bottom: -8, width: 2, marginLeft: -1, background: "var(--color-foreground)"}})),
         h("input", {type: "range", min: 0, max: Math.round(length / 60_000), step: 1, value: Math.round((value - start) / 60_000), "aria-label": "Moment shown", "aria-valuetext": words, className: "sm-flow-range",
-          onChange: (event) => { const at = start + Number(event.target.value) * 60_000; onMoment(at >= end - 60_000 ? null : at); }}),
+          onChange: (event) => { const at = Number(event.target.value); onMoment(at >= Math.round(length / 60_000) ? null : start + at * 60_000); }}),
         h("div", {"aria-hidden": "true", style: {position: "absolute", left: 0, right: 0, bottom: -4, display: "flex", justifyContent: "space-between", fontSize: 11, color: MUTED, pointerEvents: "none"}}, h("span", null, clock(start)), h("span", null, isNarrow ? "" : "changes that got in, per hour"), h("span", null, clock(end)))),
       h("div", {style: {flex: "none", width: moment === null ? "3rem" : isNarrow ? "7.25rem" : "9rem", display: "grid", justifyItems: "end", fontSize: SMALL, lineHeight: 1.3}}, h("strong", {style: {fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap"}}, words),
         moment === null ? null : h("span", {style: {display: "flex"}}, h("button", {type: "button", className: "sm-flow-quiet", onClick: onSpeed, "aria-label": `Speed: ${speed[1]}. Change.`, title: "Speed"}, speed[1]),

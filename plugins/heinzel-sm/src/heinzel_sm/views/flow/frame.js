@@ -42,7 +42,7 @@ export const CSS = `
 .sm-flow-fold>summary::before{content:"▸";color:var(--color-muted-foreground)}.sm-flow-fold[open]>summary::before{content:"▾"}
 .sm-flow-fold>summary::-webkit-details-marker{display:none}
 @media (max-width:699px){.sm-flow-segments button{padding:0 .5rem}}
-@media (max-width:699px),(pointer:coarse){.sm-flow-segments button,.sm-flow-search{min-height:2.75rem}.sm-flow-search{font-size:16px;flex:1 1 10rem}.sm-flow-open{position:relative}.sm-flow-open::after{content:"";position:absolute;inset:-8px 0}}
+@media (max-width:699px),(pointer:coarse){.sm-flow-segments button,.sm-flow-search{min-height:2.75rem}.sm-flow-search{font-size:16px;flex:1 1 10rem}.sm-flow-open{position:relative}.sm-flow-open::after{content:"";position:absolute;inset:-8px 0}.sm-flow-title{min-height:2.75rem;margin:-.875rem 0}}
 @media (prefers-reduced-motion:reduce){.sm-flow *,.sm-flow-sheet,.sm-flow-shade{animation:none!important;transition:none!important}}
 `;
 

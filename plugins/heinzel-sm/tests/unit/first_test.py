@@ -275,6 +275,8 @@ def test_the_view_says_the_judgement_since_when_and_what_comes(tmp_path):
             "The test version that was begun before still comes, about 10:30."
         ),
     )
+    old = stuck | {"since": "2026-01-02T07:00:00Z"}
+    assert words(tmp_path, {"first": {"day": old}, "next": None})[1].startswith("Stuck since 2 January: hz")
     assert words(tmp_path, {"first": {"day": stuck}, "next": {"began": None}})[1].endswith("Nobody is on it.")
 
 

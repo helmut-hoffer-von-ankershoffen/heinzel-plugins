@@ -18,7 +18,7 @@ export function nextWords(next, now, isStuck = false) {
 /** The sentence for a time: the judgement, then the rest. The past has none: it is told where it plays. */
 export function firstWords(truth, chosen, now) {
   const first = truth?.first?.[chosen] || truth?.first?.day || NOBODY, since = time(first.since);
-  const but = first.but ? `, but ${first.but}.` : "", lead = first.lead.replace(/\.$/, "") + (Number.isFinite(since) ? ` since ${timeOf(since, now)}` : "");
+  const but = first.but ? `, but ${first.but}.` : "", lead = first.lead.replace(/\.$/, "") + (Number.isFinite(since) ? ` since ${timeOf(since, now).replace(/^on /, "")}` : "");
   return {mood: first.mood, lead: first.what ? `${lead}: ${first.what}` : but ? lead : `${lead}.`, but, mends: first.mends || "", isAlone: Boolean(first.is_alone), rest: [first.rest, nextWords(truth?.next, now, Boolean(first.what))].filter(Boolean).join(" ")};
 }
 export const about = (truth, now, read) => ({source: `sm's record of every change${Number.isFinite(read) ? `, read ${timeOf(read, now)}` : ""}.`, counted: "Changes from the moment on from which your Macs could have them, and test versions whose tests ended.",

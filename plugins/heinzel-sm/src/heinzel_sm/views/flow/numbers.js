@@ -47,7 +47,7 @@ export default function createNumbers(sdk) {
     const notes = h("div", {style: {display: "grid", gap: 2, alignContent: "start", ...small}}, row.against ? hasCurve ? h("div", null, tie(row.against)) : h(Note, {mark: h(Before)}, tie(row.against)) : null,
       row.targetText ? h(Note, {mark: hasCurve ? h("span", {"aria-hidden": "true", style: {width: 10, borderTop: "1.5px dashed var(--color-ok)", alignSelf: "center"}}) : h(Target)}, tie(`${row.targetText}${row.reached ? ", reached" : ""}.`)) : null);
     return h("li", {"data-measure": row.key, style: lined(4)},
-      h("h3", {style: title}, onOpen ? h("button", {type: "button", className: "sm-flow-open", "aria-label": `${row.label}: further back`, onClick: onOpen}, row.label) : row.label),
+      h("h3", {style: title}, onOpen ? h("button", {type: "button", className: "sm-flow-open sm-flow-title", "aria-label": `${row.label}: further back`, onClick: onOpen}, row.label) : row.label),
       hasCurve ? h(Curve, {row: past, name: row.label, head, foot: notes}) : h(React.Fragment, null, head, h(Bar, {row}), notes), h(About, {about: row.about, of: row.label}));
   }
 
