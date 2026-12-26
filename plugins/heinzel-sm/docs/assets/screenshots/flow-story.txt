@@ -20,7 +20,7 @@ Pull requests
 Releases
 Machines
 
-●Today goes well, but you found more bugs than in the days before. 45 changes came to your Macs. You need do nothing. Next: a test version, about 11:40.
+●Today goes well, but more bugs were found than in the days before. 45 changes came to your Macs. You need do nothing. Next: a test version, about 11:40.
 
 24 hours
 7 days
@@ -42,9 +42,8 @@ tests passed
 05:43
 tests passed
 39 more changes
-Asked for
+Not begun
 7
-not begun yet
 Being built
 3
 usually 52 min

@@ -66,7 +66,7 @@ WATCHED = (
         up=True,
     ),
     _Watched("bugs_open", "more bugs are open than a week ago", "more bugs are open"),
-    _Watched("bugs_found_by_owner", "you found more bugs than {before}", "you found more bugs"),
+    _Watched("bugs_found_by_owner", "more bugs were found than {before}", "more bugs were found"),
 )
 """In the order they are said; `lead_time` stands for both ways to the Macs, unless they went different ways."""
 WORSE = 1.1
@@ -128,8 +128,14 @@ def _plural(count: int, one: str, many: str) -> str:
 
 def _standing(flow: FlowDocument, idle: int) -> int:
     """The changes that stand for more than a day; those left for days are no news and no alarm."""
-    old = sum(item.station in STANDS and flow.as_of - item.since > DAY for item in flow.items)
+    old = sum(item.station in STANDS and not item.is_update and flow.as_of - item.since > DAY for item in flow.items)
     return max(0, old - idle)
+
+
+def _alone(flow: FlowDocument) -> int:
+    """The changes that are stuck and nobody is on them: the same the picture calls so."""
+    helped = {one.doing for one in flow.workers if one.kind == "agent" and one.state == "busy"}
+    return sum(bool(item.stuck) and item.station != "asked" and item.key not in helped for item in flow.items)
 
 
 class _Found(NamedTuple):
@@ -223,6 +229,10 @@ def _held(span: Span, known: Known) -> Iterator[_Found]:
         yield _Found("mixed", lead, first if first.endswith((".", "!", "?")) else f"{first}.")
     if known.main and known.main.held:
         yield _Found("mixed", "Somebody holds everything back.", "Nothing gets in until that ends.")
+    if alone := _alone(known.flow):
+        yield _Found(
+            "mixed", _plural(alone, "change is stuck and nobody is on it.", "changes are stuck and nobody is on them.")
+        )
     if stands := _standing(known.flow, known.waiting.left if known.waiting else 0):
         yield _Found("mixed", f"{_plural(stands, 'change stands', 'changes stand')} still for more than a day.")
     done = _decided(span, known)

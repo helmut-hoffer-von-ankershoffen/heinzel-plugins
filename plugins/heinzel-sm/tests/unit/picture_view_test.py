@@ -270,14 +270,14 @@ out = Object.fromEntries(Object.entries(steps.notes(page, "day", known.now))
 
 
 def test_each_number_says_why_in_a_few_words(tmp_path):
-    left = change("left", ("building", at("07:00")), stuck="no agent on this Mac works on it")
+    left = change("left", ("building", at("07:00")), is_left=True)
     aboard = change("a", ("candidate", at("09:30")), version="1.5.0rc9")
     train = {"version": "1.5.0rc9", "state": "published", "began": at("09:20"), "at": at("09:40"), "holds": ["a"]}
     due = {"version": "1.5.0rc9", "began": at("09:20"), "due": at("10:21"), "usual_minutes": 41, "changes": 1}
     data = flow(BUG, IDEA, left, aboard, change("w", ("main", at("09:50"))), candidates=[train])
     assert notes(tmp_path, data, truth={"next": due}) == {
-        "asked": ["not begun yet"],
-        "building": ["! 1 stuck, nobody is on it", "usually 40 min"],
+        "asked": [],
+        "building": ["1 without an agent on this Mac", "usually 40 min"],  # no alarm: elsewhere may be one
         "review": ["nothing waits"],
         "checks": ["! 1 stuck, nobody is on it", "takes longest: about 90 min"],
         "main": ["1 is in it, ready about 10:21", "1 for the one after"],
@@ -316,6 +316,13 @@ const neck = plan.necks[flow.stations.findIndex((one) => one.id === "main")];
 out = [drawn(false), drawn(true), `translate(${{neck.x}} ${{neck.y}})`];"""
     free, held, place = run(tmp_path, steps)
     assert (free, held) == ([], [place])
+
+
+def test_automatic_updates_stand_together_without_alarm(tmp_path):
+    updates = [change(key, ("review", at("08:00")), is_update=True) for key in ("u", "v")]
+    assert notes(tmp_path, flow(*updates))["review"] == ["2 automatic updates, taken in together"]
+    beside = notes(tmp_path, flow(updates[0], change("r", ("review", at("09:30")))))["review"]
+    assert beside == ["1 automatic update, taken in with others", "another agent reads them"]
 
 
 NEWEST = {"version": "1.5.0rc10", "state": "accepted", "began": at("09:00"), "at": at("09:30"), "holds": []}

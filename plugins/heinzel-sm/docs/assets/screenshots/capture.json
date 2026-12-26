@@ -2,25 +2,25 @@
   "format": 2,
   "plugin": "heinzel-sm",
   "core_version": "0.9.98",
-  "inputs_sha256": "05893b090201e315cd62d303145a0a6ec22bfe30699cf02dcf13720c1cbdcba7",
+  "inputs_sha256": "7e289e14e76b8c35d8c52ff1c61d9c5d3ac59c6515476233b27ae4e62f679c69",
   "images": {
-    "docs/assets/screenshots/flow-tab.png": "9310277f855c699cf7160d25cd9285cc1a1089c06adab2e28bd14376adb966db",
+    "docs/assets/screenshots/flow-tab.png": "dec45b1e444ec6edccde5af5c77887325b40010903a38fcd9e2b05ded3aa5486",
     "docs/assets/screenshots/flow-over-time.png": "0e010b2797091e43b18ea7aed76f7e7098eafc7e0bc2509c7571e217399dfded",
     "docs/assets/screenshots/flow-story.png": "a00892431076ec663e5a0c5df6b9e64b9bc66f2e57e4bb0fc54cdb55582b0bfe",
-    "docs/assets/screenshots/phone-flow.png": "5e250ddbf5fe484d4bd02103d3ebded7de9b738b8ff48c3e18a07da55dfb2daa",
-    "docs/assets/screenshots/releases-tab.png": "ff17ba8145aec1476e47314ee4203292942360df7883e020addc05b6dcaaa52a",
-    "docs/assets/screenshots/today-sm.png": "5ce686991fafa2fafca1e92ea7d719831343f80fa807db5a96b249389667f5d6",
-    "docs/assets/screenshots/machines-tab.png": "8cd94958c8e0d881e16dbc84a8a3e5c28c38eefc599a3988f44653edc6cd3763",
+    "docs/assets/screenshots/phone-flow.png": "1231982353875e529a365b7aa61162ad1c65626b69e5e8feca538492051cfba7",
+    "docs/assets/screenshots/releases-tab.png": "3f4dab86d6002e92506ca8c40d61f05526afae7846904a7bdc94c75ce7968190",
+    "docs/assets/screenshots/today-sm.png": "5990d8609abe48c5be83cfe58e3d8fb4970c4faaac30fb3dbe83edd37554b2fc",
+    "docs/assets/screenshots/machines-tab.png": "54d77e22970ba790e7ed1d93628d12edb82b442a2997f68c282e8d22aed1eae2",
     "docs/assets/screenshots/cli-queue.png": "ea55df180e5f8b22dd47a0199ee14de7dee0efedea5c14e81f1e48b8bb7fda3a"
   },
   "transcripts": {
-    "flow-tab.txt": "3c6ee5f33f9c01e3aead129140fd00fa79b8e16a14a347c9cb9e79615d3f8968",
-    "flow-over-time.txt": "2b5ad7b3aa3772b72c766835ed016a045b3963ac3252f15d552371764db8aacc",
-    "flow-story.txt": "1e4d3490d2d8def8f7e0ba19e383b1910e5a4923229854776fb45b1fc76dae56",
-    "phone-flow.txt": "23bcb752cfa2c268fbc487b1e351a20645431fcee177f50cc23678010612999e",
-    "releases-tab.txt": "9dfa360fdf8001eab0d3096d9c9b38dec4525697b15a6ec05b97c572ec2d4270",
-    "today-sm.txt": "01c805a96f3c499dc3bdc0b68d38831005d27f114b3e9cb07c9f3dade35cac9e",
-    "machines-tab.txt": "24d7c0171e8521aee2ba6267ce0b0fad7a1719dea62daedc82ad025304f3c238",
+    "flow-tab.txt": "abe3acf0a3b2c1d6a9490e88c69ba8da67e0f7f2b0f79ae0013a4a1ef60ed3fe",
+    "flow-over-time.txt": "0648b1a8b82e6fc1de658177ac85f816fefd5be4bcf7501637010e9b059f0217",
+    "flow-story.txt": "04a14309b9cc2211598a83e96fc41e0e54391c5b8ca7cd51daf3ebb75bc7be03",
+    "phone-flow.txt": "d9eaa782d989ef6fb6fb109f6bb3546be982e43167229ce30f442cb760a6b83c",
+    "releases-tab.txt": "46da84961c1d899c3d92bc112aa4cf98cd8a037dd27f8f8c0cb8612fc4ffc2f9",
+    "today-sm.txt": "bdd35b603990519e8d95fadd5c00f37afd996f53f9f1f72f54342e5e9f464eeb",
+    "machines-tab.txt": "62c834ddba13c36dc11f2915f8b260db7f506ebb42c31337ae5bb65479bebe95",
     "cli-queue.txt": "9bca2fa86dd50a1d1f6c81407753545dd9b482747ee67f3240e6b8244cf1c5e0"
   }
 }

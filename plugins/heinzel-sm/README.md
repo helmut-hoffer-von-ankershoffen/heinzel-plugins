@@ -96,16 +96,21 @@ from sm alone: a pull request in the queue that repairs main, or an issue somebo
 names the failed run or its commit. Since when is the time that issue was assigned, and only if main was red by then.
 While main's tests run again, the sentence says when they are usually through. Where sm cannot tell, it says that. The
 picture has a red barrier at the place where these changes stand still. **Amber** means that something waits for you,
-that somebody holds everything back, that a change stands still for more than a day, or that the newest test version
-failed. **Green** is all else, with how many changes came to your Macs.
+that somebody holds everything back, that a change is stuck and nobody is on it, that a change stands still for more
+than a day, or that the newest test version failed. **Green** is all else, with how many changes came to your Macs.
 On a good day it says all the same what got worse, the two worst things at most: "Today goes well, but slower than in
-the days before, and you found more bugs." "Slower" is said only when no way to the Macs got faster; else it says which
-one is slower: "a begun change takes longer". What a number prints alike did not get worse.
+the days before, and more bugs were found." "Slower" is said only when no way to the Macs got faster; else it says
+which one is slower: "a begun change takes longer". What a number prints alike did not get worse.
 
 "Waits for you" is only what no program can do, such as a sign-in that ended. "Stuck" is a change that does not go on by
-itself; beside it stands whether an agent looks at it or nobody is on it.
+itself; beside it stands whether an agent looks at it or nobody is on it. What is stuck in the picture and has nobody is
+what the first sentence counts. A begun change on which no agent of this Mac works is not called stuck, as sm does not
+see the agents of the other Macs; the page says just that. Nor are the pull requests of a robot that updates packages:
+for seven days they stand as "6 automatic updates, taken in together", after that they count as stuck. sm does not name
+the author, so the page goes by the branch (`dependabot/`), or by the robot's fixed title ("Bump the web group with 9
+updates") when sm knows no branch, no issue and nobody who asked for it.
 
-**The picture** shows every change as one sign on its way: asked for, being built, being reviewed, being tested, next test
+**The picture** shows every change as one sign on its way: not begun, being built, being reviewed, being tested, next test
 version, on your Macs. A seventh step, out for everybody, is there only once a stable version of hz holds a change of the
 time. Under each number stand a few words that say why; a click opens the step. A test version that failed is in the
 picture while it is the newest; once a later one passed, it stays as a red mark in the bar of the day. One play lets the

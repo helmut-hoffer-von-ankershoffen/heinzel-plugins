@@ -13,6 +13,13 @@ what its signs mean: a bug, something new, upkeep. "On your Macs" says on how ma
 2 of your 3 Macs", and a Mac that is not reached says whether it gets the newest version when it
 wakes. Both only as far as sm has looked; what it has not seen is not guessed.
 
+The first sentence and the picture have one rule for what is stuck: if nobody is on it, the sentence
+says so in amber, "6 changes are stuck and nobody is on them". A begun change without an agent on this
+Mac is not called stuck any more; an agent on another Mac may have it. Nor are the updates a
+robot opens: for seven days they stand as "6 automatic updates, taken in together". The first step of the picture
+is called "Not begun", as bugs and upkeep stand there beside what you asked for. "More bugs were
+found" stands where "you found more bugs" stood.
+
 The bar of the day begins with "yesterday 17:35". On a good day a Mac that waits for memory has no
 line, as that is no trouble. "39 more changes" and "tests passed" stand where one had to guess what
 was meant.

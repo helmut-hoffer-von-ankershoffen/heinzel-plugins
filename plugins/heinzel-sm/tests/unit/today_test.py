@@ -84,7 +84,7 @@ def test_the_work_says_what_is_stuck_and_leaves_out_what_got_in(tmp_path):
 
 def test_what_somebody_works_on_comes_first_and_what_lies_still_stands_apart(tmp_path):
     items = [
-        change("a", "building", "07:00", stuck="no agent on this Mac works on it", asked_by="owner"),
+        change("a", "building", "07:00", is_left=True, asked_by="owner"),
         change("b", "building", asked_by="owner"),
         change("c", "building"),
         change("d", "checks", stuck="a test failed: Lint"),

@@ -33,7 +33,7 @@ MOST = 200
 """How many changes sm may send, and how many this page draws."""
 type StationId = Literal["asked", "building", "review", "checks", "queue", "main", "candidate", "released"]
 STATIONS: dict[StationId, str] = {
-    "asked": "Asked for",
+    "asked": "Not begun",
     "building": "Being built",
     "review": "In review",
     "checks": "Being tested",
@@ -116,6 +116,10 @@ class FlowItem(_Row):
     since: AwareDatetime
     stuck: Line | None = Field(default=None, description="Why it does not go on until somebody does something.")
     waits: Line | None = Field(default=None, description="Why it waits, though nobody has to do anything.")
+    is_update: bool = Field(default=False, description="A robot opened it days ago at most; such go in as one bundle.")
+    is_left: bool = Field(
+        default=False, description="Begun, and no agent on this Mac works on it; elsewhere may be one."
+    )
     bead: Key | None = None
     branch: Key | None = None
     pr: int | None = Field(default=None, gt=0)

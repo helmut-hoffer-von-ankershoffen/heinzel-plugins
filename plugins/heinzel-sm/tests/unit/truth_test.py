@@ -7,7 +7,7 @@ cancelled before a Mac took them.
 
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -171,13 +171,49 @@ def test_how_many_wait_to_get_in_is_one_number(said, service):
     assert number(r"(\d+) wait to get in", service.control().queue) == 4
 
 
+AUTOMATIC = {"key": "p:core#7", "pr": 7, "kind": "chore", "stuck": "nobody has put it into the merge queue"}
+
+
+@pytest.mark.parametrize(
+    ("more", "days", "is_update"),
+    [
+        ({"title": "Bump the web group in /web with 9 updates"}, 6, True),
+        ({"title": "bump the python group across 2 directories with 1 update"}, 2, True),
+        ({"title": "chore(deps): bump example/action from 8.5.1 to 9.0.0 in the actions group"}, 0, True),
+        ({"title": "Newer packages", "branch": "dependabot/npm/web-1"}, 1, True),
+        ({"title": "Bump the web group with 9 updates"}, 8, False),  # after seven days it is stuck like any other
+        ({"title": "Bump the web group with 9 updates", "branch": "chore/packages"}, 1, False),  # sm opened that one
+        ({"title": "Bump the web group with 9 updates", "bead": "demo-a1b"}, 1, False),
+        ({"title": "Bump the volume when it rains"}, 1, False),
+    ],
+)
+def test_the_updates_of_a_robot_go_in_together_and_are_not_stuck_for_seven_days(more, days, is_update):
+    data = fixture("flow.json")
+    since = datetime.fromisoformat(data["as_of"]) - timedelta(days=days, minutes=5)
+    step = {"station": "review", "since": since.isoformat(), "trail": [{"station": "review", "at": since.isoformat()}]}
+    data["items"] = [AUTOMATIC | {"repo": "core"} | step | more]
+    for problem in (AUTOMATIC["stuck"], None):
+        data["items"][0]["stuck"] = problem
+        made = _truth.agree(_truth.Told(document(data), None, Queue(), Runners(), Activity()), NOW)
+        assert made.flow is not None
+        (item,) = made.flow.items
+        assert (item.is_update, item.stuck is None) == (is_update, is_update or problem is None)
+        lead = made.truth.first["day"].lead
+        if is_update:
+            assert "stuck" not in lead
+            assert "stand" not in lead
+        elif problem:
+            assert lead == "1 change is stuck and nobody is on it."
+
+
 def test_what_needs_somebody_is_the_same_change_everywhere(said, service):
-    assert said["stuck"] == [2042, 2060]  # the one in a group goes on by itself, the one nobody works on does not
+    assert said["stuck"] == [2042]  # the one in a group goes on by itself; of 2060 sm only knows this Mac's agents
     assert said["needs"] == ["b:2042"]
     assert number(r"(\d+) of them needs? somebody", said["pulls"]) == 1
     assert number(r"(\d+) of them needs? somebody", service.control().queue) == 1
     assert "1 stuck, nobody is on it" in said["seven"]["checks"]["line"]
-    assert "1 stuck, nobody is on it" in said["seven"]["building"]["line"]
+    assert "1 without an agent on this Mac" in said["seven"]["building"]["line"]
+    assert "stuck" not in said["seven"]["building"]["line"]
 
 
 def test_the_time_to_get_in_is_one_number(said):

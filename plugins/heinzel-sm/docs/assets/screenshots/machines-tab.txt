@@ -20,7 +20,7 @@ Pull requests
 Releases
 Machines
 
-●Today goes well, but you found more bugs than in the days before. 45 changes came to your Macs. You need do nothing. Next: a test version, about 11:40.
+●Today goes well, but more bugs were found than in the days before. 45 changes came to your Macs. You need do nothing. Next: a test version, about 11:40.
 
 3 test machines are at work, a place on the Mini waits for memory, the Air is off, hz on the Mini doesn't update itself.
 

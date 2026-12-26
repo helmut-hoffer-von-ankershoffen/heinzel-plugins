@@ -112,6 +112,19 @@ def test_nothing_waits_for_a_reader_whose_turn_it_is():
     assert found.rest == "gh is signed out on Mini. 7 changes came to your Macs."
 
 
+def test_what_the_picture_calls_stuck_and_nobody_is_on_is_named_first():
+    stuck = {"stuck": "nobody has put it into the merge queue"}
+    left = change("left", "building") | {"is_left": True}
+    items = [change("a", "review") | stuck, change("b", "checks") | stuck, change("c", "asked") | stuck, left]
+    busy = {"key": "x", "kind": "agent", "title": "Builder", "state": "busy", "doing": "b", "since": None}
+    trains = [train(1)]
+    both = sentence("day", known(flow(*items, trains=trains)))
+    assert (both.mood, both.lead) == ("mixed", "2 changes are stuck and nobody is on them.")
+    one = sentence("day", known(flow(*items, trains=trains, workers=[busy])))
+    assert one.lead == "1 change is stuck and nobody is on it."
+    assert sentence("day", known(flow(*items[1:], trains=trains, workers=[busy]))).mood == "good"
+
+
 def test_what_is_stuck_says_since_when_who_mends_it_and_what_waits():
     red = Main(state="red", since=NOW - timedelta(hours=1), repair="agent")
     stuck = sentence("day", known(flow(trains=[train(1)]), main=red))
@@ -193,7 +206,7 @@ def test_a_good_day_names_the_two_things_that_got_worse_the_most():
     )
     found = sentence("day", known(flow(trains=[train(1)], measures=figures)))
     assert found.mood == "good"
-    assert spoken(found) == "Today goes well, but slower than in the days before, and you found more bugs."
+    assert spoken(found) == "Today goes well, but slower than in the days before, and more bugs were found."
     week = known(week=flow(trains=[train(1)], measures=measures(bugs_open=(9, 4))))
     assert spoken(sentence("week", week)) == "This week went well, but more bugs are open than a week ago."
 
@@ -216,7 +229,7 @@ def test_without_anything_worse_there_is_no_but(figures):
 def test_one_bug_after_none_is_worse_and_a_stop_is_too():
     figures = measures(bugs_found_by_owner=(1, 0), candidates_per_hour=(0, 0.5))
     assert sentence("day", known(flow(trains=[train(1)], measures=figures))).but == (
-        "with fewer test versions than in the days before, and you found more bugs"
+        "with fewer test versions than in the days before, and more bugs were found"
     )
 
 
@@ -324,11 +337,11 @@ def test_slower_is_said_only_when_no_way_to_the_macs_got_faster():
     split = {"ask_to_candidate": {"now": 780, "before": 827, "unit": "min"}}  # the page calls that faster
     both = {"ask_to_candidate": {"now": 820, "before": 827, "unit": "min"}}  # and that the same
     one, all_of_it = (sentence("day", known(flow(trains=[train(1)], measures=slow | more))) for more in (split, both))
-    assert one.but == "a begun change takes longer than in the days before, and you found more bugs"
-    assert all_of_it.but == "slower than in the days before, and you found more bugs"
+    assert one.but == "a begun change takes longer than in the days before, and more bugs were found"
+    assert all_of_it.but == "slower than in the days before, and more bugs were found"
     assert _first.lines(one)[:2] == [
         "But a begun change takes longer than in the days before.",
-        "And you found more bugs.",
+        "And more bugs were found.",
     ]
 
 

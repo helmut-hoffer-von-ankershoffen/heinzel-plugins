@@ -317,7 +317,9 @@ def mover(reason: str) -> tuple[Mover, str] | None:
 
 def _from_flow(item: FlowItem, now: datetime) -> Pull:
     """A change that is tested or waits though the queue does not list it: its own checks run, or it is stuck."""
-    who, says = (mover(item.stuck) or ("builder", item.stuck)) if item.stuck else ("checks", "its tests run")
+    who, says = (
+        (mover(item.stuck) or ("builder", item.stuck)) if item.stuck else ("checks", item.waits or "its tests run")
+    )
     name = NAMES.get(item.repo or "", "")
     return Pull(
         key=item.key,
