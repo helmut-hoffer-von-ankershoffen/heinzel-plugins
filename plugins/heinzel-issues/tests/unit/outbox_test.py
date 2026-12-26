@@ -147,6 +147,45 @@ def test_only_the_trackers_own_reason_is_a_refusal_and_nothing_stops_the_others(
     assert outbox.get(name).problem == "It cannot be handed to the tracker: embedded null byte"
 
 
+@pytest.mark.parametrize("outcome", [None, HeldError, LostError, TrackerError])
+@pytest.mark.parametrize("is_told", [False, True])
+def test_what_is_put_away_while_it_is_carried_does_not_come_back(outbox, tmp_path, outcome, is_told):
+    name = outbox.add(write())
+
+    def perform(entry, turn):
+        if is_told:
+            turn.remember()
+        Outbox(tmp_path / "state", tmp_path / "board").forget(name)  # the page, while the tracker is busy
+        if not is_told:
+            turn.remember()
+            pytest.fail("the tracker is not changed for what was put away")
+        if outcome:
+            raise outcome("said the tracker")
+        return taken(entry, turn)
+
+    carry(outbox, perform)
+    assert outbox.all() == []
+
+
+def test_what_is_put_away_while_it_is_tried_again_does_not_come_back(outbox, monkeypatch):
+    name = outbox.add(write())
+
+    def refuse(*_):
+        raise TrackerError("no")
+
+    carry(outbox, refuse)
+    get = outbox.get
+
+    def get_then_put_away(each):
+        found = get(each)
+        outbox.forget(each)
+        return found
+
+    monkeypatch.setattr(outbox, "get", get_then_put_away)
+    assert not outbox.again(name)
+    assert outbox.all() == []
+
+
 def test_a_full_disk_leaves_nothing_behind_and_is_said(outbox, monkeypatch):
     name = outbox.add(write())
 
