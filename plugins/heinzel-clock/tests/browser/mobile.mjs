@@ -115,7 +115,13 @@ try {
   const chat = page.getByRole("complementary", { name: "Chat", exact: true });
   const name = chat.getByLabel("What do you call it?");
   const composer = chat.getByRole("textbox", { name: /^Message / });
-  await name.or(composer).waitFor();
+  // A newer core first asks what the Heinzel should do; its name is one press further.
+  const naming = chat.getByRole("button", { name: "Choose a name and a look first", exact: true });
+  await name.or(composer).or(naming).first().waitFor();
+  if (await naming.isVisible()) {
+    await naming.click();
+    await name.waitFor();
+  }
   if (await name.isVisible()) {
     await name.fill("Clock test Heinzel");
     await chat.getByRole("button", { name: "Start", exact: true }).click();
