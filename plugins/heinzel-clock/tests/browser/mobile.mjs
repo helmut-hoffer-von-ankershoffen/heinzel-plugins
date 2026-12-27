@@ -129,13 +129,31 @@ try {
   await composer.scrollIntoViewIfNeeded();
   await composer.tap();
   await composer.fill("Draft remains available");
-  const chatFacts = await pane.evaluate((element) => ({
-    top: element.getBoundingClientRect().top,
-    mainBottom: element.parentElement.querySelector("main").getBoundingClientRect().bottom,
-    mainInert: element.parentElement.querySelector("main").inert,
-  }));
-  assert.ok(chatFacts.top >= chatFacts.mainBottom - 1, "chat follows the page");
-  assert.equal(chatFacts.mainInert, false);
+  const back = page.getByRole("button", { name: "Back to the page", exact: true });
+  if (await back.isVisible()) {
+    // On a newer core the chat has a phone's screen to itself, and one press leads back to the page.
+    const alone = await chat.boundingBox();
+    assert.ok(alone && alone.x <= 1 && alone.width >= 389, "chat is as wide as the phone");
+    assert.ok(alone.y <= 1 && alone.y + alone.height >= 843, "chat is as tall as the phone");
+    await back.click();
+    await back.waitFor({ state: "hidden" });
+    const today = pane.locator("..").locator("main");
+    await today.waitFor();
+    const shown = await today.evaluate((main) => {
+      const { top, height } = main.getBoundingClientRect();
+      const middle = document.elementFromPoint(innerWidth / 2, Math.max(top, 0) + 60);
+      return { height, touched: main.contains(middle), inert: !!main.closest("[inert]") };
+    });
+    assert.ok(shown.height > 0 && shown.touched && !shown.inert, `the page is there again: ${JSON.stringify(shown)}`);
+  } else {
+    const chatFacts = await pane.evaluate((element) => ({
+      top: element.getBoundingClientRect().top,
+      mainBottom: element.parentElement.querySelector("main").getBoundingClientRect().bottom,
+      mainInert: element.parentElement.querySelector("main").inert,
+    }));
+    assert.ok(chatFacts.top >= chatFacts.mainBottom - 1, "chat follows the page");
+    assert.equal(chatFacts.mainInert, false);
+  }
   await (await topBarAction(page, "Open a terminal")).click();
   const terminal = page.getByRole("region", { name: "Terminal", exact: true });
   await terminal.scrollIntoViewIfNeeded();
@@ -154,6 +172,7 @@ try {
   );
   await terminal.getByRole("button", { name: "Leave full screen", exact: true }).click();
   await page.getByRole("tab", { name: "Chat", exact: true }).click();
+  await composer.waitFor();
   assert.equal(await composer.inputValue(), "Draft remains available");
 } finally {
   await browser.close();
