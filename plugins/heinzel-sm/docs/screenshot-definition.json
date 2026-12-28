@@ -8,10 +8,10 @@
       "surface": "ui",
       "route": "/plugins/sm/flow",
       "appearance": "dark",
-      "caption": "The Flow tab: how it goes in one sentence, then the living picture, where every change is one sign on its way from asked for to out for everybody — a made-up day",
+      "caption": "The Flow tab: how it goes in one sentence, every change as one sign on its way to your Macs, then what you asked for and what is new — a made-up day",
       "viewport": {
         "width": 1440,
-        "height": 1620
+        "height": 1920
       },
       "steps": [
         {
@@ -41,7 +41,7 @@
       "surface": "ui",
       "route": "/plugins/sm/flow",
       "appearance": "dark",
-      "caption": "Flow over 7 days, and its numbers over a month: every one as a curve, with its highest value, its target and its gaps — made-up data",
+      "caption": "Flow over 7 days: one switch at the top, and every number with its curve and its target; a click goes further back — made-up data",
       "viewport": {
         "width": 1440,
         "height": 1440
@@ -78,22 +78,13 @@
         },
         {
           "action": "click",
-          "role": "radio",
-          "name": "Over time"
-        },
-        {
-          "action": "click",
-          "role": "radio",
-          "name": "30 days, the numbers"
+          "role": "button",
+          "name": "Bugs you found: further back"
         },
         {
           "action": "wait",
-          "text": "The steps of the picture"
-        },
-        {
-          "action": "hover",
-          "role": "slider",
-          "name": "Bugs you found, over time"
+          "role": "heading",
+          "name": "30 days"
         }
       ]
     },
@@ -101,7 +92,7 @@
       "name": "flow-story",
       "surface": "ui",
       "route": "/plugins/sm/flow",
-      "caption": "Follow this change: its seven steps with their real times, played one after the other — a made-up day",
+      "caption": "The way of one change: its steps with their real times, and since when it can be used — a made-up day",
       "viewport": {
         "width": 1440,
         "height": 900
@@ -130,11 +121,12 @@
         {
           "action": "click",
           "role": "button",
-          "name_regex": "^Follow this change"
+          "name_regex": "^Mended: The weather"
         },
         {
           "action": "wait",
-          "text": "Out for everybody"
+          "role": "region",
+          "name": "The way of this change"
         }
       ]
     },
@@ -237,7 +229,7 @@
       "surface": "ui",
       "route": "/plugins/sm/machines",
       "appearance": "dark",
-      "caption": "The Machines tab: what each Mac tests now, why one waits, and the last 24 hours — fictional sm answers",
+      "caption": "The Machines tab: what each Mac tests now, why one waits, where hz does not update itself, and the last 24 hours — fictional sm answers",
       "steps": [
         {
           "action": "wait",

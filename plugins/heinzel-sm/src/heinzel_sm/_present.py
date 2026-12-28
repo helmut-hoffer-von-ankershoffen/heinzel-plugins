@@ -102,7 +102,7 @@ def flow_widget(value: FlowPage) -> CardWidget:
     if first is None and value.problem is not None:
         return problem_card(MADE, value.problem)
     first = first or First(lead=_first.UNKNOWN)
-    body = " ".join(filter(None, (_first.spoken(first), first.rest)))
+    body = " ".join(filter(None, (_first.spoken(first), _first.after(first))))
     return CardWidget(title=MADE, body=clip(body, BODY), tone=MOODS[first.mood])
 
 
@@ -1098,16 +1098,16 @@ def _changes(count: int) -> str:
     return f"{count} change{'' if count == 1 else 's'}"
 
 
-def _got_in_row(value: Activity) -> PageRow:
-    """How much got in: the changes every tab counts, else the pull requests an older sm reports."""
-    if value.got_in_day is None:
+def _done_row(value: Activity) -> PageRow:
+    """How much came to the Macs: the one sum every tab names, else the pull requests an older sm reports."""
+    if value.done_day is None:
         return PageRow(
             label="Merged", value=f"{value.merged_today} since midnight", week=f"{value.merged_week} in 7 days"
         )
-    week = value.got_in_week
+    week = value.done_week
     return PageRow(
-        label="Got in",
-        value=f"{_changes(value.got_in_day)} in 24 hours",
+        label="Came to your Macs",
+        value=f"{_changes(value.done_day)} in 24 hours",
         week="not known yet" if week is None else f"{_changes(week)} in 7 days",
     )
 
@@ -1201,7 +1201,7 @@ def activity_page(value: Activity) -> Page:
             PageSection(
                 title="Pull requests",
                 rows=[
-                    _got_in_row(value),
+                    _done_row(value),
                     PageRow(
                         label="Opened",
                         value=f"{value.opened_today} since midnight",

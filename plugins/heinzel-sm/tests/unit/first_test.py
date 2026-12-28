@@ -46,7 +46,8 @@ def known(day=None, *, week=None, merged=9, waits=2, **more) -> Known:
     day = day or flow(trains=[train(1)])
     waiting = Waiting(all=waits, needs=0, left=more.pop("left", 0))
     spans = {"day": day} | ({"week": week} if week else {})
-    return Known(day, spans, {"day": merged, "week": 60}, waiting, **{"main": GREEN} | more)
+    done = {"day": more.pop("done", 7), "week": 55}
+    return Known(day, spans, {"day": merged, "week": 60}, done, waiting, **{"main": GREEN} | more)
 
 
 def measures(**figures):
@@ -59,22 +60,22 @@ def measures(**figures):
 # How it goes
 
 
-def test_a_good_time_says_so_with_what_got_in_and_whose_turn_it_is():
+def test_a_good_time_says_so_with_what_came_to_the_macs_and_whose_turn_it_is():
     day, week = (sentence(span, known()) for span in ("day", "week"))
     assert (day.mood, day.lead, day.but, day.rest) == (
         "good",
         "Today goes well.",
         "",
-        "9 changes got in. Nothing waits for you.",
+        "7 changes came to your Macs. You need do nothing.",
     )
-    assert (week.lead, week.rest) == ("This week went well.", "60 changes got in. Nothing waits for you.")
+    assert (week.lead, week.rest) == ("This week went well.", "55 changes came to your Macs. You need do nothing.")
 
 
 @pytest.mark.parametrize(
     ("facts", "mood", "lead"),
     [
-        (known(main=Main(state="red")), "bad", "Nothing gets in."),
-        (known(main=Main(state="running", before="red")), "bad", "Nothing gets in."),
+        (known(main=Main(state="red")), "bad", "Stuck."),
+        (known(main=Main(state="running", before="red")), "bad", "Stuck."),
         (known(main=Main(state="running")), "unknown", "The program is being tested."),
         (known(main=Main(state="unknown")), "unknown", "Nobody can say whether the program passes its tests."),
         (known(merged=0), "bad", "Nothing got in within 24 hours."),
@@ -108,12 +109,72 @@ def test_what_is_wrong_comes_first(facts, mood, lead):
 
 def test_nothing_waits_for_a_reader_whose_turn_it_is():
     found = sentence("day", known(needs=[Need(says="gh is signed out on Mini.", how="")]))
-    assert found.rest == "gh is signed out on Mini. 9 changes got in."
+    assert found.rest == "gh is signed out on Mini. 7 changes came to your Macs."
 
 
-def test_a_fault_says_since_when_and_a_quiet_night_is_none():
-    stopped = sentence("day", known(flow(change("a", "main", 3)), main=Main(state="red")))
-    assert stopped.since == NOW - timedelta(hours=3)
+def test_what_the_picture_calls_stuck_and_nobody_is_on_is_named_first():
+    stuck = {"stuck": "nobody has put it into the merge queue"}
+    left = change("left", "building") | {"is_left": True}
+    items = [change("a", "review") | stuck, change("b", "checks") | stuck, change("c", "asked") | stuck, left]
+    busy = {"key": "x", "kind": "agent", "title": "Builder", "state": "busy", "doing": "b", "since": None}
+    trains = [train(1)]
+    both = sentence("day", known(flow(*items, trains=trains)))
+    assert (both.mood, both.lead) == ("mixed", "2 changes are stuck and nobody is on them.")
+    one = sentence("day", known(flow(*items, trains=trains, workers=[busy])))
+    assert one.lead == "1 change is stuck and nobody is on it."
+    assert sentence("day", known(flow(*items[1:], trains=trains, workers=[busy]))).mood == "good"
+
+
+def test_what_is_stuck_says_since_when_who_mends_it_and_what_waits():
+    red = Main(state="red", since=NOW - timedelta(hours=1), repair="agent")
+    stuck = sentence("day", known(flow(trains=[train(1)]), main=red))
+    assert (stuck.lead, stuck.what, stuck.since) == ("Stuck.", "hz does not pass its own tests.", red.since)
+    assert (stuck.mends, stuck.is_alone) == ("An agent is on it.", False)
+    assert stuck.rest == (
+        "Until it is mended, the 2 changes being tested cannot get in and no new test version begins. "
+        "You need do nothing."
+    )  # no number of the day beside it
+    assert spoken(stuck) == "Stuck: hz does not pass its own tests."
+    assert _first.lines(stuck)[:2] == ["An agent is on it.", "When it is mended is not known yet."]
+    assert sentence("day", known(main=red, waits=0)).rest.startswith("Until it is mended, no new test version begins.")
+
+
+@pytest.mark.parametrize(
+    ("facts", "when"),
+    [
+        ({"repair": "agent"}, "When it is mended is not known yet."),
+        ({"repair": "tested"}, "When it is mended is not known yet."),
+        ({"repair": "nobody"}, ""),  # that nobody is on it says enough
+        ({"repair": "in", "due": NOW + timedelta(minutes=9)}, ""),  # then there is a time
+    ],
+)
+def test_one_time_says_when_to_look_again_or_that_nobody_knows_it(facts, when):
+    found = sentence("day", known(main=Main(state="red", **facts)))
+    assert (found.when, found.due) == (when, facts.get("due"))
+
+
+@pytest.mark.parametrize(
+    ("repair", "said", "is_alone"),
+    [
+        ("nobody", "Nobody is on it.", True),
+        ("tested", "There is a repair, it is being tested.", False),
+        ("failing", "There is a repair, but it does not pass its tests yet.", False),
+        ("in", "A repair got in, its tests run.", False),
+        ("unknown", "Nobody can say whether somebody is on it.", False),
+    ],
+)
+def test_only_what_sm_knows_is_said_of_a_repair(repair, said, is_alone):
+    found = sentence("day", known(main=Main(state="red", repair=repair)))
+    assert (found.mends, found.is_alone) == (said, is_alone)
+
+
+def test_a_test_version_that_was_begun_before_does_not_wait():
+    made = flow(trains=[train(1), train(2, "building", ended=0)])
+    found = sentence("day", known(made, main=Main(state="red"), waits=1))
+    assert found.rest == "Until it is mended, the one change being tested cannot get in. You need do nothing."
+
+
+def test_a_quiet_night_is_no_fault():
     assert sentence("day", known(merged=0, waits=0)).mood == "good"  # nothing got in, and nothing waits
 
 
@@ -132,7 +193,7 @@ def test_a_fault_of_yesterday_colours_only_the_week():
 
 
 def test_a_time_nobody_recorded_is_not_called_good():
-    found = sentence("day", Known(flow(), {"day": flow()}, {"day": None}))
+    found = sentence("day", Known(flow(), {"day": flow()}, {"day": None}, {"day": None}))
     assert (found.mood, found.lead) == ("unknown", "Nobody can say yet how it goes.")
 
 
@@ -145,7 +206,7 @@ def test_a_good_day_names_the_two_things_that_got_worse_the_most():
     )
     found = sentence("day", known(flow(trains=[train(1)], measures=figures)))
     assert found.mood == "good"
-    assert spoken(found) == "Today goes well, but slower than in the days before, and you found more bugs."
+    assert spoken(found) == "Today goes well, but slower than in the days before, and more bugs were found."
     week = known(week=flow(trains=[train(1)], measures=measures(bugs_open=(9, 4))))
     assert spoken(sentence("week", week)) == "This week went well, but more bugs are open than a week ago."
 
@@ -168,7 +229,7 @@ def test_without_anything_worse_there_is_no_but(figures):
 def test_one_bug_after_none_is_worse_and_a_stop_is_too():
     figures = measures(bugs_found_by_owner=(1, 0), candidates_per_hour=(0, 0.5))
     assert sentence("day", known(flow(trains=[train(1)], measures=figures))).but == (
-        "with fewer test versions than in the days before, and you found more bugs"
+        "with fewer test versions than in the days before, and more bugs were found"
     )
 
 
@@ -217,7 +278,9 @@ const {{firstWords}} = await import({json.dumps((VIEW.parent / "first.js").as_ur
 console.log(JSON.stringify(firstWords({json.dumps(truth)}, {json.dumps(chosen)}, Date.parse("{NOW.isoformat()}"))));
 """
     found = json.loads(run_view_script(tmp_path, source))
-    return found["mood"], f"{found['lead']}{found['but']} {found['rest']}".strip()
+    return found["mood"], " ".join(
+        filter(None, (found["lead"] + found["but"], found["mends"], found["when"], found["rest"]))
+    )
 
 
 def test_the_view_says_the_judgement_since_when_and_what_comes(tmp_path):
@@ -235,6 +298,26 @@ def test_the_view_says_the_judgement_since_when_and_what_comes(tmp_path):
         "This week went well, but slower than in the week before. 9 changes got in.",
     )
     assert words(tmp_path, both) == ("bad", "Nothing gets in since 07:00. 9 changes got in.")
+    stuck = bad | {"lead": "Stuck.", "what": "hz does not pass its own tests.", "mends": "Nobody is on it.", "rest": ""}
+    assert words(tmp_path, {"first": {"day": stuck | {"is_alone": True}}, "next": due}) == (
+        "bad",
+        (
+            "Stuck since 07:00: hz does not pass its own tests. Nobody is on it. "
+            "The test version that was begun before still comes, about 10:30."
+        ),
+    )
+    helped = stuck | {"mends": "An agent is on it.", "helped": ago(2.5), "when": "When it is mended is not known yet."}
+    assert words(tmp_path, {"first": {"day": helped}, "next": None})[1].endswith(
+        "An agent is on it since 07:30. When it is mended is not known yet."
+    )
+    again = stuck | {"mends": "A repair got in, its tests run.", "due": ago(-0.25)}
+    told = words(tmp_path, {"first": {"day": again}, "next": None})[1]
+    assert told.endswith("A repair got in, its tests run. Its tests should be through about 10:15.")
+    late = words(tmp_path, {"first": {"day": again | {"due": ago(0.1)}}, "next": None})[1]
+    assert late.endswith("Its tests take longer than usual.")  # never a time that is over
+    old = stuck | {"since": "2026-01-02T07:00:00Z"}
+    assert words(tmp_path, {"first": {"day": old}, "next": None})[1].startswith("Stuck since 2 January: hz")
+    assert words(tmp_path, {"first": {"day": stuck}, "next": {"began": None}})[1].endswith("Nobody is on it.")
 
 
 @pytest.mark.parametrize(
@@ -254,11 +337,11 @@ def test_slower_is_said_only_when_no_way_to_the_macs_got_faster():
     split = {"ask_to_candidate": {"now": 780, "before": 827, "unit": "min"}}  # the page calls that faster
     both = {"ask_to_candidate": {"now": 820, "before": 827, "unit": "min"}}  # and that the same
     one, all_of_it = (sentence("day", known(flow(trains=[train(1)], measures=slow | more))) for more in (split, both))
-    assert one.but == "a begun change takes longer than in the days before, and you found more bugs"
-    assert all_of_it.but == "slower than in the days before, and you found more bugs"
+    assert one.but == "a begun change takes longer than in the days before, and more bugs were found"
+    assert all_of_it.but == "slower than in the days before, and more bugs were found"
     assert _first.lines(one)[:2] == [
         "But a begun change takes longer than in the days before.",
-        "And you found more bugs.",
+        "And more bugs were found.",
     ]
 
 

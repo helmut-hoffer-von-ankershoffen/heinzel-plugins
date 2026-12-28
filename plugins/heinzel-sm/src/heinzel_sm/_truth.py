@@ -37,6 +37,14 @@ IN_GROUP = re.compile(r"\b(?:batch|combined pull request) #(\d+)")
 IS_IN = {"main", "candidate", "released"}
 """The stations of what got in."""
 DAY = timedelta(hours=24)
+UNSEEN = re.compile(r"^no agent on this mac\b", re.IGNORECASE)
+"""How sm says that it sees nobody at a begun change."""
+ROBOTS = ("dependabot/", "renovate/")
+"""How the branches of a robot that updates packages begin."""
+BUMP = re.compile(r"^bump (?:the \S+ group\b.* with \d+ updates?\b|\S+ from \S+ to \S)", re.IGNORECASE)
+"""How such a robot words a title. sm names neither its author nor its branch: it knows those it opened itself."""
+BUNDLED = timedelta(days=7)
+"""So long the updates of a robot may wait to be taken in together; after that they are stuck like any other."""
 HOUR = timedelta(hours=1)
 BERLIN = ZoneInfo("Europe/Berlin")
 
@@ -111,6 +119,21 @@ def got_in(flow: FlowDocument, span: timedelta) -> int | None:
     return sum(count for _, count in counts) if counts else None
 
 
+def done(flow: FlowDocument, span: timedelta) -> int:
+    """The changes that came to the owner's Macs within a time: the one sum of a day and of a week.
+
+    A long time has more of them than sm lists by name. Then what a test version held counts by its keys, and what was
+    out on its own by the number of the last station.
+    """
+    since = flow.as_of - span
+    named = {item.key for item in flow.items if item.ready and item.ready > since}
+    held = {key for one in flow.candidates if one.state == "accepted" and one.at > since for key in one.holds}
+    last = next((one.count for one in flow.stations if one.id == "released"), None)
+    listed = [item for item in flow.items if item.station == "released"]
+    is_split = all(item.repo != "core" for item in listed)  # a stable version repeats what its test versions held
+    return len(named | held) + (max(0, last - len(listed)) if last and flow.cut and is_split else 0)
+
+
 def days(week: FlowDocument) -> list[DayDone]:
     """The last 7 days one by one; the first begins at this hour, the last ends now."""
     since, counts = week.as_of - _first.SPANS["week"], _arrivals(week, _first.SPANS["week"])
@@ -182,19 +205,43 @@ def _known_as(row: QueueItem, change: FlowItem | None) -> QueueItem:
     return row if change is None else row.model_copy(update={"title": change.title})
 
 
+def _is_robots(item: FlowItem) -> bool:
+    """Whether a robot opened it: its branch says so, or its title, when sm knows no branch, issue or asker of it."""
+    if item.branch:
+        return item.branch.startswith(ROBOTS)
+    return item.pr is not None and not (item.bead or item.asked_by) and BUMP.search(item.title) is not None
+
+
+def _bundled(item: FlowItem, now: datetime) -> FlowItem:
+    """An automatic update of the last days waits for the others; nobody has to do anything about it."""
+    if item.station not in _first.STANDS or now - item.since > BUNDLED or not _is_robots(item):
+        return item
+    says = "goes in together with the other automatic updates" if item.stuck else item.waits
+    return item.model_copy(update={"stuck": None, "waits": says, "is_update": True})
+
+
 def _told(item: FlowItem, pull: Pull | None) -> FlowItem:
-    """The change with one reason: `stuck` when somebody has to do something, `waits` when it goes on by itself."""
+    """The change with one reason: `stuck` when somebody has to do something, `waits` when it goes on by itself.
+
+    That no agent on this Mac works on it is neither: sm does not see the agents of the other Macs.
+    """
     if pull is not None:
         is_stuck, says = pull.place == "work" and not pull.is_idle, pull.says
         if pull.is_idle:
             says = f"has been left for {pull.queued_days} days"
+    elif item.stuck is not None and UNSEEN.search(item.stuck):
+        return item.model_copy(update={"stuck": None, "is_left": True})
     elif item.stuck is not None:
         who, says = _pulls.mover(item.stuck) or ("builder", item.stuck)
         is_stuck = who in {"builder", "review", "main"}
     else:
         return item
     return item.model_copy(
-        update={"stuck": (says or "needs work") if is_stuck else None, "waits": None if is_stuck else says or None}
+        update={
+            "stuck": (says or "needs work") if is_stuck else None,
+            "waits": None if is_stuck else says or None,
+            "is_update": item.is_update and not is_stuck,  # one that is in the queue on its own is like any other
+        }
     )
 
 
@@ -272,6 +319,7 @@ def _judged(told: Told, known: FlowDocument, truth: Truth, value: Queue) -> Trut
         flow=known,
         spans=spans,
         merged={"day": truth.merged_day, "week": truth.changes_week},
+        done=truth.done,
         waiting=truth.waiting,
         main=_pulls.main(value),
         needs=_first.needs([told.queue.problem, told.runners.problem, told.activity.problem]),
@@ -288,7 +336,7 @@ def agree(told: Told, now: datetime) -> Facts:
     known = _without(flow, groups) if flow else None
     if known is not None:  # a title from a pull request loses the kind its mark shows
         named = [item.model_copy(update={"title": _pulls.title_of(item.title)}) for item in known.items]
-        known = known.model_copy(update={"items": named})
+        known = known.model_copy(update={"items": [_bundled(item, known.as_of) for item in named]})
     found = [(row, _change(row, known)) for row in queue.items if (_repo(row), row.number) not in groups]
     kept = [_known_as(row, change) for row, change in found if change is None or change.station not in IS_IN]
     value = queue.model_copy(update={"items": kept})  # what the forecast of the queue is about stays as sm said it
@@ -299,6 +347,10 @@ def agree(told: Told, now: datetime) -> Facts:
         waiting=waiting(rows, known, queue),
         slowest=slowest(known),
         to_main_minutes=to_main(known, queue.stats),
+        done={
+            "day": done(known, _first.SPANS["day"]) if known else None,
+            "week": done(week, _first.SPANS["week"]) if week else None,
+        },
         merged_day=merged_day(known, queue.stats),
         changes_week=got_in(week, _first.SPANS["week"]) if week else None,
         days=days(week) if week else [],

@@ -187,6 +187,10 @@ class QueueItem(_Frozen):
     idle_days: int | None = Field(default=None, description="Whole days since it entered the queue, when sm says when.")
 
 
+type Repair = Literal["", "in", "tested", "failing", "agent", "nobody", "unknown"]
+"""How far the repair of a red main is: it got in, it is tested, it fails itself, somebody took it, nobody did."""
+
+
 class MainCi(_Frozen):
     """main's latest CI run."""
 
@@ -195,6 +199,10 @@ class MainCi(_Frozen):
     head: str = ""
     failing: list[str] = Field(default_factory=list[str])
     last_completed: Literal["green", "red", "unknown"] = "unknown"
+    since: AwareDatetime | None = Field(default=None, description="When the first of the failed runs began.")
+    repair: Repair = Field(default="", description="Who mends a red main, as far as sm knows; empty: main is not red.")
+    helped: AwareDatetime | None = Field(default=None, description="Since when somebody is on it, where sm knows it.")
+    due: AwareDatetime | None = Field(default=None, description="When the run that judges it again usually ends.")
 
 
 class _Loose(BaseModel):
@@ -229,6 +237,7 @@ class QueueEta(_Loose):
     basis: str = ""
     total_minutes: float | None = None
     done_at: str = ""
+    main_ci_minutes: float | None = Field(default=None, gt=0, description="How long main's own tests usually run.")
     after_blockers: bool = False
     items: list[EtaItem] = Field(default_factory=list[EtaItem])
 
@@ -294,10 +303,16 @@ class First(_Frozen):
 
     mood: Mood = "unknown"
     lead: str = Field(description="The judgement in a few words; what is wrong comes before anything else.")
+    what: str = Field(default="", description="What is stuck, to stand after `lead` and `since`; else empty.")
+    mends: str = Field(default="", description="Whether somebody mends what is stuck, as far as sm knows.")
+    is_alone: bool = Field(default=False, description="Whether nobody is on it: `mends` is then an alarm of its own.")
+    helped: AwareDatetime | None = Field(default=None, description="Since when somebody is on it, to end `mends`.")
+    due: AwareDatetime | None = Field(default=None, description="When its tests are usually through; else `when`.")
+    when: str = Field(default="", description="That nobody knows yet when it is mended; empty: `due`, or not stuck.")
     but: str = Field(default="", description="What got worse all the same, the two worst things at most; else empty.")
     since: AwareDatetime | None = Field(default=None, description="Since when that is so, where it is known.")
     rest: str = Field(
-        default="", description="One sentence more about it, what got in, and whether the owner is needed."
+        default="", description="One sentence more about it, what came to the Macs, and whether the owner is needed."
     )
 
 
@@ -308,7 +323,7 @@ class Next(_Frozen):
     began: AwareDatetime | None = None
     due: AwareDatetime | None = Field(default=None, description="When it is usually through its tests.")
     changes: int | None = Field(default=None, description="How many changes it holds, or how many wait for it.")
-    usual_minutes: float | None = Field(default=None, description="How long one usually takes, while none is begun.")
+    usual_minutes: float | None = Field(default=None, description="How long one usually takes, tests included.")
 
 
 class DayDone(_Frozen):
@@ -335,6 +350,10 @@ class Truth(_Frozen):
         default=None, description="The test version that comes next; None: nothing waits for one."
     )
     stay: str = Field(default="", description="The version the Macs stay on because a newer one failed its tests.")
+    done: dict[Span, int | None] = Field(
+        default_factory=dict[Span, int | None],
+        description="The one sum of a day and of a week: the changes that came to the owner's Macs. None: not counted.",
+    )
     merged_day: int | None = Field(default=None, description="Changes that got in within 24 hours.")
     changes_week: int | None = Field(default=None, description="Changes that got in within 7 days.")
     days: list[DayDone] = Field(
@@ -699,8 +718,8 @@ class Activity(_Frozen):
     held: int = 0
     drafts: int = 0
     waiting: Waiting | None = Field(default=None, description="The changes that wait to get in, as every tab counts.")
-    got_in_day: int | None = Field(default=None, description="Changes that got in within 24 hours.")
-    got_in_week: int | None = Field(default=None, description="Changes that got in within 7 days.")
+    done_day: int | None = Field(default=None, description="Changes that came to the Macs within 24 hours.")
+    done_week: int | None = Field(default=None, description="Changes that came to the Macs within 7 days.")
     prs_complete: bool = True
     beads_opened_today: int = 0
     beads_closed_today: int = 0
@@ -1161,6 +1180,7 @@ class MacNow(_Frozen):
     version: str
     channel: str = ""
     at: AwareDatetime | None = None
+    updates: bool | None = Field(default=None, description="Whether hz there updates itself; None: not known.")
 
 
 class Need(_Frozen):

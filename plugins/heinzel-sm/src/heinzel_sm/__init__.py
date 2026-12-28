@@ -57,7 +57,7 @@ from heinzel_sm import (
     _truth,
 )
 from heinzel_sm._facts import MINUTE, Reading, words
-from heinzel_sm._flow_page import FlowDocument, FlowPage
+from heinzel_sm._flow_page import FlowDocument, FlowItem, FlowPage
 from heinzel_sm._machines import Around, MachinesPage
 from heinzel_sm._metrics import samples_words
 from heinzel_sm._models import (
@@ -103,6 +103,13 @@ def _keeper(settings: SmSettings) -> Callable[[tuple[str, ...], Answer], None]:
 
 TOLD = (("queue", "list"), ("why",), ("why", "main"), ("status", "--runners"), ("status", "--activity"))
 """What the numbers of more than one tab are made of, besides the flow."""
+
+
+def _came(week: FlowDocument) -> FlowDocument:
+    """The 7 days for the page: of the changes only those that came to the Macs, without their way."""
+    since = week.as_of - _first.SPANS["week"]
+    came = [one.model_copy(update={"trail": []}) for one in week.items if one.ready and one.ready > since]
+    return week.model_copy(update={"items": came, "workers": []})
 
 
 class SmService:
@@ -211,7 +218,7 @@ class SmService:
         if value.problem:
             return value
         truth = self.facts().truth
-        said = {"waiting": truth.waiting, "got_in_day": truth.merged_day, "got_in_week": truth.changes_week}
+        said = {"waiting": truth.waiting, "done_day": truth.done.get("day"), "done_week": truth.done.get("week")}
         return value.model_copy(update=said)
 
     def _activity_read(self) -> Activity:
@@ -237,7 +244,7 @@ class SmService:
         measures = self._measures(now())
         problems = [told.queue.problem, told.runners.problem, told.activity.problem]
         today = _today.build(problems, told.macs, measures.channels if measures else ())
-        week = told.week.model_copy(update={"items": [], "workers": []}) if told.week else None
+        week = _came(told.week) if told.week else None
         found = {"flow": flow, "week": week, "truth": facts.truth, "today": today, "history": history}
         return page.model_copy(update=found)
 
@@ -508,6 +515,13 @@ def overview(service: SmService) -> Overview:
     return service.overview()
 
 
+def _stands_still(item: FlowItem) -> tuple[str, str] | None:
+    """Why a change does not go on, for the terminal; None for one that does."""
+    if item.stuck:
+        return "Stuck", escape(f"{item.title}: {item.stuck}")
+    return ("Begun", escape(f"{item.title}: no agent on this Mac works on it")) if item.is_left else None
+
+
 def render_flow(value: FlowPage) -> Table:
     """The flow in the terminal: each station with its count and time, then what is stuck and what is missing.
 
@@ -522,16 +536,15 @@ def render_flow(value: FlowPage) -> Table:
     table = Table("Flow", f"as of {flow.as_of:%d %b %H:%M %Z}")
     if value.today is not None:
         if first := value.truth.first.get("day"):
-            table.add_row(escape(_first.spoken(first)), escape(first.rest))
+            table.add_row(escape(_first.spoken(first)), escape(_first.after(first)))
         for need in value.today.needs:
             table.add_row("Needs you", escape(" ".join(filter(None, (need.says, need.how)))))
     for station in flow.stations:
         usual = "time unknown" if station.median_minutes is None else f"usually {words(station.median_minutes)}"
         count = "count unknown" if station.count is None else f"{station.count}"
         table.add_row(escape(station.title), count + ("" if station.id == "released" else f" · {usual}"))
-    for item in flow.items:
-        if item.stuck:
-            table.add_row("Needs somebody", escape(f"{item.title}: {item.stuck}"))
+    for row in filter(None, map(_stands_still, flow.items)):
+        table.add_row(*row)
     for gap in flow.gaps:
         table.add_row("Missing", escape(gap))
     return table

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2
+
+- A change you put away stays away. It could come back as still kept on this Mac, when it was just being handed to the
+  tracker at that moment.
+
 ## 0.6.1
 
 - An open report always says who has it, or that nobody has it yet; where this Mac cannot see who works, it says so.

@@ -1,6 +1,6 @@
-// The Flow tab: how it goes, the living picture of every change on its way, what waits for the reader, what is worked on
-// and what was finished, and the numbers. This module holds the state: the chosen time, the moment that is shown, what is
-// open. steps.js says what the seven steps are, layout.js where things stand, picture.js draws them.
+// The Flow tab: how it goes, the living picture of every change on its way, what waits for the reader, what he asked for,
+// what is new for him, what is worked on, and the numbers. This module holds the state: the one chosen time, the moment
+// that is shown, what is open. steps.js says what the steps are, layout.js where things stand, picture.js draws them.
 import createAbout from "../about.js";
 import createFirst from "../first.js";
 import createAround, {SPEEDS} from "./around.js";
@@ -11,8 +11,8 @@ import {at, moments, span, time, when} from "./model.js";
 import createNumbers from "./numbers.js";
 import createPanel, {PANEL} from "./panel.js";
 import createPicture from "./picture.js";
-import {countAt, eventWords, lastEvent, notes, numbers, seven} from "./steps.js";
-import createToday, {finished} from "./today.js";
+import {awayWords, eventWords, lastEvent, notes, numbers, over, seven} from "./steps.js";
+import createToday from "./today.js";
 
 /** How many lines the words under each number take beside the line of a phone. */
 const linesOf = (words) => Object.fromEntries(Object.entries(words).map(([key, found]) => [key, found.reduce((sum, {words: said}) => sum + Math.ceil(said.length / 22), 0)]));
@@ -27,14 +27,14 @@ const store = {
 };
 /** When he looked last, a short break aside; null when nobody knows. */
 export const lastLook = ([last = null, before = null], now) => (last && now - last > AWAY ? last : before);
-const ABOUT = {counted: "Every mark is one change. The river is wide where many are.", worked: "A change goes from left to right, on a phone from top to bottom. It moves here when it goes on.", missing: "Changes sm has no name for; they are only counted."};
+const ABOUT = {counted: "Every sign is one change. The blue line is wide where many are, narrow where few are.", worked: "A change goes from left to right, on a phone from top to bottom. It moves here when it goes on. A test version is the whole program with its newest changes; it goes to your own Macs only.", missing: "Changes sm has no name for; they are only counted."};
 
 export default function createFlow(sdk) {
   const React = sdk.React, h = React.createElement;
   const {useCallback, useEffect, useMemo, useRef, useState} = React;
   const {useSize, useSeen, useCalm} = createFrame(React), {First, useNow, useSpan} = createFirst(React), About = createAbout(React);
-  const Picture = createPicture(sdk), Panel = createPanel(sdk), Numbers = createNumbers(sdk), {Needs, Work, Finished} = createToday(React);
-  const {Filters, Crew, Legend, Replay} = createAround(sdk);
+  const Picture = createPicture(sdk), Panel = createPanel(sdk), {Numbers, Measure, Step} = createNumbers(sdk), {Needs, Asked, Work, Finished} = createToday(React);
+  const {Filters, Crew, Legend, Replay, Signs} = createAround(sdk);
 
   return function Flow({page, visible = true}) {
     const live = page.flow, end = time(live.as_of), start = time(live.since);
@@ -66,9 +66,9 @@ export default function createFlow(sdk) {
     const steps = useMemo(() => moments(live), [live]), reached = moment === null ? null : steps.filter((step) => step <= moment).length;
     // While it plays, the picture is made anew only when something in it moved.
     const flow = useMemo(() => at(live, moment), [live, isPlaying ? reached : moment]);
-    const out = moment === null && clock === "week" && page.week ? countAt(page.week, "released") : undefined;
-    const drawn = useMemo(() => seven(flow, out), [flow, out]);
-    const words = useMemo(() => (moment === null ? notes({...page, flow}, clock, now) : {released: [{words: "by then"}]}), [page, flow, clock, now, moment === null]);
+    const whole = useMemo(() => over(at(live, null), page, clock), [live, page, clock]), shown = moment === null ? whole : flow;
+    const drawn = useMemo(() => seven(shown), [shown]);
+    const words = useMemo(() => (moment === null ? notes({...page, flow: shown}, clock, now) : {candidate: [{words: "by then"}]}), [page, shown, clock, now, moment === null]);
     const plan = useMemo(() => {
       if (!size.width) return null;
       const high = Math.max(430, Math.min(760, Math.round(size.high * 0.56)));
@@ -86,12 +86,14 @@ export default function createFlow(sdk) {
     const pace = isPlaying && speed === SPEEDS[0] ? 2.5 : 1, next = useMemo(() => (moment === null && page.truth?.next ? {...page.truth.next, now} : null), [moment === null, page, now]);
     const picture = useMemo(() => (plan ? h(Picture, {flow: drawn, plan, options, notes: words, next, chosen, onChoose: choose, isCalm, isBeside, speed: pace}) : null), [drawn, plan, options, words, next, chosen, choose, isCalm, isBeside, pace]);
     const close = () => { setPath([]); if (from.current?.isConnected) from.current.focus({preventScroll: true}); };
-    const play = () => { if (!isPlaying && moment === null) setMoment(start); setPlaying(!isPlaying); };
-    const film = (since) => { setPath([]); setMoment(since); setPlaying(!isCalm); globalThis.requestAnimationFrame?.(() => top.current?.scrollIntoView?.({block: "start", behavior: isCalm ? "auto" : "smooth"})); };
+    // On a phone the bar stands below the picture: what is played has to be seen from its beginning.
+    const play = () => { if (!isPlaying && moment === null) { setMoment(start); if (isNarrow) globalThis.requestAnimationFrame?.(() => top.current?.scrollIntoView?.({block: "start", behavior: isCalm ? "auto" : "smooth"})); } setPlaying(!isPlaying); };
     const isFiltered = options.filter !== "all" || options.search, count = isFiltered ? drawn.items.filter((item) => matches(item, options)).length : 0;
-    const seen = looked && looked > start && looked < end ? looked : null, whole = useMemo(() => at(live, null), [live]), event = moment === null ? null : lastEvent(live, moment);
+    const seen = looked && looked > start && looked < end ? looked : null, event = moment === null ? null : lastEvent(live, moment);
     const says = useMemo(() => Object.fromEntries(numbers({...page, flow: whole}, clock, now).map(({key, line}) => [key, line])), [page, whole, clock, now]);
-    const isTwo = size.width >= TWO, warn = {margin: 0, color: "var(--color-warn)"}, sample = finished(whole, start).rows[0];
+    const isTwo = size.width >= TWO, warn = {margin: 0, color: "var(--color-warn)"}, comes = page.truth?.next || null, lists = {flow: whole, next: comes, isNarrow, onOpen: show};
+    const past = {step: (step, many) => h(Step, {step, count: many, history: page.history, clock}), measure: (measure) => h(Measure, {measure, flow: whole, history: page.history})};
+    const filters = h(Filters, {options, onChange: setOptions, count, total: drawn.items.length});
     const replay = h(Replay, {flow: live, moment, isPlaying, speed, isNarrow, says: event ? eventWords(event, end) : "", onPlay: play, onSpeed: () => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]),
       onMoment: (to) => { setMoment(to); if (to === null) setPlaying(false); }});
 
@@ -100,20 +102,19 @@ export default function createFlow(sdk) {
       page.is_stale ? h("p", {role: "status", style: warn}, h("span", {"aria-hidden": "true"}, "▲ "), `This is how it was ${when(end, Date.now())}, ${span(page.age_minutes)} ago. `, h("span", {style: {color: MUTED}}, coded(h, "It comes back when sm answers again; `hz sm snapshot` asks it now."))) : null,
       flow.gaps.length ? h("ul", {role: "list", "aria-label": "What is missing", style: {...warn, listStyle: "none", padding: 0, fontSize: SMALL}}, flow.gaps.map((gap) => h("li", {key: gap}, h("span", {"aria-hidden": "true"}, "▲ "), gap))) : null,
       h("section", {ref: top, "aria-label": "Every change on its way", onKeyDown: (press) => { if (press.key === "Escape" && chosen) close(); }, style: {display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "0.5rem", minWidth: 0, scrollMarginTop: "0.75rem"}},
-        h("div", {style: {position: "relative", paddingRight: "2.75rem", display: "flex", flexWrap: "wrap", gap: "0.5rem 1rem", alignItems: "center", justifyContent: "space-between"}},
+        h("div", {style: {position: "relative", paddingRight: "2.75rem", minHeight: "2.75rem", display: "flex", flexWrap: "wrap", gap: "0.5rem 1rem", alignItems: "center", justifyContent: "space-between"}},
           h("h2", {style: {margin: 0, flex: "1 1 auto", fontSize: "1.0625rem", fontWeight: 650}}, `Every change on its way, ${moment === null ? "now" : when(moment, end)}`),
-          h(Filters, {options, onChange: setOptions, count, total: drawn.items.length}), h(About, {about: ABOUT, of: "Every change on its way"})),
-        h("div", {style: {minWidth: 0}}, h("p", {style: {margin: "0.125rem 0 0.25rem", fontSize: SMALL, color: MUTED, textWrap: "pretty"}}, isNarrow ? "Each sign is one change on its way down. Wide: many are there. A test version is the whole program: your Macs get it first, everybody later." : "Each sign is one change. It goes from left to right. The blue line is wide where many are, narrow where few are. A test version is the whole program with its newest changes: your Macs get it first, everybody gets it later."), h(Legend, {flow: drawn, isNarrow: true})),
-        isNarrow ? replay : null,
+          isNarrow ? null : filters, h(About, {about: ABOUT, of: "Every change on its way"}, h(Legend, {flow: drawn}))),
         h("div", {style: {position: "relative", minWidth: 0, minHeight: isNarrow ? 0 : 430}},
           h("div", {ref: box, style: {minWidth: 0, overflow: "hidden"}}, picture),
-          h("div", {style: {marginRight: isBeside ? PANEL + 12 : 0}}, moment === null ? h(Crew, {flow: whole, onChoose: choose}) : null),
-          chosen ? h(Panel, {chosen, flow: whole, says, isCalm, isSheet: isNarrow || isDrawer, isDrawer, isBeside, side, canGoBack: path.length > 1, onGo: (opens) => setPath([...path, opens]), onBack: () => setPath(path.slice(0, -1)), onClose: close}) : null),
-        isNarrow ? null : replay),
+          h("div", {style: {marginRight: isBeside ? PANEL + 12 : 0}}, h(Signs, {items: plan ? plan.dots.map((dot) => dot.item) : []}), moment === null ? h(Crew, {flow: whole, isGood: page.truth?.first?.[clock]?.mood === "good", away: (name) => awayWords(page, name), onChoose: choose}) : null),
+          chosen ? h(Panel, {chosen, flow: whole, says, next: comes, past, isCalm, isSheet: isNarrow || isDrawer, isDrawer, isBeside, side, canGoBack: path.length > 1, onGo: (opens) => setPath([...path, opens]), onBack: () => setPath(path.slice(0, -1)), onClose: close}) : null),
+        replay, isNarrow ? filters : null),
       h(Needs, {needs: page.today?.needs || []}),
-      size.width ? h("div", {style: {display: "grid", gap: "1.25rem", gridTemplateColumns: isTwo ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)"}},
-        h("div", {style: {minWidth: 0}}, h(Work, {flow: whole, isNarrow, onOpen: show})), h("div", {style: {display: "grid", gap: "0.75rem", alignContent: "start", minWidth: 0}}, h(Finished, {flow: whole, seen, now: end, isNarrow, onOpen: show, onPlay: film}),
-          sample ? h("button", {type: "button", className: "sm-flow-button", style: {textAlign: "left", padding: "0.5rem 0.875rem"}, onClick: () => show({type: "item", key: sample.key, starts: true})}, h("span", {"aria-hidden": "true"}, "▶ "), `Follow this change: ${sample.title}`) : null)) : null,
-      h(Numbers, {flow: clock === "week" && page.week ? {...page.week, now: end} : whole, stations: drawn.stations, history: page.history, clock: clock, onClock: setClock}));
+      // On a wide window what he asked for and what is worked on stand left, what is new for him and finished right of both.
+      size.width ? h("div", {style: {display: "grid", gap: "1.25rem", alignItems: "start", gridTemplateRows: isTwo ? "auto 1fr" : undefined, gridTemplateColumns: isTwo ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)"}},
+        h("div", {style: {minWidth: 0}}, h(Asked, lists)), h("div", {style: {display: "grid", gap: "1.25rem", alignContent: "start", minWidth: 0, ...(isTwo ? {gridColumn: 2, gridRow: "1 / span 2"} : {})}}, h(Finished, {...lists, seen})),
+        h("div", {style: {minWidth: 0}}, h(Work, lists))) : null,
+      h(Numbers, {flow: clock === "week" && page.week ? {...page.week, now: end} : whole, history: page.history, clock, onOpen: show}));
   };
 }

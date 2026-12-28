@@ -4,12 +4,12 @@ import {clock, plural} from "../flow/model.js";
 import {stepTo} from "../flow/frame.js";
 import {KIND_COLORS, mix, MUTED, SMALL} from "../flow/marks.js";
 import createAbout from "../about.js";
-import {averages, columns, DAY, hourWords, total} from "./model.js";
+import {averages, cameWords, columns, DAY, hourWords, total} from "./model.js";
 
 const HIGH = 84;
-const ABOUT = {source: "sm's record of every change, read every few minutes.", counted: "Every change once, in the hour it got into the program, in the colour of its kind.",
+const ABOUT = {source: "sm's record of every change, read every few minutes.", counted: "Every change once, in the hour it got into the program, in the colour of its kind. It comes to your Macs a little later, with a test version that passed its tests.",
   missing: "How many pull requests that were: one can carry several changes, so GitHub counts otherwise."};
-const NAMES = {bug: "bug", feature: "feature", chore: "housekeeping", release: "release"};
+const NAMES = {bug: "bug", feature: "feature", chore: "upkeep", release: "release"};
 
 export default function createDay(React) {
   const h = React.createElement;
@@ -43,7 +43,7 @@ export default function createDay(React) {
       h(About, {of: "What got in", about: ABOUT, style: {top: "-0.75rem"}}),
       h("div", {style: {paddingRight: "2.75rem", display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: "0.25rem 1.5rem"}},
         h("h3", {style: {margin: 0, fontSize: "1rem", fontWeight: 620}}, `What got in, the last ${hours} hours`, h("span", {style: {color: MUTED, fontWeight: 400}}, ", "),
-          h("button", {type: "button", className: "sm-flow-open", style: {fontWeight: 400}, onClick: () => onOpen({type: "merged", key: "day"})}, isNarrow ? `all ${day} of 24 hours` : plural(day, "change"))),
+          h("button", {type: "button", className: "sm-flow-open", style: {fontWeight: 400}, onClick: () => onOpen({type: "merged", key: "day"})}, isNarrow ? `all ${day} of 24 hours` : plural(day, "change")), h("span", {style: {color: MUTED, fontWeight: 400}}, cameWords(truth, "day"))),
         h("div", {"aria-hidden": "true", style: {display: "flex", flexWrap: "wrap", gap: "0.125rem 0.75rem", fontSize: 12, color: MUTED}},
           h("span", {style: {whiteSpace: "nowrap"}}, "one block: one change"), [...kinds.map((kind) => [kind, NAMES[kind], colorOf(kind), true]), ...(shown.some((column) => (column.count || 0) > column.items.length) ? [["rest", "kind unknown", MUTED, false]] : [])].map(([key, words, color, isKnown]) =>
             h("span", {key, style: {display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap"}}, h("span", {style: {width: 12, height: 12, borderRadius: 3, boxSizing: "border-box", border: `1.5px solid ${color}`, background: isKnown ? mix(color, 82) : "transparent"}}), words)))),

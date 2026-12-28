@@ -6,7 +6,7 @@ then goes on. A file is changed by one process at a time, so the app and the bac
 
 Only a reason the tracker itself gives is a refusal. When it ends without one, nobody knows whether it has the write:
 the write stays, and the next try looks first. A write that cannot be carried at all is set aside with its reason, so
-the ones behind it go on; it is never thrown away before the person said so.
+the ones behind it go on; it is never thrown away before the person said so. Once they did, it is not written again.
 
 A new report gets its id here. The tracker refuses a second one with the same id, so a write that was cut off in the
 middle can be tried again: either it is there already or it is made now. Every other write looks first.
@@ -60,6 +60,10 @@ class HeldError(TrackerError):
 
 class LostError(TrackerError):
     """The tracker ended without an answer one can read: it may have the write, or not."""
+
+
+class _PutAwayError(Exception):
+    """The write in hand was put away, so it is not handed to the tracker."""
 
 
 class Write(BaseModel):
@@ -183,7 +187,7 @@ class Outbox:
         for whose in self.folder.parent.glob(f"*/{WHOSE}"):
             if whose.parent != self.folder and _is_moved(whose.parent, self._tracker):
                 for path in sorted(whose.parent.glob("*.json")):  # a report before the notes to it
-                    with contextlib.suppress(OSError):  # another process was faster
+                    with contextlib.suppress(OSError), _locked(whose.parent):  # another process was faster
                         path.rename(self.folder / path.name)
 
     def all(self) -> list[tuple[str, Write]]:
@@ -202,8 +206,8 @@ class Outbox:
             return None
 
     def forget(self, name: str) -> None:
-        """Remove a write that is done with."""
-        with contextlib.suppress(OSError):
+        """Remove a write that is done with; whoever has it in hand does not bring it back."""
+        with contextlib.suppress(OSError), _locked(self.folder):
             (self.folder / f"{name}.json").unlink()
 
     def with_it(self, name: str) -> list[str]:
@@ -223,12 +227,11 @@ class Outbox:
         if write is None or write.state != "failed":
             return False
         try:
-            self._write(
+            return self._rewrite(
                 name, write.model_copy(update={"state": "waiting", "problem": None, "ended_at": None, "lost": 0})
             )
         except OSError as error:
             raise _not_kept(error) from None
-        return True
 
     @property
     def waits(self) -> bool:
@@ -251,7 +254,8 @@ class Outbox:
     def _carry(self, name: str, write: Write, perform: Perform, now: Callable[[], datetime], lock: int) -> bool:
         def remember() -> None:
             write.state, write.tries = "trying", write.tries + 1
-            self._write(name, write)
+            if not self._rewrite(name, write):
+                raise _PutAwayError
 
         if any(
             other.key == write.key and other.what == "create" and other.state == "failed" for _, other in self.all()
@@ -260,12 +264,14 @@ class Outbox:
             return True
         try:
             row = perform(write, Turn(remember, lock))
+        except _PutAwayError:
+            return True
         except HeldError:
             return False
         except LostError as error:
             write.lost += 1
             if write.lost <= LOST:
-                self._write(name, write)
+                self._rewrite(name, write)
                 return False
             problem = str(error)
         except TrackerError as error:
@@ -292,7 +298,7 @@ class Outbox:
     ) -> None:
         write.state, write.ended_at = "failed" if problem else "done", now()
         write.row, write.problem = row, problem
-        self._write(name, write)
+        self._rewrite(name, write)
 
     def tidy(self, taken_at: datetime | None, now: datetime) -> None:
         """Forget what the tracker has for long: a day at least, and as long as an export of `taken_at` lacks it.
@@ -305,6 +311,14 @@ class Outbox:
             age, is_lacking = now - write.ended_at, taken_at is not None and write.ended_at >= taken_at
             if age > KEPT_MOST or (age > KEPT and not is_lacking):
                 self.forget(name)
+
+    def _rewrite(self, name: str, write: Write) -> bool:
+        """Write down anew how a write stands, unless it was put away; whether it is still there."""
+        with _locked(self.folder):
+            if not (self.folder / f"{name}.json").exists():
+                return False
+            self._write(name, write)
+        return True
 
     def _write(self, name: str, write: Write) -> None:
         descriptor, temporary = tempfile.mkstemp(dir=self.folder, prefix=".")
@@ -335,6 +349,17 @@ class Outbox:
             yield descriptor
         finally:
             os.close(descriptor)
+
+
+@contextlib.contextmanager
+def _locked(folder: Path) -> Generator[None]:
+    """Nobody else removes or rewrites a write in `folder` meanwhile; held for a moment only, never while carrying."""
+    descriptor = os.open(folder, os.O_RDONLY)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(descriptor)
 
 
 def project_of(tracker: Path) -> str:

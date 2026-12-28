@@ -73,7 +73,9 @@ def test_the_web_app_serves_the_cards_and_the_page_sources(kernel, monkeypatch):
     assert pages["runners-page"]["commands"] == ["sm status --runners"]
     releases = pages["releases-page"]
     assert "more" not in releases  # the closed rows of figures are gone, the sentence is what a person reads
-    assert releases["truth"]["first"]["day"]["lead"] == "Nothing gets in."
+    first = releases["truth"]["first"]["day"]
+    assert (first["lead"], first["what"]) == ("Stuck.", "hz does not pass its own tests.")
+    assert first["mends"] == "An agent is on it."
     assert releases["truth"]["first"] == queue["truth"]["first"]
     assert [one["version"] for one in releases["channels"] if one["name"] == "Stable"] == ["1.4.2"]
     assert "1.4.3" in [train["version"] for train in releases["trains"]]

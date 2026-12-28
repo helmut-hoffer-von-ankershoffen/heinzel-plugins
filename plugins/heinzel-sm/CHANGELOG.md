@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.10.8
+
+While hz does not pass its own tests, the picture on Flow shows where everything stands still: a red
+barrier before the next test version, with the sign the sentence has, and "they stand still: nothing
+gets in" under the number. The sentence says which changes that are: "Until it is mended, the 4
+changes being tested cannot get in." It also says since when an agent is on it, and one time: when
+the tests that judge the repair are usually through, or that nobody knows yet when it is mended.
+
+"You need do nothing" stands where "Nothing waits for you" stood. One line under the picture says
+what its signs mean: a bug, something new, upkeep. "On your Macs" says on how many of them, "all on
+2 of your 3 Macs", and a Mac that is not reached says whether it gets the newest version when it
+wakes. Both only as far as sm has looked; what it has not seen is not guessed.
+
+The first sentence and the picture have one rule for what is stuck: if nobody is on it, the sentence
+says so in amber, "6 changes are stuck and nobody is on them". A begun change without an agent on this
+Mac is not called stuck any more; an agent on another Mac may have it. Nor are the updates a
+robot opens: for seven days they stand as "6 automatic updates, taken in together". The first step of the picture
+is called "Not begun", as bugs and upkeep stand there beside what you asked for. "More bugs were
+found" stands where "you found more bugs" stood.
+
+The bar of the day begins with "yesterday 17:35". On a good day a Mac that waits for memory has no
+line, as that is no trouble. "39 more changes" and "tests passed" stand where one had to guess what
+was meant.
+
+## 0.10.7
+
+Flow is easier to understand. The first sentence says what is stuck and since when, whether somebody
+mends it, and what waits for it: "Stuck since 10:47: hz does not pass its own tests. An agent is on
+it. Until it is mended, 7 changes wait." If nobody is on it, that stands there in red. sm's own
+answers say so, never a guess; where they do not, the sentence says that nobody can tell.
+
+"What you asked for" is the first list under the picture: each wish, where it is and about when it
+is there. "New for you today" has up to three lines in plain words. Finished says one time, the one
+from which a change can be used, and leaves out what only a builder notices. What is worked on again
+after a part of it came is called "Second part".
+
+"Waits for you" is only what you alone can do. What does not go on by itself is "stuck", with an
+agent on it or nobody.
+
+What a test version brings is "on your Macs", and one sum counts it in the sentence, in the picture,
+in the lists and on the other tabs. "Out for everybody" is a step of the picture only once a stable
+version of hz has a change. A test version that failed leaves the picture as soon as a later one
+passed, and stays as a red mark in the bar of the day.
+
+The page has one switch for the time and one play. The cards show each number with its curve; the
+name of a card opens the longer past. The cards about agents and test machines are gone, as who is
+at work stands under the picture. On a phone the picture comes right after the sentence, and what
+the signs mean waits behind the (i).
+
+Machines says where hz does not update itself. The row of that Mac shows it in amber, with the
+reason in hz's own words and since when: "hz here stopped updating itself today at 07:12." The first
+sentence of the page names the Mac, also when its test machines are off. That needs an sm that asks
+each Mac and an hz that answers; until then nothing is said.
+
+The names under the agents and test machines on Flow have their room again: on a wide window they had
+lost their lower edge.
+
 ## 0.10.6
 
 The living picture is back on Flow, right below the sentence, and this time it says what one sees.

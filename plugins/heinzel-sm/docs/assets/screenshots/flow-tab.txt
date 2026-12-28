@@ -20,7 +20,7 @@ Pull requests
 Releases
 Machines
 
-●Today goes well, but you found more bugs than in the days before. 100 changes got in. Nothing waits for you. Next: a test version, about 11:43.
+●Today goes well, but more bugs were found than in the days before. 45 changes came to your Macs. You need do nothing. Next: a test version, about 11:40.
 
 24 hours
 7 days
@@ -28,121 +28,125 @@ Every change on its way, now
 All
 You asked for
 Bugs
-Needs somebody
-
-Each sign is one change. It goes from left to right. The blue line is wide where many are, narrow where few are. A test version is the whole program with its newest changes: your Macs get it first, everybody gets it later.
-
-bug
-feature
-housekeeping
-other change
-needs somebody
-AI agent at work
-test machine
-test machine at GitHub
-+9
-more, not drawn
-test version that passed
-one that failed
-+2
-6 AI agents
-5 test machines
-about 11:43
-+5
+Stuck
+3 AI agents
+3 test machines
+about 11:40
+2 changes
 is being built
 for 11 min
-07:06
-failed
-09:52
-passed
-08:31
-passed
-+3
-+59
-more
-Asked for
+09:48
+tests passed
+08:29
+tests passed
+05:43
+tests passed
+04:19
+tests passed
+03:03
+tests passed
+01:40
+tests passed
+34 more changes
+Not begun
 7
-not begun yet
 Being built
-7
-usually 50 min
+3
+usually 52 min
 Being reviewed
-2
-another agent reads them
-Being tested
-8
-1 needs somebody
-takes longest: about 96 min
-Next test version
-8
-ready about 11:43
-In a test version
 0
-on your Macs, not yet for everybody
-Out for everybody
-88
+nothing waits
+Being tested
+4
+takes longest: about 86 min
+Next test version
+2
+ready about 11:40
+On your Macs
+45
 in the last 24 hours
-6 agents at work, all on changes in this picture
+all on 2 of your 3 Macs
+
+a bug
+something new
+upkeep
+
+3 agents at work, all on changes in this picture
 Mini 1 of 2 in use
 Pro all in use
 Air off
 
-How the day went: press play and watch every change move.
+How the day went: press play and watch every change move. A green mark is a test version that passed, a red one failed.
 
-11:05
+yesterday 11:05
 changes that got in, per hour
 11:05
 Now
-Being worked on
-all 17 ›
-The map opens behind the window
-since 09:44
+What you asked for
+all 13 ›
+The undo button does nothing
+about 11:40
+In the test version that comes next.
+The whole week fits on one page
+about 11:40
+In the test version that comes next.
+An old alarm rings again
+about 12:30
 Being tested.
-Night mode flashes white at the start
-since 10:21
+Hear a mail in your own language
+about 12:30
 Being tested.
-A quiet hour for all notices
-since 10:48
+
+7 of them are not begun yet; from then on it takes about 4 h.
+
+New for you
+One tap sends a card to somebody else
+since 06:06
+Say what you plan, and it stands in your week
+since 03:31
+Your mail shows first who has waited longest for you
+since yesterday at 23:22
+Also finished
+all 45 ›
+Answer from the lock screen
+since 10:32
+Move a card with the keyboard
+since 10:14
+Mended: The weather shows the wrong town
+since 08:57
+Say what changed in a document
+since 08:57
+Also being worked on
+all 7 with yours ›
+Smaller pictures, same sharpness
+since 09:58
 Being tested.
-Answer a mail in one line
-since 10:55
+Clean names for all tests
+since 10:36
 Being tested.
-Finished in the last 24 hours
-The meeting card shows yesterday's room
-10:15
-For your Macs, in the test version of 09:52.
-Search forgets the last word on a phone
-10:15
-For your Macs, in the test version of 09:52.
-Drag a document into the chat
-10:15
-For your Macs, in the test version of 09:52.
-Read a page aloud
-10:15
-For your Macs, in the test version of 09:52.
-▶ Play what happened
-All 88 changes
-▶ Follow this change: The meeting card shows yesterday's room
+The page jumps while it loads
+since 09:35
+An agent builds it now.
 The numbers
-Now
-Over time
-24 hours
-7 days
-30 days
-Since 28 Nov
 From first work to ready for your Macs
-5 h 16 min
+4 h 48 min
 ▼ better
 
-The usual time of the 101 changes that came out in the last 24 hours.
+The usual time of a change that came to your Macs in the last 24 hours.
 
+12:00
+highest: 6 h 29 min
+now
 In the 7 days before: 6 h 42 min.
 From request to ready for your Macs
-6 h 51 min
+6 h 14 min
 ▼ better
 
-The usual time of the 71 requested changes of the last 24 hours, with the wait before the work.
+The same from the moment somebody asked for it, with the wait before the work.
 
+12:00
+highest: 6 h 20 min
+now
 In the 7 days before: 8 h 55 min.
 New test versions
 0.7 an hour
@@ -150,40 +154,39 @@ New test versions
 
 How many came out in an hour, between 7:00 and 23:00, in the last 24 hours.
 
+12:00
+highest: 0.9 an hour
+now
 In the 7 days before: 0.6 an hour.
 Target: at least 2 an hour.
 Tests passed at the first try
 81 %
 ▲ better, still short of 90 %
 
-Of the 58 changes tested yesterday and today, this share needed no second try.
+Of the changes tested yesterday and today, this share needed no second try.
 
 In the 7 days before: 72 %.
 Target: at least 90 %.
 Open bugs
-13 bugs
+20 bugs
 ▼ better
 
 Known and not yet repaired, right now.
 
-7 days ago: 17 bugs.
+12:00
+highest: 25 bugs
+now
+7 days ago: 24 bugs.
 Bugs you found
 3 bugs
 ▲ worse
 
 Reported by you in the last 24 hours.
 
+12:00
+highest: 4 bugs
+now
 In the 7 days before: about 2 bugs a day.
-Agents at work
-6 agents
-
-AI agents that did something in the last 10 minutes.
-
-Test machines at work
-3 machines
-
-Machines inside your Macs that run a test right now.
-
 v0.9.98
 Updates are off here, off
 0

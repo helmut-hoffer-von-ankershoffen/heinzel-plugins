@@ -33,7 +33,7 @@ MOST = 200
 """How many changes sm may send, and how many this page draws."""
 type StationId = Literal["asked", "building", "review", "checks", "queue", "main", "candidate", "released"]
 STATIONS: dict[StationId, str] = {
-    "asked": "Asked for",
+    "asked": "Not begun",
     "building": "Being built",
     "review": "In review",
     "checks": "Being tested",
@@ -116,6 +116,10 @@ class FlowItem(_Row):
     since: AwareDatetime
     stuck: Line | None = Field(default=None, description="Why it does not go on until somebody does something.")
     waits: Line | None = Field(default=None, description="Why it waits, though nobody has to do anything.")
+    is_update: bool = Field(default=False, description="A robot opened it days ago at most; such go in as one bundle.")
+    is_left: bool = Field(
+        default=False, description="Begun, and no agent on this Mac works on it; elsewhere may be one."
+    )
     bead: Key | None = None
     branch: Key | None = None
     pr: int | None = Field(default=None, gt=0)
@@ -123,6 +127,9 @@ class FlowItem(_Row):
     version: Version | None = None
     worker: Key | None = None
     asked_by: Literal["owner", "agent"] | None = None
+    ready: AwareDatetime | None = Field(
+        default=None, description="From when it could be used on the owner's Macs; None: not yet."
+    )
     trail: list[FlowStep] = Field(default_factory=list[FlowStep])
 
     _optional = field_validator(
@@ -276,6 +283,24 @@ def _stations(value: object) -> list[FlowStation]:
     return [found.get(name) or FlowStation(id=name, title=title) for name, title in STATIONS.items()]
 
 
+OUT = {"candidate", "released"}
+"""The stations of what is in a version."""
+
+
+def _ready(item: FlowItem, trains: dict[str, FlowCandidate]) -> datetime | None:
+    """From when a change can be used: it is in a version, and that version passed its tests.
+
+    One that is out on its own, such as a version of a plugin, has no test version beside it: it counts from there on.
+    """
+    if item.station not in OUT:
+        return None
+    aboard = min((step.at for step in item.trail if step.station in OUT), default=item.since)
+    train = trains.get(item.version or "")
+    if train is None:
+        return aboard
+    return max(aboard, train.at) if train.state == "accepted" else None
+
+
 def document(data: dict[str, Any]) -> FlowDocument | None:
     """Sm's answer as the view draws it; None when it is of another format or has no window."""
     if data.get("format") != FORMAT:
@@ -287,6 +312,7 @@ def document(data: dict[str, Any]) -> FlowDocument | None:
     items = sorted({item.key: item for item in found_items}.values(), key=lambda item: item.station == "released")
     workers = sorted({one.key: one for one in found_workers}.values(), key=lambda one: one.state != "busy")
     candidates = sorted({one.version: one for one in found_candidates}.values(), key=lambda one: one.at, reverse=True)
+    trains = {one.version: one for one in candidates}
     said = [one_line(gap) for gap in cast("list[object]", data.get("gaps") or []) if isinstance(gap, str)]
     gaps = [gap for gap in said if not _UNLISTED.fullmatch(gap)]
     unlisted = data.get("unlisted")
@@ -313,7 +339,7 @@ def document(data: dict[str, Any]) -> FlowDocument | None:
             "as_of": data.get("as_of"),
             "since": data.get("since"),
             "stations": _stations(data.get("stations")),
-            "items": items[:MOST],
+            "items": [item.model_copy(update={"ready": _ready(item, trains)}) for item in items[:MOST]],
             "workers": workers[:MOST],
             "candidates": candidates[:MOST],
             "hours": _rows(FlowHour, data.get("hours"))[0][-MOST:],

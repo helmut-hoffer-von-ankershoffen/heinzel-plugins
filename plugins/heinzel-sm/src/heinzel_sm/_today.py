@@ -13,7 +13,13 @@ from heinzel_sm._performance import PerformanceHost
 def macs(hosts: Sequence[PerformanceHost]) -> list[MacNow]:
     """The Macs whose version is known."""
     return [
-        MacNow(name=one.host[:1].upper() + one.host[1:], version=one.version, channel=one.channel, at=one.sampled_at)
+        MacNow(
+            name=one.host[:1].upper() + one.host[1:],
+            version=one.version,
+            channel=one.channel,
+            at=one.sampled_at,
+            updates=one.updates.itself,
+        )
         for one in hosts
         if one.version
     ]
