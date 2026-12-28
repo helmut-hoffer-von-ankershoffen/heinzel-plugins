@@ -16,6 +16,7 @@ from heinzel_slack import SlackSettings
 from heinzel_slack._sign_in import (
     CLIENT_SECRET,
     GRANTS,
+    PASTED,
     PEOPLE_EMAIL,
     Callback,
     SlackSignIn,
@@ -431,4 +432,8 @@ def test_the_settings_offer_a_field_for_each_secret_where_heinzel_has_such_field
     offered = {s.name: s.stored for s in getattr(status, "secrets", [])}
     expected = {"user-token": True, "bot-token": False, "app-token": False, "client-secret": False}
     assert offered == (expected if "secrets" in type(status).model_fields else {})
+    begins = {let.name: start for let, _, _, start in PASTED}
+    assert begins == {"user-token": "xoxp-", "bot-token": "xoxb-", "app-token": "xapp-", "client-secret": ""}
+    told = {s.name: s.begins for s in getattr(status, "secrets", []) if hasattr(s, "begins")}
+    assert told in ({}, begins)  # a Core that knows it refuses another token before it is stored
     assert "xoxp-mine" not in status.model_dump_json()

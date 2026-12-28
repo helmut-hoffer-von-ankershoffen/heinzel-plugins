@@ -306,6 +306,8 @@ class Mine:
             where_id, ts = str(channel.get("id") or ""), match.get("ts")
             if not _ID.fullmatch(where_id) or not isinstance(ts, str) or not first <= float(ts) <= last:
                 continue
+            if cid and where_id != cid:  # what `in:` asks for is held here, not left to Slack
+                continue
             if channel.get("is_im"):
                 where = "direct message"
             else:

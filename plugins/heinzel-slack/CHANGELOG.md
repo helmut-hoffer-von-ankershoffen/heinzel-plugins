@@ -5,11 +5,12 @@
 Read Slack as you: `hz slack channels`, `read`, `thread` and `search` list the channels and direct messages you are in
 and read them newest first, with a time span and paging, who wrote what and links. `hz slack send` posts or answers as
 you. On a Heinzelmännchen that knows the kind of data `messages` (newer than 0.9.99rc90), your own Heinzel may do the
-same: it asks before it reads, and sends only what you press. On an older one they stay your own commands.
+same: it asks before it reads, and sends only what you press. On an older one they stay your own commands. Programs
+connected to Heinzelmännchen over MCP can neither read your Slack nor send as you.
 
 Connect with your app's User OAuth Token: create the app again from `hz slack manifest` (or add the user scopes), install
 it, and store the token (`hz system credential set user-token --service slack`, or a password field in Heinzel's
-settings on a Heinzel that has one). Signing in to Slack from Heinzel asks for the same scopes. The manifest now lists
+settings on a Heinzel that has one, which refuses a value of another kind). Signing in to Slack from Heinzel asks for the same scopes. The manifest now lists
 user scopes; without `search:read`, search looks through recent messages only and says so.
 
 ## 0.4.2

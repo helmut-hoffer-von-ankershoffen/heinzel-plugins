@@ -66,13 +66,16 @@ QUERY_LIMIT = 8192
 LIVE = 15.0
 """Seconds the live status's one read may take."""
 SECRET_HINT = "hz system credential set client-secret --service slack"  # noqa: S105 - a command, no secret
+TOKENS_AT = "Your Slack app, OAuth & Permissions"
 PASTED = (
-    (USER_TOKEN, "Your own token (to read Slack as you)", "Your Slack app, OAuth & Permissions, User OAuth Token."),
-    (BOT_TOKEN, "Bot token (for messages to you)", "Your Slack app, OAuth & Permissions, Bot User OAuth Token."),
-    (APP_TOKEN, "App token (for button clicks)", "Basic Information, App-Level Tokens, scope connections:write."),
-    (CLIENT_SECRET, "Client Secret (only to sign in)", "Basic Information, App Credentials."),
+    (USER_TOKEN, "Your own token (to read Slack as you)", f"{TOKENS_AT}, User OAuth Token.", "xoxp-"),
+    (BOT_TOKEN, "Bot token (for messages to you)", f"{TOKENS_AT}, Bot User OAuth Token.", "xoxb-"),
+    (APP_TOKEN, "App token (for button clicks)", "Basic Information, App-Level Tokens: connections:write.", "xapp-"),
+    (CLIENT_SECRET, "Client Secret (only to sign in)", "Basic Information, App Credentials.", ""),
 )
-"""What the person can paste into Heinzel's own settings, where Core has such fields (`SignInSecret`)."""
+"""What the person can paste into Heinzel's own settings, where Core has such fields (`SignInSecret`).
+
+The last word is how each such value begins: Core refuses another one before it stores it."""
 
 GRANTS = (
     Grant(
@@ -505,8 +508,8 @@ class SlackSignIn:
         )
         if "secrets" in fields:
             extra["secrets"] = [
-                {"name": let.name, "title": title, "hint": hint, "stored": self._credentials.has(let)}
-                for let, title, hint in PASTED
+                {"name": let.name, "title": title, "hint": hint, "begins": start, "stored": self._credentials.has(let)}
+                for let, title, hint, start in PASTED
             ]
         # Validated like every field: the words cleaned, the page one https address.
         return SignInStatus.model_validate({**status.model_dump(), **extra}) if extra else status

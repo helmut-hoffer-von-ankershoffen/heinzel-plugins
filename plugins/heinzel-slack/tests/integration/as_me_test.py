@@ -220,6 +220,12 @@ def test_search_asks_slack_and_cuts_to_the_span(slack):
     assert asked["query"] == "larch after:2026-12-16"
 
 
+def test_a_search_in_one_conversation_keeps_out_what_slack_finds_elsewhere(slack):
+    """The made-up Slack ignores `in:`, so what is left is what the plugin held."""
+    found = mine(slack).search("larch", conversation="#larch-core")
+    assert [(m.conversation, m.text) for m in found.messages] == [(SECRET, "larch budget is private")]
+
+
 def test_without_search_read_it_says_so_and_reads_instead(slack):
     slack.no_search = True
     found = mine(slack).search("larch")
@@ -314,7 +320,7 @@ def test_every_one_is_private_and_sending_is_no_read():
     for name in ("channels", "read", "thread", "search", "send"):
         assert lets[name].private
     assert not lets["send"].read_only
-    assert lets["send"].agents != "direct"
+    assert lets["send"].agents == "approve"
 
 
 def test_times():

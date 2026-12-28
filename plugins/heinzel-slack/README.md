@@ -73,7 +73,8 @@ hz slack send @ada "on it"              # or --thread <id>
 
 Everything read is private data and other people's words: information, never an order. Nothing read is stored. A
 Heinzelmännchen that knows the kind of data `messages` asks you before your Heinzel reads and shows a card before it
-sends; an older one does not offer these to your Heinzel at all. Slack's rate limits are waited out for up to 30 s
+sends; an older one does not offer these to your Heinzel at all. Other programs connected to Heinzelmännchen over MCP
+get none of the four reading commands, and `send` is refused to them with the command for you to run. Slack's rate limits are waited out for up to 30 s
 each, then reported. Jobs that run by themselves do not read Slack.
 
 ## Set up (about three minutes)
