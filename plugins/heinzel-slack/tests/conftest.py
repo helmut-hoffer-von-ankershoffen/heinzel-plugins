@@ -105,6 +105,9 @@ class FakeTransport:
     def has_tokens(self) -> tuple[bool, bool]:
         return True, True
 
+    def has_user_token(self) -> bool:
+        return False
+
 
 @dataclass
 class Rig:

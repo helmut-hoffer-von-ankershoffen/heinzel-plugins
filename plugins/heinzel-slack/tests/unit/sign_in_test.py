@@ -23,6 +23,7 @@ from heinzel_slack._sign_in import (
     installed,
     redirect_uri,
     scopes,
+    user_scopes,
 )
 from heinzel_slack._slack import APP_TOKEN, BOT_TOKEN
 
@@ -145,6 +146,8 @@ def test_a_token_from_the_old_manifest_lacks_the_email_scope_a_feature_needs(tmp
     assert by_id(status) == {
         "chat-write": ("granted", True),
         "chat-read": ("granted", True),
+        "read-as-me": ("missing", False),
+        "send-as-me": ("missing", False),
         PEOPLE_EMAIL: ("missing", True),
     }
 
@@ -394,3 +397,30 @@ def test_a_client_that_cannot_load_stops_the_sign_in_before_the_person_consents(
     sign_in.held = _sign_in._held  # the live check says it does not know, never "signed out"
     status = sign_in.status(live=True)
     assert (status.signed_in, status.problem) == (None, "Restart Heinzel, then try again")
+
+
+def test_one_consent_also_asks_for_the_persons_own_scopes():
+    chosen = [g.id for g in GRANTS if g.default]
+    mine = user_scopes(chosen)
+    assert "search:read" in mine and "users:read.email" not in mine
+    query = parse_qs(urlsplit(consent_url(CLIENT, scopes(chosen), "s", "http://localhost:1/x", as_me=mine)).query)
+    assert query["scope"] == [",".join(scopes(chosen))]
+    assert query["user_scope"] == [",".join(mine)]
+    assert user_scopes(["chat-write"]) == []
+
+
+def test_the_persons_token_is_taken_from_slacks_answer_and_never_shown():
+    reply = {
+        "ok": True,
+        "token_type": "bot",
+        "access_token": NEW,
+        "scope": "chat:write",
+        "authed_user": {"id": "U0OWNER01", "access_token": "xoxp-mine", "scope": "search:read"},
+    }
+    done = installed(reply)
+    assert (done.token, done.user_token, done.user_scopes) == (NEW, "xoxp-mine", frozenset({"search:read"}))
+    assert "xox" not in repr(done)
+    only = installed({"ok": True, "authed_user": {"access_token": "xoxp-mine"}})
+    assert (only.token, only.user_token) == ("", "xoxp-mine")
+    with pytest.raises(HeinzelError):
+        installed({**reply, "authed_user": {"access_token": "xoxb-not-mine"}})

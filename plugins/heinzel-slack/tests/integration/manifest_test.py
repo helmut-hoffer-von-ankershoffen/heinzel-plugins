@@ -19,9 +19,22 @@ def test_manifest_is_minimal_and_needs_no_public_address():
             "im:write",
             "users:read",
             "users:read.email",
-        ]
+        ],
+        # The person's own token: read what they see, search, and send only what they pressed (README, Scopes).
+        "user": [
+            "channels:history",
+            "channels:read",
+            "chat:write",
+            "groups:history",
+            "groups:read",
+            "im:history",
+            "im:read",
+            "mpim:history",
+            "mpim:read",
+            "search:read",
+            "users:read",
+        ],
     }
-    assert "user" not in manifest["oauth_config"]["scopes"]  # never acts as the person
     assert manifest["settings"]["socket_mode_enabled"] is True
     assert "request_url" not in json.dumps(manifest)
     assert "event_subscriptions" not in manifest["settings"]  # nothing is pushed but button clicks
