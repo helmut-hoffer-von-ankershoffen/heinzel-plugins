@@ -5,12 +5,12 @@ when its answer reads like a deed, and these do not. The real answer comes later
 """
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 from typing import Final
 
 LAST: Final = 5
-"""So many of the newest typed messages decide the language."""
+"""So many of the newest typed messages decide the language when the message itself does not tell."""
 _LETTERS: Final = 80
 """So much of a message stands above its answer."""
 _GERMAN_WORDS: Final = (
@@ -52,9 +52,11 @@ ONLY: Final = (
 )
 
 
-def is_german(texts: Iterable[str]) -> bool:
-    """Whether most of these messages are German, by their small words; English when nothing tells."""
-    votes = [_leans(text) for text in texts]
+def is_german(text: str, others: Iterable[str] = ()) -> bool:
+    """Whether this message is German, by its small words; when it does not tell, whether most of the others are."""
+    if own := _leans(text):
+        return own > 0
+    votes = [_leans(other) for other in others]
     return votes.count(1) > votes.count(-1)
 
 
@@ -79,7 +81,16 @@ def nobody(last: datetime | None, now: datetime, *, german: bool) -> str:
     since = moment(last, now, german=german)
     if german:
         return f"Seit {since} ist niemand da, deine Worte sind aufgehoben. Wenn es eilt, schreib in den Claude-Chat."
-    return f"Nobody is there since {since}, your words are kept. If it can't wait, write in the Claude chat."
+    return f"Nobody has been there since {since}, your words are kept. If it can't wait, write in the Claude chat."
+
+
+def only_names(names: Sequence[str], *, german: bool) -> str:
+    """What the person reads beside the sentence when only the name of a file goes on."""
+    if german:
+        named = ", ".join(f"\u201e{name}\u201c" for name in names)
+        return f"Von {named} kommt nur der Name an. Wenn es auf den Inhalt ankommt, schick ihn in den Claude-Chat."
+    named = ", ".join(f"\u201c{name}\u201d" for name in names)
+    return f"Only the name of {named} gets there. If it matters what is in it, send it in the Claude chat."
 
 
 def moment(at: datetime, now: datetime, *, german: bool = False) -> str:
@@ -98,11 +109,29 @@ def begins(text: str) -> str:
     return line if len(line) <= _LETTERS else line[:_LETTERS].rstrip() + "\u2026"
 
 
-def brings(n: int, text: str, code: str, *, german: bool) -> str:
-    """The task that brings an answer: hz shows it as a quote above the answer, and the option reads the code."""
-    words = begins(text)
+def brings(text: str, files: Sequence[str], more: int, *, german: bool) -> str:
+    """The task that brings an answer, which hz shows as a quote above it: what the person wrote, and no number.
+
+    `more`: how many other messages of theirs it answers.
+    """
+    words = begins(text) or begins(", ".join(files))
     if german:
-        about = f"Die Antwort auf deine Nachricht {n}" + (f": \u201e{words}\u201c" if words else "")
-    else:
-        about = f"The answer to your message {n}" + (f': "{words}"' if words else "")
-    return f"{about} [{code}]"
+        beside = f" und auf {more} weitere deiner Nachrichten" if more > 1 else " und auf noch eine" if more else ""
+        return f"Die Antwort auf \u201e{words}\u201c{beside}"
+    beside = f" and to {more} more of your messages" if more > 1 else " and to one more message" if more else ""
+    return f'The answer to "{words}"{beside}'
+
+
+def by_code(code: str) -> str:
+    """How the option knows which answer a task brings: hz tells it, and shows it to nobody."""
+    return f"The answer [{code}] stands in the chat, word for word."
+
+
+def answers_what(said_at: Sequence[datetime], now: datetime) -> str:
+    """What a notice says about an answer: when the person wrote what it answers, and no word of it."""
+    last = max(said_at)
+    here = last.astimezone(now.tzinfo) if now.tzinfo else last
+    at = f"{'at' if here.date() == now.date() else 'on'} {moment(last, now)}"
+    if len(said_at) == 1:
+        return f"It answers what you wrote {at}."
+    return f"It answers {len(said_at)} of your messages, the last one written {at}."

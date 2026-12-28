@@ -3,13 +3,16 @@
 Apart from `_line_option.py`, for only a turn needs Pydantic AI.
 """
 
+import json
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from typing import Any, Final
 
 from heinzel import HeinzelError
 from pydantic_ai._run_context import get_current_run_context  # pyright: ignore[reportPrivateImportUsage]
 from pydantic_ai.messages import (
+    BinaryContent,
     ModelMessage,
     ModelRequest,
     ModelResponse,
@@ -23,8 +26,22 @@ from pydantic_ai.models import CompletedStreamedResponse, Model, ModelRequestPar
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.tools import RunContext
 
-type Answers = Callable[[str, str, Iterable[str]], Awaitable[str]]
-"""From the chat, the turn and the texts of the request to what stands in the chat."""
+
+@dataclass(frozen=True, slots=True)
+class Picture:
+    """A picture that hz hands to the AI of a chat, with the message it came with."""
+
+    file: str
+    """The file's id in hz."""
+    ending: str
+    """How the name of such a file ends."""
+    data: bytes
+
+
+type Answers = Callable[[str, str, Iterable[str], Sequence[Picture]], Awaitable[str]]
+"""From the chat, the turn, the texts and the pictures of the request to what stands in the chat."""
+_CONTENT_OF: Final = "content of"
+"""How hz's line begins that names a file, and its kind, before what is in it."""
 _NO_TURN: Final = "hz did not say which message this is about; the line reads it when the next one comes"
 
 
@@ -85,27 +102,53 @@ class LineModel(Model):
         chat, turn = getattr(deps, "session_id", None), getattr(deps, "turn_id", None)
         if not isinstance(chat, str) or not isinstance(turn, str) or not chat or not turn:
             raise HeinzelError(_NO_TURN)
-        text = await self._answers(chat, turn, _asked(messages))
+        parts = _asked(messages)
+        text = await self._answers(chat, turn, list(filter(None, map(_text, parts))), _pictures(parts))
         if parameters.output_tools:
-            parts = [ToolCallPart(parameters.output_tools[0].name, {"report": text})]
-            return ModelResponse(parts=parts, model_name=self._name)
+            called = [ToolCallPart(parameters.output_tools[0].name, {"report": text})]
+            return ModelResponse(parts=called, model_name=self._name)
         return ModelResponse(parts=[TextPart(text)], model_name=self._name)
 
 
-def _asked(messages: list[ModelMessage]) -> list[str]:
-    """The words of the newest request that has any."""
+def _asked(messages: list[ModelMessage]) -> list[str | Sequence[UserContent]]:
+    """What the newest request says that has any words."""
     for message in reversed(messages):
         if isinstance(message, ModelRequest):
-            found = [_text(part.content) for part in message.parts if isinstance(part, UserPromptPart)]
-            if any(found):
+            found = [part.content for part in message.parts if isinstance(part, UserPromptPart)]
+            if any(map(_text, found)):
                 return found
     return []
 
 
 def _text(content: str | Sequence[UserContent]) -> str:
+    return "\n".join(_words(content))
+
+
+def _words(content: str | Sequence[UserContent]) -> list[str]:
     if isinstance(content, str):
-        return content
-    words = [
-        each if isinstance(each, str) else each.content for each in content if isinstance(each, (str, TextContent))
-    ]
-    return "\n".join(words)
+        return [content]
+    return [each if isinstance(each, str) else each.content for each in content if isinstance(each, (str, TextContent))]
+
+
+def _pictures(parts: Iterable[str | Sequence[UserContent]]) -> list[Picture]:
+    """The pictures of the request, each under the id of its file; one that hz names no file for is left out.
+
+    A page of a PDF is none: its other pages came as words, and a part must not pass for the whole.
+    """
+    found, file = list[Picture](), ""
+    for each in (each for content in parts if not isinstance(content, str) for each in content):
+        if isinstance(each, BinaryContent) and file and each.is_image:
+            found.append(Picture(file, f".{each.format}".replace("jpeg", "jpg"), each.data))
+        for line in each.splitlines() if isinstance(each, str) else ():
+            if line.startswith(f'{{"{_CONTENT_OF}": '):
+                file = _picture_of(line)
+    return found
+
+
+def _picture_of(line: str) -> str:
+    """The id of the picture that hz names in this line; empty for a file of another kind."""
+    try:
+        entry = json.loads(line)
+        return str(entry[_CONTENT_OF]) if entry["kind"] == "picture" else ""
+    except (KeyError, ValueError):
+        return ""

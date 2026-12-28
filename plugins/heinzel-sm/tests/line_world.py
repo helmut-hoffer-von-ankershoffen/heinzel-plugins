@@ -21,6 +21,15 @@ def refuse(why):
     raise HeinzelError(why)
 
 
+class Task(SimpleNamespace):
+    """One task; hz says when it last stood differently."""
+
+    def __setattr__(self, name, value):
+        super().__setattr__(name, value)
+        if name in {"state", "why"} and "clock" in vars(self):
+            super().__setattr__("changed_at", self.clock())
+
+
 class World:
     """The chats of one hz, and what was given to its Heinzels."""
 
@@ -28,6 +37,9 @@ class World:
         self.names, self.chats, self.ai = {}, {}, {}
         self.tasks, self.given = {}, []
         self.pages, self.now, self.refuses, self.runs = 0, BEGAN, "", True
+        self.aside, self.knows_ids = set(), True
+        self.clock = lambda: datetime.now(UTC)
+        """The time of the tasks."""
         self.on_task = lambda _task: None
         """What the Heinzel does when a task comes in."""
 
@@ -37,12 +49,27 @@ class World:
 
     def write(self, chat, text, message="", *, origin="web-session", files=()):
         name = message or f"m-{sum(map(len, self.chats.values())) + 1}"
-        self._add(chat, name, text, role="user", origin=origin, things=[SimpleNamespace(name=file) for file in files])
+        things = [SimpleNamespace(name=file, id=f"f-{file}") for file in files]
+        self._add(chat, name, text, role="user", origin=origin, things=things)
         return name
 
-    def reply(self, chat, message, text, *, status="completed", backend="sm-line"):
-        binding = SimpleNamespace(backend=backend)
-        self._add(chat, f"reply-{message}", text, turn_id=turn_of(message), status=status, backend_binding=binding)
+    def reply(self, chat, message, text, *, status="completed", backend="sm-line", **more):
+        binding = SimpleNamespace(backend=backend) if backend else None
+        how = {"turn_id": turn_of(message), "status": status, "backend_binding": binding}
+        self._add(chat, f"reply-{message}", text, **how | more)
+
+    def stop(self, chat, message, *, backend=""):
+        """The person presses Stop before anything was said; hz then names no AI."""
+        text = "You stopped this answer. Nothing was done yet."
+        self.reply(chat, message, text, status="interrupted", ending="stopped", backend=backend)
+
+    def take_back(self, message):
+        """The person presses "Take back" under a message hz has not begun with; its status stays as it was."""
+        self.aside.add(message)
+
+    def takes_in(self, chat, message, working):
+        """Another AI hears it in the turn it works on: hz's short reply names no AI, only that turn."""
+        self.reply(chat, message, "I took it in there.", backend="", heard_in=turn_of(working), took_in=message)
 
     def _add(self, chat, name, text, **more):
         self.now += timedelta(seconds=5)
@@ -52,6 +79,7 @@ class World:
             "status": "completed",
             "turn_id": None,
             "ending": None,
+            "heard_in": None,
             "things": [],
             "attachment_ids": [],
             "backend_binding": None,
@@ -75,6 +103,7 @@ class World:
             name=self.names[chat],
             messages=entries[begin:end],
             earlier_cursor=str(begin) if begin else None,
+            set_aside=[each.id for each in entries[begin:end] if each.id in self.aside],
         )
 
     def level(self, chat):
@@ -86,9 +115,15 @@ class World:
         """The same request is the same task."""
         if self.refuses:
             refuse(self.refuses)
+        by_name = [chat for chat, name in self.names.items() if name == given["to"]]
+        if not by_name and not (self.knows_ids and given["to"] in self.names):
+            refuse(f"Nobody here is called “{given['to']}”")
+        if len(by_name) > 1:
+            refuse(f"More than one Heinzel is called “{given['to']}”")
         self.given.append(given)
         if given["request"] not in self.tasks:
-            task = SimpleNamespace(**given, id=f"task-{len(self.tasks) + 1}", state="waiting")
+            now = {"clock": self.clock, "changed_at": self.clock()}
+            task = Task(**now, **given, id=f"task-{len(self.tasks) + 1}", why=None, state="waiting")
             self.tasks[given["request"]] = task
             self.on_task(task)
         return self._told(self.tasks[given["request"]])
@@ -100,7 +135,7 @@ class World:
 
     @staticmethod
     def _told(task):
-        return SimpleNamespace(task=task.id, state=task.state)
+        return SimpleNamespace(task=task.id, state=task.state, changed_at=task.changed_at, why=task.why)
 
     def module(self, *, takes_tasks=True):
         module = Module("heinzel", "The Heinzels of the test.")
@@ -119,9 +154,9 @@ class World:
         if takes_tasks:
 
             @module.operation(name="task-give", private=True)
-            def task_give(task: str, named: str, to: str, request: str) -> Any:
+            def task_give(task: str, named: str, to: str, request: str, done_when: str = "") -> Any:
                 """Take it."""
-                return world.give(task=task, named=named, to=to, request=request)
+                return world.give(task=task, named=named, to=to, request=request, done_when=done_when)
 
             @module.operation(name="task-wait", private=True, read_only=True)
             def task_wait(task: str, named: str, most: int = 0) -> Any:

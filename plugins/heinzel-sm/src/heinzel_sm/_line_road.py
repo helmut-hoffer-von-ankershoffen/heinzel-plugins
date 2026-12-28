@@ -7,15 +7,28 @@ answer goes in as a task (`hz heinzel task-give`), which the option then answers
 import contextlib
 import hashlib
 import socket
-from collections.abc import Callable, Generator, Iterable, Sequence
+from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any, Final
 
 from heinzel import HeinzelError, Kernel
 from heinzel.kernel import OperationLet
 
 from heinzel_sm import _line_words
-from heinzel_sm._line import TRIES, TYPED, Answer, Line, LineError, Message, State, message_rows
+from heinzel_sm._line import (
+    REPLIED,
+    STOPPED,
+    TRIES,
+    TYPED,
+    WITHDRAWN,
+    Answer,
+    Line,
+    LineError,
+    Message,
+    State,
+    message_rows,
+)
 
 OPTION: Final = "sm-line"
 """The AI option's name, as hz writes it beside each reply."""
@@ -28,6 +41,10 @@ _FAR: Final = 3 * _PAGE
 _NOBODY: Final = "hz-00000000000000000000000000"
 _NO_TASK: Final = "task-" + "0" * 32
 _GOES_ON: Final = frozenset({"waiting", "working"})
+PAUSES: Final = (timedelta(seconds=30), timedelta(minutes=5))
+"""So long after a run was cut off the next one begins: a short trouble of hz must not use up every try."""
+HELD: Final = timedelta(minutes=10)
+"""When hz holds an answer back for so long, the one who gave it hears why."""
 _BY_HZ: Final = ("run-", "data-answer-", "search-answer-")
 """How the ids begin of what hz writes itself: a job's run, a task, a card that was pressed."""
 _NOT_WRITTEN_HERE: Final = frozenset({"daemon", "self-chat"})
@@ -47,11 +64,18 @@ class Entry:
     at: str
     text: str
     files: tuple[str, ...] = ()
+    """What went along, by name."""
+    ids: tuple[str, ...] = ()
+    """The same, as hz calls each."""
     turn: str = ""
     is_answer: bool = False
     """Whether it is a reply, and no report that the turn failed."""
     is_whole: bool = False
     """Whether it is an answer that came to its end."""
+    ending: str = ""
+    """Why the turn of a reply ended early, such as `stopped` by the person."""
+    heard_in: str = ""
+    """The turn that took a message in while it worked, for the short reply that only says so."""
     backend: str = ""
 
 
@@ -62,6 +86,8 @@ class Chat:
     id: str
     name: str
     entries: tuple[Entry, ...]
+    set_aside: frozenset[str] = frozenset()
+    """The messages the person took back."""
 
     def asked_by(self, turn: str) -> Entry | None:
         """The message this turn of the Heinzel answers; None for a turn that answers none, such as a summary."""
@@ -70,6 +96,21 @@ class Chat:
     def replied(self, turn: str) -> Entry | None:
         """The whole reply of this turn."""
         return next((each for each in self.entries if each.is_whole and each.turn == turn), None)
+
+    def ended(self, message: str) -> str:
+        """How the turn of this message ended; empty while it may still be stopped, or the message be taken back.
+
+        A message that another turn took in ends as that turn does.
+        """
+        if message in self.set_aside:
+            return WITHDRAWN
+        replies = {each.turn: each for each in self.entries if each.is_reply and each.turn}
+        reply = replies.get(turn_of(message))
+        if reply is not None and reply.heard_in:
+            reply = replies.get(reply.heard_in)
+        if reply is None:
+            return ""
+        return STOPPED if reply.ending == STOPPED else REPLIED
 
 
 def turn_of(message: str) -> str:
@@ -93,7 +134,7 @@ def _entry(said: Any) -> Entry | None:  # noqa: ANN401 - hz's own message, which
         return None
     is_reply = said.role == "assistant"
     binding = said.backend_binding
-    named = [thing.name for thing in getattr(said, "things", ())]
+    things = getattr(said, "things", ())
     return Entry(
         id=said.id,
         seq=said.seq,
@@ -101,10 +142,13 @@ def _entry(said: Any) -> Entry | None:  # noqa: ANN401 - hz's own message, which
         came="" if is_reply else _came(said.id, said.origin),
         at=said.at.isoformat(),
         text=said.text,
-        files=tuple(named or said.attachment_ids),
+        files=tuple([thing.name for thing in things] or said.attachment_ids),
+        ids=tuple([thing.id for thing in things] or said.attachment_ids),
         turn=(said.turn_id or "") if is_reply else "",
         is_answer=is_reply and said.status == "completed",
         is_whole=is_reply and said.status == "completed" and getattr(said, "ending", None) is None,
+        ending=getattr(said, "ending", None) or "",
+        heard_in=getattr(said, "heard_in", None) or "",
         backend=binding.backend if binding is not None else "",
     )
 
@@ -153,18 +197,42 @@ class Road:
         Raises:
             HeinzelError: If hz can't read it.
         """
-        entries, cursor, name = list[Entry](), None, ""
+        entries, cursor, name, aside = list[Entry](), None, "", set[str]()
         while True:
             page = self._ask("session", session_id=chat, cursor=cursor, limit=_PAGE)
             name = name or page.name
             entries = [*filter(None, map(_entry, page.messages)), *entries]
+            aside |= set(getattr(page, "set_aside", ()))
             cursor = page.earlier_cursor
             if cursor is None or (entries and enough(entries)):
-                return Chat(chat, name, tuple(entries))
+                return Chat(chat, name, tuple(entries), frozenset(aside))
 
     def back_to(self, chat: str, seq: int) -> Chat:
         """The chat from behind this place on."""
         return self.chat(chat, lambda entries: entries[0].seq <= seq + 1)
+
+    def ends(self, state: State) -> list[dict[str, object]]:
+        """What the record does not say yet: whose turn has ended, and what the person stopped or took back."""
+        waits = dict[str, int]()
+        for each in state.unsettled():
+            waits[each.chat] = min(each.seq, waits.get(each.chat, each.seq))
+        rows = list[dict[str, object]]()
+        for chat, seq in waits.items():
+            with contextlib.suppress(HeinzelError, OSError):  # a chat that is gone: its words stay as they are
+                rows += _ends(state, self.back_to(chat, seq - 1), state.numbers)
+        return rows
+
+    def settle(self, line: Line) -> State:
+        """Look into the chats whether the person has stopped or taken back something, and write it down.
+
+        Nobody rings the line for that, so whoever is about to act on a message looks first. Once hz's turn for a
+        message has its end, nothing can change any more, and it is not looked for again.
+        """
+        if found := self.ends(line.read()):
+            with written(line) as state:
+                if rows := [each for each in found if each["n"] not in state.ended]:
+                    line.append(*rows)
+        return line.read()
 
     # An answer --------------------------------------------------------------------------------------------------------
 
@@ -172,10 +240,10 @@ class Road:
         """Go one step on with this answer: `shown`, `lost`, or empty while it is on its way.
 
         Its task alone proves nothing. It stands in the chat when hz's record has the whole reply of a turn that gave
-        it out; a run that was cut off is begun again under the next number, and three times are enough.
+        it out; a run that was cut off is begun again after a pause, and three times are enough.
 
         Raises:
-            HeinzelError: If hz refuses, or is not there, or another AI answers in this chat now.
+            HeinzelError: If hz refuses, holds it back or is not there, or another AI answers in this chat now.
         """
         state = line.read()
         message = state.messages[answer.n]
@@ -185,21 +253,48 @@ class Road:
         tries, by = len(answer.tasks), name_of(state, answer)
         if tries:
             told = self._ask("task-wait", task=answer.tasks[tries], named=by, most=0)
+            since = line.now() - told.changed_at
             if told.state in _GOES_ON:
+                if told.state == "waiting" and told.why and since >= HELD:
+                    raise HeinzelError(told.why)
                 return ""
             # It may have ended between the two looks.
             if self._stands(line, self.back_to(message.chat, message.seq), answer):
                 return "shown"
             if tries >= TRIES:
+                with written(line) as state:
+                    if not state.answers[answer.code].is_lost:
+                        line.append({"kind": "lost", "code": answer.code})
                 return "lost"
+            if timedelta(0) <= since < PAUSES[tries - 1]:
+                return ""
         if not self._answers_here(message.chat):
             msg = f"{chat.name} has another AI now, which would answer in its own words: choose “The coordinator” again"
             raise HeinzelError(msg)
-        words = _line_words.brings(message.n, message.text, answer.code, german=is_german(state, message.chat))
-        given = self._ask("task-give", task=words, named=by, to=chat.name, request=f"line-{answer.code}-{tries + 1}")
-        with line.writing():
+        german = is_german(state, message.chat, message.text)
+        given = self._give(
+            chat,
+            task=_line_words.brings(message.text, message.files, len(answer.also), german=german),
+            done_when=_line_words.by_code(answer.code),
+            named=by,
+            request=f"line-{answer.code}-{tries + 1}",
+        )
+        with written(line):
             line.append({"kind": "given", "code": answer.code, "try": tries + 1, "task": given.task})
         return ""
+
+    def _give(self, chat: Chat, **words: str) -> Any:  # noqa: ANN401 - hz's own task
+        """Give the Heinzel of this chat a task, by the chat's id, for two Heinzels may have the same name.
+
+        Raises:
+            HeinzelError: If hz refuses.
+        """
+        try:
+            return self._ask("task-give", to=chat.id, **words)
+        except HeinzelError as error:
+            if chat.id not in str(error):  # else this hz knows a Heinzel by its name only
+                raise
+        return self._ask("task-give", to=chat.name, **words)
 
     def _answers_here(self, chat: str) -> bool:
         """Whether this option is what answers in the chat now; another AI would take the answer for a question."""
@@ -211,7 +306,7 @@ class Road:
         """Whether the chat has it; that is written down once."""
         answer = line.read().answers[answer.code]
         if not answer.is_shown and any(chat.replied(turn) for turn in answer.turns):
-            with line.writing() as state:
+            with written(line) as state:
                 if not state.answers[answer.code].is_shown:
                     line.append({"kind": "shown", "code": answer.code})
         return line.read().answers[answer.code].is_shown
@@ -251,20 +346,23 @@ def name_of(state: State, answer: Answer) -> str:
     return (holder.by if holder is not None else "") or NAMED
 
 
-def is_german(state: State, chat: str) -> bool:
-    """Whether the person writes German in this chat."""
+def is_german(state: State, chat: str, text: str) -> bool:
+    """Whether the person wrote this in German; when the text does not tell, whether they do in this chat."""
     typed = [each.text for _, each in sorted(state.messages.items()) if each.chat == chat and each.is_typed]
-    return _line_words.is_german(typed[-_line_words.LAST :])
+    return _line_words.is_german(text, typed[-_line_words.LAST :])
 
 
 # What the person wrote ------------------------------------------------------------------------------------------------
 
 
-def ring(line: Line, road: Road, chat: str, turn: str) -> tuple[Entry, int | None]:
+def ring(
+    line: Line, road: Road, chat: str, turn: str, pictures: Mapping[str, tuple[str, bytes]] | None = None
+) -> tuple[Entry, int | None]:
     """Take in all the person has written in this chat; the message this turn is about, and its number.
 
     A request of hz only rings the bell. What was said is in the chat's own record, so nothing is missed when several
-    messages come in a row, and nothing is doubled when hz asks again.
+    messages come in a row, and nothing is doubled when hz asks again. `pictures` is what hz handed over with it, by the
+    file's id: how the name of each ends, and what is in it.
 
     Raises:
         LineError: If the record can't be read or written.
@@ -289,23 +387,54 @@ def ring(line: Line, road: Road, chat: str, turn: str) -> tuple[Entry, int | Non
         return asked, None
     with written(line) as state:
         rows = [{"kind": "chat", "chat": chat, "after": after}] if chat not in state.chats else []
-        rows += _new(state, found, state.newest(chat) if chat in state.chats else after)
+        new = _new(state, found, state.newest(chat) if chat in state.chats else after)
+        numbers = state.numbers | {(chat, str(row["id"])): int(str(row["n"])) for row in new}
+        rows += new
+        n = numbers.get((chat, asked.id))
+        named = zip(asked.ids, asked.files, strict=True)
+        came = [(name, *pictures[file]) for file, name in named if pictures and file in pictures]
+        if n is not None and came and n not in state.kept:
+            rows.append({"kind": "kept", "n": n, "pictures": line.keep(n, came)})
+        rows += _ends(state, found, numbers)
         if rows:
             line.append(*rows)
     return asked, line.read().numbers.get((chat, asked.id))
 
 
 def _new(state: State, chat: Chat, after: int) -> list[dict[str, object]]:
-    """The lines for what the person wrote behind this place and no other AI has answered."""
-    others = {each.turn for each in chat.entries if each.is_answer and each.backend not in {"", OPTION}}
+    """The lines for what the person wrote behind this place, did not take back, and said to no other AI."""
+    others = _elsewhere(chat)
     return message_rows(
         state,
         [
             Message(0, chat.id, each.id, each.seq, chat.name, each.at, each.came, each.text, each.files)
             for each in chat.entries
-            if each.came and each.seq > after and turn_of(each.id) not in others
+            if each.came and each.seq > after and turn_of(each.id) not in others and each.id not in chat.set_aside
         ],
     )
+
+
+def _elsewhere(chat: Chat) -> set[str]:
+    """The turns another AI answered or was stopped in, and those of the messages it took in while it worked.
+
+    hz's short reply to such a message names no AI, only the turn that heard it.
+    """
+    others = {
+        each.turn
+        for each in chat.entries
+        if (each.is_answer or each.ending == STOPPED) and each.backend not in {"", OPTION}
+    }
+    return others | {each.turn for each in chat.entries if each.heard_in in others}
+
+
+def _ends(state: State, chat: Chat, numbers: Mapping[tuple[str, str], int]) -> list[dict[str, object]]:
+    """The lines for the messages of this chat whose turn has ended since."""
+    known = {each.id: numbers.get((chat.id, each.id)) for each in chat.entries if not each.is_reply}
+    return [
+        {"kind": "ended", "n": n, "how": how}
+        for message, n in known.items()
+        if n is not None and n not in state.ended and (how := chat.ended(message))
+    ]
 
 
 def _has(entries: Iterable[Entry], turn: str) -> bool:

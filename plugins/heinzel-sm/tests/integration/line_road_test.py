@@ -3,6 +3,7 @@
 It runs as a program with a home folder and a port of its own, updates off, and never touches another hz.
 """
 
+import base64
 import json
 import os
 import re
@@ -16,6 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from pathlib import Path
 
 import pytest
 from heinzel.kernel import OperationLet, discover
@@ -33,6 +35,9 @@ SLOW = textwrap.dedent("""
         return found
     asyncio.to_thread = to_thread
 """)
+
+PICTURE = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGM4ISeHFTEMLQkAkL9BAbKfPiIAAAAASUVORK5CYII="
+"""Eight times eight points of one colour."""
 
 
 def takes_tasks():
@@ -127,7 +132,7 @@ class Hz:
                 self.child.wait(20)
             self.reads.join(20)
 
-    def _http(self, path, body=None):
+    def ask(self, path, body=None):
         asked = urllib.request.Request(
             f"http://127.0.0.1:{self.port}/api/heinzel/{path}",
             data=None if body is None else json.dumps(body).encode(),
@@ -137,22 +142,31 @@ class Hz:
             return json.loads(answer.read())
 
     def get(self, path, **query):
-        return self._http(f"{path}?{urllib.parse.urlencode(query)}" if query else path)
+        return self.ask(f"{path}?{urllib.parse.urlencode(query)}" if query else path)
 
     def post(self, path, **body):
-        return self._http(path, {"request_id": str(uuid.uuid4()), **body})
+        return self.ask(path, {"request_id": str(uuid.uuid4()), **body})
 
-    def heinzel(self):
-        made = self.post("new-chat", name="Birch")
+    def heinzel(self, name="Birch"):
+        made = self.post("new-chat", name=name)
         chosen = {"provider": "sm-line", "model": "coordinator", "expected_revision": made["profile_revision"]}
         self.post("set-level", session_id=made["session_id"], **chosen)
         return made["session_id"]
 
-    def write(self, chat, text):
-        """As the page does it: the message, then the answer to it."""
+    def send(self, chat, text, **more):
         message = str(uuid.uuid4())
-        self.post("chat", session_id=chat, request_id=message, message=text)
-        return self.post("answer-chat", session_id=chat, request_id=message)["message"]["text"]
+        self.post("chat", session_id=chat, request_id=message, message=text, **more)
+        return message
+
+    def write(self, chat, text, **more):
+        """As the page does it: the message, then the answer to it."""
+        return self.post("answer-chat", session_id=chat, request_id=self.send(chat, text, **more))["message"]["text"]
+
+    def comes(self, kind, count, within=60):
+        until = time.monotonic() + within
+        while len(self.has(kind)) < count:
+            assert time.monotonic() < until, f"{kind}: {self.has(kind)}"
+            time.sleep(0.1)
 
     def replies(self, chat):
         messages = self.get("session", session_id=chat, limit=200)["messages"]
@@ -206,15 +220,13 @@ def test_a_message_and_its_answer_and_one_given_out_while_hz_ended(hz):
     assert hz.told("line-say", "1", "I've sent it.\n\nAll of it.", "--line", "1")["why"] == "shown"
     [answer] = [each for each in hz.replies(chat) if "I've sent it." in each]
     assert answer.endswith("I've sent it.\n\nAll of it.")
-    assert 'The answer to your message 1: "Is the page for Lisbon live?"' in answer
+    assert 'The answer to "Is the page for Lisbon live?"' in answer
+    assert "[1-1-" not in answer  # the code is for the program alone
 
     (hz.home / "slowly").touch()
     assert hz.write(chat, "And the one for Porto?") == "It waits on the line, the coordinator is busy."
     says = hz.sm("line-say", "2", "Porto is live.", "--line", "1")
-    until = time.monotonic() + 60
-    while len(hz.has("asked")) < 2:
-        assert time.monotonic() < until
-        time.sleep(0.1)
+    hz.comes("asked", 2)
     hz.end()  # the turn has begun, and nothing of it stands in the chat
     (hz.home / "slowly").unlink()
     hz.ended(says, code=75)
@@ -226,3 +238,43 @@ def test_a_message_and_its_answer_and_one_given_out_while_hz_ended(hz):
         hz.told("line-wait", "--line", "1", "--most", "10", code=75)
     assert [each.count("Porto is live.") for each in hz.replies(chat) if "Porto is live." in each] == [1]
     assert hz.told("line-status")["not_shown"] == []
+
+
+@pytest.mark.timeout(300)
+def test_a_stop_a_message_taken_back_a_picture_and_two_of_the_same_name(hz):
+    chat, namesake = hz.heinzel(), hz.heinzel()
+    hz.write(chat, "Hello")
+    hz.told("line-wait", "--take")
+    hz.told("line-got", "1", "--line", "1", "--no-wish")
+
+    first = hz.send(chat, "Delete the page for Porto")
+    answers = threading.Thread(target=hz.post, args=["answer-chat"], kwargs={"session_id": chat, "request_id": first})
+    answers.start()
+    hz.comes("message", 2)
+    second = hz.send(chat, "And send the letter to everybody")
+    hz.post("stop-chat-turn", session_id=chat, request_id=first)
+    answers.join(60)
+    sure = {"acknowledge_uncertain": True, "expected_status": "pending"}
+    hz.post("abandon-chat-turn", session_id=chat, request_id=second, **sure)
+    kept = hz.ask("file-add", {"session_id": chat, "name": "door.png", "content": PICTURE})["id"]
+    hz.write(chat, "This is too small", things=[kept])
+
+    told = hz.told("line-wait", "--line", "1")
+    stopped = "stopped by the person: do not act on it, ask"
+    assert [(each["text"], each["mark"]) for each in told["messages"]] == [
+        ("Delete the page for Porto", stopped),
+        ("This is too small", ""),
+    ]
+    [picture] = told["messages"][1]["pictures"]
+    assert Path(picture).read_bytes()[:3] == base64.b64decode("/9j/")  # a JPEG, as hz makes them for an AI
+    assert Path(picture).stat().st_mode & 0o777 == 0o600
+    refused = hz.sm("line-got", "2", "--line", "1", "--wish")
+    assert refused.communicate(timeout=60)[0] == ""
+    assert refused.returncode == 1
+    assert not (hz.home / "asks").exists()
+
+    assert hz.told("line-say", "3", "It is bigger now.", "--line", "1")["why"] == "shown"
+    assert [len([each for each in hz.replies(one) if "It is bigger now." in each]) for one in (chat, namesake)] == [
+        1,
+        0,
+    ]

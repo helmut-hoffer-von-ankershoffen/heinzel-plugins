@@ -15,7 +15,7 @@ import re
 import secrets
 import stat
 import time
-from collections.abc import Generator, Iterable, Mapping
+from collections.abc import Callable, Generator, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -26,13 +26,18 @@ FOLDER: Final = "sm-line"
 RECORD: Final = "line.jsonl"
 LOCK: Final = "lock"
 WAITING: Final = "waiting"
+PICTURES: Final = "pictures"
 TRIES: Final = 3
 """So often an answer is given to the Heinzel at most."""
 CODE: Final = re.compile(r"\[(\d+-\d+-[0-9a-f]{8})\]")
-"""The code of an answer, as it stands at the end of the task that brings it."""
+"""The code of an answer, as it stands in the task that brings it."""
 
 type Came = Literal["typed", "link", "page", "command"]
 TYPED: Final = "typed"
+REPLIED: Final = "replied"
+STOPPED: Final = "stopped"
+WITHDRAWN: Final = "withdrawn"
+"""How hz's turn for a message ended: it said its sentence, the person stopped it, or they took the message back."""
 
 
 class LineError(Exception):
@@ -70,11 +75,24 @@ class Answer:
     text: str
     urgent: bool
     at: datetime
+    also: tuple[int, ...] = ()
+    """The other messages it answers."""
     tasks: dict[int, str] = field(default_factory=dict[int, str])
     """The task of each try."""
     turns: set[str] = field(default_factory=set[str])
     """The turns of the Heinzel in which it was given out."""
     is_shown: bool = False
+    is_lost: bool = False
+    """Whether hz was cut off in every try, so it is not tried again."""
+    told: set[tuple[int, bool]] = field(default_factory=set[tuple[int, bool]])
+    """The lines whose holder heard that it does not stand in the chat, and whether it was lost by then."""
+    why: str = ""
+    """What they heard last."""
+
+    @property
+    def covers(self) -> tuple[int, ...]:
+        """All messages it answers."""
+        return (self.n, *self.also)
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,7 +118,17 @@ class State:
     """The newest line each message was handed to."""
     got: dict[int, bool] = field(default_factory=dict[int, bool])
     """Which messages somebody has, and whether each is a wish."""
+    free: set[int] = field(default_factory=set[int])
+    """Those of them that need no answer."""
     wishes: dict[int, str] = field(default_factory=dict[int, str])
+    ended: dict[int, str] = field(default_factory=dict[int, str])
+    """How hz's turn for each message ended; after that nobody can stop it or take it back any more."""
+    back: dict[int, datetime] = field(default_factory=dict[int, datetime])
+    """When the record heard that the person took a message back."""
+    kept: dict[int, dict[str, str]] = field(default_factory=dict[int, dict[str, str]])
+    """The pictures that came with a message: what the person's file is called, and the one beside the record."""
+    news: set[int] = field(default_factory=set[int])
+    """The messages somebody had already when one of these three changed, and has not heard so."""
     answers: dict[str, Answer] = field(default_factory=dict[str, Answer])
     told: set[str] = field(default_factory=set[str])
     alarmed: bool = False
@@ -115,8 +143,8 @@ class State:
 
     @property
     def said(self) -> set[int]:
-        """The messages that have an answer."""
-        return {each.n for each in self.answers.values()}
+        """The messages that have an answer; one that was lost is none."""
+        return {n for each in self.answers.values() if not each.is_lost for n in each.covers}
 
     def newest(self, chat: str) -> int:
         """The highest place of this chat the record has."""
@@ -124,18 +152,40 @@ class State:
         return max([self.chats.get(chat, 0), *seqs])
 
     def open(self) -> list[Message]:
-        """What the person typed that nobody has yet, oldest first."""
-        over = self.said | self.got.keys()
+        """What the person typed and did not take back, and nobody has yet, oldest first."""
+        over = self.said | self.got.keys() | self.back.keys()
         return [each for n, each in sorted(self.messages.items()) if each.is_typed and n not in over]
 
     def owed(self) -> list[Message]:
-        """What somebody has and has never answered."""
-        said = self.said
-        return [self.messages[n] for n in sorted(self.got) if n in self.messages and n not in said]
+        """What somebody has and has never answered, although it needs an answer."""
+        over = self.said | self.free | self.back.keys()
+        return [self.messages[n] for n in sorted(self.got) if n in self.messages and n not in over]
+
+    def changed(self, *, since: datetime | None = None) -> list[Message]:
+        """What somebody had already, and then it was stopped or taken back, or its picture came.
+
+        Each is told once; with `since` also what was taken back from then on, for one who is new. What is open is not
+        among them: that is handed over again anyway.
+        """
+        back = {n for n, at in self.back.items() if since is not None and at >= since and self._was_had(n)}
+        still = {each.n for each in self.open()}
+        return [self.messages[n] for n in sorted((self.news | back) - still) if n in self.messages]
+
+    def unsettled(self) -> list[Message]:
+        """The messages of which the record does not know yet how hz's turn ended.
+
+        A hint counts until it was handed over: it is no order anyway, and one of another program may never get a reply.
+        """
+        return [
+            each for n, each in self.messages.items() if n not in self.ended and (each.is_typed or n not in self.handed)
+        ]
+
+    def _was_had(self, n: int) -> bool:
+        return n in self.handed or n in self.got
 
     def hints(self, *, since: datetime | None = None) -> list[Message]:
         """What came in another way and was not handed over yet; with `since` also what was, from then on."""
-        over = self.said | self.got.keys()
+        over = self.said | self.got.keys() | self.back.keys()
         return [
             each
             for n, each in sorted(self.messages.items())
@@ -145,12 +195,18 @@ class State:
         ]
 
     def unfetched(self) -> list[Message]:
-        """The open messages nobody has seen."""
-        return [each for each in self.open() if each.n not in self.handed]
+        """The open messages nobody has seen, but for those whose answer the person stopped."""
+        return [each for each in self.open() if each.n not in self.handed and self.ended.get(each.n) != STOPPED]
 
     def unshown(self) -> list[Answer]:
-        """The answers that do not stand in the chat yet, oldest first."""
-        return [each for each in self.answers.values() if not each.is_shown]
+        """The answers that do not stand in the chat yet and are still tried, oldest first."""
+        return [each for each in self.answers.values() if not each.is_shown and not each.is_lost]
+
+    def lost(self) -> list[Answer]:
+        """The answers that were given up, but for those a later one took the place of."""
+        said, found = self.said, [each for each in self.answers.values() if each.is_lost]
+        newest = {each.covers: each for each in found}
+        return [each for each in newest.values() if not said.issuperset(each.covers)]
 
     def doubtful(self) -> list[int]:
         """The wishes of which nobody knows whether they are on the list."""
@@ -168,16 +224,19 @@ class State:
                 self._message(row, at)
             case "handed":
                 self.handed |= {int(n): int(row["line"]) for n in row["n"]}
+                self.news -= {int(n) for n in row["n"]}
                 self.alarmed = False
             case "got":
-                self.got[int(row["n"])] = bool(row["wish"]) or self.got.get(int(row["n"]), False)
+                self._got(row)
                 self.alarmed = False
+            case "ended" | "kept":
+                self._changed(row, at)
             case "wish":
                 self.wishes[int(row["n"])] = str(row["stage"])
             case "said":
                 self._said(row, at)
                 self.alarmed = False
-            case "asked" | "given" | "shown":
+            case "asked" | "given" | "shown" | "lost" | "unshown":
                 self._went(row)
             case "told":
                 self.told.add(str(row["key"]))
@@ -204,11 +263,41 @@ class State:
             self.messages[said.n] = said
             self.written[said.n] = at
 
+    def _got(self, row: Mapping[str, Any]) -> None:
+        n = int(row["n"])
+        self.got[n] = bool(row["wish"]) or self.got.get(n, False)
+        if row.get("owed") is False:
+            self.free.add(n)
+
+    def _changed(self, row: Mapping[str, Any], at: datetime) -> None:
+        """Hz's turn for a message ended, or what went along with it has come."""
+        n = int(row["n"])
+        if row["kind"] == "kept":
+            self.kept[n] = {str(name): str(kept) for name, kept in row["pictures"]}
+        elif n in self.ended:
+            return
+        else:
+            self.ended[n] = str(row["how"])
+            if self.ended[n] == WITHDRAWN:
+                self.back[n] = at
+        if self._was_had(n) and self.ended.get(n) != REPLIED:
+            self.news.add(n)
+
     def _said(self, row: Mapping[str, Any], at: datetime) -> None:
         code = str(row["code"])
+        also = tuple(int(n) for n in row.get("also", ()))
         self.answers.setdefault(
             code,
-            Answer(int(row["n"]), int(row["k"]), code, int(row["line"]), str(row["text"]), bool(row.get("urgent")), at),
+            Answer(
+                n=int(row["n"]),
+                k=int(row["k"]),
+                code=code,
+                line=int(row["line"]),
+                text=str(row["text"]),
+                urgent=bool(row.get("urgent")),
+                at=at,
+                also=also,
+            ),
         )
 
     def _went(self, row: Mapping[str, Any]) -> None:
@@ -218,8 +307,13 @@ class State:
             answer.turns.add(str(row["turn"]))
         elif row["kind"] == "given":
             answer.tasks[int(row["try"])] = str(row["task"])
+        elif row["kind"] == "unshown":
+            answer.told.add((int(row["line"]), answer.is_lost))
+            answer.why = str(row["why"])
+        elif row["kind"] == "lost":
+            answer.is_lost = not answer.is_shown
         else:
-            answer.is_shown = True
+            answer.is_shown, answer.is_lost = True, False
 
 
 ALARM: Final = "sm-line:unfetched:"
@@ -242,9 +336,9 @@ def _row(line: bytes) -> dict[str, Any] | None:
 class Line:
     """The line of one hz, in the folder `sm-line` of its state."""
 
-    def __init__(self, state_dir: Path) -> None:
-        """Nothing is opened or made until something is read or written."""
-        self.folder = state_dir / FOLDER
+    def __init__(self, state_dir: Path, *, now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
+        """Nothing is opened or made until something is read or written; `now` is the time each line gets."""
+        self.folder, self.now = state_dir / FOLDER, now
         self._state = State()
         self._read = 0
         self._file: tuple[int, int] | None = None
@@ -265,7 +359,7 @@ class Line:
             LineError: If the file is not this person's own, private file.
         """
         try:
-            self._require_folder()
+            _require_folder(self.folder)
             file = self._open(RECORD, os.O_RDONLY)
         except FileNotFoundError:
             self._begin(None)
@@ -317,7 +411,7 @@ class Line:
 
     def append(self, *rows: Mapping[str, object]) -> State:
         """Write these lines at the end, all at once, and be sure that they are on the disk. Only inside `writing`."""
-        at = datetime.now(UTC).isoformat()
+        at = self.now().isoformat()
         lines = [json.dumps({"v": VERSION, "at": at, **row}, ensure_ascii=False) + "\n" for row in rows]
         with os.fdopen(self._open(RECORD, os.O_WRONLY | os.O_APPEND), "ab") as record:
             record.write("".join(lines).encode("utf-8", "replace"))
@@ -325,18 +419,31 @@ class Line:
             os.fsync(record.fileno())
         return self.read()
 
+    def keep(self, n: int, pictures: Iterable[tuple[str, str, bytes]]) -> list[tuple[str, str]]:
+        """Put the pictures of a message beside the record, readable by this person alone. Only inside `writing`.
+
+        `pictures`: what each is called, how the name of such a file ends, and what is in it. The answer is what each
+        is called, and how it is called here.
+        """
+        folder, names = self.folder / PICTURES, list[tuple[str, str]]()
+        _make(folder)
+        for k, (called, ending, picture) in enumerate(pictures, 1):
+            name = f"{n}-{k}{ending}"
+            # One may lie there from a writer that died before it wrote the message down.
+            (folder / name).unlink(missing_ok=True)
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
+            with os.fdopen(os.open(folder / name, flags, 0o600), "wb") as file:
+                file.write(picture)
+            names.append((called, name))
+        return names
+
+    def picture(self, name: str) -> Path:
+        """Where a picture lies that `keep` gave this name."""
+        return self.folder / PICTURES / name
+
     def _make(self) -> None:
         self.folder.parent.mkdir(parents=True, exist_ok=True)
-        with contextlib.suppress(FileExistsError):
-            self.folder.mkdir(mode=0o700)
-        self._require_folder()
-
-    def _require_folder(self) -> None:
-        found = self.folder.lstat()
-        if not stat.S_ISDIR(found.st_mode):
-            msg = f"{self.folder} is no folder of its own, so nothing is written or read there"
-            raise LineError(msg)
-        _require_private(self.folder, found)
+        _make(self.folder)
 
     def _open(self, name: str, flags: int) -> int:
         """Open one file of the folder, never through a link.
@@ -434,6 +541,20 @@ class Seat:
         os.close(self._file)
 
 
+def _make(folder: Path) -> None:
+    with contextlib.suppress(FileExistsError):
+        folder.mkdir(mode=0o700)
+    _require_folder(folder)
+
+
+def _require_folder(folder: Path) -> None:
+    found = folder.lstat()
+    if not stat.S_ISDIR(found.st_mode):
+        msg = f"{folder} is no folder of its own, so nothing is written or read there"
+        raise LineError(msg)
+    _require_private(folder, found)
+
+
 def _require_private(path: Path, found: os.stat_result, *, plain: bool = False) -> None:
     if plain and (not stat.S_ISREG(found.st_mode) or found.st_nlink != 1):
         msg = f"{path} is no plain file of its own"
@@ -462,9 +583,10 @@ def _cut_torn(file: int) -> None:
     os.fsync(file)
 
 
-def answer_code(state: State, n: int, text: str) -> str | None:
-    """The code this very answer has already; None for a new one."""
-    return next((each.code for each in state.answers.values() if each.n == n and each.text == text), None)
+def answer_code(state: State, covers: tuple[int, ...], text: str) -> str | None:
+    """The code this very answer has already; None for a new one, also when the first was lost."""
+    same = (each for each in state.answers.values() if each.covers == covers and each.text == text)
+    return next((each.code for each in same if not each.is_lost), None)
 
 
 def new_code(state: State, n: int) -> tuple[int, str]:

@@ -9,7 +9,7 @@ the option gives it out word for word.
 import asyncio
 import contextlib
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Final
 
@@ -20,7 +20,7 @@ from heinzel_sm._line import CODE, Line, LineError
 from heinzel_sm._line_road import NEWER, OPTION, Road, is_german, ring, written
 
 if TYPE_CHECKING:
-    from heinzel_sm._line_model import LineModel
+    from heinzel_sm._line_model import LineModel, Picture
 
 MODEL: Final = "coordinator"
 LOOKS: Final = 10.0
@@ -37,26 +37,31 @@ class Listener:
         """`looks` is how many seconds it waits for somebody."""
         self._kernel, self._looks = kernel, looks
 
-    async def answer(self, chat: str, turn: str, asked: Iterable[str]) -> str:
+    async def answer(self, chat: str, turn: str, asked: Iterable[str], pictures: "Sequence[Picture]" = ()) -> str:
         """What stands in the chat for this turn; `asked` is what hz hands to its AI, for the code of an answer.
+
+        `pictures` are the ones it hands over with it: hz gives a picture to the AI of its chat and to nobody else.
 
         Raises:
             HeinzelError: If this turn answers no message, or hz can't read the chat.
         """
         line, road = Line(self._kernel.settings.state_dir), Road(self._kernel)
+        came = {each.file: (each.ending, each.data) for each in pictures}
         try:
-            entry, number = await asyncio.to_thread(ring, line, road, chat, turn)
+            entry, number = await asyncio.to_thread(ring, line, road, chat, turn, came)
             if number is None:
                 return await asyncio.to_thread(self._given_out, line, chat, turn, "\n".join(asked), entry.text)
-            german = is_german(line.read(), chat)
+            german = is_german(line.read(), chat, entry.text)
             if entry.came != "typed":
                 return _line_words.said(_line_words.HINT, german=german)
             sentence = await self._where(line, number, german=german)
             # Once more: what came in during these seconds is with the one who builds before this answer stands here.
             await asyncio.to_thread(ring, line, road, chat, turn)
         except LineError:
-            return _line_words.said(_line_words.NOT_WRITTEN, german=await asyncio.to_thread(_leans, road, chat))
-        return sentence
+            german = await asyncio.to_thread(_is_german, road, chat, turn)
+            return _line_words.said(_line_words.NOT_WRITTEN, german=german)
+        bare = [name for file, name in zip(entry.ids, entry.files, strict=True) if file not in came]
+        return f"{sentence} {_line_words.only_names(bare, german=german)}" if bare else sentence
 
     async def _where(self, line: Line, number: int, *, german: bool) -> str:
         """Which of the three sentences is true for this message."""
@@ -80,7 +85,7 @@ class Listener:
         known = [state.answers[code] for code in CODE.findall(asked) if code in state.answers]
         here = [each for each in known if state.messages[each.n].chat == chat]
         if not here:
-            german = is_german(state, chat) if chat in state.chats else _line_words.is_german([title])
+            german = is_german(state, chat, title)
             return _line_words.said(_line_words.ONLY, german=german)
         answer = here[-1]  # the person's own words before it may hold another one
         if turn not in answer.turns:
@@ -89,11 +94,13 @@ class Listener:
         return answer.text
 
 
-def _leans(road: Road, chat: str) -> bool:
+def _is_german(road: Road, chat: str, turn: str) -> bool:
     """Whether the person writes German, from hz's record alone: the line's own can't be used."""
     with contextlib.suppress(HeinzelError):
-        entries = road.chat(chat, bool).entries
-        return _line_words.is_german([each.text for each in entries if each.came == "typed"][-_line_words.LAST :])
+        found = road.chat(chat, bool)
+        asked = found.asked_by(turn)
+        typed = [each.text for each in found.entries if each.came == "typed"][-_line_words.LAST :]
+        return _line_words.is_german(asked.text if asked is not None else "", typed)
     return False
 
 
@@ -103,7 +110,7 @@ class CoordinatorModels:
     title = "The coordinator"
     summary = "Hands on what you write to the one who builds; the answer comes back into the chat. No AI of its own."
     billing = "plan"
-    goes_to = "whoever waits on this Mac with `hz sm line-wait`"
+    goes_to = "the one who builds, on this Mac"
 
     def __init__(self, kernel: Kernel) -> None:
         """Nothing is read yet."""

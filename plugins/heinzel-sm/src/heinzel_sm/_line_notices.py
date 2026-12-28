@@ -12,6 +12,7 @@ from typing import Final, cast
 
 from heinzel import HeinzelError, JobInactive, Kernel, Module, NoticeKind, Notifications
 
+from heinzel_sm import _line_words
 from heinzel_sm._line import ALARM, Answer, Line, LineError, Message, State
 from heinzel_sm._line_road import Road, written
 
@@ -55,7 +56,7 @@ def _lies(state: State, now: datetime) -> Message | None:
 
 def poll(line: Line, road: Road, notifications: Notifications, now: datetime) -> int:
     """Send what is due at this moment, on this Mac's clock; how many went out."""
-    state, sent = line.read(), 0
+    state, sent = road.settle(line), 0
     enabled = notifications.enabled(NoticeKind.PLUGIN)
     for answer in list(state.answers.values()):
         if key_of(answer) in state.told:
@@ -68,7 +69,9 @@ def poll(line: Line, road: Road, notifications: Notifications, now: datetime) ->
         if enabled and _waits_for_the_morning(state, answer, now):
             continue
         message = state.messages[answer.n]
-        title, body = f"{message.heinzel} has an answer for you", f"It answers your message {answer.n}."
+        title = f"{message.heinzel} has an answer for you"
+        wrote = [datetime.fromisoformat(state.messages[n].said_at) for n in answer.covers]
+        body = _line_words.answers_what(wrote, now)
         # Who has switched these off does not get them all at once when they switch them on again.
         if not enabled or _emit(notifications, title, body, chat=message.chat, key=key_of(answer)):
             with written(line):

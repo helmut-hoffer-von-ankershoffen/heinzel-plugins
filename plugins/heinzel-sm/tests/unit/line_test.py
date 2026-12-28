@@ -71,7 +71,7 @@ def test_what_was_fetched_comes_again_until_somebody_has_it(line):
         said = {"kind": "said", "n": 1, "k": k, "code": code, "line": 1, "text": "Done.", "urgent": False}
         state = line.append(said)
     assert state.owed() == []
-    assert (answer_code(state, 1, "Done."), answer_code(state, 1, "Later.")) == (code, None)
+    assert (answer_code(state, (1,), "Done."), answer_code(state, (1,), "Later.")) == (code, None)
     assert new_code(state, 1)[0] == 2
     assert [each.code for each in state.unshown()] == [code]
 
