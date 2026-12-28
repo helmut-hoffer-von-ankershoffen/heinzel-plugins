@@ -19,6 +19,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+import heinzel
 import pytest
 from heinzel.kernel import OperationLet, discover
 
@@ -81,7 +82,8 @@ class Hz:
             "LINE_ASKS": str(home / "asks"),
             "LINE_SLOW": str(home / "slowly"),
             "NO_COLOR": "1",
-            "PYTHONPATH": str(home / "slow"),
+            # The hz it starts is the one the skip check looked at, also when that came in by the path.
+            "PYTHONPATH": os.pathsep.join([str(home / "slow"), str(Path(heinzel.__file__).parents[1])]),
         }
 
     def start(self):
@@ -194,6 +196,11 @@ class Hz:
     def has(self, kind):
         record = (self.home / "state" / "sm-line" / "line.jsonl").read_text()
         return [row for row in map(json.loads, record.splitlines()) if row["kind"] == kind]
+
+
+def test_the_started_hz_is_the_one_the_skip_check_looks_at(tmp_path):
+    path = Hz(tmp_path).environment["PYTHONPATH"].split(os.pathsep)
+    assert str(Path(heinzel.__file__).parents[1]) in path
 
 
 @pytest.fixture

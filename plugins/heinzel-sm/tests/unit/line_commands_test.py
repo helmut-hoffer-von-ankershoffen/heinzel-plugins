@@ -450,6 +450,52 @@ def test_a_wish_sm_broke_off_at_is_not_asked_for_twice(bench, monkeypatch):
     assert bench.status().in_doubt == [1]
 
 
+NOT_YET = "a wish, not in sm's list yet: say --wish again"
+
+
+@pytest.mark.parametrize("answered", [False, True])
+def test_a_wish_sm_was_too_busy_for_stays_to_be_seen_until_it_was_asked(bench, monkeypatch, answered):
+    problems = [_sm.Problem(kind="busy", message="sm is busy."), None]
+    monkeypatch.setattr(_line_commands, "record_wish", lambda *_: problems.pop(0))
+    bench.writes("Make the logo bigger")
+    number = bench.wait().line
+    bench.have(number, 1, wish=True)
+    if answered:
+        bench.say(number, 1, "Will do.", stands=0)
+    assert [(each.n, each.note) for each in bench.status().owed] == [(1, NOT_YET)]
+    after = bench.wait(named="Birch")  # who takes over after a crash
+    assert [(each.n, each.note) for each in after.owed] == [(1, NOT_YET)]
+    assert f"hz sm line-got N --line {after.line} --wish" in after.says
+    assert ("line-say" in after.says) is not answered
+    bench.have(after.line, 1, wish=True)
+    assert [each.note for each in bench.status().owed] == ([] if answered else ["a wish, in sm's list"])
+    assert problems == []
+
+
+def test_a_wish_that_was_stopped_is_not_asked_for_any_more(bench, monkeypatch):
+    monkeypatch.setattr(_line_commands, "record_wish", lambda *_: _sm.Problem(kind="busy", message="sm is busy."))
+    bench.writes("Make the logo bigger", "m-wish")
+    number = bench.wait().line
+    bench.have(number, 1, wish=True)
+    bench.say(number, 1, "Will do.", stands=0)
+    bench.world.stop(bench.chat, "m-wish")
+    bench.road.settle(bench.line)
+    assert bench.status().owed == []
+
+
+def test_a_stage_of_a_wish_from_a_newer_version_is_shown_and_nothing_is_carried_out(bench, asks):
+    bench.writes("Make the logo bigger")
+    number = bench.wait().line
+    bench.have(number, 1, wish=False)
+    with bench.line.writing():
+        bench.line.append({"kind": "wish", "n": 1, "stage": "weighed"})
+    [owed] = bench.status().owed
+    assert owed.note == "a wish, at a stage this version does not know: weighed"
+    assert bench.status().in_doubt == [1]
+    assert "not known" in bench.have(number, 1, wish=True).says
+    assert asks == []
+
+
 def test_a_wish_sm_was_too_busy_for_is_asked_for_again(bench, settings, monkeypatch):
     answers = [75, 0]
 
@@ -1055,7 +1101,7 @@ def test_several_messages_and_a_thanks_on_a_terminal(line_kernel, bench, heinzel
     assert shell(line_kernel, "line-got", "3", "--line", "1", "--nothing-owed") == (0, "You have message 3.\n")
     code, said = shell(line_kernel, "line-status")
     assert "Nothing is open." in said
-    assert "Not answered yet" not in said
+    assert "Not done yet" not in said
 
 
 @pytest.mark.parametrize(

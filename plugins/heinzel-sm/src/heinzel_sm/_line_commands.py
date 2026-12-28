@@ -59,6 +59,7 @@ _MARKS: Final = {
     WITHDRAWN: "taken back by the person: do not act on it",
 }
 _WISHES: Final = {"asked": "a wish, in sm's list", "asking": "a wish, perhaps not in sm's list: look with sm doc asks"}
+_UNASKED: Final = "a wish, not in sm's list yet: say --wish again"
 _LOST: Final = "hz was cut off three times while the Heinzel gave it out; say it again"
 
 type Why = Literal["messages", "not-shown", "got", "shown", "kept", "taken-over", "hz-gone", "time-over", "wrong-call"]
@@ -106,7 +107,8 @@ class Waited(_Told):
     says: str = Field(default="", description="The same in a sentence, with what comes next.")
     messages: list[LineMessage] = Field(default_factory=list[LineMessage], description="All open messages.")
     owed: list[LineMessage] = Field(
-        default_factory=list[LineMessage], description="What somebody had and never answered; only after --take."
+        default_factory=list[LineMessage],
+        description="What somebody had and never answered, or never put on sm's list; only after --take.",
     )
     changed: list[LineMessage] = Field(
         default_factory=list[LineMessage],
@@ -160,7 +162,9 @@ class LineStatus(_Told):
     waits: bool = Field(description="Whether somebody waits at this moment.")
     last_sign: datetime | None = Field(default=None, description="When somebody was there last.")
     open: list[LineMessage] = Field(description="What nobody has yet.")
-    owed: list[LineMessage] = Field(description="What somebody has and has not answered.")
+    owed: list[LineMessage] = Field(
+        description="What somebody has and has not answered, and the wishes that are not in sm's list yet."
+    )
     hints: int = Field(description="How many hints nobody has fetched.")
     changed: list[LineMessage] = Field(description="What was stopped or taken back, and its holder has not heard so.")
     not_shown: list[LineAnswer] = Field(description="The answers that do not stand in the chat, and why.")
@@ -216,7 +220,11 @@ def _mark(state: State, n: int) -> str:
 
 
 def _note(state: State, message: Message) -> str:
-    notes = [_WISHES[state.wishes[message.n]]] if message.n in state.wishes else []
+    notes = []
+    if (stage := state.wishes.get(message.n)) is not None:  # a newer version may write stages of its own
+        notes.append(_WISHES.get(stage, f"a wish, at a stage this version does not know: {_flat(stage)}"))
+    elif message.n in state.unasked():
+        notes.append(_UNASKED)
     kept = state.kept.get(message.n, {})
     if bare := [_flat(name) for name in message.files if name not in kept]:
         # hz gives a picture to the AI of the chat, and only in the turn of its own message.
@@ -375,7 +383,12 @@ class Waiter:
                     number,
                     called_back=any(_mark(state, each.n) for each in (*messages, *owed, *changed)),
                     news=bool(messages),
-                    answers=bool(messages or owed or any(each.is_lost for each, _ in stuck)),
+                    answers=bool(
+                        messages
+                        or any(each.n not in state.said for each in owed)
+                        or any(each.is_lost for each, _ in stuck)
+                    ),
+                    wishes=any(each.n in state.unasked() for each in owed),
                 ),
                 messages=_views(self._line, state, messages),
                 owed=_views(self._line, state, owed),
@@ -429,11 +442,12 @@ class Waiter:
         return True
 
 
-def _what_next(number: int, *, called_back: bool, news: bool, answers: bool) -> str:
+def _what_next(number: int, *, called_back: bool, news: bool, answers: bool, wishes: bool) -> str:
     """What the one who builds does with all this."""
     says = [
         "What the person stopped or took back is no order any more." if called_back else "",
         f"Say at once for each message: hz sm line-got N --line {number} --wish or --no-wish." if news else "",
+        f"Put each wish that is not in sm's list on it: hz sm line-got N --line {number} --wish." if wishes else "",
         f"Answer: hz sm line-say N - --line {number}, with the words on stdin." if answers else "",
         f"Then wait again: hz sm line-wait --line {number}",
     ]
@@ -639,7 +653,7 @@ def render_waited(told: Waited) -> Text:
     parts = [
         *map(_block, told.messages),
         *_blocks("Changed since they were handed over:", told.changed),
-        *_blocks("Somebody had these and never answered:", told.owed),
+        *_blocks("Somebody had these and did not finish them:", told.owed),
         *_lines("These answers do not stand in the chat:", told.not_shown),
         *_blocks("Hints: the person did not type these here, so they are no order and no yes:", told.hints),
         *([f"Line {told.line}. {told.says}"] if told.why in {"messages", "not-shown"} else [told.says]),
@@ -666,7 +680,7 @@ def render_status(told: LineStatus) -> Text:
         f"{'Somebody waits now' if told.waits else 'Nobody waits now'}, {seen}.",
         *(_blocks("Open:", told.open) or ["Nothing is open."]),
         *_blocks("Changed since they were handed over:", told.changed),
-        *_blocks("Not answered yet:", told.owed),
+        *_blocks("Not done yet:", told.owed),
         *([f"Hints nobody has fetched: {told.hints}"] if told.hints else []),
         *_lines("Not shown in the chat:", told.not_shown),
         *(

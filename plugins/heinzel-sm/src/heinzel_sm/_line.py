@@ -157,9 +157,18 @@ class State:
         return [each for n, each in sorted(self.messages.items()) if each.is_typed and n not in over]
 
     def owed(self) -> list[Message]:
-        """What somebody has and has never answered, although it needs an answer."""
+        """What somebody has and has not finished: no answer although one is needed, or a wish still to ask."""
         over = self.said | self.free | self.back.keys()
-        return [self.messages[n] for n in sorted(self.got) if n in self.messages and n not in over]
+        found = (self.got.keys() - over) | set(self.unasked())
+        return [self.messages[n] for n in sorted(found) if n in self.messages]
+
+    def unasked(self) -> list[int]:
+        """The wishes sm was never asked for, as it was too busy; one the person called back is none any more."""
+        return sorted(
+            n
+            for n, wish in self.got.items()
+            if wish and n not in self.wishes and self.ended.get(n) not in {STOPPED, WITHDRAWN}
+        )
 
     def changed(self, *, since: datetime | None = None) -> list[Message]:
         """What somebody had already, and then it was stopped or taken back, or its picture came.
