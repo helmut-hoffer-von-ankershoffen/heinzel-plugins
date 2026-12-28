@@ -10,7 +10,7 @@ import socket
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any, Final
+from typing import Any, Final, get_type_hints
 
 from heinzel import HeinzelError, Kernel
 from heinzel.kernel import OperationLet
@@ -40,6 +40,8 @@ _FAR: Final = 3 * _PAGE
 """So far back it looks for the message of a turn: what hz asks beside them, such as a summary, has none."""
 _NOBODY: Final = "hz-00000000000000000000000000"
 _NO_TASK: Final = "task-" + "0" * 32
+_TAKES_IDS: Final = "id of its chat"
+"""What hz says of `to` when its task-give finds a Heinzel by the id of its chat."""
 _GOES_ON: Final = frozenset({"waiting", "working"})
 PAUSES: Final = (timedelta(seconds=30), timedelta(minutes=5))
 """So long after a run was cut off the next one begins: a short trouble of hz must not use up every try."""
@@ -292,9 +294,22 @@ class Road:
         try:
             return self._ask("task-give", to=chat.id, **words)
         except HeinzelError as error:
-            if chat.id not in str(error):  # else this hz knows a Heinzel by its name only
+            # Where hz knows ids, a namesake must never get the words of a chat that is gone.
+            if self._knows_ids() or chat.id not in str(error):
                 raise
         return self._ask("task-give", to=chat.name, **words)
+
+    def _knows_ids(self) -> bool:
+        """Whether this hz finds a Heinzel by its chat's id; its refusals read the same either way.
+
+        When that can't be told, it counts as knowing them: better no answer than one in the wrong chat.
+        """
+        operation = self._operation("task-give")
+        try:
+            to = get_type_hints(getattr(operation, "func", None), include_extras=True)["to"]
+        except (KeyError, NameError, TypeError):
+            return True
+        return any(_TAKES_IDS in (getattr(each, "description", "") or "") for each in getattr(to, "__metadata__", ()))
 
     def _answers_here(self, chat: str) -> bool:
         """Whether this option is what answers in the chat now; another AI would take the answer for a question."""

@@ -6,9 +6,10 @@ What the person writes, and what stands there, is made by the test; the operatio
 import hashlib
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from typing import Any
+from typing import Annotated, Any
 
 from heinzel import HeinzelError, Module
+from pydantic import Field
 
 BEGAN = datetime(2026, 12, 28, 14, 0, tzinfo=UTC)
 
@@ -37,11 +38,26 @@ class World:
         self.names, self.chats, self.ai = {}, {}, {}
         self.tasks, self.given = {}, []
         self.pages, self.now, self.refuses, self.runs = 0, BEGAN, "", True
-        self.aside, self.knows_ids = set(), True
+        self.aside, self.retired, self.gives, self._knows_ids = set(), set(), None, True
         self.clock = lambda: datetime.now(UTC)
         """The time of the tasks."""
         self.on_task = lambda _task: None
         """What the Heinzel does when a task comes in."""
+
+    @property
+    def knows_ids(self):
+        """Whether task-give finds a Heinzel by its chat's id, which hz says in what it tells about `to`."""
+        return self._knows_ids
+
+    @knows_ids.setter
+    def knows_ids(self, knows):
+        self._knows_ids = knows
+        self._tell_about_to()
+
+    def _tell_about_to(self):
+        said = "The Heinzel's name, or the id of its chat." if self._knows_ids else "The Heinzel's name."
+        if self.gives is not None:
+            self.gives.__annotations__ = self.gives.__annotations__ | {"to": Annotated[str, Field(description=said)]}
 
     def chat(self, name="Birch", chat="hz-birch", ai="sm-line"):
         self.names[chat], self.chats[chat], self.ai[chat] = name, [], ai
@@ -115,9 +131,10 @@ class World:
         """The same request is the same task."""
         if self.refuses:
             refuse(self.refuses)
-        by_name = [chat for chat, name in self.names.items() if name == given["to"]]
-        if not by_name and not (self.knows_ids and given["to"] in self.names):
-            refuse(f"Nobody here is called “{given['to']}”")
+        living = {chat: name for chat, name in self.names.items() if chat not in self.retired}
+        by_name = [chat for chat, name in living.items() if name == given["to"]]
+        if not by_name and not (self.knows_ids and given["to"] in living):
+            refuse(f"Nobody here is called “{given['to']}”. There are: {', '.join(living.values())}")
         if len(by_name) > 1:
             refuse(f"More than one Heinzel is called “{given['to']}”")
         self.given.append(given)
@@ -157,6 +174,9 @@ class World:
             def task_give(task: str, named: str, to: str, request: str, done_when: str = "") -> Any:
                 """Take it."""
                 return world.give(task=task, named=named, to=to, request=request, done_when=done_when)
+
+            world.gives = task_give
+            world._tell_about_to()
 
             @module.operation(name="task-wait", private=True, read_only=True)
             def task_wait(task: str, named: str, most: int = 0) -> Any:

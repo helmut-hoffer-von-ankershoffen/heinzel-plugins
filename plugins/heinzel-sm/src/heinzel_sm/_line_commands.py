@@ -256,8 +256,13 @@ def _message(state: State, n: int) -> Message:
 
 
 def _now(line: Line, number: int) -> tuple[list[LineMessage], list[LineMessage]]:
-    """What is open and what has changed, which the holder has seen with this."""
+    """What is open and what has changed, which the holder has seen with this.
+
+    Whoever no longer holds the line sees nothing, so the news stays for the one who does.
+    """
     with written(line) as state:
+        if _no_longer(state, number):
+            return [], []
         found, changed = _views(line, state, state.open()), _views(line, state, state.changed())
         new = [each.n for each in found if state.handed.get(each.n) != number or each.n in state.news]
         if seen := [*new, *(each.n for each in changed)]:
@@ -469,18 +474,26 @@ def have(  # noqa: PLR0913 - whose line, which message, and what it is
         if rows:
             line.append(*rows)
     line.sign()
-    broke = ""
-    if asks:
-        problem = record_wish(settings, f"{message.text} (hz {n})")
-        if problem is None:
-            with written(line):
-                line.append({"kind": "wish", "n": n, "stage": "asked"})
-        else:
-            broke = f" {problem.message}"
+    broke = _ask_sm(line, settings, number, message) if asks else ""
     state = line.read()
     says, wishes = _list_words(state, n) + broke, state.got[n]
     now, changed = _now(line, number)
     return Got(line=number, n=n, why="got", wish=wishes, says=says, open=now, changed=changed)
+
+
+def _ask_sm(line: Line, settings: SmSettings, number: int, message: Message) -> str:
+    """Put the wish on sm's list and write down how far that came; what else there is to say."""
+    problem = record_wish(settings, f"{message.text} (hz {message.n})")
+    stage = "asked" if problem is None else "busy" if problem.kind == "busy" else ""
+    if stage:
+        with written(line):
+            line.append({"kind": "wish", "n": message.n, "stage": stage})
+    if problem is None:
+        return ""
+    if stage:  # surely nothing was written, so the next --wish asks again
+        again = f"hz sm line-got {message.n} --line {number} --wish"
+        return f" sm was busy, so it is not in sm's list yet: say {again} again."
+    return f" {problem.message}"
 
 
 def _list_words(state: State, n: int) -> str:

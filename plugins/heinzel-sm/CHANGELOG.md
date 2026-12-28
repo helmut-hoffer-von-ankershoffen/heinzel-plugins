@@ -11,12 +11,13 @@ What you stop or take back is no order any more: whoever builds is told so, also
 Pictures go along. Of any other file only the name does, and the Heinzel says so.
 
 No message is lost and none counts twice, also when hz starts again in the middle of an answer or the one who builds
-changes. An answer that can't be shown is named to the one who gave it, with the reason. Only what you type into the chat
+changes. An answer that can't be shown is named to the one who gave it, with the reason. It never goes to another Heinzel
+of the same name where hz knows a chat by its id. Only what you type into the chat
 counts as your word; a link, a shared page, a terminal or another program is handed over as a hint. Nobody gets this
 Heinzel who does not choose it, and it uses no AI.
 
 For the one who builds there are four commands: `hz sm line-wait`, `line-got`, `line-say` and `line-status`. A wish goes
-into sm's list with `sm doc ask`, once. That and the plugin's own record are all it writes; the README has the format.
+into sm's list with `sm doc ask`, once; when sm is busy, the next try asks again. That and the plugin's own record are all it writes; the README has the format.
 
 This needs an hz that takes tasks from outside (`hz heinzel task-give`). On an older one the choice is shown, but can't
 be taken; all else works as before.

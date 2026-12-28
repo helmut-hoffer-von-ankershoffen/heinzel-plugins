@@ -343,6 +343,23 @@ def test_a_stop_after_the_message_was_handed_over_is_heard_with_the_next_command
     assert marks(found) == [(1, STOPPED)]
 
 
+def test_who_lost_the_line_does_not_swallow_the_news_for_the_one_who_has_it(bench):
+    bench.writes("Is it done?", "m-first")
+    old = bench.wait().line
+    bench.writes("Make the logo bigger", "m-second")
+    new = []
+
+    def takes_over():
+        new.append(bench.waiter.take("Birch"))
+        bench.have(new[0], 2, wish=False)
+        bench.world.stop(bench.chat, "m-second")
+        bench.road.settle(bench.line)
+
+    bench.clock.at(10, takes_over)
+    bench.say(old, 1, "Not yet.")  # still on its way when the line changes hands
+    assert numbers(bench.wait(new[0]).changed) == [2]
+
+
 def test_a_wish_is_not_written_down_when_the_stop_came_right_before_it(bench, asks):
     message = bench.world.write(bench.chat, "Delete the old page for Porto")
     ring(bench.line, bench.road, bench.chat, turn_of(message))
@@ -431,6 +448,22 @@ def test_a_wish_sm_broke_off_at_is_not_asked_for_twice(bench, monkeypatch):
     assert "look with sm doc asks. sm doc ask broke off" in first.says
     assert second.says.endswith("look with sm doc asks.")
     assert bench.status().in_doubt == [1]
+
+
+def test_a_wish_sm_was_too_busy_for_is_asked_for_again(bench, settings, monkeypatch):
+    answers = [75, 0]
+
+    def run(line, **_):
+        return SimpleNamespace(returncode=answers.pop(0), stdout="", stderr="")
+
+    monkeypatch.setattr(_line_commands, "record_wish", lambda found, words: record_wish(found, words, run=run))
+    bench.writes("Make the logo bigger")
+    number = bench.wait().line
+    first = bench.have(number, 1, wish=True)
+    assert "--wish again" in first.says
+    assert bench.status().in_doubt == []
+    assert "it is in sm's list" in bench.have(number, 1, wish=True).says
+    assert answers == []
 
 
 def test_a_hint_and_a_message_without_words_are_no_wish(bench, asks):
@@ -692,6 +725,17 @@ def test_two_heinzels_with_the_same_name_do_not_stand_in_the_way(bench, heinzel)
     bench.writes("Is it done?")
     assert bench.say(bench.wait().line, 1, "Done.").why == "shown"
     assert (bench.world.texts(bench.chat), bench.world.texts("hz-other")) == (["Done."], [])
+
+
+def test_the_words_of_a_retired_chat_never_go_to_a_namesake(bench, heinzel):
+    bench.writes("Is it done?")
+    number = bench.wait().line
+    bench.world.chat("Birch", "hz-other")
+    bench.world.retired.add(bench.chat)
+    told = bench.say(number, 1, "Done.", stands=0)
+    assert f"Nobody here is called “{bench.chat}”" in told.says
+    assert bench.world.given == []
+    assert bench.world.texts("hz-other") == []
 
 
 def test_an_hz_that_knows_a_heinzel_by_its_name_only_gets_the_name(bench, heinzel):

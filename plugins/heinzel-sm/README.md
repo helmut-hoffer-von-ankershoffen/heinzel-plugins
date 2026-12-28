@@ -94,9 +94,11 @@ the one before is told to stop, and nothing it says counts any more.
 | 75 | Nothing came in the time; or the answer is kept, and the next wait brings it |
 
 A message is open until somebody says `line-got` or `line-say`. Whoever only fetched it and then ended has not had it: it
-comes again, marked `again`. After `--take`, `owed` names what somebody had and never answered, with its wish and how
+comes again, marked `again`. After a crash, use `line-wait --take`, not the old number. A message you wrote to another AI
+that then failed becomes an open `typed` message once the chat has this option. After `--take`, `owed` names what somebody had and never answered, with its wish and how
 that stands. `--wish` runs `sm doc ask` and is the only thing the plugin writes into sm; when sm breaks off in between,
-it is not run a second time, and the command says that you should look.
+it is not run a second time, and the command says that you should look. When sm is only busy (exit 75), nothing was
+written, and the next `--wish` asks again.
 
 `mark` says that the person has called a message back: "stopped by the person: do not act on it, ask" or "taken back by
 the person: do not act on it". `--wish` is refused for such a one. When that happens to a message you have, `changed`
@@ -132,7 +134,7 @@ what it does not know.
 | `got` | `n`, `line`, `wish`, `owed` | they have it; `owed` is there, and false, when it needs no answer |
 | `ended` | `n`, `how` | hz's turn for a message has its end: `replied`, `stopped` by you, or `withdrawn`, taken back by you |
 | `kept` | `n`, `pictures` | pictures came with it; for each what you called it, and its name in `pictures` |
-| `wish` | `n`, `stage` | `asking` before `sm doc ask` runs, `asked` after it |
+| `wish` | `n`, `stage` | `asking` before `sm doc ask` runs, `asked` after it, `busy` when sm wrote nothing |
 | `said` | `n`, `k`, `code`, `line`, `text`, `urgent`, `also` | an answer is kept; `code` is its own, `also` the other messages it answers |
 | `given` | `code`, `try`, `task` | hz has it as a task; three tries at most |
 | `asked` | `code`, `turn` | the Heinzel gives it out in this turn |

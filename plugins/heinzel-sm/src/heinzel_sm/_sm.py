@@ -413,6 +413,8 @@ def record_wish(settings: SmSettings, words: str, *, run: Runner = subprocess.ru
         return Problem(kind="failed", message=f"sm doc ask broke off: {type(error).__name__}.")
     if done.returncode == 0:
         return None
+    if done.returncode == BUSY:  # nothing was written
+        return _busy()
     said = _last_line(done.stderr) or _last_line(done.stdout)
     return Problem(kind="failed", message=f"sm doc ask failed: {said[:200] or f'exit code {done.returncode}'}")
 

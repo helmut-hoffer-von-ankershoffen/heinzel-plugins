@@ -232,7 +232,7 @@ class State:
             case "ended" | "kept":
                 self._changed(row, at)
             case "wish":
-                self.wishes[int(row["n"])] = str(row["stage"])
+                self._wished(row)
             case "said":
                 self._said(row, at)
                 self.alarmed = False
@@ -268,6 +268,14 @@ class State:
         self.got[n] = bool(row["wish"]) or self.got.get(n, False)
         if row.get("owed") is False:
             self.free.add(n)
+
+    def _wished(self, row: Mapping[str, Any]) -> None:
+        """How far sm is with a wish; one it was too busy for counts as not asked."""
+        n = int(row["n"])
+        if row["stage"] == "busy":
+            self.wishes.pop(n, None)
+        else:
+            self.wishes[n] = str(row["stage"])
 
     def _changed(self, row: Mapping[str, Any], at: datetime) -> None:
         """Hz's turn for a message ended, or what went along with it has come."""
