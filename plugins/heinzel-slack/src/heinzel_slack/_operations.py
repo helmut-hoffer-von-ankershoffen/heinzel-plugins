@@ -6,7 +6,7 @@ after their yes, sending as a card they press (Core ADR 0193). On an older one t
 
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 
 from pydantic import Field
 
@@ -31,13 +31,14 @@ Before = Annotated[str, Field(description="The `before` of the last page, for th
 
 def _private[F: Callable[..., Any]](**kwargs: Any) -> Callable[[F], F]:  # noqa: ANN401 - operation options
     """A private operation of the kind `messages`; without the kind where Core has none yet."""
+    operation: Callable[..., Any] = module.operation  # a Core before `messages` has no `data` argument at all
 
     def register(func: F) -> F:
         try:
-            return module.operation(private=True, data=KIND, **kwargs)(func)  # type: ignore[arg-type]
+            return cast("F", operation(private=True, data=KIND, **kwargs)(func))
         except (TypeError, ValueError) as error:
             refused_kind.append(str(error))
-            return module.operation(private=True, **kwargs)(func)
+            return cast("F", operation(private=True, **kwargs)(func))
 
     return register
 

@@ -424,3 +424,11 @@ def test_the_persons_token_is_taken_from_slacks_answer_and_never_shown():
     assert (only.token, only.user_token) == ("", "xoxp-mine")
     with pytest.raises(HeinzelError):
         installed({**reply, "authed_user": {"access_token": "xoxb-not-mine"}})
+
+
+def test_the_settings_offer_a_field_for_each_secret_where_heinzel_has_such_fields(tmp_path):
+    status = provider(tmp_path, {"user-token": "xoxp-mine"}).status(live=False)
+    offered = {s.name: s.stored for s in getattr(status, "secrets", [])}
+    expected = {"user-token": True, "bot-token": False, "app-token": False, "client-secret": False}
+    assert offered == (expected if "secrets" in type(status).model_fields else {})
+    assert "xoxp-mine" not in status.model_dump_json()

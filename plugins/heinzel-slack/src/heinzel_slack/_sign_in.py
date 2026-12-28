@@ -66,6 +66,13 @@ QUERY_LIMIT = 8192
 LIVE = 15.0
 """Seconds the live status's one read may take."""
 SECRET_HINT = "hz system credential set client-secret --service slack"  # noqa: S105 - a command, no secret
+PASTED = (
+    (USER_TOKEN, "Your own token (to read Slack as you)", "Your Slack app, OAuth & Permissions, User OAuth Token."),
+    (BOT_TOKEN, "Bot token (for messages to you)", "Your Slack app, OAuth & Permissions, Bot User OAuth Token."),
+    (APP_TOKEN, "App token (for button clicks)", "Basic Information, App-Level Tokens, scope connections:write."),
+    (CLIENT_SECRET, "Client Secret (only to sign in)", "Basic Information, App Credentials."),
+)
+"""What the person can paste into Heinzel's own settings, where Core has such fields (`SignInSecret`)."""
 
 GRANTS = (
     Grant(
@@ -478,7 +485,7 @@ class SlackSignIn:
         configure = self._configure()
         fields = SignInStatus.model_fields
         if "configure" in fields and "configure_url" in fields:
-            extra: dict[str, str] = {
+            extra: dict[str, object] = {
                 "configure": configure,
                 "configure_url": self.settings_page() if configure else "",
             }
@@ -496,6 +503,11 @@ class SlackSignIn:
             or ("Heinzel needs your Slack app's Client ID and Client Secret to sign in." if setup else ""),
             live=bool(token or own) and live,
         )
+        if "secrets" in fields:
+            extra["secrets"] = [
+                {"name": let.name, "title": title, "hint": hint, "stored": self._credentials.has(let)}
+                for let, title, hint in PASTED
+            ]
         # Validated like every field: the words cleaned, the page one https address.
         return SignInStatus.model_validate({**status.model_dump(), **extra}) if extra else status
 

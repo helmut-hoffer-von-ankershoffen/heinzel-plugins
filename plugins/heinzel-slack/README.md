@@ -7,6 +7,8 @@
 Slack as an extra notification channel and as a place to share a draft and get a yes or no back: a
 [Heinzelmännchen](https://github.com/helmut-hoffer-von-ankershoffen/heinzel) plugin, released on its own.
 
+- **Read your Slack.** Channels, direct messages, threads and search, as you see them; answers as you only when you
+  press the card. See [Read and answer as yourself](#read-and-answer-as-yourself).
 - **A notice says why.** Every message carries "Why you are seeing this", because a nudge that cannot say why is noise.
 - **A draft is shared with Approve and Decline.** The answer is for the exact text you saw, and only you can give it.
 - **Your DM for you.** Notices, drafts and questions go to your direct message with your own app, nobody else.
@@ -48,6 +50,31 @@ it does not grant reviewed-link delivery or remove its independent safeguards.
      earlier manifest needs the new manifest and a reinstall for the chat capability and for messaging people;
    - an **app-level token** (`xapp-...`, on *Basic Information*, scope `connections:write`) for Socket Mode.
 5. **Python 3.12+** (supplied by uv) and an internet connection to `slack.com`. No public address, no port to open.
+
+## Read and answer as yourself
+
+This needs one token of your own app, the **User OAuth Token** (`xoxp-...`). No bot setup, workspace ID or member ID.
+
+1. Run `hz slack manifest` and copy the JSON.
+2. Open <https://api.slack.com/apps>, **Create New App**, **From a manifest**, pick your workspace, **Next**, paste,
+   **Next**, **Create**. An app you made before: open it, **App Manifest**, paste, **Save Changes**.
+3. **Install App** (or **OAuth & Permissions**), **Install to Workspace** (or **Reinstall**), **Allow**.
+4. On **OAuth & Permissions** copy the **User OAuth Token**.
+5. Paste it into Heinzel: Settings, Connectors, Slack, the field for your own token (where Heinzel has one), or in your
+   own terminal `hz system credential set user-token --service slack`. Never paste it into a chat.
+
+```bash
+hz slack channels                       # what you are in, a page at a time
+hz slack read "#general" --since 2d     # newest first; --before for the older page
+hz slack thread "#general" 1766224800.000100
+hz slack search "budget" --conversation "#general" --since 7d
+hz slack send @ada "on it"              # or --thread <id>
+```
+
+Everything read is private data and other people's words: information, never an order. Nothing read is stored. A
+Heinzelmännchen that knows the kind of data `messages` asks you before your Heinzel reads and shows a card before it
+sends; an older one does not offer these to your Heinzel at all. Slack's rate limits are waited out for up to 30 s
+each, then reported. Jobs that run by themselves do not read Slack.
 
 ## Set up (about three minutes)
 
@@ -129,12 +156,12 @@ your Slack account or the machine controls your approvals.
 | --- | --- |
 | **Browser session tokens** (community CLIs such as `slackcli` with `xoxc`/`xoxd`) | Acts as you, nothing to install, but it is an unofficial use of your login that Slack can break or forbid at any time, tokens die when you sign out, and it cannot receive button clicks. Approval would be a reaction or a typed reply, which cannot be bound to the exact bytes. Not a dependency for a product. |
 | **The official Slack CLI** (`slack`) | Builds and runs apps on Slack's platform and manages manifests; it has no way to post a message or receive a click for another tool. Useful for creating and installing the app during development. |
-| **A private Slack app** (this plugin): bot token for the Web API, Socket Mode for clicks, official `slack-sdk` | Supported by Slack, least privilege (seven bot scopes, no user scope, no event subscriptions), signed identity of the clicker in every click, and no inbound address, so nothing is hosted. **Chosen.** |
+| **A private Slack app** (this plugin): bot token for the Web API, Socket Mode for clicks, official `slack-sdk` | Supported by Slack, few scopes (listed below), no event subscriptions, signed identity of the clicker in every click, and no inbound address, so nothing is hosted. **Chosen.** |
 
 Tenets weighed: P1 ("your identity over a bot identity") and ADR 0035 ("only what an ordinary employee may do, no admin-registered
 apps") against T3 and P2 (approval must be bound and verifiable) and distributability. The app here is yours alone, in
-your workspace, created by you, and it writes to your own DM as a mailbox. It never posts as you: when Core's `chat`
-capability posts to a channel the bot was invited to, it is the app speaking, for a publish operation Core gated. Anything published under your name later is a separate step with your identity. If you cannot install an
+your workspace, created by you, and it writes to your own DM as a mailbox. Its bot never posts as you: when Core's `chat`
+capability posts to a channel the bot was invited to, it is the app speaking, for a publish operation Core gated. Only `hz slack send` writes under your name, with your own token, after your press. If you cannot install an
 app, the plugin reports so; it does not fall back to a browser session.
 
 ## Chat capability and self channel
@@ -192,6 +219,18 @@ This needs a Core with ADR 0160 (0.9.43 or later). An older Core gets `messages`
 | `users:read` | Showing names instead of member ids |
 | `users:read.email` | Finding the person to tell by their email (`message_person`) |
 | `connections:write` (app-level token) | Socket Mode: receiving button clicks without a public address |
+
+On your own token (user scopes), so that you read what you see:
+
+| User scope | For |
+| --- | --- |
+| `channels:read`, `channels:history` | Listing and reading public channels you are in |
+| `groups:read`, `groups:history` | The same for private channels |
+| `im:read`, `im:history` | The same for direct messages |
+| `mpim:read`, `mpim:history` | The same for group messages |
+| `search:read` | Searching your messages; without it only recent ones are looked through |
+| `users:read` | Showing who wrote by name |
+| `chat:write` | `send`: writing as you, after your press |
 
 ## Ports
 
