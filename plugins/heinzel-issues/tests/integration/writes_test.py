@@ -113,6 +113,7 @@ def test_a_report_sent_while_the_tracker_is_held_is_filed_once_with_its_id(servi
         "heinzel_issues._copy.Copy.write",
         lambda self, write, _=0, whole=copy_module.Copy.write: whole(self, write, 0.2),
     )
+    service.copy().learn()  # as at the start: a slow machine otherwise gives the report a name for now
     hold(board)
     report = service.submit("The door bell rings twice", kind="bug")
     key = report.details.id
