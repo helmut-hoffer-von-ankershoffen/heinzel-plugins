@@ -1,0 +1,16 @@
+{
+  "format": 2,
+  "plugin": "heinzel-brave",
+  "core_version": "0.9.99rc89",
+  "inputs_sha256": "9dd57351d0bf31580f27378cebc6b045b58f0614ca48ed9466a57b4772410e8b",
+  "images": {
+    "docs/assets/screenshots/connectors.png": "6bd0da8be43085bbbe29da290d75e0c4a72c975e0d56f1e1c26a4d8c15ef67c2",
+    "docs/assets/screenshots/brave-page.png": "156e0e85909bf8be0974dc29f8e9ef3e012cacb372654a813f5aa6c5e5157c7e",
+    "docs/assets/screenshots/standing-cli.png": "fefb0892874888799b4dc4a70db214c80b2631ebed40f8835a9c87517017cf60"
+  },
+  "transcripts": {
+    "connectors.txt": "d770ad125bc01ccdc3229f505b62b62f30c8c18dab956f07b703acf0429a5ad8",
+    "brave-page.txt": "1c5d50eb55b90395db7332502dbab2214c3c071f0eb59071be94bdcbbbb0eab0",
+    "standing-cli.txt": "a252728edfb4c1cf82e5682a26e30ccc3d938d144a99195e33644b9ec5f397fc"
+  }
+}

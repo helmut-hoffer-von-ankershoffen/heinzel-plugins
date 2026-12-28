@@ -1,0 +1,92 @@
+Skip to content
+Heinzelmännchen
+Notes
+Skills
+Contracts
+Team graph
+Organisation
+Team roster
+M
+Mira
+· EM
+Engineering Manager
+Today
+
+Today
+1
+
+Nothing needs you right now. Ask anything in the chat.
+
+v0.9.99rc89
+Updates are off here, off
+Updates are off here
+0
+Heinzelmännchen
+System health, warning
+System health
+?
+Calendar
+Background service not installed, off
+Background service not installed
+
+Helmi
+
+Your new Heinzel: a little helper that works for you.
+
+What should Helmi do for you?
+Send
+
+Or press one, and Helmi does it from then on:
+
+Every morning at 7: one good thought for the day
+Every Sunday at 18:00: dinners for the week, and what to buy
+Every Friday at 17:00: three questions about my week
+Choose a name and a look first
+Audio
+Settings
+Filter settings
+
+Preferences
+
+Appearance
+Browser
+Notifications
+Tracker
+
+What Heinzels use
+
+AI
+Connectors
+Plugins
+Skills
+
+Organisation
+
+Team
+You
+
+This computer
+
+Background service
+Configuration files
+Credentials
+From Claude
+MCP
+System
+Updates
+Web server
+Workspaces
+Connectors
+
+What your Heinzels can reach. One press connects an account.
+
+Filter your connectors
+Add another by its address
+Connected through plugins
+
+Plugins that connect hz to your tools. Open one for its settings.
+
+Brave Search
+Your Heinzels search the web with Brave Search, on your own key: results with the passages that matter.
+Connects: web-search
+In use for web-search

@@ -1,0 +1,106 @@
+Skip to content
+Heinzelmännchen
+Notes
+Skills
+Contracts
+Team graph
+Organisation
+Team roster
+M
+Mira
+· EM
+Engineering Manager
+Today
+
+Today
+1
+
+Nothing needs you right now. Ask anything in the chat.
+
+v0.9.99rc89
+Updates are off here, off
+Updates are off here
+0
+Heinzelmännchen
+System health, warning
+System health
+?
+Calendar
+Background service not installed, off
+Background service not installed
+
+Helmi
+
+Your new Heinzel: a little helper that works for you.
+
+What should Helmi do for you?
+Send
+
+Or press one, and Helmi does it from then on:
+
+Every morning at 7: one good thought for the day
+Every Sunday at 18:00: dinners for the week, and what to buy
+Every Friday at 17:00: three questions about my week
+Choose a name and a look first
+Audio
+Settings
+Filter settings
+
+Preferences
+
+Appearance
+Browser
+Notifications
+Tracker
+
+What Heinzels use
+
+AI
+Connectors
+Plugins
+Skills
+
+Organisation
+
+Team
+You
+
+This computer
+
+Background service
+Configuration files
+Credentials
+From Claude
+MCP
+System
+Updates
+Web server
+Workspaces
+Connectors
+
+Your Heinzels search the web with Brave Search, on your own key: results with the passages that matter.
+
+Connects: web-search · In use for web-search
+
+Search the web
+
+Brave Search has no key yet. The search of your Heinzels' own AI (Anthropic) does it.
+
+Key for Brave Search
+
+It goes into your keychain and is never shown again.
+
+Get a key
+Keep this key
+Setup
+How to set up Brave Search
+Diagnostics
+Brave Search
+Web search
+Most web searches a month
+
+How often all your Heinzels together may ask your search service, such as Brave Search, in a calendar month on this computer. After that the search of their own AI does it until next month, or until you raise this.
+
+Ask me before a search when the Heinzel has read something private
+
+The words of a search go to your search service, such as Brave Search, or to the company of the Heinzel's AI. Switched off, a topic from your mail or calendar can be among them; a number, an address or a key that you did not type still waits for your yes. A job and a helper always ask.

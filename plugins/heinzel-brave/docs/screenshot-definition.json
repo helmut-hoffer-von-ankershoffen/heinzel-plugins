@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "browser_time": "2026-11-02T10:00:00+01:00",
+  "scenes": [
+    {
+      "name": "connectors",
+      "surface": "ui",
+      "route": "/?settings=connectors",
+      "appearance": "light",
+      "caption": "Brave Search among the connectors in Settings, in a fresh demo profile without a key.",
+      "steps": [
+        {
+          "action": "fill",
+          "label": "Filter your connectors",
+          "value": "brave"
+        },
+        {
+          "action": "wait",
+          "text": "Brave Search"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "brave-page",
+      "surface": "ui",
+      "route": "/?settings=web-search",
+      "appearance": "dark",
+      "caption": "The Brave Search page in Settings takes your key and keeps it; this demo profile has none.",
+      "steps": [
+        {
+          "action": "wait",
+          "role": "button",
+          "name": "Keep this key"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name_regex": "^Dismiss Doctor",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "standing-cli",
+      "surface": "cli",
+      "command": [
+        "heinzel",
+        "web-search-standing"
+      ],
+      "caption": "Who searches the web for your Heinzels, and how much of the month is left, in a demo profile without a key."
+    }
+  ]
+}
