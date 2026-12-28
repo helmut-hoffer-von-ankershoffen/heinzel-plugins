@@ -2,4 +2,4 @@
 
 from heinzel import Module
 
-module = Module("slack", "Tell the owner what needs them, and ask for approval of an exact draft, in their Slack DM.")
+module = Module("slack", "Read and search your Slack, and tell you what needs you in your Slack DM.")

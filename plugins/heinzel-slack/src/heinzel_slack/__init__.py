@@ -23,6 +23,7 @@ from heinzel import (
 )
 from pydantic import JsonValue
 
+from heinzel_slack import _operations
 from heinzel_slack._adapter import HOSTS, SlackChatAdapter
 from heinzel_slack._channel import SlackChannel
 from heinzel_slack._decide import APPROVE, DECLINE
@@ -31,7 +32,7 @@ from heinzel_slack._models import DraftStanding, SharedDraft
 from heinzel_slack._module import module
 from heinzel_slack._service import About, Listened, Metadata, SlackService, metadata, slot
 from heinzel_slack._settings import SlackSettings
-from heinzel_slack._slack import APP_TOKEN, BOT_TOKEN, Transport
+from heinzel_slack._slack import APP_TOKEN, BOT_TOKEN, USER_TOKEN, Transport
 
 module.settings(SlackSettings)
 module.service(Transport)
@@ -142,7 +143,7 @@ def listen_job(service: SlackService) -> JsonValue:
 @module.health
 def ready(service: SlackService) -> list[Check]:
     """Check active bot prerequisites; disabled or unconfigured optional bot use is neutral."""
-    return service.checks()
+    return [*service.checks(), *service.reading(offered=not _operations.refused_kind)]
 
 
 @module.health(live=True)
@@ -174,6 +175,7 @@ __all__ = [
     "BOT_TOKEN",
     "DECLINE",
     "MAX_DRAFT",
+    "USER_TOKEN",
     "About",
     "DraftStanding",
     "Listened",

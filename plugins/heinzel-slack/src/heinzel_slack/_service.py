@@ -131,6 +131,16 @@ class SlackService:
         bot, app = self._transport.has_tokens()
         return bool(self._settings.owner and self._settings.team) and bot and app
 
+    def reading(self, *, offered: bool) -> list[Check]:
+        """Whether Heinzel can read Slack as the person, and offer that to their Heinzel; not connecting is fine."""
+        if not self._transport.has_user_token():
+            return []  # optional: the sign-in offers it, nothing is wrong without it
+        if not offered:
+            detail = "connected, but this Heinzel cannot ask you about messages yet, so your Heinzel cannot read them"
+            return [Check(name="reading Slack", status=Status.DEGRADED, detail=detail, fix="Update Heinzel.")]
+        detail = "connected: your Heinzel reads after your yes and sends only what you press"
+        return [Check(name="reading Slack", status=Status.UP, detail=detail)]
+
     def about(self) -> About:
         """Describe the plugin and its setup."""
         public = metadata()

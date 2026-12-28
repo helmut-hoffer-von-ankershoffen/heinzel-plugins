@@ -25,6 +25,16 @@ BOT_TOKEN = module.credential(
 APP_TOKEN = module.credential(
     "app-token", purpose="app-level token (xapp-..., scope connections:write) for button clicks", service="slack"
 )
+USER_TOKEN = module.credential(
+    "user-token",
+    purpose="user token (xoxp-...) of your own Heinzelmännchen Slack app, to read and search as you",
+    service="slack",
+    required=False,
+)
+NOT_CONNECTED = (
+    "Slack is not connected for reading. Sign in under Settings, Connectors, Slack, or copy the User OAuth Token from "
+    "your Slack app (OAuth & Permissions) and store it yourself: hz system credential set user-token --service slack"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,6 +143,27 @@ class Transport:
         from heinzel_slack._client import SdkWeb  # noqa: PLC0415 - loaded on first use
 
         return SdkWeb(token, limit)
+
+    def user_web(self) -> "WebCall":
+        """Any Web API method as the person, with their user token; never with the bot token.
+
+        Raises:
+            HeinzelError: If no user token is stored, it is not one, or the Slack client cannot be loaded.
+        """
+        token = (self._credentials.get(USER_TOKEN) or "").strip()
+        if not token:
+            raise HeinzelError(NOT_CONNECTED)
+        if not token.startswith("xoxp-"):
+            msg = "The stored Slack user token is not a user token (xoxp-...); store the User OAuth Token"
+            raise HeinzelError(msg)
+        ensure_client()
+        from heinzel_slack._client import SdkWeb  # noqa: PLC0415 - loaded on first use
+
+        return SdkWeb(token, self._settings.timeout)
+
+    def has_user_token(self) -> bool:
+        """Whether a user token is stored; no network."""
+        return self._credentials.has(USER_TOKEN)
 
     def listener(self) -> Listener:
         """A Socket Mode listener with the app-level token.
