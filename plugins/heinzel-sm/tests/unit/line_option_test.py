@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from heinzel import HeinzelError, ModelUnavailableError
+from heinzel.conformance import assert_conformant
 from line_world import World, turn_of
 from pydantic import BaseModel
 from pydantic_ai import Agent
@@ -329,6 +330,10 @@ def test_the_offer(line_kernel):
     assert len(models.goes_to) <= 80
     with pytest.raises(ModelUnavailableError):
         models.model("another")
+
+
+def test_the_option_keeps_to_what_hz_asks_of_an_ai(line_kernel):
+    assert_conformant(CoordinatorModels(line_kernel), "ai-models", kernel=line_kernel, modes={"read"})
 
 
 def test_an_older_hz_offers_it_but_not_to_choose(make_kernel):

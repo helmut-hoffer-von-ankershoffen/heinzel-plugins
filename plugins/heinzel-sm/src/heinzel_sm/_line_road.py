@@ -62,8 +62,6 @@ class Chat:
     id: str
     name: str
     entries: tuple[Entry, ...]
-    ai: str = OPTION
-    """The option that answers here now; empty when hz chooses."""
 
     def asked_by(self, turn: str) -> Entry | None:
         """The message this turn of the Heinzel answers; None for a turn that answers none, such as a summary."""
@@ -155,15 +153,14 @@ class Road:
         Raises:
             HeinzelError: If hz can't read it.
         """
-        entries, cursor, name, ai = list[Entry](), None, "", ""
+        entries, cursor, name = list[Entry](), None, ""
         while True:
             page = self._ask("session", session_id=chat, cursor=cursor, limit=_PAGE)
-            if not name:
-                name, ai = page.name, page.backend_binding.backend if page.backend_binding is not None else ""
+            name = name or page.name
             entries = [*filter(None, map(_entry, page.messages)), *entries]
             cursor = page.earlier_cursor
             if cursor is None or (entries and enough(entries)):
-                return Chat(chat, name, tuple(entries), ai)
+                return Chat(chat, name, tuple(entries))
 
     def back_to(self, chat: str, seq: int) -> Chat:
         """The chat from behind this place on."""
@@ -195,7 +192,7 @@ class Road:
                 return "shown"
             if tries >= TRIES:
                 return "lost"
-        if chat.ai != OPTION:
+        if not self._answers_here(message.chat):
             msg = f"{chat.name} has another AI now, which would answer in its own words: choose “The coordinator” again"
             raise HeinzelError(msg)
         words = _line_words.brings(message.n, message.text, answer.code, german=is_german(state, message.chat))
@@ -203,6 +200,11 @@ class Road:
         with line.writing():
             line.append({"kind": "given", "code": answer.code, "try": tries + 1, "task": given.task})
         return ""
+
+    def _answers_here(self, chat: str) -> bool:
+        """Whether this option is what answers in the chat now; another AI would take the answer for a question."""
+        view = self._ask("level", session_id=chat)
+        return (view.provider if view.runs_as is None else view.runs_as.provider) == OPTION
 
     @staticmethod
     def _stands(line: Line, chat: Chat, answer: Answer) -> bool:
@@ -228,10 +230,15 @@ class Road:
             return True
         return False
 
-    def warm_up(self, named: str) -> None:
-        """Load all that a long wait may need: an update of hz may replace the files on the disk meanwhile."""
+    def warm_up(self, named: str, chat: str) -> None:
+        """Load all that a long wait may need: an update of hz may replace the files on the disk meanwhile.
+
+        `chat` is one the line knows; empty for none, and then there is no answer to bring either.
+        """
+        self.is_there()
         for name, words in (
-            ("session", {"session_id": _NOBODY, "limit": 1}),
+            ("session", {"session_id": chat or _NOBODY, "limit": 1}),
+            ("level", {"session_id": chat or _NOBODY}),
             ("task-wait", {"task": _NO_TASK, "named": named, "most": 0}),
         ):
             with contextlib.suppress(HeinzelError, OSError):

@@ -1,4 +1,4 @@
-"""A small hz for the line: one module “heinzel” with the three operations the plugin asks, and chats in memory.
+"""A small hz for the line: one module “heinzel” with the few operations the plugin asks, and chats in memory.
 
 What the person writes, and what stands there, is made by the test; the operations answer as hz's own do.
 """
@@ -27,7 +27,7 @@ class World:
     def __init__(self):
         self.names, self.chats, self.ai = {}, {}, {}
         self.tasks, self.given = {}, []
-        self.pages, self.now, self.refuses = 0, BEGAN, ""
+        self.pages, self.now, self.refuses, self.runs = 0, BEGAN, "", True
         self.on_task = lambda _task: None
         """What the Heinzel does when a task comes in."""
 
@@ -68,15 +68,19 @@ class World:
         if chat not in self.chats:
             refuse("There is no such Heinzel")
         self.pages += 1
-        entries, ai = self.chats[chat], self.ai[chat]
+        entries = self.chats[chat]
         end = int(cursor) if cursor else len(entries)
         begin = max(0, end - limit)
         return SimpleNamespace(
             name=self.names[chat],
             messages=entries[begin:end],
             earlier_cursor=str(begin) if begin else None,
-            backend_binding=SimpleNamespace(backend=ai) if ai else None,
         )
+
+    def level(self, chat):
+        """What answers in this chat; hz names no provider for the AI it is set up with."""
+        ai = self.ai[chat]
+        return SimpleNamespace(provider=ai, runs_as=SimpleNamespace(provider=ai) if self.runs else None)
 
     def give(self, **given):
         """The same request is the same task."""
@@ -106,6 +110,11 @@ class World:
         def session(session_id: str, cursor: str | None = None, limit: int = 200) -> Any:
             """One page."""
             return world.page(session_id, cursor, limit)
+
+        @module.operation(private=True, read_only=True)
+        def level(session_id: str) -> Any:
+            """Its AI."""
+            return world.level(session_id)
 
         if takes_tasks:
 

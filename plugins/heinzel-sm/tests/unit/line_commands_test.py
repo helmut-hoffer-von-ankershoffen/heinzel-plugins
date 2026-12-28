@@ -414,10 +414,11 @@ def test_a_task_that_says_done_proves_nothing(bench):
     assert not bench.line.read().answers[told.code].is_shown
 
 
-def test_another_ai_never_gets_an_answer_to_put_in_its_own_words(bench):
+@pytest.mark.parametrize(("ai", "runs"), [("claude", True), (None, True), (None, False)])
+def test_another_ai_never_gets_an_answer_to_put_in_its_own_words(bench, ai, runs):
     bench.writes("Is it done?")
     number = bench.wait().line
-    bench.world.ai[bench.chat] = "claude"
+    bench.world.ai[bench.chat], bench.world.runs = ai, runs
     told = bench.say(number, 1, "Done.")
     assert told.why == "kept"
     assert "Birch has another AI now" in told.says
@@ -566,7 +567,7 @@ def test_who_switched_them_off_does_not_get_them_all_later(bench, answered, noti
     assert f"sm-line:answer:{code}" in line.read().told
 
 
-def test_quiet_mode_holds_it_back_and_the_next_minute_tries_again(bench, answered, notifications, monkeypatch):
+def test_a_notice_hz_could_not_keep_is_tried_again_a_minute_later(bench, answered, notifications, monkeypatch):
     line, _ = answered(at(14), at(15))
     send = notifications.emit_once
     monkeypatch.setattr(notifications, "emit_once", lambda *_, order="", **__: False)
@@ -618,6 +619,17 @@ def test_the_job_looks_once_a_minute_and_ends_after_half_an_hour(line_kernel, be
 def shell(kernel, *args, typed=None):
     done = CliRunner().invoke(build(kernel), ["sm", *args], input=typed)
     return done.exit_code, done.stdout
+
+
+def test_a_wait_uses_every_way_to_hz_before_it_begins(line_kernel, bench, monkeypatch):
+    """What it uses is loaded then: an update of hz may replace the files while it waits."""
+    bench.writes("Hello")
+    asked, ask = [], Road._ask
+    monkeypatch.setattr(Road, "is_there", lambda _self: asked.append("is-there"))
+    monkeypatch.setattr(Road, "_ask", lambda self, name, **words: (asked.append(name), ask(self, name, **words))[1])
+    monkeypatch.setattr(Waiter, "take", lambda _self, _named: asked.append("begins") or 1)
+    shell(line_kernel, "line-wait", "--take")
+    assert asked == ["is-there", "session", "level", "task-wait", "begins"]
 
 
 def test_a_whole_round_on_a_terminal(line_kernel, bench, heinzel, asks, monkeypatch):

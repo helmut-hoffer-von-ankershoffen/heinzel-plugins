@@ -284,7 +284,7 @@ class Waiter:
             try:
                 if self._road.bring(self._line, answer) == "lost":
                     self._rests[answer.code] = float("inf")
-            except (HeinzelError, OSError):  # hz starts again, or its limit is reached: the answer is kept
+            except (HeinzelError, OSError, ImportError):  # hz starts again, is new, or at a limit: the answer is kept
                 self._rests[answer.code] = self._clock() + REST
 
     def _is_gone(self, state: State) -> bool:
@@ -505,9 +505,9 @@ def render_status(told: LineStatus) -> Text:
     return Text("\n".join(parts))
 
 
-def _load_all(road: Road, named: str) -> None:
+def _load_all(line: Line, road: Road, named: str) -> None:
     """Load what a wait needs before it begins: an update of hz may replace the files while it waits."""
-    road.warm_up(named)
+    road.warm_up(named, next(reversed(line.read().chats), ""))
     message = LineMessage(n=0, chat="", heinzel="", said_at=datetime.now(UTC).isoformat(), came="typed", text="")
     told = Waited(line=0, why="messages", messages=[message])
     told.model_dump_json()
@@ -552,7 +552,7 @@ def register(module: Module) -> None:
         name = " ".join(named.split())
         with _plainly():
             record, road = Line(kernel.settings.state_dir), Road(kernel)
-            _load_all(road, name or NAMED)
+            _load_all(record, road, name or NAMED)
             waiter = Waiter(record, road)
             number = waiter.take(name) if line is None else line
             return waiter.wait(number, most, took=take)
