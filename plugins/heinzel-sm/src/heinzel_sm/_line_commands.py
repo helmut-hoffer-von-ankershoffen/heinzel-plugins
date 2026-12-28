@@ -231,6 +231,7 @@ class Waiter:
             seat.leave()
 
     def _goes_on(self, number: int, until: float, seat: Seat, *, seated: bool, took: bool) -> Waited:
+        self._bring(self._line.read())  # before all else: on a busy day no wait would ever have the time
         while True:
             state = self._line.read()
             if over := _no_longer(state, number):
@@ -278,9 +279,8 @@ class Waiter:
 
     def _bring(self, state: State) -> None:
         """Go one step on with each answer hz did not take before."""
-        for answer in state.unshown():
-            if self._clock() < self._rests.get(answer.code, 0.0):
-                continue
+        due = [each for each in state.unshown() if self._clock() >= self._rests.get(each.code, 0.0)]
+        for answer in due if due and self._road.is_there() else ():
             try:
                 if self._road.bring(self._line, answer) == "lost":
                     self._rests[answer.code] = float("inf")

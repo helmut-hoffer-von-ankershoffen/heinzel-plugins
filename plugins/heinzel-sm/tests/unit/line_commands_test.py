@@ -367,6 +367,17 @@ def test_an_answer_hz_refuses_is_kept_and_the_next_wait_brings_it(bench, heinzel
     assert bench.line.read().unshown() == []
 
 
+def test_a_kept_answer_goes_out_although_there_is_always_a_new_message(bench, heinzel):
+    bench.writes("Is it done?")
+    number = bench.wait().line
+    bench.world.refuses = "No Heinzel is there."
+    bench.say(number, 1, "Done.")
+    bench.world.refuses = ""
+    bench.writes("And the next one?")
+    assert numbers(bench.wait(number).messages) == [2]
+    assert bench.world.texts(bench.chat) == ["Done."]
+
+
 def test_a_busy_heinzel_is_waited_for_and_not_asked_again(bench):
     bench.writes("Is it done?")
     number = bench.wait().line
