@@ -84,7 +84,10 @@ class World:
             more = str(end) if end < len(wanted) else ""
             return {"channels": wanted[start:end], "response_metadata": {"next_cursor": more}}
         if method == "conversations.history":
-            found = [m for m in self.history[p["channel"]] if float(p["oldest"]) < float(m["ts"]) < float(p["latest"])]
+            if float(p.get("oldest", 1)) <= 0:  # as Slack does
+                return {"ok": False, "error": "invalid_ts_oldest"}
+            oldest = float(p.get("oldest", 0))
+            found = [m for m in self.history[p["channel"]] if oldest < float(m["ts"]) < float(p["latest"])]
             limit = int(p["limit"])
             return {"messages": found[:limit], "has_more": len(found) > limit}
         if method == "conversations.replies":

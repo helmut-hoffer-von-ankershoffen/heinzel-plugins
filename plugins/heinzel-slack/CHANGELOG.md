@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+`hz slack read` works without `--since` again: Slack refuses a zero as the start (`invalid_ts_oldest`), so nothing is
+sent when no start is given. The search without `search:read` had the same fault.
+
 ## 0.5.0
 
 Read Slack as you: `hz slack channels`, `read`, `thread` and `search` list the channels and direct messages you are in

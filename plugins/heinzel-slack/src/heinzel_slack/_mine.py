@@ -72,6 +72,11 @@ def _span(since: str, until: str, now: datetime) -> tuple[float, float]:
     return first, last
 
 
+def _from(first: float) -> dict[str, str]:
+    """Where a listing begins; nothing for the beginning of time, for Slack refuses a zero (invalid_ts_oldest)."""
+    return {"oldest": f"{first:.6f}"} if first else {}
+
+
 def _bounded(limit: int) -> int:
     return max(1, min(limit, MAX_LIMIT))
 
@@ -223,10 +228,9 @@ class Mine:
         cid = reader.resolve(conversation)
         params: dict[str, Any] = {
             "channel": cid,
-            "oldest": f"{first:.6f}",
             "latest": thread_ts(before or None) or f"{last:.6f}",
             "limit": _bounded(limit),
-        }
+        } | _from(first)
         page = reader.web.read("conversations.history", params)
         items = objs(page.get("messages"))
         found = [m for item in items if (m := reader.message(cid, item)) is not None]
@@ -337,10 +341,9 @@ class Mine:
         for place, name in places:
             params: dict[str, Any] = {
                 "channel": place,
-                "oldest": f"{span[0]:.6f}",
                 "latest": f"{span[1]:.6f}",
                 "limit": SCAN_DEPTH,
-            }
+            } | _from(span[0])
             try:
                 items = objs(reader.web.read("conversations.history", params).get("messages"))
                 found += [
