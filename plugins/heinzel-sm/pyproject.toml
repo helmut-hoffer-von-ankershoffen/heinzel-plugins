@@ -181,3 +181,23 @@ caption = "The Machines tab: what each Mac tests now, why one waits, where hz do
 path = "docs/assets/screenshots/cli-queue.png"
 surface = "cli"
 caption = "The merge queue in the terminal, read only from sm's JSON — fictional sm answers"
+
+[tool.typos.type.german] # what the line says in German, and its tests: these words count as written there, and nowhere else
+extend-glob = ["_line_words.py", "line_commands_test.py", "line_option_test.py"]
+
+[tool.typos.type.german.extend-words]
+als = "als"
+deine = "deine"
+dezember = "dezember"
+ein = "ein"
+februar = "februar"
+habe = "habe"
+ist = "ist"
+januar = "januar"
+juli = "juli"
+juni = "juni"
+oder = "oder"
+oktober = "oktober"
+sie = "sie"
+vor = "vor"
+worte = "worte"

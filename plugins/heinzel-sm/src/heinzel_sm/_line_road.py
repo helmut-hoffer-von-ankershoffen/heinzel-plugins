@@ -204,7 +204,7 @@ class Road:
     def _answers_here(self, chat: str) -> bool:
         """Whether this option is what answers in the chat now; another AI would take the answer for a question."""
         view = self._ask("level", session_id=chat)
-        return (view.provider if view.runs_as is None else view.runs_as.provider) == OPTION
+        return bool((view.provider if view.runs_as is None else view.runs_as.provider) == OPTION)
 
     @staticmethod
     def _stands(line: Line, chat: Chat, answer: Answer) -> bool:
