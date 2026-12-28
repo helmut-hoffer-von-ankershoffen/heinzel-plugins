@@ -5,12 +5,15 @@ import sys
 from pathlib import Path
 
 import pytest
-from heinzel import Config, Kernel, ModuleRecord, Settings
+from heinzel import Config, CurrentUser, Kernel, ModuleRecord, Settings
 from heinzel.kernel import Origin, discover
 
 sys.path.insert(0, str(Path(__file__).parent))  # the shared fakes, under --import-mode=importlib
 
+from line_world import World
 from sm_fakes import ANSWERS, FAKE_SM, FIXTURES
+
+import heinzel_sm
 
 
 @pytest.fixture
@@ -39,3 +42,18 @@ def make_kernel():
         return Kernel(config.settings(Settings, "hz"), records, config=config)
 
     return make
+
+
+@pytest.fixture
+def world():
+    """The chats of a small hz, for the line."""
+    return World()
+
+
+@pytest.fixture
+def line_kernel(make_kernel, world, tmp_path, monkeypatch):
+    """That hz with this plugin, asked by its person."""
+    monkeypatch.setenv("HZ_STATE_DIR", str(tmp_path / "state"))
+    kernel = make_kernel(heinzel=world.module(), sm=heinzel_sm.module)
+    with kernel.resolve(CurrentUser).local("cli"):
+        yield kernel
