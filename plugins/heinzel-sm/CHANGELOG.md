@@ -3,7 +3,7 @@
 ## 0.11.0
 
 You can write to the one who builds hz, in hz. Choose “The coordinator” as the AI of one of your Heinzels and write to
-it. Within ten seconds it says where your words are: "Got it, the answer comes here.", "It waits on the line, the
+it. Within about ten seconds it says where your words are: "Got it, the answer comes here.", "It waits on the line, the
 coordinator is busy.", or that nobody is there and since when. The answer comes back into the same chat, word for word,
 with the beginning of your message above it, and a notice tells you. At night the notice waits until 07:00.
 

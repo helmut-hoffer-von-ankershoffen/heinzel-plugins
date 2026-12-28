@@ -38,7 +38,7 @@ AI itself and uses none. Give the job to one Heinzel of yours: open its settings
 and write to it. This needs an hz that takes tasks from outside (`hz heinzel task-give`); an older one shows the choice,
 but does not let you take it.
 
-Within ten seconds you read where your words are:
+Within about ten seconds you read where your words are:
 
 | You read | It means |
 | --- | --- |
