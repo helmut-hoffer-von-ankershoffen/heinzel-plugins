@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.11.0
+
+You can write to the one who builds hz, in hz. Choose “The coordinator” as the AI of one of your Heinzels and write to
+it. Within about ten seconds it says where your words are: "Got it, the answer comes here.", "It waits on the line, the
+coordinator is busy.", or that nobody has been there and since when. The answer comes back into the same chat, word for
+word, with the beginning of your message above it, and a notice tells you. At night the notice waits until 07:00.
+
+What you stop or take back is no order any more: whoever builds is told so, also when they have your message already.
+Pictures go along. Of any other file only the name does, and the Heinzel says so.
+
+No message is lost and none counts twice, also when hz starts again in the middle of an answer or the one who builds
+changes. An answer that can't be shown is named to the one who gave it, with the reason. It never goes to another Heinzel
+of the same name where hz knows a chat by its id. Only what you type into the chat
+counts as your word; a link, a shared page, a terminal or another program is handed over as a hint. Nobody gets this
+Heinzel who does not choose it, and it uses no AI.
+
+For the one who builds there are four commands: `hz sm line-wait`, `line-got`, `line-say` and `line-status`. A wish goes
+into sm's list with `sm doc ask`, once; when sm is busy, the next try asks again. That and the plugin's own record are all it writes; the README has the format.
+
+This needs an hz that takes tasks from outside (`hz heinzel task-give`). On an older one the choice is shown, but can't
+be taken; all else works as before.
+
 ## 0.10.8
 
 While hz does not pass its own tests, the picture on Flow shows where everything stands still: a red

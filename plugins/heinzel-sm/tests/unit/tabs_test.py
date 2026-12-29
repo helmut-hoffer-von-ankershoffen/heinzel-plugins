@@ -213,7 +213,7 @@ def test_an_unlisted_mac_says_it_is_read_only():
 # Declarations
 
 
-def test_every_tab_has_a_page_and_the_plugin_declares_no_write():
+def test_every_tab_has_a_page_and_only_the_producer_and_the_line_write():
     views = {let.route: let for let in module.lets if isinstance(let, ViewLet)}
     assert set(views) == {ROUTES[tab] for tab in (*TABS, *RENAMED)}
     assert "beads" not in TABS
@@ -221,7 +221,8 @@ def test_every_tab_has_a_page_and_the_plugin_declares_no_write():
     assert [TITLES[tab] for tab in TABS] == ["Flow", "Issues", "Pull requests", "Releases", "Machines"]
     assert not [view.name for view in views.values() if view.actions]
     writing = {let.name for let in module.lets if isinstance(let, OperationLet) and not let.read_only}
-    assert writing <= {"snapshot", "producer-install", "producer-remove"}  # the producer agent, never a bead
+    producer = {"snapshot", "producer-install", "producer-remove"}  # the producer agent, never a bead
+    assert writing == producer | {"line-wait", "line-got", "line-say"}  # the record of the line, a wish on sm's list
 
 
 def test_an_old_route_is_a_view_of_its_new_tab_with_the_new_title():

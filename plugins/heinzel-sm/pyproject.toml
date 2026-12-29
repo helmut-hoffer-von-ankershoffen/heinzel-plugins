@@ -1,6 +1,6 @@
 [project]
 name = "heinzel-sm"
-version = "0.10.8"
+version = "0.11.0"
 description = "Heinzel's changes on one living line, with releases, merge queue and machines, from the local steuermaschine (sm)."
 readme = "README.md"
 license = "MIT"
@@ -19,7 +19,7 @@ Issues = "https://github.com/helmut-hoffer-von-ankershoffen/heinzel-plugins/issu
 [tool.heinzel.plugin]
 profiles = []
 requires = ["core:plugin-api@1"]
-provides = []
+provides = ["ai-models:read"]
 
 [tool.ruff]
 line-length = 120
@@ -181,3 +181,24 @@ caption = "The Machines tab: what each Mac tests now, why one waits, where hz do
 path = "docs/assets/screenshots/cli-queue.png"
 surface = "cli"
 caption = "The merge queue in the terminal, read only from sm's JSON — fictional sm answers"
+
+[tool.typos.type.german] # what the line says in German, and its tests: these words count as written there, and nowhere else
+extend-glob = ["_line_words.py", "line_commands_test.py", "line_option_test.py"]
+
+[tool.typos.type.german.extend-words]
+als = "als"
+deine = "deine"
+dezember = "dezember"
+ein = "ein"
+februar = "februar"
+habe = "habe"
+ist = "ist"
+januar = "januar"
+juli = "juli"
+juni = "juni"
+oder = "oder"
+oktober = "oktober"
+sie = "sie"
+startet = "startet"
+vor = "vor"
+worte = "worte"

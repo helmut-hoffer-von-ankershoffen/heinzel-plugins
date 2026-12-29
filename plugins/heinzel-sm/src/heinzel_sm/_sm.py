@@ -1,8 +1,9 @@
-"""Run the local sm and reuse each read for five minutes; every command is read-only.
+"""Run the local sm and reuse each read for five minutes; every command but one is read-only.
 
-Only the commands in `READ_ONLY` (and `why X.Y.Z`) run, each with `--format json`, sm's own machine output. A failure
-becomes a `Problem` a person can act on: sm or gh missing, gh signed out, sm without a Heinzel project, sm busy or too
-slow, or an sm too old for a command. Issues are not here: Heinzel's issues go through the Tracker plugin.
+Only the commands in `READ_ONLY` (and `why X.Y.Z`) run, each with `--format json`, sm's own machine output. The one that
+writes stands in `WRITES`, and only `hz sm line-got --wish` runs it. A failure becomes a `Problem` a person can act on:
+sm or gh missing, gh signed out, sm without a Heinzel project, sm busy or too slow, or an sm too old for a command.
+Issues are not here: Heinzel's issues go through the Tracker plugin.
 """
 
 import json
@@ -45,6 +46,9 @@ READ_ONLY: frozenset[tuple[str, ...]] = frozenset(
     }
 )
 """Every read-only sm command this plugin runs; each one is documented by sm as `Changes: nothing`."""
+WRITES: frozenset[tuple[str, ...]] = frozenset({("doc", "ask")})
+"""The sm commands of this plugin that write: a wish of the person goes into sm's list, in their own words."""
+ASK_SECONDS = 60
 SLOW: frozenset[tuple[str, ...]] = frozenset(
     {("status", "--activity"), ("status", "--metrics"), ("status", "--releases")}
 )
@@ -385,6 +389,34 @@ class SmClient:
         except (OSError, subprocess.TimeoutExpired):
             return True  # unknown: report sm's own error rather than guess
         return done.returncode == 0
+
+
+def record_wish(settings: SmSettings, words: str, *, run: Runner = subprocess.run) -> Problem | None:
+    """Put this wish of the person on sm's list; None when sm says that it stands there."""
+    [ask] = WRITES
+    command = executable(settings)
+    if command is None:
+        return missing(settings)
+    line = [*command, *ask, "--", " ".join(words.split())]  # a row of a table has no line breaks
+    try:
+        done = run(
+            line,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=ASK_SECONDS,
+            env=dict(os.environ) | {"PATH": search_path(), "NO_COLOR": "1"},
+            cwd=Path.home(),
+            stdin=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return Problem(kind="failed", message=f"sm doc ask broke off: {type(error).__name__}.")
+    if done.returncode == 0:
+        return None
+    if done.returncode == BUSY:  # nothing was written
+        return _busy()
+    said = _last_line(done.stderr) or _last_line(done.stdout)
+    return Problem(kind="failed", message=f"sm doc ask failed: {said[:200] or f'exit code {done.returncode}'}")
 
 
 def _busy() -> Problem:

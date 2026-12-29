@@ -2,8 +2,11 @@
 
 See how Heinzel itself is made, in Heinzel: what is being worked on, what is finished, and where every change is; in one
 sentence on Today, in the Mac's menu bar and on the iPhone, and on five tabs. Every fact comes from [steuermaschine](https://pypi.org/project/steuermaschine/) (`sm`), the
-tool that ships Heinzel, through its own JSON output. The plugin only reads. Issues and tickets are Heinzel's Tracker
+tool that ships Heinzel, through its own JSON output. The tabs only read. Issues and tickets are Heinzel's Tracker
 (the heinzel-issues plugin), not a tab here.
+
+You can also [write to the one who builds](#you-write-to-the-one-who-builds): one of your Heinzels hands on what you
+write, and the answer comes back into its chat.
 
 It is a developer plugin, not part of any profile: install it on purpose on each Mac that should show it
 (`hz system plugin add heinzel-sm`). The iPhone app shows that Mac's workspace, so the cards follow you there.
@@ -28,6 +31,124 @@ version passes its live check. Repeat checks of the same version are quiet. The 
 gap establish a new baseline.
 Opening a notice takes you to Releases. The plugin never changes the release or queue.
 
+## You write to the one who builds
+
+A Heinzel that hands on what you write to the one who builds hz: usually an AI in a terminal, the coordinator. It is no
+AI itself and uses none. Give the job to one Heinzel of yours: open its settings, choose “The coordinator” as its AI,
+and write to it. This needs an hz that takes tasks from outside (`hz heinzel task-give`); an older one shows the choice,
+but does not let you take it.
+
+Within about ten seconds you read where your words are:
+
+| You read | It means |
+| --- | --- |
+| Got it, the answer comes here. | The coordinator has read it. |
+| It waits on the line, the coordinator is busy. | Somebody was there less than 15 minutes ago, and has not read it yet. |
+| Nobody has been there since 14:02, your words are kept. If it can't wait, write in the Claude chat. | The same words are handed over as soon as somebody comes. |
+
+It says this in the language of your message, German or English; when a message such as "ok" does not tell, in the one of
+your last five. Write as many messages as you like: none is lost and none counts twice, also when hz starts again in
+between. The answer comes later as a message of its own, word for word, with the beginning of your message above it. A
+notice tells you, without a word of the answer; from 23:00 to 07:00 it waits for the morning, unless you wrote within the
+15 minutes before or the coordinator says that it is urgent. If nobody has fetched your words for five minutes, one
+notice says so. The notices need hz's background service.
+
+**You can call it back.** What you stop is handed over only with the mark that you stopped it and that nobody may act on
+it without asking you. A message you take back is not handed over any more. If somebody has it already, they are told
+within half a minute while they wait, and with their next command at the latest. hz lets you stop or take back a message
+until the sentence under it stands there; after that, write a new one.
+
+**Pictures go along**: the coordinator gets them as a file on this Mac. Of any other file only its name gets there, and
+the sentence under your message says so.
+
+Only what you type into this chat counts as yours. What came through a link, a shared page, a terminal or another
+program is handed over as a hint, never as an order. Jobs, cards and other Heinzels are not handed on at all.
+
+### For the one who builds
+
+```bash
+hz sm line-wait --take --named Aster   # take the line over and wait; ends when there is something to read
+hz sm line-got 12 --line 4 --wish      # I have message 12, and it is a wish: it goes into sm's list, once
+hz sm line-got 13 --line 4 --no-wish   # I have it, and there is nothing to do but to answer
+hz sm line-got 14 --line 4 --nothing-owed   # I have it, and it needs no answer, such as a thanks
+hz sm line-say 12 - --line 4 < answer.txt   # the answer, from stdin; --urgent sends its notice at night, too
+hz sm line-say 15 16 17 - --line 4 < answer.txt   # one answer to several messages of one chat
+hz sm line-wait --line 4               # wait again with the same number
+hz sm line-status                      # who holds the line, what is open, which answer does not stand in the chat
+```
+
+Give the answer on stdin. Words in the command itself, `hz sm line-say 12 "It is live." --line 4`, can be read by every
+other user of this Mac while it runs. `--wish` hands the person's words to `sm doc ask` in just that way, for sm takes
+them in no other yet.
+
+Each has `--json`. No MCP tool belongs to them, and no Heinzel can call them. Whoever took the line over last holds it;
+the one before is told to stop, and nothing it says counts any more.
+
+| Exit | Means |
+| --- | --- |
+| 0 | There are messages; an answer can't be shown (`why` is `not-shown`); it is done; the answer stands in the chat |
+| 1 | Refused, with the reason in one sentence |
+| 2 | A wrong call, with what is missing |
+| 3 | Somebody else took the line over: stop here |
+| 4 | hz has been gone for ten minutes; said once for each outage |
+| 75 | Nothing came in the time; or the answer is kept, and the next wait brings it |
+
+A message is open until somebody says `line-got` or `line-say`. Whoever only fetched it and then ended has not had it:
+it comes again, marked `again`. After a crash, use `line-wait --take`, not the old number. A message you wrote to
+another AI that then failed becomes an open `typed` message once the chat has this option. After `--take`, `owed` names
+what somebody had and never answered, with its wish and how that stands, and each wish that is not in sm's list yet,
+also an answered one. `--wish` runs `sm doc ask` and is the only thing the plugin writes into sm; when sm breaks off in
+between, it is not run a second time, and the command says that you should look. When sm is only busy (exit 75), nothing
+was written, and the next `--wish` asks again. Until then `line-status` and, after `--take`, `owed` name the message as
+a wish that is not in sm's list, also when it has its answer; one you stopped or took back is dropped.
+
+`mark` says that the person has called a message back: "stopped by the person: do not act on it, ask" or "taken back by
+the person: do not act on it". `--wish` is refused for such a one. When that happens to a message you have, `changed`
+names it once, in a wait that ends for it or with your next `line-got` or `line-say`; if it is a wish by then, take it
+off sm's list yourself. Only a stop by the person counts: an hz that ends in the middle of a turn is none.
+
+`pictures` has the path of each picture. They come with the turn of their own message, so one that was written while an
+earlier message was being answered may follow later, in `changed`.
+
+An answer hz can't show is no secret. When hz ends while the Heinzel gives an answer out, it is given again, half a
+minute after the first try and five minutes after the second. If the third is cut off as well, the wait ends and names
+the answer with its number, its code and the reason; say it again, also in the same words. It also names one that hz
+refuses for more than a minute, for example because the chat has another AI now, or holds back for more than ten; that
+one is tried on while somebody waits. Each holder hears it once, and a new one after `--take` always.
+
+### What is kept, and where
+
+Everything stands in the folder `sm-line` in hz's state folder (`hz system info` names it), readable by you alone, the
+pictures in `pictures` in it. The plugin sends it nowhere; whoever waits reads it, and an AI in a terminal sends what it
+reads to its company. It stays until you delete that folder, also what you took back and what you delete in the chat; do
+that only while nobody waits. Whoever can run programs as you on this Mac can read it and take the line over: the name
+they give proves nothing.
+
+`line.jsonl` is one JSON object a line, only ever added to. Each has `v` (1), `at` (UTC) and `kind`; a reader passes over
+what it does not know.
+
+| `kind` | Fields | Written when |
+| --- | --- | --- |
+| `taken` | `line`, `by` | somebody takes the line over |
+| `chat` | `chat`, `after` | a chat is new to the line; what stands there up to the place `after` does not count |
+| `message` | `n`, `chat`, `id`, `seq`, `heinzel`, `said_at`, `came`, `text`, `files` | you wrote; `came` is `typed`, or `link`, `page`, `command` for a hint |
+| `handed` | `n` (a list), `line` | messages were shown to the one who builds |
+| `got` | `n`, `line`, `wish`, `owed` | they have it; `owed` is there, and false, when it needs no answer |
+| `ended` | `n`, `how` | hz's turn for a message has its end: `replied`, `stopped` by you, or `withdrawn`, taken back by you |
+| `kept` | `n`, `pictures` | pictures came with it; for each what you called it, and its name in `pictures` |
+| `wish` | `n`, `stage` | `asking` before `sm doc ask` runs, `asked` after it, `busy` when sm wrote nothing |
+| `said` | `n`, `k`, `code`, `line`, `text`, `urgent`, `also` | an answer is kept; `code` is its own, `also` the other messages it answers |
+| `given` | `code`, `try`, `task` | hz has it as a task; three tries at most |
+| `asked` | `code`, `turn` | the Heinzel gives it out in this turn |
+| `shown` | `code` | hz's own record of the chat has the whole reply of such a turn |
+| `lost` | `code` | the third try was cut off, too: it is given up |
+| `unshown` | `code`, `line`, `why` | this holder has heard that it does not stand in the chat |
+| `told` | `key` | a notice went out |
+| `gone`, `back` | `since`; none | a wait ended as hz was gone; hz is there again |
+
+Beside it lie `lock`, held for each write, and `waiting`, held for as long as somebody waits; its time is the last sign
+of them.
+
 ## The card on Today, and the tabs
 
 One card, **How hz is made**: the sentence every tab begins with, word for word. Its Open button goes to Flow. It took the
@@ -49,6 +170,8 @@ it, that took their place.
 The card is offered in the Mac's menu bar window too. The tabs need nothing from Heinzel beyond plugin SDK 1.
 
 ## Where the facts come from
+
+The tabs, the card and the commands above them only read. One command writes: `sm doc ask`, for `hz sm line-got --wish`.
 
 | Subject | sm commands (read only, `--format json`) |
 | --- | --- |

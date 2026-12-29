@@ -1,8 +1,11 @@
 """Watch Heinzel's changes flow from asked for to released through steuermaschine (sm), and the machines behind it.
 
 Every fact comes from the local sm's own JSON (`--format json`), on every Mac. Reads are the commands in `READ_ONLY`
-(`_sm.py`); the plugin writes nothing. Issues are Heinzel's Tracker (the heinzel-issues plugin), not a tab here. A
-missing or signed-out tool is a readable widget state, never an error page.
+(`_sm.py`). Issues are Heinzel's Tracker (the heinzel-issues plugin), not a tab here. A missing or signed-out tool is a
+readable widget state, never an error page.
+
+Beside that stands the line (the files `_line*.py`): a Heinzel that hands on what you write to the one who
+builds. Only that part writes: its own record in hz's state folder, and a wish into sm's list (`WRITES` in `_sm.py`).
 
 One page per tab under `/plugins/sm/`; the view draws the tab bar, so the tabs need nothing from Core but ABI 1.
 Tab slugs and words follow the sm glossary; a renamed tab keeps its old route as a redirect for one minor.
@@ -39,6 +42,9 @@ from heinzel_sm import (
     _flow_page,
     _flow_past,
     _flow_wire,
+    _line_commands,
+    _line_notices,
+    _line_option,
     _machines,
     _measures,
     _notices,
@@ -778,6 +784,11 @@ module.nav(
     sidebar=Navigate(path=ROUTES["flow"]),
     order=650,
 )
+
+
+_line_option.register(module)
+_line_commands.register(module)
+_line_notices.register(module)
 
 
 @module.health
