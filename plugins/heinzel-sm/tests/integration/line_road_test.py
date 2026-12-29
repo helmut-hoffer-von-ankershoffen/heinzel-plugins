@@ -263,8 +263,18 @@ def test_a_stop_a_message_taken_back_a_picture_and_two_of_the_same_name(hz):
     answers.join(60)
     sure = {"acknowledge_uncertain": True, "expected_status": "pending"}
     hz.post("abandon-chat-turn", session_id=chat, request_id=second, **sure)
-    kept = hz.ask("file-add", {"session_id": chat, "name": "door.png", "content": PICTURE})["id"]
-    hz.write(chat, "This is too small", things=[kept])
+    door = {"session_id": chat, "name": "door.png", "content": PICTURE}
+    opens = hz.get("adding", session_id=chat)["pictures"]
+    assert opens or sys.platform != "darwin"
+    if opens:
+        kept = [hz.ask("file-add", door)["id"]]
+    else:  # hz opens pictures only on a Mac so far, and says so
+        kept = []
+        with pytest.raises(urllib.error.HTTPError) as said:
+            hz.ask("file-add", door)
+        with said.value as no:
+            assert (no.code, "only on a Mac" in no.read().decode()) == (400, True)
+    hz.write(chat, "This is too small", things=kept)
 
     told = hz.told("line-wait", "--line", "1")
     stopped = "stopped by the person: do not act on it, ask"
@@ -272,9 +282,11 @@ def test_a_stop_a_message_taken_back_a_picture_and_two_of_the_same_name(hz):
         ("Delete the page for Porto", stopped),
         ("This is too small", ""),
     ]
-    [picture] = told["messages"][1]["pictures"]
-    assert Path(picture).read_bytes()[:3] == base64.b64decode("/9j/")  # a JPEG, as hz makes them for an AI
-    assert Path(picture).stat().st_mode & 0o777 == 0o600
+    pictures = told["messages"][1]["pictures"]
+    assert len(pictures) == len(kept)
+    for picture in pictures:
+        assert Path(picture).read_bytes()[:3] == base64.b64decode("/9j/")  # a JPEG, as hz makes them for an AI
+        assert Path(picture).stat().st_mode & 0o777 == 0o600
     refused = hz.sm("line-got", "2", "--line", "1", "--wish")
     assert refused.communicate(timeout=60)[0] == ""
     assert refused.returncode == 1
