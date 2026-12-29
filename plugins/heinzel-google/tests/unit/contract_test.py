@@ -14,6 +14,14 @@ from heinzel_google import CALENDAR_HOSTS, DOCUMENT_HOSTS, MAIL_HOSTS, Gmail, Go
 pytestmark = pytest.mark.unit
 
 PROVIDERS = [let for let in module.lets if isinstance(let, ProviderLet)]
+LATER_KEYWORDS = {
+    "create_event": {"repeat"},
+    "update_event": {"series", "all_day", "notes_end"},
+    "cancel_event": {"series"},
+}
+"""Keywords a newer hz may give the calendar's writes. hz asks first whether an adapter knows them (Core ADR 0248)."""
+LATER_WRITES = {"restore_event"}
+"""Writes a newer hz knows and an adapter may lack: it keeps loading, and hz says the calendar can't do that."""
 
 
 def test_the_adapter_reads_documents_and_reads_and_writes_calendar_and_mail_on_googles_hosts():
@@ -41,20 +49,29 @@ def test_package_dependency_claims_include_every_declared_capability_mode():
     assert set(claims) == {f"{provider.capability}:{mode}" for provider in PROVIDERS for mode in provider.modes}
 
 
+def has(provider, name):
+    """Whether this method must be there: all but the calendar's later writes, which count once the adapter has them."""
+    return provider.capability != "calendar" or name not in LATER_WRITES or hasattr(provider.factory, name)
+
+
 @pytest.mark.parametrize("provider", PROVIDERS, ids=lambda p: p.name)
 def test_methods_of_the_declared_modes_match_the_protocol(provider):
     capability = CAPABILITIES[provider.capability]
-    served = [name for name, mode in capability.methods.items() if mode in provider.modes]
+    served = [name for name, mode in capability.methods.items() if mode in provider.modes and has(provider, name)]
     assert served
     for name in served:
         implemented = inspect.signature(getattr(provider.factory, name), eval_str=True)
         declared = inspect.signature(getattr(capability.protocol, name), eval_str=True)
-        assert implemented == declared, name
+        later = LATER_KEYWORDS.get(name, set()) if provider.capability == "calendar" else set()
+        lacks = [each for key, each in declared.parameters.items() if key in later - set(implemented.parameters)]
+        assert all(each.kind is each.KEYWORD_ONLY and each.default is not each.empty for each in lacks), name
+        known = [each for each in declared.parameters.values() if each not in lacks]
+        assert implemented == declared.replace(parameters=known), name
 
 
 @pytest.mark.parametrize("provider", PROVIDERS, ids=lambda p: p.name)
 def test_a_write_method_is_implemented_only_where_the_write_mode_is_declared(provider):
     capability = CAPABILITIES[provider.capability]
-    writes = [name for name, mode in capability.methods.items() if mode == "write"]
+    writes = [name for name, mode in capability.methods.items() if mode == "write" and has(provider, name)]
     implemented = [name for name in writes if hasattr(provider.factory, name)]
     assert implemented == (writes if "write" in provider.modes else [])
