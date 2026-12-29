@@ -220,7 +220,7 @@ def _mark(state: State, n: int) -> str:
 
 
 def _note(state: State, message: Message) -> str:
-    notes = []
+    notes: list[str] = []
     if (stage := state.wishes.get(message.n)) is not None:  # a newer version may write stages of its own
         notes.append(_WISHES.get(stage, f"a wish, at a stage this version does not know: {_flat(stage)}"))
     elif message.n in state.unasked():
