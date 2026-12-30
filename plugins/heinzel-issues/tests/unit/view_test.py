@@ -623,6 +623,18 @@ def test_setting_it_up_is_a_form_and_sends_only_what_was_filled_in(page):
     assert page({**off, "folder": None}, ["send"])["calls"] == []
 
 
+def test_settings_shows_setup_status_and_offers_the_saved_folder(page):
+    status = {"connection": "needed", "can_set_up": True, "saved_folder": True, "revision": "shown"}
+    found = page(status, ["click", "Use saved Beads folder"])
+    assert found["calls"] == [["connect-tracker", {"revision": "shown"}]]
+    assert "Issue tracking is set up." in found["text"]
+    assert "More options" not in found["text"]
+    assert "Beads is set up on this Mac." in page({**status, "connection": "beads"})["text"]
+    guest = page({**status, "can_set_up": False})
+    assert not guest["buttons"]
+    assert "The owner can set up issue tracking" in guest["text"]
+
+
 LEFT = [
     {"name": "0017-ab", "what": "create", "title": "The bell rings twice", "text": "Since Monday."},
     {"name": "0018-cd", "what": "note", "item": "demo-a", "text": "Only at night."},

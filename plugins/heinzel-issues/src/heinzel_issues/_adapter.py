@@ -149,7 +149,8 @@ class Suggestions:
     def _copy(self) -> Copy:
         self._service.refresh()
         if not self._service.enabled:
-            raise TrackerError(NOT_SET_UP)
+            msg = f"{NOT_SET_UP} Open Issues on the connected Mac and set up a tracker."
+            raise TrackerError(msg)
         return self._service.copy()
 
     @staticmethod

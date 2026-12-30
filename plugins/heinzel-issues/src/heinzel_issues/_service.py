@@ -3,10 +3,12 @@
 import base64
 import binascii
 import contextlib
+import hmac
 import inspect
 import json
 import logging
 import os
+import secrets
 import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -14,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from datetime import time as Time
 from importlib.metadata import version
 from pathlib import Path
-from typing import Annotated, Any, ClassVar, cast
+from typing import Annotated, Any, ClassVar, Literal, cast
 
 from heinzel import (
     Config,
@@ -71,6 +73,7 @@ MAX_TITLE = 80
 MAX_ATTACHMENTS = 4
 MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
 NOT_SET_UP = "Issue tracking is not set up."
+SETUP_CHANGED = "Issue tracking settings changed. Open the setup form again to review them."
 BUILTIN: Mapping[str, Factory] = {"beads": BeadsTracker.from_settings}
 KEPT_HERE = "Kept on this Mac"
 NOT_SENT = "Not sent"
@@ -103,12 +106,14 @@ class IssuesSettings(ModuleSettings):
         default_factory=BeadsSettings,
         title="Beads",
         description="Used only while the tracker is Beads. All it needs is the folder with the .beads database.",
+        json_schema_extra={"x-expert": True},
     )
     releases: list[ReleaseSource] = Field(
         default_factory=list[ReleaseSource],
         max_length=16,
         title="Releases",
         description="Local clones whose tags are releases, the main one first, to say which release shipped a fix.",
+        json_schema_extra={"x-expert": True},
     )
     connectors: Annotated[dict[str, dict[str, JsonValue]], AsFields] = Field(
         default_factory=dict[str, dict[str, JsonValue]],
@@ -118,6 +123,22 @@ class IssuesSettings(ModuleSettings):
 
     ignored_in_project: ClassVar[frozenset[str]] = frozenset({"tracker", "beads", "releases", "connectors"})
     """A project's hz.toml must not choose where your reports go, nor the program and folders they are read with."""
+
+    def adapter_configured(self, capability: str, adapter: str) -> bool:
+        """Check the selected tracker and its prerequisites without contacting it."""
+        if (capability, adapter) != ("tracker", SECTION):
+            return True
+        return self.tracker == "beads" and self.has_beads()
+
+    def has_beads(self) -> bool:
+        """Check the local Beads folder and command without opening the database."""
+        tracker = BeadsTracker(self.beads)
+        try:
+            _ = tracker.folder
+            tracker.program()
+        except TrackerError:
+            return False
+        return True
 
 
 class Details(BaseModel):
@@ -209,6 +230,19 @@ class Board(BaseModel):
     )
 
 
+class Connection(BaseModel):
+    """Setup status for Settings without disclosing paths or reading reports."""
+
+    connection: Literal["needed", "beads", "other"]
+    can_set_up: bool
+    saved_folder: bool = False
+    revision: str | None = None
+
+
+class SetupChanged(TrackerError):
+    """The settings changed since the owner saw the setup form."""
+
+
 class Asked(BaseModel):
     """What became of a change you asked for."""
 
@@ -239,6 +273,7 @@ class IssuesService:
         """Remember where the watch keeps what it has already seen, and which files hold the settings."""
         self.settings = settings
         self._config = config
+        self._setup_key = secrets.token_bytes(32)
         self._state = hz.state_dir
         self._memory = hz.state_dir / "issues" / "news.json"
         self._tracker: TaskTracker | None = None
@@ -273,7 +308,66 @@ class IssuesService:
         except (HeinzelError, ValidationError):
             return
 
-    def connect(self, editor: ConfigEditor, path: str, labels: str = "", releases: str = "") -> Reports:
+    def connection(self) -> Connection:
+        """Check whether the chosen tracker has the local prerequisites to run."""
+        self.refresh()
+        can_set_up = access().can_write
+        if self.enabled and self.settings.tracker != "beads":
+            return Connection(connection="other", can_set_up=can_set_up)
+        saved = self.settings.has_beads()
+        if saved and self.enabled:
+            return Connection(connection="beads", can_set_up=can_set_up)
+        return Connection(
+            connection="needed",
+            can_set_up=can_set_up,
+            saved_folder=can_set_up and saved,
+            revision=self._setup_revision() if can_set_up else None,
+        )
+
+    def _setup_revision(self) -> str:
+        """Bind the form to the effective settings without revealing their values."""
+        return hmac.digest(self._setup_key, self.settings.model_dump_json().encode(), "sha256").hex()
+
+    def _check_setup(self, revision: str | None) -> None:
+        """Refuse an outdated setup form, including one issued before a restart."""
+        if revision is None:
+            return
+        if self._config.files:
+            try:
+                reread = self._config.reread()
+                # Config.reread keeps its cached values when every file disappeared. Setup needs today's values.
+                current = Config.empty() if reread is self._config else reread
+                self.use(current.settings(IssuesSettings, SECTION))
+            except (HeinzelError, ValidationError):
+                raise SetupChanged(SETUP_CHANGED) from None
+        if not hmac.compare_digest(self._setup_revision().encode(), revision.encode()):
+            raise SetupChanged(SETUP_CHANGED)
+
+    def connect_tracker(self, editor: ConfigEditor, path: str | None, revision: str) -> None:
+        """Connect the chosen or saved Beads folder with the owner's existing options."""
+        self.refresh()
+        if not access().can_write:
+            raise TrackerError("This credential cannot change issue tracking.")
+        self._check_setup(revision)
+        use_saved = path is None
+        if path is None:
+            saved = self.settings.beads.path
+            if saved is None or not self.settings.has_beads():
+                raise TrackerError("Choose a tracker folder first.")
+            path = str(saved)
+        try:
+            self.connect(editor, path, ", ".join(self.settings.beads.extra_labels), revision=revision)
+        except SetupChanged:
+            raise
+        except TrackerError:
+            if not use_saved:
+                raise
+            msg = "The saved Beads folder could not be connected. Check it on the connected Mac or choose a folder."
+            raise TrackerError(msg) from None
+
+    def connect(
+        self, editor: ConfigEditor, path: str, labels: str = "", releases: str = "", *, revision: str | None = None
+    ) -> Reports:
         """Send reports to the Beads database in the folder `path`, after checking that it answers.
 
         `labels` are all the further labels for every new report (empty: none) and `releases` are git clones whose
@@ -285,6 +379,7 @@ class IssuesService:
         self.refresh()
         if not access().can_write:
             raise TrackerError("This credential cannot change issue tracking.")
+        self._check_setup(revision)
         folder = _folder(path, "The tracker folder")
         if not (folder / ".beads").is_dir():
             msg = f"{folder} has no Beads database (a .beads folder). Pick the folder that holds it."
@@ -304,7 +399,9 @@ class IssuesService:
                 raise TrackerError(msg)
         sources = [ReleaseSource(path=clone) for clone in clones] or self.settings.releases
         BeadsTracker(beads).list()  # the database and the bd program answer, before anything is saved
+        self._check_setup(revision)
         self.leave(folder)
+        self._check_setup(revision)
         try:
             editor.write(f"{SECTION}.beads", beads.model_dump(mode="json", exclude_none=True))
             if clones:
