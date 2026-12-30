@@ -131,10 +131,20 @@ try {
   await composer.fill("Draft remains available");
   const back = page.getByRole("button", { name: "Back to the page", exact: true });
   if (await back.isVisible()) {
-    // On a newer core the chat has a phone's screen to itself, and one press leads back to the page.
+    // Chat fills the phone above the shared footer. Older cores hide the footer while chat is open.
     const alone = await chat.boundingBox();
     assert.ok(alone && alone.x <= 1 && alone.width >= 389, "chat is as wide as the phone");
-    assert.ok(alone.y <= 1 && alone.y + alone.height >= 843, "chat is as tall as the phone");
+    const footer = page.getByRole("contentinfo");
+    if (await footer.isVisible()) {
+      const bar = await footer.boundingBox();
+      assert.ok(bar && bar.height > 0 && Math.abs(bar.y + bar.height - 844) <= 1, "footer reaches the phone bottom");
+      assert.ok(
+        Math.abs(alone.y) <= 1 && Math.abs(alone.y + alone.height - bar.y) <= 1,
+        "chat fills the phone above its footer",
+      );
+    } else {
+      assert.ok(alone.y <= 1 && alone.y + alone.height >= 843, "chat is as tall as the phone");
+    }
     await back.click();
     await back.waitFor({ state: "hidden" });
     const today = pane.locator("..").locator("main");
