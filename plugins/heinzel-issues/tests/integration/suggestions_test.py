@@ -272,7 +272,7 @@ def test_what_cannot_be_used_is_refused_before_anything_is_kept(suggestions, ser
 def test_without_a_tracker_it_says_what_to_do(make_kernel, tmp_path):
     settings = {"hz": {"state_dir": str(tmp_path / "state")}}
     kernel = make_kernel(config=Config(files=(), data=settings), issues=heinzel_issues.module)
-    with pytest.raises(HeinzelError, match=heinzel_issues.NOT_SET_UP):
+    with pytest.raises(HeinzelError, match="Open Issues on the connected Mac and set up a tracker"):
         suggest(Suggestions(kernel.resolve(IssuesService)))
 
 

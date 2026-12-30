@@ -119,6 +119,10 @@ class IssuesSettings(ModuleSettings):
     ignored_in_project: ClassVar[frozenset[str]] = frozenset({"tracker", "beads", "releases", "connectors"})
     """A project's hz.toml must not choose where your reports go, nor the program and folders they are read with."""
 
+    def adapter_configured(self, capability: str, adapter: str) -> bool:
+        """Say whether Issues has a tracker selected, without opening it."""
+        return (capability, adapter) != ("tracker", SECTION) or self.tracker != NONE
+
 
 class Details(BaseModel):
     """What only experts and agents need: the tracker's own words and the work that shipped it."""

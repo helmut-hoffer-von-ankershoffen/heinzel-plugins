@@ -153,8 +153,8 @@ described in [docs/CONTRACT.md](docs/CONTRACT.md), without a change to Issues or
 Heinzel files what you suggest in it with the tracker you chose. To make that this one, pick **issues** as Tracker under
 "Which connector serves what" in Settings, or run `hz system config set capabilities.tracker issues`. Issues never takes
 that place by itself, so installing it never unbinds or replaces the tracker other plugins (GitHub, Atlassian) use. It
-is in that list also before Issues is set up; chosen then, it takes no suggestion and says "Issue tracking is not set
-up." A Heinzel that cannot let a tracker wait to be chosen does not get this one offered.
+is in that list also before Issues is set up. Set up a tracker on the Issues page of the Mac that receives your
+suggestions. A Heinzel that cannot let a tracker wait to be chosen does not get this one offered.
 
 Chosen as the tracker, Issues takes new suggestions, pictures and notes, and says how each suggestion stands. It answers
 at once: a tracker that is in use gets them when it is free. Whatever reads your tracker, such as a playbook, sees of
