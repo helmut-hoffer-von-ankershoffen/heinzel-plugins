@@ -46,6 +46,7 @@ from heinzel_issues._service import (
     SETUP,
     Asked,
     Board,
+    Connection,
     IssuesService,
     IssuesSettings,
     Report,
@@ -117,6 +118,25 @@ module.view(
     fallback=FALLBACK,
     refresh=30,
     actions=ACTIONS,
+)
+module.view(
+    VIEWS,
+    abi=1,
+    name="setup",
+    source="connection",
+    title="Issue tracking",
+    slot="settings",
+    section="issues",
+    fallback="Issue tracking settings are unavailable.",
+    actions={
+        "connect-tracker": RunOperation(
+            operation="connect-tracker",
+            inputs=("path", "revision"),
+            confirm="Connect Issues",
+            confirm_detail="Issues will use this Beads folder on the connected Mac.",
+            show_command=False,
+        )
+    },
 )
 module.view(
     VIEWS,
@@ -301,6 +321,26 @@ def connect(
     try:
         with authenticated(current):
             return service.connect(editor, path, labels, releases)
+    except TrackerError as error:
+        raise _fail(error) from None
+
+
+@module.operation(private=True, heads={"web"})
+def connection(service: IssuesService, current: CurrentUser) -> Connection:
+    """Say whether Issues is set up on this Mac."""
+    with authenticated(current):
+        return service.connection()
+
+
+@module.operation(name="connect-tracker", read_only=False, private=True, heads={"web"}, agents="never")
+def connect_tracker(
+    service: IssuesService, editor: ConfigEditor, current: CurrentUser, revision: str, path: str | None = None
+) -> Connection:
+    """Use the Beads folder the owner chose or explicitly reuse the one they already saved."""
+    try:
+        with authenticated(current):
+            service.connect_tracker(editor, path, revision)
+            return service.connection()
     except TrackerError as error:
         raise _fail(error) from None
 

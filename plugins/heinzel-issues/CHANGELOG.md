@@ -4,6 +4,8 @@
 
 - When you pick Issues for suggestions before setting it up, Heinzel points you to the Issues tracker settings on the
   Mac that receives your suggestions.
+- In **Settings → Issues**, connect an existing Beads folder or reuse the one you saved before, then see whether Issues
+  is set up.
 
 ## 0.6.2
 

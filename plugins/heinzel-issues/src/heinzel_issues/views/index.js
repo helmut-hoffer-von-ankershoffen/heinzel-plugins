@@ -16,6 +16,12 @@ export default function createView(sdk) {
   return function Issues({data, loading, submit}) {
     if (loading && !data) return say("Reading what is being worked on.");
     if (!data) return say("Issues cannot be shown here.");
+    if (data.connection) {
+      if (data.connection === "beads") return say("Beads is set up on this Mac.");
+      if (data.connection === "other") return say("A different tracker is selected for Issues. To send suggestions through Issues, choose Beads as its tracker.");
+      if (!data.can_set_up) return say("The owner can set up issue tracking on the connected Mac.");
+      return h("section", {"aria-label": "Issue tracking setup", className: "hzi"}, h(Setup, {submit, revision: data.revision, savedFolder: data.saved_folder}));
+    }
     if (!data.ready) return h("section", {"aria-label": "Issues", className: "hzi"}, h(Setup, {submit, problem: data.problem, waiting: data.waiting, refused: data.refused, left: data.left, folder: data.folder, labels: data.extra_labels}));
     return h("section", {"aria-label": "Issues"}, h(Board, {data, submit}));
   };

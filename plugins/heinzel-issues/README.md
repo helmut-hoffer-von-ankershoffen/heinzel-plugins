@@ -46,7 +46,9 @@ Everything after that happens in the app; no step needs a terminal.
 - **Suggest a change:** where Heinzel offers it, you point at something and say what should be different. That becomes a
   report here, with its picture. Choose Issues as your tracker for it: see [Trackers](#trackers).
 
-When nothing is set up, the app says **Issue tracking is not set up** and asks for the tracker folder;
+In **Settings → Issues**, use the saved Beads folder or enter a folder on the connected Mac that contains a
+Beads database. The app checks the folder before saving the connection. When nothing is set up, the Issues page also
+asks for the tracker folder;
 `hz issues list` says the same and names `hz setup issues`.
 
 <!-- screenshots:start -->

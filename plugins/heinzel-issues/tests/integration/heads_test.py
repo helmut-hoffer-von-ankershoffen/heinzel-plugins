@@ -123,6 +123,70 @@ def test_health_today_and_the_view_follow_the_tracker(issues_kernel, board, fake
     assert sent.json()["status"] == "Not started yet"
 
 
+def test_paired_settings_can_connect_a_saved_folder_without_revealing_it(make_kernel, tmp_path, board, fake_bd):
+    file = user_config_dir() / "config.toml"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    saved_settings = (
+        f'[issues.beads]\npath = {json.dumps(str(board))}\nbd = {json.dumps(fake_bd)}\nextra_labels = ["intake"]\n'
+    )
+    file.write_text(saved_settings, encoding="utf-8")
+    kernel = make_kernel(builtins=True, config=Config.load(), issues=heinzel_issues.module)
+    token = "t" * 43
+    ui = TestClient(web.build(kernel, port=8000, token=token, static=None), base_url="http://127.0.0.1:8000")
+    owner = {"Authorization": f"Bearer {token}"}
+    paired = ui.post("/api/_web/device", headers=owner, json={"name": "Tablet"}).json()
+    auth = {"Authorization": f"Bearer {paired['token']}"}
+
+    views = ui.get("/api/system/ui/views", headers=auth).json()
+    settings = next(entry for entry in views if entry["id"] == "issues:setup")
+    assert (settings["slot"], settings["section"], settings["problem"]) == ("settings", "issues", None)
+    assert settings["actions"]["connect-tracker"]["call"] is not None
+    assert settings["source"]["path"] == "/issues/connection"
+    assert ui.get("/api/issues/connection").status_code != 200
+    before = ui.get("/api/issues/connection", headers=auth).json()
+    revision = before.pop("revision")
+    assert revision and before == {"connection": "needed", "can_set_up": True, "saved_folder": True}
+
+    def connect(**values):
+        return ui.post("/api/issues/connect-tracker", headers=auth, json={"revision": revision, **values})
+
+    moved = board / ".away"
+    (board / ".beads").rename(moved)
+    lost = connect()
+    assert lost.status_code != 200
+    assert "Choose a tracker folder" in lost.text
+    assert str(board) not in lost.text
+    moved.rename(board / ".beads")
+
+    file.unlink()
+    stale = connect()
+    assert stale.status_code != 200
+    assert "settings changed" in stale.text
+    assert not file.exists()
+
+    file.write_text(saved_settings, encoding="utf-8")
+    revision = ui.get("/api/issues/connection", headers=auth).json()["revision"]
+    new_folder = tmp_path / "another-board"
+    (new_folder / ".beads").mkdir(parents=True)
+    different_tracker = '[issues]\ntracker = "other"\n' + saved_settings.replace(str(board), str(new_folder))
+    file.write_text(different_tracker, encoding="utf-8")
+    stale = connect()
+    assert stale.status_code != 200
+    assert "settings changed" in stale.text
+    assert file.read_text(encoding="utf-8") == different_tracker
+    file.write_text(saved_settings, encoding="utf-8")
+    revision = ui.get("/api/issues/connection", headers=auth).json()["revision"]
+
+    refused = connect(path=str(tmp_path / "missing"))
+    assert refused.status_code != 200
+    assert "tracker" not in config()["issues"]
+    connected = connect()
+    assert connected.status_code == 200, connected.text
+    assert connected.json() == {"connection": "beads", "can_set_up": True, "saved_folder": False, "revision": None}
+    assert config()["issues"]["beads"]["extra_labels"] == ["intake"]
+    assert not (board / ".beads" / "fake.json").exists()
+
+
 def test_the_app_sets_it_up_sends_a_file_and_shows_the_history_without_a_terminal(
     make_kernel, tmp_path, fake_bd, bd_run
 ):
