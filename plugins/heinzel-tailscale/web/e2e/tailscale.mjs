@@ -170,7 +170,13 @@ try {
   ]) {
     await page.keyboard.press("Escape");
     await page.setViewportSize({ width, height });
-    await page.waitForFunction(() => document.querySelector("aside").getBoundingClientRect().width <= 57);
+    await page.waitForFunction(() => {
+      // Phone layouts use a drawer. Older cores and wider viewports keep a collapsed navigation rail.
+      const drawer = document.querySelector("dialog.mobile-navigation");
+      if (drawer) return !drawer.open;
+      const rail = document.querySelector('aside[aria-label="Main"]');
+      return rail && rail.getBoundingClientRect().width <= 57;
+    });
     panel = await openSharing(page);
     control = panel.getByRole("switch", { name: "Share over Tailscale", exact: true });
     await withinViewport(panel);
