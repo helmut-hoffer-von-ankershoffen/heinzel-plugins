@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.16
+
+The sharing browser check waits for the phone navigation drawer to close or the desktop sidebar to collapse before measuring the page. Sharing behavior is unchanged.
+
 ## 0.9.15
 
 The sharing browser check knows that Heinzelmännchen gives every link you share a key of its own since 0.9.99rc39.
