@@ -181,6 +181,12 @@ AUTOMATIC = {"key": "p:core#7", "pr": 7, "kind": "chore", "stuck": "nobody has p
         ({"title": "bump the python group across 2 directories with 1 update"}, 2, True),
         ({"title": "chore(deps): bump example/action from 8.5.1 to 9.0.0 in the actions group"}, 0, True),
         ({"title": "Newer packages", "branch": "dependabot/npm/web-1"}, 1, True),
+        ({"title": "Refresh the packages", "author_is_bot": True}, 1, True),
+        ({"title": "Bump the web group with 9 updates", "author_is_bot": False}, 1, False),
+        ({"title": "Newer packages", "branch": "dependabot/npm/web-1", "author_is_bot": False}, 1, False),
+        ({"title": "Bump the web group with 9 updates", "author_is_bot": None}, 1, True),
+        ({"title": "Bump the volume when it rains", "author_is_bot": "true"}, 1, False),
+        ({"title": "Refresh the packages", "author_is_bot": True}, 8, False),
         ({"title": "Bump the web group with 9 updates"}, 8, False),  # after seven days it is stuck like any other
         ({"title": "Bump the web group with 9 updates", "branch": "chore/packages"}, 1, False),  # sm opened that one
         ({"title": "Bump the web group with 9 updates", "bead": "demo-a1b"}, 1, False),
