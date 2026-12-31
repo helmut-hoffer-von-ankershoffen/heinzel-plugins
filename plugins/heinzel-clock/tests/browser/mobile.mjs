@@ -130,23 +130,36 @@ try {
   await composer.tap();
   await composer.fill("Draft remains available");
   const back = page.getByRole("button", { name: "Back to the page", exact: true });
-  if (await back.isVisible()) {
+  const pageTab = page.locator("[data-chat-alone] .workspace-tabs").getByRole("tab", { name: "Page", exact: true });
+  const shared = await pageTab.isVisible();
+  if (shared || (await back.isVisible())) {
     // Chat fills the phone above the shared footer. Older cores hide the footer while chat is open.
     const alone = await chat.boundingBox();
     assert.ok(alone && alone.x <= 1 && alone.width >= 389, "chat is as wide as the phone");
     const footer = page.getByRole("contentinfo");
+    let chatTop = 0;
+    if (shared) {
+      assert.equal(await back.isVisible(), false, "Page is the way back in the shared tabs");
+      const toolbar = await page.locator(".workspace-topbar").boundingBox();
+      const tabs = await page.locator("[data-chat-alone] .workspace-tabs").boundingBox();
+      assert.ok(toolbar && toolbar.height > 0 && Math.abs(toolbar.y) <= 1, "the toolbar starts at the top");
+      assert.ok(tabs && tabs.height > 0 && Math.abs(tabs.y - toolbar.height) <= 1, "tabs follow the toolbar");
+      chatTop = tabs.y + tabs.height;
+      assert.ok(await footer.isVisible(), "the shared navigation keeps its footer");
+    }
     if (await footer.isVisible()) {
       const bar = await footer.boundingBox();
       assert.ok(bar && bar.height > 0 && Math.abs(bar.y + bar.height - 844) <= 1, "footer reaches the phone bottom");
       assert.ok(
-        Math.abs(alone.y) <= 1 && Math.abs(alone.y + alone.height - bar.y) <= 1,
+        Math.abs(alone.y - chatTop) <= 1 && Math.abs(alone.y + alone.height - bar.y) <= 1,
         "chat fills the phone above its footer",
       );
     } else {
       assert.ok(alone.y <= 1 && alone.y + alone.height >= 843, "chat is as tall as the phone");
     }
-    await back.click();
-    await back.waitFor({ state: "hidden" });
+    const leave = shared ? pageTab : back;
+    await leave.click();
+    await leave.waitFor({ state: "hidden" });
     const today = pane.locator("..").locator("main");
     await today.waitFor();
     const shown = await today.evaluate((main) => {
