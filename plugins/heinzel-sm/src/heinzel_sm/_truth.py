@@ -42,7 +42,7 @@ UNSEEN = re.compile(r"^no agent on this mac\b", re.IGNORECASE)
 ROBOTS = ("dependabot/", "renovate/")
 """How the branches of a robot that updates packages begin."""
 BUMP = re.compile(r"^bump (?:the \S+ group\b.* with \d+ updates?\b|\S+ from \S+ to \S)", re.IGNORECASE)
-"""How such a robot words a title. sm names neither its author nor its branch: it knows those it opened itself."""
+"""How such a robot words a title when an older sm does not know its author or branch."""
 BUNDLED = timedelta(days=7)
 """So long the updates of a robot may wait to be taken in together; after that they are stuck like any other."""
 HOUR = timedelta(hours=1)
@@ -206,7 +206,9 @@ def _known_as(row: QueueItem, change: FlowItem | None) -> QueueItem:
 
 
 def _is_robots(item: FlowItem) -> bool:
-    """Whether a robot opened it: its branch says so, or its title, when sm knows no branch, issue or asker of it."""
+    """Use the author type from sm, with branch and title hints for older or incomplete records."""
+    if item.author_is_bot is not None:
+        return item.pr is not None and item.author_is_bot
     if item.branch:
         return item.branch.startswith(ROBOTS)
     return item.pr is not None and not (item.bead or item.asked_by) and BUMP.search(item.title) is not None

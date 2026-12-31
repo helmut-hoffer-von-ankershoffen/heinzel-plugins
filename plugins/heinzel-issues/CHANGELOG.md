@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.4
+
+- In **Settings → Issues**, expert Beads options stay out of the way when another tracker is selected. If you have
+  saved Beads settings, you can still find them in Expert mode.
+
 ## 0.6.3
 
 - When you pick Issues for suggestions before setting it up, Heinzel points you to the Issues tracker settings on the

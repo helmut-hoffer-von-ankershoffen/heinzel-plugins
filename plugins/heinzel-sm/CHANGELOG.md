@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.1
+
+Flow uses GitHub's author type from sm to group pull requests opened by bots.
+A person's pull request stays visible on its own even if its title looks like a package update.
+
 ## 0.11.0
 
 You can write to the one who builds hz, in hz. Choose “The coordinator” as the AI of one of your Heinzels and write to

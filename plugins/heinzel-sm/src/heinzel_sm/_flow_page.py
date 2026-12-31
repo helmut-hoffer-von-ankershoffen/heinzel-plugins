@@ -14,6 +14,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
     ValidationError,
     ValidatorFunctionWrapHandler,
     field_validator,
@@ -123,6 +124,7 @@ class FlowItem(_Row):
     bead: Key | None = None
     branch: Key | None = None
     pr: int | None = Field(default=None, gt=0)
+    author_is_bot: StrictBool | None = Field(default=None, description="Whether GitHub reports a bot author.")
     sha: Annotated[str, Field(pattern=r"^[0-9a-f]{7,64}$")] | None = None
     version: Version | None = None
     worker: Key | None = None
@@ -142,6 +144,7 @@ class FlowItem(_Row):
         "bead",
         "branch",
         "pr",
+        "author_is_bot",
         "sha",
         "version",
         "worker",

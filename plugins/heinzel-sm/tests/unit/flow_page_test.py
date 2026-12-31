@@ -154,8 +154,10 @@ def test_the_terminal_shows_every_word_of_sm_as_it_is():
     told = StringIO()
     Console(file=told, width=200, force_terminal=True).print(render_flow(page(data)))
     shown = told.getvalue()
+    # Rich can wrap a cell between the title and its reason even on a wide console.
+    details = " ".join(line.split("│")[2].strip() for line in shown.splitlines() if line.startswith("│"))
     for title, stuck in HOSTILE.items():
-        assert f"{title}: {stuck}" in shown
+        assert f"{title}: {stuck}" in details
     assert "Being tested" in shown
     assert "Checks" not in shown  # one name for a step on every tab, not the one sm sends
     assert "[/] is missing" in shown
