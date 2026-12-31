@@ -124,8 +124,17 @@ def test_a_heinzel_that_looks_nothing_up_shows_the_text_field(hz, monkeypatch):
     assert shown(hz)["json_schema"] == schema
 
 
-def test_beads_is_a_group_of_fields(hz):
-    schema = shown(hz, "beads")["json_schema"]
+def test_beads_is_an_expert_group_that_depends_on_the_tracker(hz):
+    hz("system", "config", "set", "issues.tracker", "my_own")
+    tracker = shown(hz)
+    assert tracker["value"] == "my_own" and tracker["json_schema"]["type"] == "string"
+    assert "x-when" not in tracker["json_schema"]
+
+    group = shown(hz, "beads")
+    assert group["source"] == "default"
+    schema = group["json_schema"]
+    assert schema["x-expert"] is True
+    assert schema["x-when"] == {"key": "tracker", "values": ["beads"]}
     assert schema["additionalProperties"] is False  # with open keys the app would show raw text
     titles = [field["title"] for field in schema["properties"].values()]
     assert titles == ["Tracker folder", "Label", "More labels", "bd command", "Copy kept by sm"]
@@ -205,6 +214,12 @@ def test_settings_written_before_are_read_as_they_were(hz, tmp_path):
         """
     )
     assert {key: shown(hz, key)["value"] for key in before} == before
+    for tracker in ("none", "beads", "linear"):
+        hz("system", "config", "set", "issues.tracker", tracker)
+        assert shown(hz)["value"] == tracker
+        saved = shown(hz, "beads")
+        assert saved["source"] == "user"
+        assert saved["value"] == before["beads"]
 
 
 def test_a_field_that_is_emptied_is_not_set():

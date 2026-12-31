@@ -106,7 +106,7 @@ class IssuesSettings(ModuleSettings):
         default_factory=BeadsSettings,
         title="Beads",
         description="Used only while the tracker is Beads. All it needs is the folder with the .beads database.",
-        json_schema_extra={"x-expert": True},
+        json_schema_extra={"x-expert": True, "x-when": {"key": "tracker", "values": ["beads"]}},
     )
     releases: list[ReleaseSource] = Field(
         default_factory=list[ReleaseSource],
