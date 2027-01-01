@@ -260,10 +260,13 @@ def _glance_testflight(status: str) -> str:
         return f"TestFlight: {status}"
     if re.fullmatch(r"build [0-9]{1,12} [a-z ]{1,20}, not in the internal group", status):
         return "TestFlight: outside internal group"
-    if status.startswith("superseded by "):
-        return "TestFlight: superseded"
-    if status.startswith("step running since "):
-        return "TestFlight: running"
+    if re.fullmatch(
+        r"build [0-9]{1,12} of an unpublished tag, internal group only, waiting for the publish since .+", status
+    ):
+        return "TestFlight: waiting for publication"
+    for prefix, label in (("superseded by ", "superseded"), ("step running since ", "running")):
+        if status.startswith(prefix):
+            return f"TestFlight: {label}"
     return "TestFlight: status unknown"
 
 

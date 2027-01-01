@@ -417,6 +417,13 @@ def test_the_active_cut_precedes_parallel_acceptance_and_the_last_accepted_versi
     ]
 
 
+def test_the_internal_build_waiting_for_publication_is_named_without_raw_details():
+    status = "build 82 of an unpublished tag, internal group only, waiting for the publish since 2026-01-15t10:05:00z"
+    item = Candidate(version="1.5.0rc5", stage="tagged", testflight=status)
+    value = RELEASE_FACTS.model_copy(update={"active": True, "version": item.version, "candidates": [item]})
+    assert release_glance(value, RELEASE_NOW).lines[1] == "TestFlight: waiting for publication"
+
+
 def test_an_accepted_build_keeps_its_testflight_status_on_the_accepted_line():
     value = RELEASE_FACTS.model_copy(update={"accepted_rc_testflight": "upload accepted; group not reported"})
     glance = release_glance(value, RELEASE_NOW)
