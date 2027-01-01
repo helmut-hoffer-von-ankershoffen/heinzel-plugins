@@ -53,6 +53,9 @@ def test_signed_in_and_bound_it_is_connected_and_lists_its_tools(google_kernel, 
         expected.update({("calendar", "calendars"), ("calendar", "events_for")})
     if "set_working_location" in CAPABILITIES["calendar"].methods:  # Core 0.9.77 and later
         expected.add(("calendar", "set_working_location"))
+    if "files" in CAPABILITIES:  # Core ADR 0248
+        expected.add(("calendar", "restore_event"))
+        expected.update(("files", each) for each in CAPABILITIES["files"].methods)
     assert {(t["capability"], t["method"]) for t in connector["tools"]} - searching == expected
     assert fake_gws.api_runs == []
 

@@ -3,12 +3,13 @@
 import json
 from datetime import datetime, timedelta
 
+import heinzel
 import pytest
 from heinzel import Calendar, Config, Document, Documents, Event, EventDraft, Kernel, Module, Window
 from heinzel.heads.cli import build
 from typer.testing import CliRunner
 
-from heinzel_google import Process
+from heinzel_google import DOCUMENT_HOSTS, Process
 
 pytestmark = pytest.mark.integration
 
@@ -141,6 +142,7 @@ def test_capability_list_shows_the_adapter_and_its_hosts(google_kernel):
                 "oauth2.googleapis.com",
             ],
         ),
+        *([("files", ["read", "write"], list(DOCUMENT_HOSTS))] if hasattr(heinzel, "Files") else []),  # Core ADR 0248
         ("mail", ["read", "write"], ["gmail.googleapis.com", "oauth2.googleapis.com"]),
     ]
 

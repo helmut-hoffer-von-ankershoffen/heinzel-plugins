@@ -1,6 +1,6 @@
 # heinzel-google
 
-Google Docs, Sheets, Slides, Drive, Calendar and Gmail: the `documents` (read), `calendar` and `mail` (read and write)
+Google Docs, Sheets, Slides, Drive, Calendar and Gmail: the `documents` (read), `files`, `calendar` and `mail` (read and write)
 capabilities ([ADR 0028](https://github.com/helmut-hoffer-von-ankershoffen/heinzel/blob/main/docs/adr/0028-integrations-are-capability-adapters.md)): a first-party
 [Heinzelmännchen](https://github.com/helmut-hoffer-von-ankershoffen/heinzel) plugin.
 
@@ -73,8 +73,9 @@ Press Enter at the default-permissions question to open Google sign-in. Setup re
 Sheets, Slides, Drive, Calendar events and Gmail. Drive access covers all files visible to the account. Gmail uses
 `gmail.modify`, which covers reading, drafting, sending and filing. Choose **No** to pick permissions individually.
 
-Google asks you to approve the requested scopes in the browser. Heinzel still shows each supported write operation
-and waits for your confirmation before running it
+Google asks you to approve the requested scopes in the browser. A direct request in chat can change a private file
+or calendar entry with Undo. A confirmation card appears for actions such as inviting guests or changing shared
+files. The regular Calendar and Mail commands require confirmation
 ([ADR 0059](https://github.com/helmut-hoffer-von-ankershoffen/heinzel/blob/main/docs/adr/0059-the-calendar-and-the-mail-write-through-hz-after-a-confirmation.md)).
 If Google reports a missing scope, run `hz setup google` again and grant the missing permission in the browser.
 
@@ -125,7 +126,9 @@ def notes(documents: Documents) -> Document:
 | `read(message)` | `mail:read` | `gmail users messages get` (full) |
 | `read_several(messages, seconds)` | `mail:read` | the same for several messages, up to six at a time |
 | `free_busy(people, window)` | `calendar:read` | `calendar freebusy query` for `primary` and each address |
-| `create_event(event)` | `calendar:write` | `calendar events insert` on `primary` with an id of hz's own (no duplicate on a retry), `sendUpdates` as the draft says, a Meet link when asked |
+| `find`, `look`, `content` | `files:read` | Drive search and metadata, then Docs, Sheets, Slides or text content |
+| `make`, `change`, `trash`, `untrash` | `files:write` | Drive creation, rename, move or trash, Docs and Slides batch changes and Sheets raw values |
+| `create_event(event, repeat=...)` | `calendar:write` | `calendar events insert` on the selected writable calendar (primary by default) with an event id supplied by hz, `sendUpdates` as the draft says, a Meet link when asked |
 | `update_event(event, change)` | `calendar:write` | `calendar events get`, then `patch` (only your events, or ones whose guests may change them) |
 | `cancel_event(event, notify)` | `calendar:write` | `calendar events get`, then `delete` (only your events; decline others') |
 | `respond(event, response)` | `calendar:write` | `calendar events get`, then `patch` of your own attendee entry |
@@ -160,7 +163,8 @@ def notes(documents: Documents) -> Document:
   read; reading one window's messages may take at most five minutes.
 - **Writes** change only what the person confirmed, through confirmed write operations. Ids are checked before they reach
   `gws`; a write that times out or fails without Google refusing it is not retried and says to look in Google first;
-  a rate-limited one is retried. A recurring series' own id is refused: one occurrence changes at a time. Drafts are built with
+  a rate-limited one is retried. Name an occurrence to change or cancel it. A whole series changes only with an
+  explicit series request. New series use a recurrence rule and a named time zone. Drafts are built with
   Python's `email` package from plain addresses and one-line subjects, so nothing can add a header.
 - **Text is data.** Every string returned passes `heinzel.clean_text` (no control, invisible or bidirectional
   characters).

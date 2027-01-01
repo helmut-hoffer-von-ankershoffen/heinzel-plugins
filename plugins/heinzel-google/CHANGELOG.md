@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.21
+
+A Heinzel can create a recurring Google Calendar event, move one occurrence and undo its changes. It can also make and edit Docs, Sheets, slides, folders and text files in Drive with the permissions you grant.
+
 ## 0.9.20
 
 Your mail from Google comes about five times sooner: Heinzel reads up to six mails at a time instead of one after the other. What it reads, in which order and how many stays the same.
