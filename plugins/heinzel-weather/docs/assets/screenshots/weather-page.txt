@@ -5,12 +5,13 @@ Team graph
 Organisation
 Team roster
 Weather
-22°C Berlin, DE
+22°C Lisbon, PT
 M
 Mira
 · EM
+Weather
 Weather in
-Berlin, DE
+Lisbon, PT
 Thunderstorm warning · until 18:00 · Example Weather Service
 
 22°
@@ -169,13 +170,13 @@ Saturday
 12°
 24°
 
-Updated 12:00
+Updated 13:00
 
-v0.9.59
-Updates, off
+v0.9.98
+Updates are off here, off
 0
 System health, warning
 ?
-22°C Berlin, DE, off
+22°C Lisbon, PT, off
 Background service not installed, off
 Audio

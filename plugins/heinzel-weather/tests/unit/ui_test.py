@@ -59,13 +59,13 @@ def _scene(observed, **now):
     return observed.model_copy(update={"conditions": changed})
 
 
-def test_one_today_card_holds_the_figure_the_temperature_what_it_wears_and_the_next_three_days(service):
+def test_two_square_today_card_holds_the_figure_the_temperature_what_it_wears_and_the_next_three_days(service):
     observed = service().ui_weather()
     card = _weather_card(_scene(observed, temperature=-2.2, feels_like=-7.4))
     days = observed.conditions.days[1:4]
 
     assert card.kind == "graphic"
-    assert card.size == "wide"
+    assert card.size == "medium"
     assert (card.label, card.value) == ("Weather in Berlin, DE", "-2°C")
     assert card.avatar.accessories == observed.conditions.accessories == ["umbrella"]
     assert card.detail == "Feels like -7°C · wearing umbrella"
@@ -98,16 +98,33 @@ def test_fewer_days_give_fewer_rows_and_a_stale_reading_says_so(service):
     assert _weather_card(none).rows == []
 
 
-def test_without_a_place_there_is_no_card(service):
+def test_without_a_place_there_are_no_weather_cards(service):
     observed = service().ui_weather()
     empty = observed.model_copy(update={"conditions": observed.conditions.model_copy(update={"now": None})})
     assert _weather_card(empty) is None
+    assert _weather_card(empty.model_copy(update={"compact_today": True})) is None
 
 
 def test_imperial_cards_use_fahrenheit_in_every_row(service):
     card = _weather_card(service(units="imperial").ui_weather())
     assert card.value.endswith("°F")
     assert all(row.value.endswith("°F") for row in card.rows)
+
+
+@pytest.mark.parametrize(("units", "degree"), [("metric", "°C"), ("imperial", "°F")])
+def test_the_one_square_weather_card_shows_current_conditions_and_age(service, units, degree):
+    observed = _scene(service(units=units, compact_today=True).ui_weather(), temperature=-0.3)
+    card = _weather_card(observed)
+    assert card.size == "small"
+    assert card.label == f"Weather now in {observed.conditions.now.location}"
+    assert card.value == f"0{degree}"
+    assert card.caption == "clear sky"
+    assert not card.rows
+    assert card.avatar is card.icon is card.detail is None
+
+    last = _weather_card(observed.model_copy(update={"stale": True}))
+    assert last.value == card.value
+    assert last.caption == "clear sky · last observation"
 
 
 def test_without_a_place_the_status_opens_this_plugins_settings_never_a_terminal(service):
@@ -188,6 +205,7 @@ def test_no_pane_widget_or_cli_text_carries_the_data_credit(service):
         _weather_status(observed).model_dump_json(),
         _weather_card(observed).model_dump_json(),
         _temperature_chart(observed).model_dump_json(),
+        _weather_card(observed.model_copy(update={"compact_today": True})).model_dump_json(),
     ]
     for text in shown:
         assert "Open-Meteo" not in text
@@ -195,7 +213,7 @@ def test_no_pane_widget_or_cli_text_carries_the_data_credit(service):
         assert "open-meteo.com" not in text
 
 
-def test_both_weather_widgets_are_menu_bar_sections_where_the_core_knows_how():
+def test_the_forecast_and_chart_are_menu_bar_sections_where_the_core_knows_how():
     widgets = {let.name: let for let in module.lets if isinstance(let, WidgetLet)}
     assert set(widgets) == {"weather-today", "temperature-today"}
     if "menu_bar" in inspect.signature(module.widget).parameters:

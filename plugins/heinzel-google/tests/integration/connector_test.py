@@ -10,6 +10,7 @@ from heinzel.kernel import CAPABILITIES
 from typer.testing import CliRunner
 
 from heinzel_google import Process
+from tests.support.google_runner import CAN_WRITE, HAS_FILES
 
 pytestmark = pytest.mark.integration
 
@@ -32,28 +33,32 @@ def test_signed_in_and_bound_it_is_connected_and_lists_its_tools(google_kernel, 
     assert connector["state"] == "connected"
     assert connector["login"]["signed_in"] is True
     assert connector["connect"] == ["hz system connector connect google", "hz setup google"]  # its own sign-in first
-    searching = {("documents", "search")} if hasattr(heinzel, "DocumentHit") else set()  # Core 0.9.43 and later
-    expected = {
-        ("documents", "read"),
-        ("calendar", "events"),
-        ("calendar", "free_busy"),
-        ("calendar", "create_event"),
-        ("calendar", "update_event"),
-        ("calendar", "cancel_event"),
-        ("calendar", "respond"),
-        ("mail", "messages"),
-        ("mail", "read"),
-        ("mail", "thread"),
-        ("mail", "draft"),
-        ("mail", "create_draft"),
-        ("mail", "send_draft"),
-        ("mail", "relabel"),
+    reads = {
+        "documents": {"read"},
+        "calendar": {"events", "free_busy"},
+        "mail": {"messages", "read", "thread", "draft"},
     }
-    if "calendars" in CAPABILITIES["calendar"].methods:
-        expected.update({("calendar", "calendars"), ("calendar", "events_for")})
-    if "set_working_location" in CAPABILITIES["calendar"].methods:  # Core 0.9.77 and later
-        expected.add(("calendar", "set_working_location"))
-    assert {(t["capability"], t["method"]) for t in connector["tools"]} - searching == expected
+    writes = {
+        "calendar": {"create_event", "update_event", "cancel_event", "respond"},
+        "mail": {"create_draft", "send_draft", "relabel"},
+    }
+    if hasattr(heinzel, "DocumentHit"):  # Core 0.9.43 and later
+        reads["documents"].add("search")
+    calendar = CAPABILITIES["calendar"].methods
+    if "calendars" in calendar:
+        reads["calendar"].update({"calendars", "events_for"})
+    if "set_working_location" in calendar:  # Core 0.9.77 and later
+        writes["calendar"].add("set_working_location")
+    if HAS_FILES:  # Core ADR 0248
+        writes["calendar"].add("restore_event")
+        reads["files"] = {"find", "look", "content"}
+        if CAN_WRITE:
+            writes["files"] = {"make", "change", "trash", "untrash"}
+    if "create_event_for" in calendar:
+        writes["calendar"].update({"create_event_for", "update_event_for", "cancel_event_for", "restore_event_for"})
+    expected = [(cap, method, "read") for cap, methods in reads.items() for method in methods]
+    expected.extend((cap, method, "write") for cap, methods in writes.items() for method in methods)
+    assert sorted((t["capability"], t["method"], t["mode"]) for t in connector["tools"]) == sorted(expected)
     assert fake_gws.api_runs == []
 
 

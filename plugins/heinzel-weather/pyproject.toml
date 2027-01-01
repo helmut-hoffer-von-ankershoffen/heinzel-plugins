@@ -1,6 +1,6 @@
 [project]
 name = "heinzel-weather"
-version = "0.7.2"
+version = "0.8.0"
 description = "Weather where you are, keyless from Open-Meteo (or OpenWeather with your key): now, the next hours and days, and a heads-up when it changes. Set your place in Settings; until then your time zone's city is used."
 readme = "README.md"
 authors = [{ name = "Helmut Hoffer von Ankershoffen", email = "helmuthva@gmail.com" }]
@@ -157,7 +157,7 @@ highlights = [
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/today-weather.png"
 surface = "ui"
-caption = "One weather card on Today: the dressed Heinzel, the temperature now and the next three days — fictional Berlin forecast"
+caption = "The one-square weather card and hourly outlook on Today — fictional Lisbon forecast"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/weather-detail.png"
@@ -167,12 +167,12 @@ caption = "Inspect conditions, feels-like temperature and rain chance — fictio
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/weather-page.png"
 surface = "ui"
-caption = "Explore current conditions, the hourly outlook and a warning — fictional Berlin forecast"
+caption = "Explore current conditions, the hourly outlook and a warning — fictional Lisbon forecast"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/phone-weather.png"
 surface = "ui"
-caption = "The one weather card in the phone-sized Today view — fictional local forecast"
+caption = "The one-square weather card on Today on a phone — fictional Lisbon conditions"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/cli-weather.png"

@@ -1,22 +1,22 @@
 {
   "format": 2,
   "plugin": "heinzel-weather",
-  "core_version": "0.9.59",
-  "inputs_sha256": "1bf88b1a49f60ed612081b39a72cd8f3923b8e28bb3069dbf8292b9079914237",
+  "core_version": "0.9.98",
+  "inputs_sha256": "0d840f23ca2a93ba7dbe9d7c07ff4def5eddda473715e43d60219b3cbcfca037",
   "images": {
-    "docs/assets/screenshots/today-weather.png": "cfa4cefdb9644055616eae540105e03dd1ddb2c154bb50255d5a1d2c4c594f81",
-    "docs/assets/screenshots/weather-detail.png": "ab3826e3b8455191073655df664280bf128326cd92f75b240e5cecd9c1b420ad",
-    "docs/assets/screenshots/weather-page.png": "1f20c3dca252af9f1b2c8d9e92d3d885511d2361eb520b5883b2078bc35da51a",
-    "docs/assets/screenshots/phone-weather.png": "1652e4578478fbeb44b9e04c0f3c33d43ba373e5074509bdb32e66d23a8ffcca",
-    "docs/assets/screenshots/cli-weather.png": "71b3f9d23c8b638b2d5f1dd167624092d6c80ef6151303da19c7676a38b3b15c",
-    "docs/assets/screenshots/cli-forecast.png": "a7bbaca71180265eafddbfb8c79c7e4afa148f6d41f9bd48d2e175530e75a18a"
+    "docs/assets/screenshots/today-weather.png": "636dbc0454a69d3a217a91846e0aefda098762100b6c0ad764b3dae40318e4b8",
+    "docs/assets/screenshots/weather-detail.png": "bf0696001d80c6efd1c3b7095473462c66208d8d931456f8eca3a2619e61bc97",
+    "docs/assets/screenshots/weather-page.png": "bd80bf96dbce8a0424a00af4cac1f8c8ce75327e713e4a927ae7e5e81a1d3140",
+    "docs/assets/screenshots/phone-weather.png": "0f5e88d03670ddebe6719ce7cb4164188ea81ad42f3d1eccb8678b0caebb6a2b",
+    "docs/assets/screenshots/cli-weather.png": "b885aa6035ef97d6a71f6f9fbd84b469e75f446e3029e0bde06c2e714cc93705",
+    "docs/assets/screenshots/cli-forecast.png": "ad22af90f0efac3b6bb7fdfde867d0fb45adcfe52fa208ab791cd39b076662a8"
   },
   "transcripts": {
-    "today-weather.txt": "7b664659955c460b973b499dc8b8ea101986bf83b5c670b835515e6e86bdc5f6",
-    "weather-detail.txt": "e75d3aeb05a84903632415c3a792bb9be368188399959da0b989f24251e8e790",
-    "weather-page.txt": "e8cba45596f82efef3d175d3497ac2e5bbd8d532954daee155ac7ee08f720163",
-    "phone-weather.txt": "3383770fda41392211560d5137fec6bfa3909cf8314a2fc94ad9eba2ae4da760",
-    "cli-weather.txt": "6a2fba007fcf1e2fc362a66bd59844d8aad7228ce5ef8352cab3c08edd3e6ee3",
-    "cli-forecast.txt": "2fc2ea8b6b92c9139b6d004e94a367066f8ed7e19ed9b41fd8fab01b13c3b647"
+    "today-weather.txt": "7a9ddc4f46507382d584e875712fc9ff55173d90fb2bfa7744940ee395b9f848",
+    "weather-detail.txt": "7973c0be99d73da687332c2bf2e22acd639ceae5605b29ff4cb23590ea59a231",
+    "weather-page.txt": "bb3d61a00e24e8dab04dbfae032443c1c5f2d74612615e0dce6a86d3fa939466",
+    "phone-weather.txt": "97c929ee65f862ebb81530c4de1019873ba4bc45e6dcdb2669598dc239d3c03b",
+    "cli-weather.txt": "30ecf31a75881fe6fc310b48594dc624e9c9cc9f5e5817c23d56f99326cc3527",
+    "cli-forecast.txt": "04e4cc1ba6cee112ce553c7ac503041939a71e1be14ef412c34a1438e18d52bc"
   }
 }

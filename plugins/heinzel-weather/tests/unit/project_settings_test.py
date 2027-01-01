@@ -10,7 +10,9 @@ ALLOWED: frozenset[str] = frozenset({"units"})
 """Harmless: never a program, path, address, identity, permission or limit."""
 OWN: frozenset[str] = frozenset({"base_url"})
 """The person's own decision: neither a project nor a chat sets it, on any Heinzel."""
-OTHER: frozenset[str] = frozenset({"locations", "provider", "rain_chance", "refresh_minutes", "temperature_swing"})
+OTHER: frozenset[str] = frozenset(
+    {"compact_today", "locations", "provider", "rain_chance", "refresh_minutes", "temperature_swing"}
+)
 """Not for a project, but a chat may change it when the person asks."""
 
 

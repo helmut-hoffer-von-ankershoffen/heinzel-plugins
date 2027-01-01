@@ -54,11 +54,14 @@ def test_gallery_public_clock_keeps_real_forecast_and_preserves_shutdown(monkeyp
         "HZ_WEATHER__BASE_URL",
         "HZ_WEATHER__LOCATIONS",
         "HZ_WEATHER__UNITS",
+        "HZ_WEATHER__COMPACT_TODAY",
         "OPENWEATHER_API_KEY",
     ):
         monkeypatch.setenv(key, "initial-fixture-value")
     monkeypatch.setattr(sys, "argv", ["fixture", "weather", "forecast", "--days", "3"])
+    previous = fake.PLACE.copy(), fake.ZONE
     fixture["main"]()
+    assert previous == (fake.PLACE, fake.ZONE)
     assert received == [expected, expected]
     assert closed == ["shutdown", "close"]
     report = weather.report(days=8, hours=24)
