@@ -135,7 +135,11 @@ def test_calendar_list_bounds_display_titles_and_keeps_usable_ids(session, fake_
 def test_calendar_source_uses_the_public_core_contract():
     assert get_type_hints(GoogleCalendar.calendars)["return"] == list[CalendarSource]
     source = CalendarSource(id="family@example.com", title="Family")
-    assert source.model_dump() == {"id": "family@example.com", "title": "Family", "primary": False}
+    expected = {"id": "family@example.com", "title": "Family", "primary": False}
+    if "writable" in CalendarSource.model_fields:
+        assert source.model_dump() == {**expected, "writable": None, "timezone": None}
+    else:
+        assert source.model_dump() == expected
     for fields in (
         {"id": "", "title": "Family"},
         {"id": "c" * 1025, "title": "Family"},
@@ -432,7 +436,7 @@ def test_creating_an_event_invites_and_adds_a_video_call_when_asked(session, fak
     assert run.params == {"calendarId": "primary", "sendUpdates": "all", "conferenceDataVersion": 1}
     body = run.body
     assert body is not None
-    assert re.fullmatch(r"[0-9a-f]{32}", body.pop("id"))  # ours: a retried insert can't make a second event
+    assert re.fullmatch(r"[0-9a-f]{64}", body.pop("id"))  # ours: a retried insert can't make a second event
     request = body.pop("conferenceData")["createRequest"]
     assert request["conferenceSolutionKey"] == {"type": "hangoutsMeet"}
     assert len(request["requestId"]) == 32
@@ -691,3 +695,23 @@ def test_web_gives_a_label_a_week_and_every_day_on_https():
     assert web.days[days[3]] == "https://calendar.google.com/calendar/r/day/2026/10/22"
     assert all(url.startswith("https://") for url in [web.week, *web.days.values()])
     assert GoogleCalendar(None).web([]) is None
+
+
+def test_a_lost_insert_reply_and_fresh_adapter_reuse_one_event_id():
+    class Lost:
+        def __init__(self):
+            self.ids = []
+
+        def write(self, api, command, params, body, subject):
+            self.ids.append(body["id"])
+            msg = "The write may have happened. Check before retrying."
+            raise HeinzelError(msg)
+
+    provider = Lost()
+    start = datetime(2026, 12, 1, tzinfo=UTC)
+    for _ in range(2):
+        event = EventDraft(title="Weekly lesson", start=start, end=start + timedelta(hours=1))
+        with pytest.raises(HeinzelError, match="may have happened"):
+            GoogleCalendar(provider).create_event_for(event, calendar="fixture@example.test")
+    assert len(provider.ids) == 2
+    assert provider.ids[0] == provider.ids[1]

@@ -567,6 +567,11 @@ def _output(process: Process, api: str, subject: str, limit: float, *, writing: 
 
 def _unwritable(api: str, subject: str, said: str) -> str:
     """The message for a write the sign-in doesn't allow, with the one short step that allows it."""
+    if api not in {"Google Calendar", "Gmail"}:
+        return (
+            f"{api} refused {subject} ({said}). In Settings, open Connectors and Google, "
+            "then allow “Change your Docs, Sheets, Slides and Drive files”."
+        )
     capability = "mail" if api == "Gmail" else "calendar"
     return (
         f"{api} refused {subject}: your Google sign-in lets Heinzel read your {capability} but not change it "
@@ -745,13 +750,14 @@ class GoogleSession:
         """
         return self._call(api, command, params, body, subject, timeout, writing=False)
 
-    def write(
+    def write(  # noqa: PLR0913, PLR0917 - optional upload and output arguments
         self,
         api: str,
         command: Sequence[str],
         params: Mapping[str, object],
         body: Mapping[str, object] | None,
         subject: str,
+        extra: Sequence[str] = (),
     ) -> dict[str, Any]:
         """Run a method that changes something, `gws <command> --params <params> --json <body>`; what it answers.
 
@@ -762,7 +768,7 @@ class GoogleSession:
             HeinzelError: As `get` does; past the timeout with what to check before retrying; a missing scope names
                 the sign-in with the write scopes.
         """
-        return self._call(api, command, params, body, subject, None, writing=True)[0]
+        return self._call(api, command, params, body, subject, None, writing=True, extra=extra)[0]
 
     def _call(  # noqa: PLR0913, PLR0917 - get's and write's arguments
         self,
@@ -774,6 +780,7 @@ class GoogleSession:
         timeout: float | None,
         *,
         writing: bool,
+        extra: Sequence[str] = (),
     ) -> tuple[dict[str, Any], int]:
         limit = self._settings.timeout if timeout is None else min(timeout, self._settings.timeout)
         executable = self.executable()
@@ -783,7 +790,7 @@ class GoogleSession:
         arguments = [*command, "--params", json.dumps(dict(params), separators=(",", ":"))]
         if body:
             arguments += ["--json", json.dumps(dict(body), separators=(",", ":"))]
-        arguments += ["--format", "json"]
+        arguments += [*extra, "--format", "json"]
         waits = 0
         while True:
             try:

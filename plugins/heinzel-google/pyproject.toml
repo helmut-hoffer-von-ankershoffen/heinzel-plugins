@@ -1,6 +1,6 @@
 [project]
 name = "heinzel-google"
-version = "0.9.20"
+version = "0.9.21"
 description = "Google Docs, Sheets, Slides, Drive, Calendar and Gmail: the documents, calendar and mail capabilities."
 readme = "README.md"
 license = "MIT"
@@ -115,7 +115,7 @@ markers = ["unit: Offline isolated behavior.", "integration: Offline public-cont
 [tool.heinzel.plugin]
 profiles = []
 requires = ["core:plugin-api@1"]
-provides = ["documents:read", "calendar:read", "calendar:write", "mail:read", "mail:write"]
+provides = ["documents:read", "calendar:read", "calendar:write", "files:read", "files:write", "mail:read", "mail:write"]
 
 [tool.coverage.run]
 source = ["heinzel_google"]
