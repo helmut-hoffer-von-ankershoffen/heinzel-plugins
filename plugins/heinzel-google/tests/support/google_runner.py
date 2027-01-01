@@ -7,10 +7,24 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import heinzel
+import pytest
+
 from heinzel_google._gws import Gws, Process
 
 WORLD = Path(__file__).with_name("google_world.py")
 MONDAY = date(2027, 1, 4)
+
+
+# The fake provider should exercise exactly what this Core can support.
+HAS_FILES = hasattr(heinzel, "Files")
+CAN_WRITE = (
+    HAS_FILES
+    and "full_fidelity" in heinzel.FileContent.model_fields
+    and "all_children_visible" in heinzel.StoredFile.model_fields
+    and "sheet_id" in heinzel.FileChange.model_fields
+)
+needs_file_writes = pytest.mark.skipif(not CAN_WRITE, reason="Core lacks the safe Files write and Undo contract")
 
 
 class World(Gws):

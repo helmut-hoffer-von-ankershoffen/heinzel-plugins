@@ -2,16 +2,17 @@
 
 import itertools
 
-import heinzel
 import pytest
 
-if not hasattr(heinzel, "Files"):
-    pytest.skip("this hz has no files capability yet (Core ADR 0248)", allow_module_level=True)
-
-from heinzel import FileChange, HeinzelError
-
-from heinzel_google._files import GoogleFiles
 from heinzel_google._markup import places, stands_already, way_back
+from tests.support.google_runner import CAN_WRITE, HAS_FILES, needs_file_writes
+
+if HAS_FILES:
+    from heinzel import FileChange, HeinzelError
+
+    from heinzel_google._files import GoogleFiles
+
+needs_files = pytest.mark.skipif(not HAS_FILES, reason="Core lacks the Files contract")
 
 pytestmark = pytest.mark.unit
 
@@ -77,6 +78,7 @@ class Paper:
         (("\U0001f1e9\U0001f1ea e\u0301\n",), "\U0001f1e9\U0001f1ea e\u0301", "\U0001f1e9\U0001f1f0 e\u0300"),
     ],
 )
+@needs_file_writes
 def test_a_change_beside_a_cell_or_a_picture_is_taken_back_in_its_own_place(parts, find, put):
     paper = Paper(*parts)
     drive = GoogleFiles(paper)
@@ -87,16 +89,18 @@ def test_a_change_beside_a_cell_or_a_picture_is_taken_back_in_its_own_place(part
 
 
 @pytest.mark.parametrize(("text", "find", "put"), [("Milk\n\n", "k\n", "k"), ("Gym\n\n", "Gym\n", "Gym")])
+@needs_files
 def test_what_undo_would_take_for_done_already_is_not_done(text, find, put):
     paper = Paper(text)
-    with pytest.raises(HeinzelError, match="could not take"):
+    with pytest.raises(HeinzelError, match="could not take" if CAN_WRITE else "Update Heinzel"):
         GoogleFiles(paper).change(PAPER, FileChange(find=find, put=put), "")
     assert paper.text == [text]
 
 
+@needs_files
 def test_a_passage_with_a_picture_in_it_stays():
     paper = Paper("Rent ", " Gym\n")
-    with pytest.raises(HeinzelError, match="a picture or the boundary of a cell"):
+    with pytest.raises(HeinzelError, match="a picture or the boundary of a cell" if CAN_WRITE else "Update Heinzel"):
         GoogleFiles(paper).change(PAPER, FileChange(find="Rent  Gym", put="Choir"), "")
     assert paper.text == ["Rent ", " Gym\n"]
 
@@ -123,6 +127,7 @@ def test_every_small_change_of_a_text_that_repeats_itself_comes_back_once_or_is_
             assert len(again) > 1 or stands_already(text, again[0], back["find"], back["put"]), (text, find, put)
 
 
+@needs_file_writes
 def test_sheet_undo_uses_the_same_tab_after_reorder_and_preserves_a_racing_edit():
     class Sheets:
         def __init__(self):
@@ -179,6 +184,7 @@ def test_sheet_undo_uses_the_same_tab_after_reorder_and_preserves_a_racing_edit(
     assert sheets.cells == {17: "Changed by another person", 26: "Edited"}
 
 
+@needs_files
 def test_a_core_without_folder_visibility_can_never_send_a_google_files_write(monkeypatch):
     from unittest.mock import Mock
 

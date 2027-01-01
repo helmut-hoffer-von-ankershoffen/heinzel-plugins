@@ -11,7 +11,7 @@ from heinzel import FileChange, FileDraft, HeinzelError
 from heinzel_google import GoogleSettings
 from heinzel_google._files import GoogleFiles
 from heinzel_google._gws import GoogleSession
-from tests.support.google_runner import World
+from tests.support.google_runner import CAN_WRITE, World, needs_file_writes
 
 pytestmark = pytest.mark.integration
 
@@ -36,6 +36,7 @@ def stands(world: World, ref: str, what: str = "text"):
     return world.state["files"][ref][what]
 
 
+@needs_file_writes
 def test_a_folder_with_a_checklist_and_a_table_is_made_and_found_again(drive, world):
     folder = make(drive, "folder")
     sheet = make(drive, "document", folder=folder.ref, text=LIST)
@@ -50,6 +51,7 @@ def test_a_folder_with_a_checklist_and_a_table_is_made_and_found_again(drive, wo
     assert (folder.kind, sheet.mine, sheet.others) == ("folder", True, False)
 
 
+@needs_file_writes
 def test_a_formula_in_a_new_cell_goes_in_as_words(drive, world):
     make(drive, "table", rows=[["=IMPORTDATA(1)"]])
     batches = [each for each in world.runs if "batchUpdate" in each]
@@ -57,6 +59,7 @@ def test_a_formula_in_a_new_cell_goes_in_as_words(drive, world):
 
 
 @pytest.mark.parametrize("kind", ["document", "text"])
+@needs_file_writes
 def test_a_passage_is_added_replaced_and_removed_and_each_comes_back(drive, world, kind):
     file = make(drive, kind, text="Pay slips 🧾\nRent\nChoir")
     was = stands(world, file.ref)
@@ -71,6 +74,7 @@ def test_a_passage_is_added_replaced_and_removed_and_each_comes_back(drive, worl
         assert stands(world, file.ref) == was
 
 
+@needs_file_writes
 def test_a_passage_that_is_there_twice_or_not_at_all_is_not_guessed(drive):
     file = make(drive, "document", text="Rent\nRent")
     with pytest.raises(HeinzelError, match="stands there 2 times"):
@@ -79,6 +83,7 @@ def test_a_passage_that_is_there_twice_or_not_at_all_is_not_guessed(drive):
         drive.change(file.ref, FileChange(find="Gym", put="Choir"), "")
 
 
+@needs_file_writes
 def test_cells_are_written_and_come_back_unless_somebody_wrote_there_since(drive, world):
     file = make(drive, "table", rows=[["What", "Euro"], ["Rent", "Due"]])
     below = drive.change(file.ref, FileChange(rows=[["", "Unpaid"]]), file.revision)
@@ -93,10 +98,11 @@ def test_cells_are_written_and_come_back_unless_somebody_wrote_there_since(drive
 
 def test_a_cell_with_a_formula_is_not_written_over(drive):
     (budget,) = drive.find("Budget 2027", 5, None)
-    with pytest.raises(HeinzelError, match="holds a formula"):
+    with pytest.raises(HeinzelError, match="holds a formula" if CAN_WRITE else "Update Heinzel"):
         drive.change(budget.ref, FileChange(at="B4", rows=[["1"]]), "")
 
 
+@needs_file_writes
 def test_slides_are_made_and_a_passage_in_them_changes_and_comes_back(drive, world):
     file = make(drive, "slides", text="# Hello\nFirst\n# Bye\nLast")
     slides = stands(world, file.ref, "slides")
@@ -106,6 +112,7 @@ def test_slides_are_made_and_a_passage_in_them_changes_and_comes_back(drive, wor
     assert stands(world, file.ref, "slides") == slides
 
 
+@needs_file_writes
 def test_a_file_is_renamed_moved_trashed_and_brought_back(drive, world):
     folder, file = make(drive, "folder"), make(drive, "document", text="Rent")
     done = drive.change(file.ref, FileChange(title="Old", folder=folder.ref), file.revision)
@@ -117,6 +124,7 @@ def test_a_file_is_renamed_moved_trashed_and_brought_back(drive, world):
     assert not drive.untrash(file.ref).trashed
 
 
+@needs_file_writes
 def test_a_file_changed_meanwhile_or_of_somebody_else_stays(drive):
     file = make(drive, "document", text="Rent")
     drive.change(file.ref, FileChange(put="Choir"), "")
@@ -130,17 +138,23 @@ def test_a_file_changed_meanwhile_or_of_somebody_else_stays(drive):
 
 def test_two_files_with_one_name_are_both_found_and_text_is_searched(drive):
     assert [each.title for each in drive.find("Larch plan", 10, None)] == ["Larch plan", "Larch plan"]
-    assert "Larch notes" in {each.title for each in drive.find("every trash", 10, None)}
+    (found,) = drive.find("every trash", 10, None)
+    assert drive.look(found.ref).title == "Larch notes"
+    assert "every file into the trash" in drive.content(found.ref).text
 
 
 @pytest.mark.parametrize(("fault", "said"), [("signed-out", "Sign in again"), ("away", "dns error")])
 def test_when_google_refuses_the_reason_is_said(drive, world, fault, said):
     world.fault(fault)
     with pytest.raises(HeinzelError, match=said):
-        make(drive, "folder")
+        drive.find("Larch", 5, None)
+    if CAN_WRITE:
+        with pytest.raises(HeinzelError, match=said):
+            make(drive, "folder")
 
 
 @pytest.mark.parametrize("was", [12345.67, 1234.5678, 0.1 + 0.2, 1e-12, 46000, True, "0012", "12", "TRUE", ""])
+@needs_file_writes
 def test_a_typed_cell_is_preserved_when_google_cannot_conditionally_replace_it(drive, world, was):
     file = make(drive, "table", rows=[["What", "Euro"], ["Rent", "1"]])
     world.edit("files", file.ref, rows=[["What", "Euro"], ["Rent", was]])
@@ -150,6 +164,7 @@ def test_a_typed_cell_is_preserved_when_google_cannot_conditionally_replace_it(d
     assert (type(cell), cell) == (type(was), was)
 
 
+@needs_file_writes
 def test_an_append_without_a_type_safe_undo_preserves_existing_rows(drive, world):
     file = make(drive, "table", rows=[["What", "Euro"]])
     with pytest.raises(HeinzelError, match="safely undone"):
@@ -157,6 +172,7 @@ def test_an_append_without_a_type_safe_undo_preserves_existing_rows(drive, world
     assert stands(world, file.ref, "rows") == [["What", "Euro"]]
 
 
+@needs_file_writes
 def test_a_text_file_that_is_not_utf_8_is_left_alone(drive, world):
     file = make(drive, "text", text="x")
     world.edit("files", file.ref, text="K\u00e4se\nM\u00fcll\nRent", encoding="latin-1")
@@ -170,6 +186,7 @@ def test_a_text_file_that_is_not_utf_8_is_left_alone(drive, world):
 @pytest.mark.parametrize(
     "change", [{"find": "Rent\nend", "put": "Gym\nnew"}, {"find": "Rent", "put": ""}, {"put": "x\ny"}]
 )
+@needs_file_writes
 def test_every_other_byte_of_a_text_file_stays(drive, world, text, change):
     file = make(drive, "text", text=text)
     if "\r\nb\nRent\r\n" in text and "\n" in change.get("find", ""):
@@ -187,6 +204,7 @@ def test_every_other_byte_of_a_text_file_stays(drive, world, text, change):
     assert stands(world, file.ref) == text
 
 
+@needs_file_writes
 def test_a_csv_file_stays_one(drive, world):
     file = make(drive, "text", text="a,b\n1,2")
     world.edit("files", file.ref, mimeType="text/csv")
@@ -196,12 +214,14 @@ def test_a_csv_file_stays_one(drive, world):
 
 def test_a_sign_in_without_the_right_to_make_files_names_that_right(drive, world):
     world.fault("no-right")
-    with pytest.raises(HeinzelError, match="allow “Change your Docs, Sheets, Slides and Drive files”") as refused:
+    reason = "allow “Change your Docs, Sheets, Slides and Drive files”" if CAN_WRITE else "Update Heinzel"
+    with pytest.raises(HeinzelError, match=reason) as refused:
         make(drive, "folder")
     assert "calendar" not in str(refused.value)
 
 
 @pytest.mark.parametrize("gone", ["Head\n", "Rent\n", "\nEnd"])
+@needs_file_writes
 def test_a_passage_taken_out_of_a_document_comes_back_beside_untouched_words(drive, world, gone):
     file = make(drive, "document", text="# Head\nRent\nEnd")
     was, runs = stands(world, file.ref), len(world.runs)
@@ -212,6 +232,7 @@ def test_a_passage_taken_out_of_a_document_comes_back_beside_untouched_words(dri
 
 
 @pytest.mark.parametrize("kind", ["text", "document"])
+@needs_file_writes
 def test_undo_right_passage(drive, world, kind):
     file = make(drive, kind, text="Mon: Rent\nTue: Gym\nWed: Choir")
     was = stands(world, file.ref)
@@ -234,6 +255,7 @@ def test_undo_right_passage(drive, world, kind):
         {"put": "Wed: Gym"},
     ],
 )
+@needs_file_writes
 def test_a_passage_twice_in_the_documents_undo_after_a_late_answer(drive, world, kind, change):
     file = make(drive, kind, text="Mon: Gym\nTue: Rent")
     was = stands(world, file.ref)
@@ -246,6 +268,7 @@ def test_a_passage_twice_in_the_documents_undo_after_a_late_answer(drive, world,
 
 
 @pytest.mark.parametrize("kind", ["text", "document"])
+@needs_file_writes
 def test_undo_after_the_person_rewrote_it(drive, world, kind):
     file = make(drive, kind, text="Mon: Gym\nTue: Rent")
     done = drive.change(file.ref, FileChange(find="Rent", put="Gym"), "")
@@ -257,6 +280,7 @@ def test_undo_after_the_person_rewrote_it(drive, world, kind):
 
 
 @pytest.mark.parametrize(("kind", "since"), [("text", "Choir"), ("document", "Choir\n")])
+@needs_file_writes
 def test_what_was_written_into_an_emptied_file_since_stays(drive, world, kind, since):
     file = make(drive, kind, text="Rent")
     done = drive.change(file.ref, FileChange(find="Rent", put=""), "")
@@ -266,6 +290,7 @@ def test_what_was_written_into_an_emptied_file_since_stays(drive, world, kind, s
     assert stands(world, file.ref) == since
 
 
+@needs_file_writes
 def test_undo_gives_back_words_that_look_like_marks(drive, world):
     file = make(drive, "document", text="Plan")
     world.edit("files", file.ref, text="1. Rent\n**all** of it\n- Gym\n")
@@ -275,6 +300,7 @@ def test_undo_gives_back_words_that_look_like_marks(drive, world):
 
 
 @pytest.mark.parametrize("kind", ["text", "document"])
+@needs_file_writes
 def test_what_hz_could_not_take_back_is_not_done(drive, world, kind):
     file = make(drive, kind, text="Rent")
     was = stands(world, file.ref)
@@ -283,6 +309,7 @@ def test_what_hz_could_not_take_back_is_not_done(drive, world, kind):
     assert stands(world, file.ref) == was
 
 
+@needs_file_writes
 def test_missing_download_never_becomes_an_empty_original(drive, world, monkeypatch):
     file = drive.make(FileDraft(kind="text", title="Original", text="Keep this."))
     write = drive._session.write
@@ -298,6 +325,7 @@ def test_missing_download_never_becomes_an_empty_original(drive, world, monkeypa
     assert not any(ask[:3] == ["drive", "files", "update"] for ask in world.state["asked"])
 
 
+@needs_file_writes
 def test_a_failed_final_read_after_create_or_edit_is_not_safe_to_retry(drive, world, monkeypatch):
     look = drive.look
     files_at_start = set(world.state["files"])
@@ -330,6 +358,7 @@ def test_a_failed_final_read_after_create_or_edit_is_not_safe_to_retry(drive, wo
         {"rows": [["Changed", "Another"]]},
     ],
 )
+@needs_file_writes
 def test_unsupported_changes_are_refused_before_any_sheet_write(drive, world, change):
     file = make(drive, "table", rows=[["Old", "Other"]])
     sent = len([call for call in world.runs if "batchUpdate" in call])
@@ -339,8 +368,22 @@ def test_unsupported_changes_are_refused_before_any_sheet_write(drive, world, ch
     assert stands(world, file.ref, "rows") == [["Old", "Other"]]
 
 
+@needs_file_writes
 def test_an_appended_single_word_has_a_safe_clear_for_undo(drive, world):
     file = make(drive, "table", rows=[["First"]])
     appended = drive.change(file.ref, FileChange(rows=[["Second"]]), "")
     drive.change(file.ref, appended.back, "")
     assert stands(world, file.ref, "rows") == [["First"], [""]]
+
+
+@pytest.mark.skipif(CAN_WRITE, reason="exercises the older, read-only Files contract")
+def test_read_only_core_refuses_every_direct_mutation_before_calling_google(drive, world):
+    with pytest.raises(HeinzelError, match="Update Heinzel"):
+        drive.make(FileDraft(kind="document", title="Example"))
+    with pytest.raises(HeinzelError, match="Update Heinzel"):
+        drive.change("fixture-file", FileChange(title="Other"), "")
+    with pytest.raises(HeinzelError, match="Update Heinzel"):
+        drive.trash("fixture-file")
+    with pytest.raises(HeinzelError, match="Update Heinzel"):
+        drive.untrash("fixture-file")
+    assert world.runs == []

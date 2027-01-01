@@ -3,13 +3,13 @@
 import json
 from datetime import datetime, timedelta
 
-import heinzel
 import pytest
 from heinzel import Calendar, Config, Document, Documents, Event, EventDraft, Kernel, Module, Window
 from heinzel.heads.cli import build
 from typer.testing import CliRunner
 
 from heinzel_google import DOCUMENT_HOSTS, Process
+from tests.support.google_runner import CAN_WRITE, HAS_FILES
 
 pytestmark = pytest.mark.integration
 
@@ -129,6 +129,12 @@ def test_capability_list_shows_the_adapter_and_its_hosts(google_kernel):
     assert code == 0
     assert {c["name"]: c["bound"] for c in report["capabilities"]}["calendar"] == "google"
     ours = sorted((a["capability"], a["modes"], a["hosts"]) for a in report["adapters"] if a["adapter"] == "google")
+    files = []
+    if HAS_FILES:
+        modes = ["read"]
+        if CAN_WRITE:
+            modes.append("write")
+        files.append(("files", modes, list(DOCUMENT_HOSTS)))
     assert ours == [
         ("calendar", ["read", "write"], ["www.googleapis.com", "oauth2.googleapis.com"]),
         (
@@ -142,7 +148,7 @@ def test_capability_list_shows_the_adapter_and_its_hosts(google_kernel):
                 "oauth2.googleapis.com",
             ],
         ),
-        *([("files", ["read", "write"], list(DOCUMENT_HOSTS))] if hasattr(heinzel, "Files") else []),  # Core ADR 0248
+        *files,
         ("mail", ["read", "write"], ["gmail.googleapis.com", "oauth2.googleapis.com"]),
     ]
 
