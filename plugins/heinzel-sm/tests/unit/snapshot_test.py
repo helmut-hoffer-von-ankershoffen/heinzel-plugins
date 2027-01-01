@@ -94,7 +94,9 @@ def test_a_round_writes_every_read_and_the_cards_read_the_same_from_files(settin
     cached, direct = releases(stored), releases(live)
     assert cached.metrics_at == stored.read("status", "--metrics").read_at
     assert direct.metrics_at == live.read("status", "--metrics").read_at
-    times = {"read_at", "metrics_at"}
+    assert cached.activity_at == min(stored.read("why").read_at, stored.read("release").read_at)
+    assert direct.activity_at == min(live.read("why").read_at, live.read("release").read_at)
+    times = {"read_at", "metrics_at", "activity_at"}
     assert cached.model_dump(exclude=times) == direct.model_dump(exclude=times)
     assert queue(stored).items == queue(live).items
     assert runners(stored, "heinzel-mac").jobs_total == 41

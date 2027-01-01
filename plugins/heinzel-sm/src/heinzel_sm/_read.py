@@ -2,7 +2,8 @@
 
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Literal, cast
 
@@ -13,6 +14,7 @@ from heinzel_sm._facts import Reading, bug_totals, proof_gap, running_version, t
 from heinzel_sm._flow_wire import version as candidate_version
 from heinzel_sm._models import (
     Activity,
+    Candidate,
     Host,
     Job,
     MainCi,
@@ -138,7 +140,7 @@ def _tag_link(build: dict[str, Any], links: dict[str, str]) -> None:
 
 
 def _last_accepted_rc(
-    client: SmClient,
+    receipt: Callable[[str], Answer],
     metrics: dict[str, Any],
     final: str | None,
     versions: Sequence[str],
@@ -157,7 +159,7 @@ def _last_accepted_rc(
             continue
         if final and _key(version) <= _key(final):
             continue
-        answer = client.read("why", version)
+        answer = receipt(version)
         if answer.problem or answer.data is None or (since and answer.read_at < since):
             continue
         if _candidates.accepted_rc({"rc": answer.data}, final) == version:
@@ -166,45 +168,34 @@ def _last_accepted_rc(
 
 
 def _release_metrics(
-    client: SmClient, metrics_since: datetime | None, recent_versions: Sequence[str]
+    metrics: Answer, metrics_since: datetime | None, recent_versions: Sequence[str], receipt: Callable[[str], Answer]
 ) -> tuple[Answer, dict[str, Any] | None]:
-    metrics = client.read("status", "--metrics")  # a candidate's ETA is optional: no answer means no estimate
     fresh = metrics_since is None or metrics.read_at >= metrics_since
     latest = _candidates.newest_version(metrics)
     if fresh and latest and latest in recent_versions:
-        metrics = _candidates.with_receipt(metrics, client.read("why", latest))
+        metrics = _candidates.with_receipt(metrics, receipt(latest))
     return metrics, metrics.data if fresh else None
 
 
-def releases(
-    client: SmClient,
-    *,
-    metrics_since: datetime | None = None,
-    recent_versions: Sequence[str] = (),
-    forecast: Forecast | None = None,
-    sources: tuple[Reading, Reading] | None = None,
-) -> Releases:
-    """The release in flight (`sm why`), the tails (`sm release`) and the newest version's stages (`sm why X.Y.Z`)."""
-    why, release = (sources[0].answer, sources[1].answer) if sources else (client.read("why"), client.read("release"))
-    problem = why.problem or release.problem
-    if problem is not None or why.data is None or release.data is None:
-        return Releases(problem=problem, read_at=read_at(why, release))
-    flight = _dict(why.data.get("release"))
-    version = candidate_version(flight.get("version")) or None
-    known = tails(release.data)
-    accepted = max((v for v, state in known.items() if state.startswith("ACCEPTED")), key=_key, default=None)
-    versions: set[str] = set(known)
-    if version:
-        versions.add(version)
-    candidates: list[str] = sorted(versions, key=_key)
-    answers = [why, release]
+@dataclass(frozen=True)
+class _StageProof:
+    answers: list[Answer]
+    stages: list[Stage]
+    published: str | None
+    live: str | None
+    live_at: datetime | None
+    unread: str | None
+
+
+def _stage_proof(candidates: list[str], receipt: Callable[[str], Answer]) -> _StageProof:
+    answers: list[Answer] = []
     newest_stages: list[Stage] = []
     published: str | None = None
     live: str | None = None
-    proof_times: dict[str, datetime] = {}
+    verified_at: datetime | None = None
     unread: str | None = None
     for candidate in reversed(candidates[-2:]):  # the newest, else the one before it
-        answer = client.read("why", candidate)
+        answer = receipt(candidate)
         answers.append(answer)
         if answer.problem is not None:  # never fall back to an older version: what is not known stays unknown
             unread = f"sm why {candidate}: {answer.problem.message}"
@@ -217,36 +208,92 @@ def releases(
         if live is None and _result(found, LIVE).startswith("LIVE-OK"):
             live = candidate
             verified_at = next((time_of(stage.end) for stage in found if stage.name == LIVE), None)
-            if verified_at is not None:
-                proof_times[candidate] = verified_at
         if published and live:
             break
+    return _StageProof(answers, newest_stages, published, live, verified_at, unread)
+
+
+@dataclass(frozen=True)
+class ReleaseSources:
+    """Quick observations for a release view; a glance only reads already collected versioned receipts."""
+
+    state: Reading
+    current: Reading
+    glance: bool = False
+
+    def receipt(self, client: SmClient, name: str) -> Answer:
+        """Look up one exact version under this view's freshness budget."""
+        if not self.glance:
+            return client.read("why", name)
+        answer = client.saved("why", name)
+        if answer and answer.data is not None and not answer.problem and answer.read_at >= self.current.fresh_after:
+            return answer
+        return Answer(None, None, self.current.observed_at)
+
+
+def releases(
+    client: SmClient,
+    *,
+    metrics_since: datetime | None = None,
+    recent_versions: Sequence[str] = (),
+    forecast: Forecast | None = None,
+    sources: ReleaseSources | None = None,
+) -> Releases:
+    """The release in flight (`sm why`), the tails (`sm release`) and the newest version's stages (`sm why X.Y.Z`)."""
+    why, release = (
+        (sources.state.answer, sources.current.answer) if sources else (client.read("why"), client.read("release"))
+    )
+    problem = why.problem or release.problem
+    if problem is not None or why.data is None or release.data is None:
+        return Releases(problem=problem, read_at=read_at(why, release))
+
+    def receipt(name: str) -> Answer:
+        return sources.receipt(client, name) if sources else client.read("why", name)
+
+    flight = _dict(why.data.get("release"))
+    version = candidate_version(flight.get("version")) or None
+    known = tails(release.data)
+    accepted = max((v for v, state in known.items() if state.startswith("ACCEPTED")), key=_key, default=None)
+    versions: set[str] = set(known)
+    if sources and sources.glance and (pointer := candidate_version(release.data.get("candidate"))):
+        versions.add(pointer)
+    if version:
+        versions.add(version)
+    candidates: list[str] = sorted(versions, key=_key)
+    proof = _stage_proof(candidates, receipt)
+    published, live, unread = proof.published, proof.live, proof.unread
     live, unproven = _proven_live(release.data, live)
-    metrics, metrics_data = _release_metrics(client, metrics_since, recent_versions)
+    metrics = (
+        client.read("status", "--metrics", wait=False)
+        if sources and sources.glance
+        else client.read("status", "--metrics")
+    )
+    metrics, metrics_data = _release_metrics(metrics, metrics_since, recent_versions, receipt)
     recorded = [
         at
         for row in map(_dict, _list(release.data.get("tail_rows")))
         if live and row.get("version") == live and (at := time_of(row.get("live_at"))) and at <= release.read_at
     ]
-    live_at = max(recorded, default=proof_times.get(live or ""))
+    live_at = max(recorded, default=proof.live_at if live == proof.live else None)
     stable = candidate_version(release.data.get("published")) or None  # Core's Latest on GitHub, never a candidate
     finals = [v for v in (published, accepted, live, stable) if v and "rc" not in v]
     final = max(finals, key=_key, default=None)
     displayed = _release_flight(flight, release.data)
+    age = displayed.get("age_minutes")
     blockers = _strings(displayed.get("blockers"))
     notes = _release_notes(displayed, flight)
-    accepted_build = _last_accepted_rc(client, metrics_data or {}, final, recent_versions, metrics_since)
+    accepted_build = _last_accepted_rc(receipt, metrics_data or {}, final, recent_versions, metrics_since)
     links: dict[str, str] = {}
     _tag_link(_dict(_dict((metrics_data or {}).get("rc")).get("newest")), links)
     _tag_link(accepted_build, links)
-    return Releases(
+    result = Releases(
         candidates=_candidates.build(
             final=final,
             release=release.data,
             why=flight,
             queue=_dict(why.data.get("queue")),
             metrics=metrics_data or {},
-            now=(sources[0].observed_at if sources and forecast else read_at(why, release)).astimezone(),
+            now=(sources.state.observed_at if sources and forecast else read_at(why, release)).astimezone(),
             forecast=forecast,
             metrics_at=metrics.read_at,
         ),
@@ -254,10 +301,18 @@ def releases(
         accepted_rc_testflight=_candidates.build_testflight(accepted_build, flight),
         release_links=links,
         metrics_at=metrics.read_at if metrics.data is not None else None,
+        metrics_complete=bool(
+            metrics_data
+            and _candidates.newest_version(metrics)
+            and isinstance(_dict(_dict(metrics_data.get("rc")).get("newest")).get("published"), bool)
+        ),
         live_at=live_at,
         rc_rate=_candidates.rate(metrics_data or {}),
-        read_at=read_at(*answers),
+        read_at=read_at(why, release, *proof.answers),
+        activity_at=read_at(why, release) if isinstance(displayed.get("active"), bool) else None,
         active=bool(displayed.get("active")),
+        flight_age_minutes=float(age) if isinstance(age, int | float) and not isinstance(age, bool) else None,
+        flight_testflight=_candidates.testflight(flight, displayed.get("version") or "", uploaded=False),
         version=str(displayed.get("version") or "") or None,
         phase=str(displayed.get("phase") or ""),
         next=str(displayed.get("next") or "") or (blockers[0] if blockers else None),
@@ -265,13 +320,58 @@ def releases(
         notes=notes,
         newest=candidates[-1] if candidates else None,
         recent=[(v, known[v]) for v in reversed(candidates) if v in known][:RECENT_RELEASES],
-        stages=newest_stages,
+        stages=proof.stages,
         published=published,
         accepted=accepted,
         live=live,
         running=running_version(release.data) or None,
         unproven=unproven,
         unread=unread,
+    )
+
+    if sources and sources.glance:
+        return _glance_outcomes(result, known, stable, metrics, forecast)
+    return result
+
+
+def _glance_outcomes(
+    result: Releases, known: dict[str, str], stable: str | None, metrics: Answer, forecast: Forecast | None
+) -> Releases:
+    """A pointer can outlive its cut. Publication ends that cut; acceptance ends its separate tail."""
+    unread = result.unread
+    newest = _dict(_dict((metrics.data or {}).get("rc")).get("newest"))
+    settled = {v for v, state in known.items() if state.startswith(("ACCEPTED", "NOT ACCEPTED"))}
+    if result.accepted_rc:
+        settled.add(result.accepted_rc)
+    after_cut = {result.published, stable, *settled}
+    if forecast and forecast.reason == "Already published":
+        after_cut.add(forecast.version)
+    if newest.get("published") is True:
+        after_cut.add(candidate_version(newest.get("version")))
+    active = result.active and result.version not in after_cut
+    candidates_left = [
+        c
+        for c in result.candidates
+        if c.version not in settled
+        and (c.version not in after_cut or c.stage in {"published", "tail running", "rejected"})
+    ]
+    if (
+        result.active
+        and not active
+        and result.version not in settled
+        and not any(c.version == result.version for c in candidates_left)
+    ):
+        unread = "Acceptance not reported"
+    rejected = {v for v, state in known.items() if state.startswith("NOT ACCEPTED")}
+    candidates_left.extend(Candidate(version=v, stage="rejected") for v in sorted(rejected, key=_key, reverse=True))
+    return result.model_copy(
+        update={
+            "active": active,
+            "candidates": candidates_left,
+            "unread": unread,
+            "past_cut": sorted(v for v in after_cut if v),
+            "accepted_rc": None if result.accepted_rc in rejected else result.accepted_rc,
+        }
     )
 
 

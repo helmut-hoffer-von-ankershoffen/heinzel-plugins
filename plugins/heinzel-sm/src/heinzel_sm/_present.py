@@ -3,12 +3,11 @@
 import re
 from datetime import datetime
 from math import isfinite
+from textwrap import wrap
 
-from heinzel import (
-    CardWidget,
-)
+from heinzel import CardWidget, ListEntry, ListWidget
 
-from heinzel_sm import _first, _forecast
+from heinzel_sm import _first, _forecast, _trains
 from heinzel_sm._control import HOST_PROBE_UNKNOWN, host_offline
 from heinzel_sm._facts import proof_words, short_repo, time_of, urgency, waiting_words, words
 from heinzel_sm._flow_page import FlowPage
@@ -26,6 +25,7 @@ from heinzel_sm._models import (
     Problem,
     Queue,
     QueueItem,
+    ReleaseGlance,
     Releases,
     RepoActivity,
     Runner,
@@ -96,14 +96,30 @@ MADE = "How hz is made"
 MOODS: dict[Mood, Tone] = {"good": "ok", "mixed": "warn", "bad": "bad", "unknown": "neutral"}
 
 
-def flow_widget(value: FlowPage) -> CardWidget:
-    """The one card on Today: the sentence every tab begins with, word for word."""
+def flow_widget(value: FlowPage) -> CardWidget | ListWidget:
+    """The Flow sentence and the release activity, on a single Today card."""
     first = value.truth.first.get("day")
     if first is None and value.problem is not None:
-        return problem_card(MADE, value.problem)
-    first = first or First(lead=_first.UNKNOWN)
-    body = " ".join(filter(None, (_first.spoken(first), _first.after(first))))
-    return CardWidget(title=MADE, body=clip(body, BODY), tone=MOODS[first.mood])
+        card = problem_card(MADE, value.problem)
+    else:
+        first = first or First(lead=_first.UNKNOWN)
+        body = " ".join(filter(None, (_first.spoken(first), _first.after(first))))
+        card = CardWidget(title=MADE, body=clip(body, BODY), tone=MOODS[first.mood])
+    glance = value.release_glance
+    if not glance or not glance.lines:
+        return card
+    entries: list[ListEntry] = []
+    for line in glance.lines:
+        title, _, detail = line.partition(" · ")
+        entries.append(ListEntry(text=title, detail=detail or None, tone=glance.tone if not entries else "neutral"))
+    # The host clamps a card body to three lines. List entries have their own text and detail slots.
+    flow = wrap(card.body or "", width=44, break_on_hyphens=False)
+    if len(flow) > 2 * (8 - len(entries)):
+        flow = wrap(card.body or "", width=TEXT, break_on_hyphens=False)
+    for index in range(0, len(flow), 2):
+        detail = flow[index + 1] if index + 1 < len(flow) else None
+        entries.append(ListEntry(text=flow[index], detail=detail, tone=card.tone))
+    return ListWidget(title=MADE, size="medium", items=entries)
 
 
 def problem_card(title: str, problem: Problem) -> CardWidget:
@@ -170,6 +186,142 @@ def _eta_text(candidate: Candidate) -> str:
     if candidate.eta_minutes is None:
         return f"{candidate.next_stage}: no estimate"
     return f"{candidate.next_stage} in about {words(candidate.eta_minutes)}"
+
+
+def _in_flight(value: Releases) -> list[Candidate]:
+    """The declared active cut first, then other known active versions, newest first."""
+    found = {c.version: c for c in value.candidates if c.stage not in {"accepted", "rejected"}}
+    if value.active and value.version and not any(c.version == value.version for c in value.candidates):
+        found[value.version] = Candidate(
+            version=value.version,
+            stage=value.phase or "in flight",
+            elapsed_minutes=value.flight_age_minutes,
+            testflight=value.flight_testflight,
+        )
+    return sorted(
+        found.values(),
+        key=lambda c: (value.active and c.version == value.version, _trains.order(c.version)),
+        reverse=True,
+    )
+
+
+def _publication_hint(candidate: Candidate, blocked: bool) -> str:
+    """Only show a remaining publication estimate based on measured request-to-publication history."""
+    elapsed, median = candidate.elapsed_minutes, candidate.median_minutes
+    if (
+        blocked
+        or candidate.next_stage != "published"
+        or candidate.elapsed_from != "request"
+        or elapsed is None
+        or median is None
+        or not (isfinite(elapsed) and isfinite(median) and elapsed >= 0 and median > 0)
+    ):
+        return ""
+    if elapsed >= median:
+        return f"Publication past the usual {words(median)}"
+    left = candidate.eta_minutes
+    return f"Publication in about {words(left)}" if left is not None and 0 < left <= median else ""
+
+
+GLANCE_STAGES = {
+    "cut",
+    "candidate CI",
+    "release PR CI",
+    "PR recorded",
+    "tagged",
+    "published",
+    "tail running",
+    "acceptance",
+    "signing",
+    "publishing",
+    "in flight",
+}
+FLIGHT_STATES = {
+    "archive in progress",
+    "upload accepted",
+    "upload accepted; group not reported",
+    "checks failed",
+    "in the internal group",
+    "processing",
+    "queued",
+    "running",
+    "pending",
+    "in beta testing",
+}
+
+
+def _glance_testflight(status: str) -> str:
+    """Only public milestones belong on Today or in the footer."""
+    if not status:
+        return ""
+    if status in FLIGHT_STATES or re.fullmatch(
+        r"build [0-9]{1,12} (?:· in the internal group|processing|valid|in beta testing|expired|invalid)", status
+    ):
+        return f"TestFlight: {status}"
+    if re.fullmatch(r"build [0-9]{1,12} [a-z ]{1,20}, not in the internal group", status):
+        return "TestFlight: outside internal group"
+    if status.startswith("superseded by "):
+        return "TestFlight: superseded"
+    if status.startswith("step running since "):
+        return "TestFlight: running"
+    return "TestFlight: status unknown"
+
+
+def _in_flight_glance(value: Releases, active: list[Candidate]) -> ReleaseGlance:
+    candidate = active[0]
+    elapsed = candidate.elapsed_minutes
+    if elapsed is None and candidate.version == value.version:
+        elapsed = value.flight_age_minutes
+    stage = candidate.stage if candidate.stage in GLANCE_STAGES else "in flight"
+    if stage == "tail running":
+        stage = "awaiting acceptance"
+    blocked = candidate.version == value.version and bool(value.blockers)
+    stage = f"blocked at {stage}" if blocked else stage
+    count = f" · +{len(active) - 1} in flight" if len(active) > 1 else ""
+    length = max(0, TEXT - len(count))
+    length -= len(f"Release {_v(candidate.version)} · ")
+    age = f" · {words(elapsed)} elapsed" if elapsed is not None and isfinite(elapsed) and elapsed >= 0 else ""
+    headline = f"Release {_v(candidate.version)} · {clip(stage, max(1, length - len(age)))}{age}{count}"
+    testflight = _glance_testflight(candidate.testflight)
+    eta = _publication_hint(candidate, blocked)
+    return ReleaseGlance(
+        lines=[clip(line, TEXT) for line in (headline, eta, testflight) if line],
+        tone="warn" if blocked else "neutral",
+    )
+
+
+def release_glance(value: Releases, now: datetime) -> ReleaseGlance:
+    """Use one release snapshot for both surfaces, with acceptance stated on its own line."""
+    if value.problem or value.activity_at is None:
+        return ReleaseGlance(lines=["Release status unavailable"], tone="warn")
+    if is_stale(value.activity_at, now, value.stale_minutes):
+        return ReleaseGlance(lines=["Release status is stale"], tone="warn")
+
+    accepted = max((v for v in (value.accepted_rc, value.accepted) if v), key=_trains.order, default=None)
+    rejected = max(
+        (one.version for one in value.candidates if one.stage == "rejected"), key=_trains.order, default=None
+    )
+    if active := _in_flight(value):
+        glance = _in_flight_glance(value, active)
+    elif rejected and (not accepted or _trains.order(rejected) > _trains.order(accepted)):
+        glance = ReleaseGlance(lines=[f"Release {_v(rejected)} · rejected"], tone="bad")
+    elif (
+        value.active
+        or value.unread
+        or not value.metrics_complete
+        or not value.metrics_at
+        or is_stale(value.metrics_at, now, value.stale_minutes)
+    ):
+        glance = ReleaseGlance(lines=["Release status incomplete"], tone="warn")
+    else:
+        glance = ReleaseGlance(lines=["No release in flight"])
+    if accepted:
+        status = value.accepted_rc_testflight if accepted == value.accepted_rc else ""
+        line = f"Last accepted {_v(accepted)}"
+        if status:
+            line = f"{line} · {_glance_testflight(status)}"
+        return glance.model_copy(update={"lines": [*glance.lines, clip(line, TEXT)]})
+    return glance
 
 
 def _live_tone(value: Releases) -> Tone:
