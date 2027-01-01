@@ -52,8 +52,8 @@ def test_a_folder_with_a_checklist_and_a_table_is_made_and_found_again(drive, wo
 
 def test_a_formula_in_a_new_cell_goes_in_as_words(drive, world):
     make(drive, "table", rows=[["=IMPORTDATA(1)"]])
-    runs = [each for each in world.runs if "update" in each]
-    assert '"valueInputOption":"RAW"' in " ".join(runs[-1])
+    batches = [each for each in world.runs if "batchUpdate" in each]
+    assert '"stringValue":"=IMPORTDATA(1)"' in " ".join(batches[-1])
 
 
 @pytest.mark.parametrize("kind", ["document", "text"])
@@ -80,15 +80,15 @@ def test_a_passage_that_is_there_twice_or_not_at_all_is_not_guessed(drive):
 
 
 def test_cells_are_written_and_come_back_unless_somebody_wrote_there_since(drive, world):
-    file = make(drive, "table", rows=[["What", "Euro"], ["Rent", "900"]])
-    below = drive.change(file.ref, FileChange(rows=[["Choir", "20.50"]]), file.revision)
-    cell = drive.change(file.ref, FileChange(at="B2", rows=[["950"]]), "")
-    assert stands(world, file.ref, "rows") == [["What", "Euro"], ["Rent", 950], ["Choir", 20.5]]
+    file = make(drive, "table", rows=[["What", "Euro"], ["Rent", "Due"]])
+    below = drive.change(file.ref, FileChange(rows=[["", "Unpaid"]]), file.revision)
+    cell = drive.change(file.ref, FileChange(at="B2", rows=[["Paid"]]), "")
+    assert stands(world, file.ref, "rows") == [["What", "Euro"], ["Rent", "Paid"], ["", "Unpaid"]]
     drive.change(file.ref, cell.back, "")
-    drive.change(file.ref, FileChange(at="B3", rows=[["30"]]), "")
+    drive.change(file.ref, FileChange(at="B3", rows=[["Pending"]]), "")
     with pytest.raises(HeinzelError, match="changed since"):
         drive.change(file.ref, below.back, "")
-    assert stands(world, file.ref, "rows") == [["What", "Euro"], ["Rent", 900], ["Choir", 30]]
+    assert stands(world, file.ref, "rows") == [["What", "Euro"], ["Rent", "Due"], ["", "Pending"]]
 
 
 def test_a_cell_with_a_formula_is_not_written_over(drive):
@@ -141,24 +141,20 @@ def test_when_google_refuses_the_reason_is_said(drive, world, fault, said):
 
 
 @pytest.mark.parametrize("was", [12345.67, 1234.5678, 0.1 + 0.2, 1e-12, 46000, True, "0012", "12", "TRUE", ""])
-def test_a_cell_comes_back_with_its_very_value_and_kind(drive, world, was):
+def test_a_typed_cell_is_preserved_when_google_cannot_conditionally_replace_it(drive, world, was):
     file = make(drive, "table", rows=[["What", "Euro"], ["Rent", "1"]])
     world.edit("files", file.ref, rows=[["What", "Euro"], ["Rent", was]])
-    done = drive.change(file.ref, FileChange(at="B2", rows=[["950"]]), "")
-    kept = FileChange.model_validate_json(done.back.model_dump_json())  # as the journal of Core keeps it
-    drive.change(file.ref, kept, "")
-    (cell,) = [row[1] for row in stands(world, file.ref, "rows")[1:]]
+    with pytest.raises(HeinzelError, match="conditionally replace"):
+        drive.change(file.ref, FileChange(at="B2", rows=[["New"]]), "")
+    cell = stands(world, file.ref, "rows")[1][1]
     assert (type(cell), cell) == (type(was), was)
 
 
-@pytest.mark.parametrize(("now", "since"), [("12345.67", 12345.671), ("1", True), ("950", "950")])
-def test_a_cell_changed_only_a_little_since_is_changed_since(drive, world, now, since):
-    file = make(drive, "table", rows=[["Rent", "900"]])
-    done = drive.change(file.ref, FileChange(at="B1", rows=[[now]]), "")
-    world.edit("files", file.ref, rows=[["Rent", since]])
-    with pytest.raises(HeinzelError, match="changed since"):
-        drive.change(file.ref, done.back, "")
-    assert stands(world, file.ref, "rows") == [["Rent", since]]
+def test_an_append_without_a_type_safe_undo_preserves_existing_rows(drive, world):
+    file = make(drive, "table", rows=[["What", "Euro"]])
+    with pytest.raises(HeinzelError, match="safely undone"):
+        drive.change(file.ref, FileChange(rows=[["Cost", "90"]]), "")
+    assert stands(world, file.ref, "rows") == [["What", "Euro"]]
 
 
 def test_a_text_file_that_is_not_utf_8_is_left_alone(drive, world):
@@ -324,3 +320,27 @@ def test_a_failed_final_read_after_create_or_edit_is_not_safe_to_retry(drive, wo
     with pytest.raises(HeinzelError, match="may have happened"):
         drive.change(created, FileChange(put="Second"), first.revision)
     assert stands(world, created).count("Second") == 1
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"at": "A1", "rows": [[""]]},
+        {"at": "A1", "rows": [["Changed", "Another"]]},
+        {"rows": [["Changed", "Another"]]},
+    ],
+)
+def test_unsupported_changes_are_refused_before_any_sheet_write(drive, world, change):
+    file = make(drive, "table", rows=[["Old", "Other"]])
+    sent = len([call for call in world.runs if "batchUpdate" in call])
+    with pytest.raises(HeinzelError):
+        drive.change(file.ref, FileChange(**change), "")
+    assert len([call for call in world.runs if "batchUpdate" in call]) == sent
+    assert stands(world, file.ref, "rows") == [["Old", "Other"]]
+
+
+def test_an_appended_single_word_has_a_safe_clear_for_undo(drive, world):
+    file = make(drive, "table", rows=[["First"]])
+    appended = drive.change(file.ref, FileChange(rows=[["Second"]]), "")
+    drive.change(file.ref, appended.back, "")
+    assert stands(world, file.ref, "rows") == [["First"], [""]]

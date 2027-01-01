@@ -26,12 +26,19 @@ PROVIDERS = [let for let in module.lets if isinstance(let, ProviderLet)]
 FILES = hasattr(heinzel, "Files")
 """Whether this hz knows the files capability and the calendar's newer keywords (Core ADR 0248)."""
 
+FILE_WRITES = (
+    FILES
+    and "all_children_visible" in heinzel.StoredFile.model_fields
+    and "full_fidelity" in heinzel.FileContent.model_fields
+    and "sheet_id" in heinzel.FileChange.model_fields
+)
+
 
 def test_the_adapter_reads_documents_and_reads_and_writes_calendar_and_mail_on_googles_hosts():
     assert sorted((p.name, sorted(p.modes)) for p in PROVIDERS) == [
         ("google:calendar", ["read", "write"]),
         ("google:documents", ["read"]),
-        *([("google:files", ["read", "write"])] if FILES else []),
+        *([("google:files", ["read", "write"] if FILE_WRITES else ["read"])] if FILES else []),
         ("google:mail", ["read", "write"]),
     ]
     hosts = {p.capability: p.hosts for p in PROVIDERS}
@@ -46,7 +53,7 @@ def test_the_adapters_pass_the_shared_check():
         assert_adapter(GoogleCalendar, "calendar", modes=("read", "write"))
         from heinzel_google._files import GoogleFiles
 
-        assert_adapter(GoogleFiles, "files", modes=("read", "write"))
+        assert_adapter(GoogleFiles, "files", modes=("read", "write") if FILE_WRITES else ("read",))
     assert_adapter(Gmail, "mail", modes=("read", "write"))
 
 
@@ -56,7 +63,8 @@ def test_package_dependency_claims_include_every_declared_capability_mode():
     assert len(claims) == 7
     files = {"files:read", "files:write"}
     assert set(claims) == {"documents:read", "calendar:read", "calendar:write", "mail:read", "mail:write"} | files
-    assert set(claims) - (set() if FILES else files) == {
+    omitted = files if not FILES else (set() if FILE_WRITES else {"files:write"})
+    assert set(claims) - omitted == {
         f"{provider.capability}:{mode}" for provider in PROVIDERS for mode in provider.modes
     }
 

@@ -34,7 +34,9 @@ event, its `originalStartTime`, so that Core shows a meeting several of the user
 too far ahead for its window, and says so when that has moved. An older Core never calls it.
 """
 
+import hashlib
 import html
+import json
 import logging
 import re
 import time as clock
@@ -787,9 +789,12 @@ class GoogleCalendar:
             HeinzelError: If the sign-in lacks the write scope (the message names the sign-in), or Google refuses.
         """
         self._check_calendar(calendar)
-        # An id of our own (base32hex: hex digits are), so a retried insert is refused as a duplicate, never doubled.
+        # Core supplies one operation id per deliberate creation. Older clients get stable replay semantics.
+        operation = getattr(event, "request_key", "") or event.model_dump(mode="json")
+        encoded = json.dumps([calendar, repeat, operation], sort_keys=True, separators=(",", ":")).encode()
+        event_id = hashlib.sha256(encoded).hexdigest()
         body: dict[str, object] = {
-            "id": uuid.uuid4().hex,
+            "id": event_id,
             "summary": event.title,
             **_times(event.start, event.end, all_day=event.all_day),
         }
@@ -809,7 +814,13 @@ class GoogleCalendar:
             }
         if repeat:
             body |= {"recurrence": _series.rule(repeat), **_series.with_zone(_part(body), event.start)}
-        made = self._session.write(API, INSERT, params, body, f"the new event {event.title!r}")
+        try:
+            made = self._session.write(API, INSERT, params, body, f"the new event {event.title!r}")
+        except HeinzelError as exc:
+            if not any(marker in str(exc).casefold() for marker in ("already exists", "duplicate", "409")):
+                raise
+            msg = "This calendar entry may have happened already. Check the calendar before trying again."
+            raise HeinzelError(msg) from exc
         if not repeat:
             return self._written(made)
         return self._written(_series.first_from(self._session, str(made.get("id") or body["id"]), calendar=calendar))

@@ -121,3 +121,73 @@ def test_every_small_change_of_a_text_that_repeats_itself_comes_back_once_or_is_
         assert now[:at] + back["put"] + now[at + len(back["find"]) :] == text
         if now != text and (again := places(text, back["find"])):
             assert len(again) > 1 or stands_already(text, again[0], back["find"], back["put"]), (text, find, put)
+
+
+def test_sheet_undo_uses_the_same_tab_after_reorder_and_preserves_a_racing_edit():
+    class Sheets:
+        def __init__(self):
+            self.order = [17, 26]
+            self.names = {17: "January", 26: "February"}
+            self.cells = {17: "Original", 26: "Edited"}
+            self.intervening = ""
+
+        def get(self, api, command, params, subject):
+            if api == "Google Drive":
+                return (
+                    {
+                        "id": "fixture_sheet_00001",
+                        "name": "Fixture",
+                        "mimeType": "application/vnd.google-apps.spreadsheet",
+                        "version": "1",
+                        "ownedByMe": True,
+                        "shared": False,
+                    },
+                    {},
+                )
+            if command[-1] == "get" and "range" not in params:
+                return (
+                    {"sheets": [{"properties": {"sheetId": tab, "title": self.names[tab]}} for tab in self.order]},
+                    {},
+                )
+            tab = next(tab for tab, name in self.names.items() if params["range"] == f"'{name}'")
+            return ({"values": [[self.cells[tab]]]}, {})
+
+        def write(self, api, command, params, body, *rest):
+            assert not rest[-1]
+            assert command[-1] == "batchUpdate"
+            (request,) = body["requests"]
+            swap = request["findReplace"]
+            tab = swap["range"]["sheetId"]
+            if self.intervening:
+                self.cells[tab] = self.intervening
+            matches = self.cells[tab] == swap["find"]
+            if matches:
+                self.cells[tab] = swap["replacement"]
+            return {"replies": [{"findReplace": {"occurrencesChanged": int(matches)}}]}
+
+    sheets = Sheets()
+    drive = GoogleFiles(sheets)
+    file = "fixture_sheet_00001"
+    done = drive.change(file, FileChange(at="A1", rows=[["Edited"]]), "")
+    sheets.order.reverse()
+    drive.change(file, done.back, "")
+    assert sheets.cells == {17: "Original", 26: "Edited"}
+    sheets.order.reverse()
+    sheets.intervening = "Changed by another person"
+    with pytest.raises(HeinzelError, match="changed since"):
+        drive.change(file, FileChange(at="A1", rows=[["Next"]]), "")
+    assert sheets.cells == {17: "Changed by another person", 26: "Edited"}
+
+
+def test_a_core_without_folder_visibility_can_never_send_a_google_files_write(monkeypatch):
+    from unittest.mock import Mock
+
+    import heinzel_google._files as files
+
+    monkeypatch.setattr(files, "StoredFile", Mock(model_fields={}))
+    session = Mock()
+    drive = GoogleFiles(session)
+    assert not files.supports_file_writes()
+    with pytest.raises(HeinzelError, match="Update Heinzel"):
+        drive.trash("a_folder_with_hidden_children")
+    session.write.assert_not_called()

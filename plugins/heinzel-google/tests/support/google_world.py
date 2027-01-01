@@ -346,6 +346,7 @@ def _touch(world: Json, file: Json) -> Json:
         f"{datetime(2027, 1, 1, tzinfo=UTC) + timedelta(seconds=world['clock']):%Y-%m-%dT%H:%M:%S.000Z}"
     )
     file["revisionId"] = f"r{world['clock']}"
+    file["version"] = str(world["clock"])
     return file
 
 
@@ -477,7 +478,10 @@ def docs_update(world: Json, params: Json, body: Json) -> Json:
 
 def sheets_get(world: Json, params: Json, _body: Json) -> Json:
     file = _file(world, params["spreadsheetId"])
-    return {"properties": {"title": file["name"]}, "sheets": [{"properties": {"title": "Sheet1", "sheetType": "GRID"}}]}
+    return {
+        "properties": {"title": file["name"]},
+        "sheets": [{"properties": {"sheetId": 0, "title": "Sheet1", "sheetType": "GRID"}}],
+    }
 
 
 def values_get(world: Json, params: Json, _body: Json) -> Json:
@@ -499,6 +503,38 @@ def values_update(world: Json, params: Json, body: Json) -> Json:
         rows[at][column : column + len(line)] = line
     _touch(world, file)
     return {"updatedRange": params["range"], "updatedRows": len(body["values"])}
+
+
+def sheets_batch(world: Json, params: Json, body: Json) -> Json:
+    file = _file(world, params["spreadsheetId"])
+    rows = file["rows"]
+    replies = []
+    for request in body["requests"]:
+        command, how = next(iter(request.items()))
+        if command == "insertDimension":
+            area = how["range"]
+            assert area["sheetId"] == 0
+            rows[area["startIndex"] : area["startIndex"]] = [[] for _ in range(area["endIndex"] - area["startIndex"])]
+        elif command == "updateCells":
+            assert how["start"]["sheetId"] == 0
+            for index, line in enumerate(how["rows"], how["start"]["rowIndex"]):
+                rows[index] = [next(iter(v["userEnteredValue"].values())) for v in line["values"]]
+        elif command == "findReplace":
+            area = how["range"]
+            assert area["sheetId"] == 0
+            assert how["matchEntireCell"]
+            assert not how["includeFormulas"]
+            y, x = area["startRowIndex"], area["startColumnIndex"]
+            match = y < len(rows) and x < len(rows[y]) and rows[y][x] == how["find"]
+            if match:
+                rows[y][x] = how["replacement"]
+            replies.append({"findReplace": {"occurrencesChanged": int(match)}})
+            continue
+        else:
+            raise AssertionError(command)
+        replies.append({})
+    _touch(world, file)
+    return {"replies": replies}
 
 
 def slides_get(world: Json, params: Json, _body: Json) -> Json:
@@ -558,6 +594,7 @@ ANSWERS = {
     ("docs", "documents", "get"): docs_get,
     ("docs", "documents", "batchUpdate"): docs_update,
     ("sheets", "spreadsheets", "get"): sheets_get,
+    ("sheets", "spreadsheets", "batchUpdate"): sheets_batch,
     ("sheets", "spreadsheets", "values", "get"): values_get,
     ("sheets", "spreadsheets", "values", "update"): values_update,
     ("slides", "presentations", "get"): slides_get,

@@ -48,17 +48,34 @@ DRIVE_UPDATE: Final = ("drive", "files", "update")
 DOCS_CHANGE: Final = ("docs", "documents", "batchUpdate")
 SLIDES_CHANGE: Final = ("slides", "presentations", "batchUpdate")
 VALUES_GET: Final = ("sheets", "spreadsheets", "values", "get")
-VALUES_UPDATE: Final = ("sheets", "spreadsheets", "values", "update")
+SHEETS_CHANGE: Final = ("sheets", "spreadsheets", "batchUpdate")
 FOLDER: Final = "application/vnd.google-apps.folder"
 PLAIN: Final = "text/plain"
 _MIME: Final = {"document": DOCUMENT, "table": SPREADSHEET, "slides": PRESENTATION, "folder": FOLDER, "text": PLAIN}
 _KIND: Final = {mime: kind for kind, mime in _MIME.items()}
-_FIELDS: Final = "id,name,mimeType,parents,modifiedTime,webViewLink,ownedByMe,shared,trashed,capabilities(canEdit),size"
+_FIELDS: Final = (
+    "id,name,mimeType,parents,modifiedTime,version,webViewLink,ownedByMe,shared,trashed,capabilities(canEdit),size"
+)
 _NUMBER: Final = re.compile(r"-?(?:0|[1-9]\d{0,14})(?:\.\d{1,10})?")
 _MOST_TEXT: Final = 200_000
 _MOST_ROWS: Final = 500
 type Json = dict[str, Any]
 type Cell = str | int | float | bool
+
+
+def supports_file_writes() -> bool:
+    """Whether Core checks complete content, folder visibility and worksheet identity on Undo."""
+    return (
+        "full_fidelity" in FileContent.model_fields
+        and "all_children_visible" in StoredFile.model_fields
+        and "sheet_id" in FileChange.model_fields
+    )
+
+
+def _require_file_writes() -> None:
+    if not supports_file_writes():
+        msg = "Update Heinzel before changing Google Drive files so it can safely take the change back."
+        raise HeinzelError(msg)
 
 
 class GoogleFiles:
@@ -145,6 +162,7 @@ class GoogleFiles:
         Raises:
             HeinzelError: If the sign-in lacks the right, or Google refuses.
         """
+        _require_file_writes()
         body: Json = {"name": draft.title, "mimeType": _MIME[draft.kind]}
         if draft.folder:
             body["parents"] = [file_id_of(draft.folder)]
@@ -162,7 +180,8 @@ class GoogleFiles:
                 self._docs(file, written(draft.text, 1), "")
             elif draft.kind == "table" and draft.rows:
                 rows = [[_typed(cell) for cell in line] for line in draft.rows]
-                self._put_cells(file, self._sheet(file), 0, 1, rows)
+                sheet_id, _ = self._sheet(file)
+                self._insert_rows(file, sheet_id, 0, rows)
             elif draft.kind == "slides" and draft.text:
                 self._fill_slides(file, draft.text)
             return self.look(file.ref) if draft.kind != "folder" else file
@@ -200,6 +219,7 @@ class GoogleFiles:
             HeinzelError: If it was changed since `revision`, the passage is not there once, a cell holds a formula or
                 something else than the change expects, or Google refuses.
         """
+        _require_file_writes()
         file = self.look(ref)
         if revision and file.revision != revision:
             msg = f"“{file.title}” was changed meanwhile. Look at it again first."
@@ -323,7 +343,13 @@ class GoogleFiles:
         if file.kind != "table":
             msg = f"“{file.title}” is no table."
             raise HeinzelError(msg)
-        sheet = self._sheet(file)
+        if "sheet_id" not in FileChange.model_fields or (change.exact and change.sheet_id is None):
+            msg = "This edit has no saved worksheet identity. Open the sheet to verify the intended cells."
+            raise HeinzelError(msg)
+        sheet_id, sheet = self._sheet(file, change.sheet_id)
+        if change.sheet_title and change.sheet_title != sheet:
+            msg = "The original worksheet has changed. Its cells were left alone."
+            raise HeinzelError(msg)
         there = self._cells(file, sheet)
         column, row = _cell(change.at) if change.at else (0, len(there) + 1)
         width = max(1, *map(len, change.rows))
@@ -342,8 +368,26 @@ class GoogleFiles:
             raise HeinzelError(msg)
         rows = [[*line, *[""] * (width - len(line))] for line in change.rows]
         values = rows if change.exact else [[_typed(cell) for cell in line] for line in rows]
-        self._put_cells(file, sheet, column, row, values)
-        return {"at": f"{_letters(column)}{row}", "rows": old, "was": values, "exact": True}
+        if change.at:
+            self._replace_cells(
+                file, (sheet_id, column, row - 1), (old, values), undo=change.exact and bool(change.was)
+            )
+        else:
+            if any(cell != "" and not _literal(cell) for line in values for cell in line):
+                msg = "To keep Undo available, append plain words or edit this row in Google Sheets."
+                raise HeinzelError(msg)
+            if sum(cell != "" for line in values for cell in line) != 1:
+                msg = "Append one nonempty cell. Google cannot take back several cells together if one changes."
+                raise HeinzelError(msg)
+            self._insert_rows(file, sheet_id, row - 1, values)
+        return {
+            "at": f"{_letters(column)}{row}",
+            "rows": old,
+            "was": values,
+            "exact": True,
+            "sheet_id": sheet_id,
+            "sheet_title": sheet,
+        }
 
     def trash(self, ref: str) -> StoredFile:
         """Put it into the trash, where Google keeps it for thirty days.
@@ -364,6 +408,7 @@ class GoogleFiles:
     # Google ---------------------------------------------------------------------------------------------------------
 
     def _trashed(self, ref: str, *, gone: bool) -> StoredFile:
+        _require_file_writes()
         file = self.look(ref)
         if not file.mine:
             msg = f"“{file.title}” belongs to somebody else, so it stays where it is."
@@ -388,38 +433,99 @@ class GoogleFiles:
             body["writeControl"] = {"requiredRevisionId": revision}
         self._write("Google Docs", DOCS_CHANGE, {"documentId": file.ref}, body, file)
 
-    def _sheet(self, file: StoredFile) -> str:
-        """The name of the first sheet, quoted for a range.
-
-        Raises:
-            HeinzelError: If there is none with cells.
-        """
-        params: dict[str, object] = {"spreadsheetId": file.ref, "fields": "sheets(properties(title,sheetType))"}
+    def _sheet(self, file: StoredFile, wanted: int | None = None) -> tuple[int, str]:
+        params: dict[str, object] = {
+            "spreadsheetId": file.ref,
+            "fields": "sheets(properties(sheetId,title,sheetType))",
+        }
         data = self._session.get("Google Sheets", SHEETS_GET, params, f"table {file.title!r}")[0]
         for sheet in listed(data.get("sheets")):
             about = held(sheet.get("properties"))
-            if about.get("sheetType", "GRID") == "GRID":
-                return "'" + str(about.get("title")).replace("'", "''") + "'"
-        msg = f"“{file.title}” has no sheet with cells."
+            sheet_id, name = about.get("sheetId"), about.get("title")
+            if (
+                about.get("sheetType", "GRID") == "GRID"
+                and type(sheet_id) is int
+                and isinstance(name, str)
+                and name
+                and (wanted is None or wanted == sheet_id)
+            ):
+                return sheet_id, name
+        msg = f"“{file.title}” has no matching worksheet with a verified identity."
         raise HeinzelError(msg)
 
     def _cells(self, file: StoredFile, sheet: str) -> list[list[Any]]:
+        title = sheet or self._sheet(file)[1]
         params: dict[str, object] = {
             "spreadsheetId": file.ref,
-            "range": sheet or self._sheet(file),
+            "range": "'" + title.replace("'", "''") + "'",
             "valueRenderOption": "FORMULA" if sheet else "FORMATTED_VALUE",
         }
         values = self._session.get("Google Sheets", VALUES_GET, params, f"table {file.title!r}")[0].get("values")
         return cast("list[list[Any]]", values) if isinstance(values, list) else []
 
-    def _put_cells(self, file: StoredFile, sheet: str, column: int, row: int, rows: list[list[Cell]]) -> None:
-        # RAW: a cell is never a formula, for one written by a stranger could send the table to them.
-        params: dict[str, object] = {
-            "spreadsheetId": file.ref,
-            "range": f"{sheet}!{_letters(column)}{row}",
-            "valueInputOption": "RAW",
-        }
-        self._write("Google Sheets", VALUES_UPDATE, params, {"values": rows, "majorDimension": "ROWS"}, file)
+    def _insert_rows(self, file: StoredFile, sheet: int, row: int, values: list[list[Cell]]) -> None:
+        # The cells written by this request are created in the same atomic batch. Concurrent rows survive.
+        span = {"sheetId": sheet, "dimension": "ROWS", "startIndex": row, "endIndex": row + len(values)}
+        start = {"sheetId": sheet, "rowIndex": row, "columnIndex": 0}
+        rows = [{"values": [{"userEnteredValue": _cell_value(cell)} for cell in line]} for line in values]
+        requests = [
+            {"insertDimension": {"range": span}},
+            {"updateCells": {"start": start, "rows": rows, "fields": "userEnteredValue"}},
+        ]
+        self._write("Google Sheets", SHEETS_CHANGE, {"spreadsheetId": file.ref}, {"requests": requests}, file)
+
+    def _replace_cells(
+        self,
+        file: StoredFile,
+        origin: tuple[int, int, int],
+        change: tuple[list[list[Cell]], list[list[Cell]]],
+        *,
+        undo: bool,
+    ) -> None:
+        sheet, column, row = origin
+        old, values = change
+        requests: list[Json] = []
+        for dy, (was, becomes) in enumerate(zip(old, values, strict=True)):
+            for dx, (before, after) in enumerate(zip(was, becomes, strict=True)):
+                if type(before) is type(after) and before == after:
+                    continue
+                if not _literal(before) or not (_literal(after) or (undo and after == "")):
+                    msg = "Google cannot replace this cell safely without changing its type. Edit it in Sheets."
+                    raise HeinzelError(msg)
+                area = {
+                    "sheetId": sheet,
+                    "startRowIndex": row + dy,
+                    "endRowIndex": row + dy + 1,
+                    "startColumnIndex": column + dx,
+                    "endColumnIndex": column + dx + 1,
+                }
+                requests.append(
+                    {
+                        "findReplace": {
+                            "find": before,
+                            "replacement": after,
+                            "matchCase": True,
+                            "matchEntireCell": True,
+                            "searchByRegex": False,
+                            "includeFormulas": False,
+                            "range": area,
+                        }
+                    }
+                )
+        if not requests:
+            return
+        if len(requests) != 1:
+            msg = "Change one cell at a time. Google cannot conditionally replace several cells together."
+            raise HeinzelError(msg)
+        answer = self._write("Google Sheets", SHEETS_CHANGE, {"spreadsheetId": file.ref}, {"requests": requests}, file)
+        replies = listed(answer.get("replies"))
+        counts = [held(reply.get("findReplace")).get("occurrencesChanged", 0) for reply in replies]
+        if len(counts) != len(requests) or any(type(c) is not int or c not in (0, 1) for c in counts):
+            msg = "The edit may have happened. Check the affected cells before retrying."
+            raise HeinzelError(msg)
+        if not any(counts):
+            msg = "These cells were changed since. The matching values were no longer there."
+            raise HeinzelError(msg)
 
     def _download(self, file: StoredFile) -> bytes:
         with tempfile.TemporaryDirectory(prefix="hz-") as folder:
@@ -440,6 +546,44 @@ class GoogleFiles:
             params: dict[str, object] = {"fileId": file.ref, "fields": "id", "supportsAllDrives": True}
             upload = ("--upload", str(path), "--upload-content-type", kind)  # a CSV stays one
             self._write(DRIVE, DRIVE_UPDATE, params, {}, file, upload)
+
+
+class GoogleFileReads:
+    """The read-only Files surface for a Core that cannot safely apply Undo."""
+
+    def __init__(self, session: GoogleSession) -> None:
+        self._files = GoogleFiles(session)
+
+    def find(self, query: str, limit: int, folder: str) -> list[StoredFile]:
+        """Find files in the chosen folder."""
+        return self._files.find(query, limit, folder)
+
+    def look(self, ref: str) -> StoredFile:
+        """Read a file's metadata."""
+        return self._files.look(ref)
+
+    def content(self, ref: str) -> FileContent:
+        """Read a file's content."""
+        return self._files.content(ref)
+
+
+def _cell_value(cell: Cell) -> Json:
+    if isinstance(cell, bool):
+        return {"boolValue": cell}
+    if isinstance(cell, (int, float)):
+        return {"numberValue": cell}
+    return {"stringValue": cell}
+
+
+def _literal(cell: Cell) -> bool:
+    # Google find/replace compares text. Numeric, boolean, formula and blank matches cannot guard an exact typed value.
+    return (
+        isinstance(cell, str)
+        and bool(cell)
+        and cell[0].isalpha()
+        and all(letter.isalpha() or letter == " " for letter in cell)
+        and cell.casefold() not in {"true", "false"}
+    )
 
 
 def _after_write(item: Json) -> StoredFile:
@@ -476,7 +620,9 @@ def _stored(item: Json) -> StoredFile:
         url=f"{editor}{file_id}/edit" if editor else f"https://drive.google.com/{_place(kind)}/{file_id}",
         folder=str(cast("list[object]", parents)[0]) if isinstance(parents, list) and parents else None,
         updated_at=changed,
-        revision=str(item.get("modifiedTime") or ""),
+        revision=f"v{item['version']}"
+        if str(item.get("version", "")).isascii() and str(item.get("version", "")).isdecimal()
+        else "",
         mine=item.get("ownedByMe") is True,
         others=item.get("shared") is not False,
         trashed=item.get("trashed") is True,

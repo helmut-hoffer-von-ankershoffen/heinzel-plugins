@@ -97,9 +97,12 @@ module.provides("calendar", modes={"read", "write"}, hosts=CALENDAR_HOSTS)(Googl
 module.provides("mail", modes={"read", "write"}, hosts=MAIL_HOSTS)(Gmail)
 
 if hasattr(heinzel, "Files"):  # Core ADR 0248; an older Core knows no files
-    from heinzel_google._files import GoogleFiles
+    from heinzel_google._files import GoogleFileReads, GoogleFiles, supports_file_writes
 
-    module.provides("files", modes={"read", "write"}, hosts=DOCUMENT_HOSTS)(GoogleFiles)
+    if supports_file_writes():
+        module.provides("files", modes={"read", "write"}, hosts=DOCUMENT_HOSTS)(GoogleFiles)
+    else:
+        module.provides("files", modes={"read"}, hosts=DOCUMENT_HOSTS)(GoogleFileReads)
 
 Days = Annotated[int, Field(ge=1, le=366, description="How many days back to look for changes, 1 to 366.")]
 Name = Annotated[
