@@ -2,7 +2,7 @@
 
 ## 0.9.21
 
-A Heinzel can create a recurring Google Calendar event, move one occurrence and undo its changes. It can also make and edit Docs, Sheets, slides, folders and text files in Drive with the permissions you grant.
+A Heinzel can create a recurring Google Calendar event, move one occurrence and undo its changes. With a compatible Heinzel version, you can also create Drive files and edit Docs, slides and text. Start a spreadsheet with a table or change one plain-text cell at a time. Undoing an append clears the cell and leaves the row.
 
 ## 0.9.20
 

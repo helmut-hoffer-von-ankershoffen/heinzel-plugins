@@ -122,12 +122,13 @@ def notes(documents: Documents) -> Document:
 | --- | --- | --- |
 | `read(ref)` | `documents:read` | `drive files get` (metadata), then `docs documents get` with `includeTabsContent`, `sheets spreadsheets get` with `includeGridData`, or `slides presentations get` |
 | `events(window)` | `calendar:read` | `calendar events list` on `primary`, `singleEvents`, `showDeleted`, paged by `pageToken` |
+| `calendars()`, `events_for(calendar, window)` | `calendar:read` | `calendar calendarList list`, then `calendar events list` for the chosen calendar |
 | `messages(query, window)` | `mail:read` | `gmail users messages list` with Gmail's search, then `messages get` (metadata) for each |
 | `read(message)` | `mail:read` | `gmail users messages get` (full) |
 | `read_several(messages, seconds)` | `mail:read` | the same for several messages, up to six at a time |
 | `free_busy(people, window)` | `calendar:read` | `calendar freebusy query` for `primary` and each address |
 | `find`, `look`, `content` | `files:read` | Drive search and metadata, then Docs, Sheets, Slides or text content |
-| `make`, `change`, `trash`, `untrash` | `files:write` | Drive creation, rename, move or trash, Docs and Slides batch changes and Sheets raw values |
+| `make`, `change`, `trash`, `untrash` | `files:write` | Drive creation, rename, move or trash, Docs, Slides and Sheets batch changes |
 | `create_event(event, repeat=...)` | `calendar:write` | `calendar events insert` on the selected writable calendar (primary by default) with an event id supplied by hz, `sendUpdates` as the draft says, a Meet link when asked |
 | `update_event(event, change)` | `calendar:write` | `calendar events get`, then `patch` (only your events, or ones whose guests may change them) |
 | `cancel_event(event, notify)` | `calendar:write` | `calendar events get`, then `delete` (only your events; decline others') |
@@ -146,7 +147,14 @@ def notes(documents: Documents) -> Document:
   images and drawings are left out. A Sheet comes back as one `## <sheet>` table per sheet
   with the values as people see them. `revision` is the Doc's revision id or the Sheet's Drive version. Uploaded Word
   or Excel files are refused: open them as a Google Doc or Sheet first.
-- **Events** are your primary calendar's, every occurrence of a recurring event, cancelled ones included, by start.
+- **Editing Sheets.** A new spreadsheet can start with a whole table. In an existing sheet, change one
+  plain-text cell or append one nonempty text cell at a time. Use words made of letters and spaces.
+  Enter numbers and formulas in Sheets. Undo checks the worksheet and current value before replacing it.
+  Undoing an append clears its value and leaves a blank row. Older versions of Heinzel without these
+  Undo checks can only read files. A folder stays in Drive if the plugin cannot verify that it is empty.
+- **Events.** A Heinzel can search calendars you can access. New events go on your primary calendar unless
+  you name another writable calendar. The original `events(window)` method lists your primary calendar,
+  including cancelled occurrences, in start order.
   Attendees are display names and emails, without meeting rooms; the workflow packet builder drops the emails before
   anything reaches an agent's prompt. `conference_id` is the Zoom meeting number when the event has a Zoom link (in
   its conferencing data, location or description), else the Meet code, so the `meetings` capability can find the
@@ -161,7 +169,7 @@ def notes(documents: Documents) -> Document:
   builder drops the addresses before anything reaches an agent's prompt. A message longer than 2 million characters,
   or with more than 500 MIME parts or 2 million characters of HTML, is refused, not cut; Spam and Trash are not
   read; reading one window's messages may take at most five minutes.
-- **Writes** change only what the person confirmed, through confirmed write operations. Ids are checked before they reach
+- **Writes** follow the chat and confirmation rules above. Ids are checked before they reach
   `gws`; a write that times out or fails without Google refusing it is not retried and says to look in Google first;
   a rate-limited one is retried. Name an occurrence to change or cancel it. A whole series changes only with an
   explicit series request. New series use a recurrence rule and a named time zone. Drafts are built with
