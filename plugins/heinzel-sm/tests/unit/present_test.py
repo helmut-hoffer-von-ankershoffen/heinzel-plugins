@@ -1,6 +1,7 @@
 """Detail pages read well on a phone: key facts whole, problems in words; the one card opens its page."""
 
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from heinzel import ViewLet, WidgetLet
@@ -8,6 +9,7 @@ from sm_fakes import FIXTURES, FakeRun
 
 from heinzel_sm import ROUTES, module, render
 from heinzel_sm._models import (
+    Candidate,
     MainCi,
     Problem,
     Queue,
@@ -23,6 +25,7 @@ from heinzel_sm._present import (
     clip,
     freeze_words,
     queue_page,
+    release_glance,
     releases_page,
     runners_page,
 )
@@ -397,3 +400,88 @@ def test_unconfirmed_is_not_failure(reason, said, tone):
     item = QueueItem(key="1", repo="o/heinzel", number=1, state="queued", reason=reason)
     row = row_of(item)
     assert (row.value, row.tone) == (said, tone)
+
+
+RELEASE_NOW = datetime(2026, 1, 15, 10, 6, tzinfo=UTC)
+RELEASE_FACTS = Releases(activity_at=RELEASE_NOW, metrics_at=RELEASE_NOW, metrics_complete=True, accepted_rc="1.5.0rc3")
+
+
+def test_the_active_cut_precedes_parallel_acceptance_and_the_last_accepted_version():
+    active = Candidate(version="1.5.0rc5", stage="release PR CI", elapsed_minutes=18, testflight="archive in progress")
+    tail = Candidate(version="1.5.0rc4", stage="tail running", testflight="upload accepted")
+    value = RELEASE_FACTS.model_copy(update={"active": True, "version": active.version, "candidates": [tail, active]})
+    assert release_glance(value, RELEASE_NOW).lines == [
+        "Release v1.5.0rc5 · release PR CI · 18 min elapsed · +1 in flight",
+        "TestFlight: archive in progress",
+        "Last accepted v1.5.0rc3",
+    ]
+
+
+def test_the_internal_build_waiting_for_publication_is_named_without_raw_details():
+    status = "build 82 of an unpublished tag, internal group only, waiting for the publish since 2026-01-15t10:05:00z"
+    item = Candidate(version="1.5.0rc5", stage="tagged", testflight=status)
+    value = RELEASE_FACTS.model_copy(update={"active": True, "version": item.version, "candidates": [item]})
+    assert release_glance(value, RELEASE_NOW).lines[1] == "TestFlight: waiting for publication"
+
+
+def test_an_accepted_build_keeps_its_testflight_status_on_the_accepted_line():
+    value = RELEASE_FACTS.model_copy(update={"accepted_rc_testflight": "upload accepted; group not reported"})
+    glance = release_glance(value, RELEASE_NOW)
+    assert glance.lines == [
+        "No release in flight",
+        "Last accepted v1.5.0rc3 · TestFlight: upload accepted; group not reported",
+    ]
+
+
+def test_a_published_candidate_waits_for_acceptance_without_a_prediction():
+    candidate = Candidate(version="1.5.0rc4", stage="tail running", next_stage="accepted", elapsed_minutes=21)
+    value = RELEASE_FACTS.model_copy(update={"candidates": [candidate]})
+    assert release_glance(value, RELEASE_NOW).lines == [
+        "Release v1.5.0rc4 · awaiting acceptance · 21 min elapsed",
+        "Last accepted v1.5.0rc3",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("elapsed", "median", "eta", "blockers", "hint"),
+    [
+        (14, 30, 16, [], "Publication in about 16 min"),
+        (39, 30, None, [], "Publication past the usual 30 min"),
+        (14, None, None, [], ""),
+        (14, 30, 16, ["checks failed"], ""),
+    ],
+)
+def test_publication_estimate_is_measured_and_withheld_when_blocked(elapsed, median, eta, blockers, hint):
+    candidate = Candidate(
+        version="1.5.0rc4",
+        stage="release PR CI",
+        next_stage="published",
+        elapsed_from="request",
+        elapsed_minutes=elapsed,
+        median_minutes=median,
+        eta_minutes=eta,
+    )
+    value = RELEASE_FACTS.model_copy(
+        update={"active": True, "version": candidate.version, "candidates": [candidate], "blockers": blockers}
+    )
+    glance = release_glance(value, RELEASE_NOW)
+    assert glance.lines[1:-1] == ([hint] if hint else [])
+    assert ("blocked at release PR CI" in glance.lines[0]) == bool(blockers)
+
+
+@pytest.mark.parametrize(
+    ("update", "line", "tone"),
+    [
+        ({}, "No release in flight", "neutral"),
+        ({"metrics_at": None}, "Release status incomplete", "warn"),
+        ({"unread": "receipt unavailable"}, "Release status incomplete", "warn"),
+        ({"activity_at": RELEASE_NOW - timedelta(hours=1)}, "Release status is stale", "warn"),
+        ({"activity_at": None}, "Release status unavailable", "warn"),
+        ({"candidates": [Candidate(version="1.5.0rc4", stage="rejected")]}, "Release v1.5.0rc4 · rejected", "bad"),
+        ({"candidates": [Candidate(version="1.5.0rc2", stage="rejected")]}, "No release in flight", "neutral"),
+    ],
+)
+def test_idle_incomplete_stale_failed_and_superseded_releases_read_differently(update, line, tone):
+    glance = release_glance(RELEASE_FACTS.model_copy(update=update), RELEASE_NOW)
+    assert (glance.lines[0], glance.tone) == (line, tone)
+    assert len(glance.lines) == (1 if line in {"Release status is stale", "Release status unavailable"} else 2)

@@ -24,7 +24,9 @@ hz sm performance # hz response times, memory and CPU per host, against the prev
 Use `hz sm factory --json` or the read-only MCP tool `sm_factory` for hourly publications and the links between work,
 agents and pull requests. The helm wheel in the header opens Flow. The helm wheel in the footer
 has the colour and the words of the sentence every tab begins with; behind it stand what is out of order in the parts,
-the queue and the Core release.
+the queue and the Core release. Today and the footer detail show the current candidate, its stage and elapsed time,
+its TestFlight status, and the last accepted version. A publication estimate appears when at least three earlier
+candidates have measured request-to-publication times.
 
 Optional release notices are off by default. Enable Release Notices in SM settings for a timestamped notice when a Core
 version passes its live check. Repeat checks of the same version are quiet. The first reading and each return after a
@@ -151,8 +153,8 @@ of them.
 
 ## The card on Today, and the tabs
 
-One card, **How hz is made**: the sentence every tab begins with, word for word. Its Open button goes to Flow. It took the
-place of four cards (releases, merge queue, runners, issues) that each said it in words of their own.
+The **How hz is made** card shows which release is in progress and how far it has come. Open it for the full Flow
+view. The footer shows the same release and keeps the last accepted version separate.
 
 One page with five tabs, each its own route under `/plugins/sm/`.
 
@@ -424,9 +426,9 @@ On a phone the line runs from top to bottom, and everything on it is a finger hi
 
 The Releases tab: what is on its way, the version on each channel, and the test versions of a day — fictional sm answers
 
-<img src="docs/assets/screenshots/today-sm.png" alt="How hz is made on Today: one card with the sentence every tab begins with — fictional sm answers" width="960">
+<img src="docs/assets/screenshots/today-sm.png" alt="Today shows the current release, its measured publication estimate, TestFlight and the last accepted version" width="960">
 
-How hz is made on Today: one card with the sentence every tab begins with — fictional sm answers
+Today shows the current release, its measured publication estimate, TestFlight and the last accepted version
 
 <img src="docs/assets/screenshots/machines-tab.png" alt="The Machines tab: what each Mac tests now, why one waits, where hz does not update itself, and the last 24 hours — fictional sm answers" width="960">
 

@@ -25,6 +25,7 @@ from heinzel import (
     DetailLine,
     JobInactive,
     Kernel,
+    ListWidget,
     Module,
     Navigate,
     NavSettings,
@@ -74,6 +75,7 @@ from heinzel_sm._models import (
     Overview,
     Page,
     Queue,
+    ReleaseGlance,
     ReleaseMeasures,
     Releases,
     Runners,
@@ -135,12 +137,27 @@ class SmService:
 
     def releases(self) -> Releases:
         """The release in flight and the last published, accepted and live versions."""
-        budget = self._stats_minutes()
         stamp = now()
+        result, activity = self._release_status(stamp)
+        if result.problem:
+            return result
+        pace = _pace.headline(_pace.trends(activity))
+        if (
+            activity.usable
+            and result.read_at
+            and abs((activity.answer.read_at - result.read_at).total_seconds()) >= MINUTE
+        ):
+            pace += f" · {activity.answer.read_at:%H:%M %Z}"
+        return result.model_copy(update={"pace": pace, "measures": self._measures(stamp)})
+
+    def _release_status(self, stamp: datetime, *, glance: bool = False) -> tuple[Releases, Reading]:
+        """Read the same release evidence for the tab, Today and the footer."""
+        budget = self._stats_minutes()
         activity = Reading("Issues", "sm status --activity", self.client.read("status", "--activity"), stamp, budget)
         versions = _overview.recent_versions(activity.data) if activity.usable else ()
 
-        why, release = self.client.read("why"), self.client.read("release")
+        why = self.client.read("why")
+        release = self.client.read("release", wait=False) if glance else self.client.read("release")
         age = self.settings.stale_minutes
         current = Reading("Releases", "sm release", release, stamp, age)
         state = Reading("Release state", "sm why", why, stamp, age)
@@ -154,23 +171,18 @@ class SmService:
         result = self._stale(
             _read.releases(
                 self.client,
-                metrics_since=stamp - timedelta(minutes=budget),
+                metrics_since=current.fresh_after if glance else stamp - timedelta(minutes=budget),
                 recent_versions=versions,
                 forecast=forecast,
-                sources=(state, current),
+                sources=_read.ReleaseSources(state, current, glance),
             )
         )
-        if result.problem:
-            return result
-        result = _rc_status.releases(result, current)
-        pace = _pace.headline(_pace.trends(activity))
-        if (
-            activity.usable
-            and result.read_at
-            and abs((activity.answer.read_at - result.read_at).total_seconds()) >= MINUTE
-        ):
-            pace += f" · {activity.answer.read_at:%H:%M %Z}"
-        return result.model_copy(update={"pace": pace, "measures": self._measures(stamp)})
+        return (result if result.problem else _rc_status.releases(result, current)), activity
+
+    def _release_glance(self) -> ReleaseGlance:
+        stamp = now()
+        result, _ = self._release_status(stamp, glance=True)
+        return _present.release_glance(result, stamp)
 
     def _measures(self, stamp: datetime) -> ReleaseMeasures | None:
         """What `sm status --releases` measured; None with an sm that cannot, so the older figures stay."""
@@ -240,6 +252,7 @@ class SmService:
         self._warm(*own, _flow_page.WEEK, _performance.ARGS, _measures.ARGS)
         answer, hours, days = (self.client.read(*args) for args in own)
         page = _flow_page.build(answer, now(), self.settings.stale_minutes)
+        page = page.model_copy(update={"release_glance": self._release_glance()})
         if page.problem is not None and page.problem.kind == "outdated":
             return page.model_copy(update={"overview": self.overview()})
         if page.flow is None:
@@ -263,7 +276,7 @@ class SmService:
         """The Fleet: the VM slots per host and whether each part answers."""
         truth = self.facts().truth
         found = _control.build(self.client, self.settings, now(), truth.waiting)
-        return found.model_copy(update={"first": truth.first.get("day")})
+        return found.model_copy(update={"first": truth.first.get("day"), "release_glance": self._release_glance()})
 
     def performance(self) -> Performance:
         """The Performance page: response times, memory and CPU of hz per host, over time."""
@@ -644,14 +657,20 @@ def health_item(value: ControlPlane) -> StatusItem:
     queue = value.queue
     if queue and "queue" not in queue and "pull request" not in queue:
         queue = queue if queue[0].isdigit() else f"Waiting to get in: {queue}"
-    for label, text in [("Merge queue", queue), ("Release", value.release)]:
+    glance = value.release_glance
+    release = value.release_live if glance and glance.lines else value.release
+    for label, text in [("Merge queue", queue), ("Release", release)]:
         if known and text:
             tone = tones.get(label, "neutral")
             (alerts if tone in {"bad", "warn"} else facts).append(_line(text, tone))
     # A missing read's timestamp is the failed attempt. Only age actual evidence.
     observed = min((source.read_at for source in known if source.read_at), default=None)
     evidence = [_line(f"Oldest sample {_present.age_words(observed, now())}")] if observed else []
-    lines = [*map(_line, _first.lines(first)), *alerts, *facts]
+    release_lines = (
+        [_line(text, glance.tone if i == 0 else "neutral") for i, text in enumerate(glance.lines)] if glance else []
+    )
+    space = 10 - len(evidence) - len(release_lines)
+    lines = [*[*map(_line, _first.lines(first)), *alerts][:space], *release_lines, *facts]
     return StatusItem(
         text=_present.clip(f"{_present.MADE}: {_first.inside(first)}", _present.TEXT),
         icon="ship-wheel",
@@ -748,7 +767,7 @@ def machines_page(service: SmService) -> MachinesPage:
     menu_bar="medium",
     detail=ROUTES["flow"],
 )
-def flow_card(value: FlowPage) -> CardWidget:
+def flow_card(value: FlowPage) -> CardWidget | ListWidget:
     """How hz is made, in the sentence the Flow tab begins with; a press opens that tab."""
     return _present.flow_widget(value)
 

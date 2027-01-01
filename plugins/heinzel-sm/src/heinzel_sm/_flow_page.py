@@ -22,7 +22,7 @@ from pydantic import (
 
 from heinzel_sm._flow_past import FlowHistory
 from heinzel_sm._flow_wire import VERSION
-from heinzel_sm._models import Overview, Problem, Today, Truth, plugin_version
+from heinzel_sm._models import Overview, Problem, ReleaseGlance, Today, Truth, plugin_version
 from heinzel_sm._sm import Answer
 
 ARGS = ("flow",)
@@ -255,6 +255,7 @@ class FlowPage(BaseModel):
     flow: FlowDocument | None = None
     week: FlowDocument | None = Field(default=None, description="The flow of 7 days: its numbers, without the changes.")
     truth: Truth = Field(default_factory=Truth, description="The numbers that stand on other tabs too.")
+    release_glance: ReleaseGlance | None = None
     today: Today | None = Field(default=None, description="How the day goes, and what is there for a person.")
     history: FlowHistory | None = Field(default=None, description="The same numbers over time, once sm can tell them.")
     overview: Overview | None = Field(default=None, description="Shown instead while sm cannot tell the flow.")

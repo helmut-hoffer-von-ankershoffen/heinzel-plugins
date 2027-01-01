@@ -12,8 +12,14 @@ Today
 Today
 1
 How hz is made
-
-Today goes well, but more bugs were found than in the days before. 45 changes came to your Macs. You need do nothing.
+Release v1.5.0rc48
+release PR CI · 18 min elapsed
+Publication in about 12 min
+TestFlight: upload accepted
+Last accepted v1.5.0rc47
+Today goes well, but more bugs were found
+than in the days before. 45 changes came to
+your Macs. You need do nothing.
 
 Nothing needs you right now. Ask anything below.
 
@@ -25,3 +31,17 @@ System health, warning
 How hz is made: today goes well, OK
 Background service not installed, off
 Audio
+
+How hz is made: today goes well
+
+But more bugs were found than in the days before.
+45 changes came to your Macs.
+You need do nothing.
+Mac offline · air
+Mac with an old test machine · mini
+Release v1.5.0rc48 · release PR CI · 18 min elapsed
+Publication in about 12 min
+TestFlight: upload accepted
+Last accepted v1.5.0rc47
+Oldest sample under 1 min ago
+Open

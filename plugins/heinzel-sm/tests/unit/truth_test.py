@@ -381,13 +381,204 @@ def test_how_many_bugs_are_open_now_is_one_number_on_either_clock(service, tmp_p
     assert "more bugs are open" not in page.truth.first["week"].model_dump_json()
 
 
+def card_text(card):
+    return " ".join(field for row in card.items for field in (row.text, row.detail) if field)
+
+
 def test_the_bottom_bar_and_the_card_on_today_judge_as_the_tabs_do(service):
-    first = sm.flow(service).truth.first["day"]
-    bar, card = sm.health_item(service.control()), sm.flow_card(sm.flow(service))
+    page, control = sm.flow(service), service.control()
+    first = page.truth.first["day"]
+    bar, card = sm.health_item(control), sm.flow_card(page)
     assert bar.text == f"How hz is made: {_first.inside(first)}"
-    assert card.body == f"{_first.spoken(first)} {_first.after(first)}"
-    assert bar.tone == card.tone
-    assert not re.search(r"\bsm\b|median|24 h\b|auto-merge|[Rr]unner|\bRC", f"{bar.text} {card.title} {card.body}")
+    assert card_text(card).endswith(f"{_first.spoken(first)} {_first.after(first)}")
+    assert page.release_glance == control.release_glance
+    headline = "Release v1.4.3 · candidate CI · 18 min elapsed"
+    assert (card.items[0].text, card.items[0].detail) == tuple(headline.split(" · ", 1))
+    assert headline in [line.text for line in bar.detail]
+    assert len(card.items) <= 8
+    assert len(bar.detail) <= 10
+    assert bar.tone == card.items[-1].tone
+    text = f"{bar.text} {card.title} {card_text(card)}"
+    assert not re.search(r"\bsm\b|median|24 h\b|auto-merge|[Rr]unner|\bRC", text)
+
+
+def test_today_and_footer_use_the_same_candidate_and_its_testflight_observation(service, tmp_path):
+    version = "1.5.0rc30"
+    data = fixture("why.json")
+    data["release"] |= {
+        "version": version,
+        "ios": f"ios: v{version} TestFlight upload accepted",
+    }
+    _snapshot.save(tmp_path, ("why",), data, None, NOW)
+    _snapshot.save(tmp_path, ("release",), fixture("release.json") | {"candidate": version}, None, NOW)
+
+    card = sm.flow_card(sm.flow(service))
+    footer = sm.health_item(service.control())
+    lines = ["Release v1.5.0rc30 · release PR CI · 18 min elapsed", "TestFlight: upload accepted"]
+    assert card.items[0].text == "Release v1.5.0rc30"
+    assert card.items[0].detail == "release PR CI · 18 min elapsed"
+    assert card.items[1].text == lines[1]
+    assert all(line in [detail.text for detail in footer.detail] for line in lines)
+    assert "Publication in about" not in card_text(card)
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        ("1.5.0rc30", True, 0, True, "No release in flight"),
+        ("1.5.0rc31", True, 0, True, "Release v1.5.0rc31 · cut"),
+        ("", False, 20, False, "Release status incomplete"),
+        ("1.5.0rc30", True, 20, False, "Release status incomplete"),
+        ("1.5.0rc31", False, 0, False, "Release v1.5.0rc31 · cut · +1 in flight"),
+    ],
+)
+def test_glance_reconciles_exact_versions_across_quick_and_statistics_clocks(service, tmp_path, scenario):
+    cut, terminal, metrics_age, accepted, headline = scenario
+    version = "1.5.0rc30"
+    newest = {"version": version, "published": True, "accepted": accepted, "rejected": False}
+    tails = [f"{version} tail: ACCEPTED, acceptance run 100"] if terminal else []
+    _snapshot.save(tmp_path, ("why",), {"release": {"active": False}}, None, NOW)
+    handoffs = (
+        [
+            {
+                "version": version,
+                "state": "tagged",
+                "pr": 100,
+                "pr_opened_at": NOW.isoformat(),
+                "handed_off_at": NOW.isoformat(),
+            }
+        ]
+        if terminal
+        else []
+    )
+    _snapshot.save(tmp_path, ("release",), {"candidate": cut, "tails": tails, "rc_handoffs": handoffs}, None, NOW)
+    _snapshot.save(
+        tmp_path, ("status", "--metrics"), {"rc": {"newest": newest}}, None, NOW - timedelta(minutes=metrics_age)
+    )
+    glance = service.flow().release_glance
+    assert glance == service.control().release_glance
+    assert glance.lines == [headline, *([f"Last accepted v{version}"] if terminal else [])]
+
+
+def test_one_today_card_and_footer_show_measured_publication_and_distinct_acceptance(service, tmp_path):
+    current, previous = "1.5.0rc30", "1.5.0rc29"
+    requested = NOW - timedelta(minutes=18)
+    why = {
+        "release": {
+            "version": current,
+            "active": True,
+            "candidate_ci": "running",
+            "ios": f"ios: v{current} TestFlight upload accepted",
+        }
+    }
+    published = []
+    for number in (27, 28, 29):
+        version = f"1.5.0rc{number}"
+        at = NOW - timedelta(hours=31 - number)
+        row = {
+            "version": version,
+            "tag": f"v{version}",
+            "published": True,
+            "published_at": at.isoformat(),
+            "accepted": True,
+            "start_kind": "request",
+            "start": (at - timedelta(minutes=30)).isoformat(),
+        }
+        published.append({"repo": CORE, "tag": row["tag"], "published_at": row["published_at"]})
+        _snapshot.save(tmp_path, ("why", version), {"newest": row}, None, NOW)
+    _snapshot.save(tmp_path, ("status", "--activity"), {"releases": published}, None, NOW)
+    _snapshot.save(tmp_path, ("why",), why, None, NOW)
+    _snapshot.save(
+        tmp_path, ("release",), {"candidate": current, "candidate_requested_at": requested.isoformat()}, None, NOW
+    )
+    _snapshot.save(
+        tmp_path,
+        ("status", "--metrics"),
+        {"rc": {"newest": {"version": previous, "published": True, "accepted": True}}},
+        None,
+        NOW,
+    )
+    page = service.flow()
+    glance = page.release_glance
+    assert glance == service.control().release_glance
+    assert glance.lines == [
+        f"Release v{current} · release PR CI · 18 min elapsed",
+        "Publication in about 12 min",
+        "TestFlight: upload accepted",
+        f"Last accepted v{previous}",
+    ]
+    text = card_text(sm.flow_card(page))
+    assert all(
+        fact in text
+        for fact in [current, previous, "18 min elapsed", "Publication in about 12 min", "TestFlight: upload accepted"]
+    )
+    assert all(line in [row.text for row in sm.health_item(service.control()).detail] for line in glance.lines)
+
+
+@pytest.mark.parametrize("evidence", ["activity", "receipt"])
+def test_empty_legacy_metrics_cannot_confirm_idle_and_published_version_cannot_reappear(service, tmp_path, evidence):
+    version = "1.5.0rc30"
+    _snapshot.save(tmp_path, ("why",), {"release": {"active": False}}, None, NOW)
+    _snapshot.save(tmp_path, ("status", "--metrics"), {}, None, NOW)
+    _snapshot.save(tmp_path, ("release",), {"tails": []}, None, NOW)
+    assert service.flow().release_glance.lines == ["Release status incomplete"]
+    tagged = {
+        "version": version,
+        "pr": 100,
+        "state": "tagged",
+        "handed_off_at": NOW.isoformat(),
+        "pr_opened_at": NOW.isoformat(),
+    }
+    release = {"candidate": version, "candidate_requested_at": NOW.isoformat(), "rc_handoffs": [tagged]}
+    activity = {"releases": [{"repo": CORE, "tag": f"v{version}", "published_at": NOW.isoformat()}]}
+    if evidence == "activity":
+        _snapshot.save(tmp_path, ("status", "--activity"), activity, None, NOW)
+    else:
+        receipt = {"version": version, "stages": [{"name": "tag and release", "result": "published"}]}
+        _snapshot.save(tmp_path, ("why", version), receipt, None, NOW)
+    _snapshot.save(tmp_path, ("release",), release, None, NOW)
+    assert service.control().release_glance.lines == ["Release status incomplete"]
+
+
+def test_a_rejected_tail_overrules_an_older_metrics_verdict_and_tag(service, tmp_path):
+    version = "1.5.0rc30"
+    tagged = {
+        "version": version,
+        "pr": 100,
+        "state": "tagged",
+        "handed_off_at": NOW.isoformat(),
+        "pr_opened_at": NOW.isoformat(),
+    }
+    release = {
+        "candidate": version,
+        "tails": [f"{version} tail: NOT ACCEPTED, acceptance run 100"],
+        "rc_handoffs": [tagged],
+    }
+    newest = {"version": version, "published": True, "accepted": True, "rejected": False}
+    _snapshot.save(tmp_path, ("why",), {"release": {"active": False}}, None, NOW)
+    _snapshot.save(tmp_path, ("release",), release, None, NOW)
+    _snapshot.save(tmp_path, ("status", "--metrics"), {"rc": {"newest": newest}}, None, NOW - timedelta(minutes=1))
+    glance = service.flow().release_glance
+    assert glance == service.control().release_glance
+    assert glance.lines == [f"Release v{version} · rejected"]
+    assert glance.tone == "bad"
+
+
+def test_private_diagnostics_are_absent_on_today_and_in_footer(service, tmp_path):
+    version = "1.4.3"
+    why = {
+        "release": {
+            "active": True,
+            "version": version,
+            "phase": "see https://private.invalid",
+            "ios": f"ios: v{version} TestFlight see https://private.invalid",
+        }
+    }
+    _snapshot.save(tmp_path, ("why",), why, None, NOW)
+    glance = service.flow().release_glance
+    assert glance == service.control().release_glance
+    assert glance.lines[:2] == [f"Release v{version} · in flight", "TestFlight: status unknown"]
+    assert "private" not in glance.model_dump_json()
 
 
 def test_the_card_on_today_says_why_there_is_nothing_to_say():

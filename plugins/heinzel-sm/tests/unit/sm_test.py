@@ -86,6 +86,28 @@ def test_an_answer_is_reused_within_the_cache_time_and_asked_again_after(setting
     assert run.sm_calls() == [["release"], ["release"]]
 
 
+def test_a_cold_glance_returns_while_one_release_read_runs(settings):
+    from threading import Event
+
+    started, finish = Event(), Event()
+    fake = FakeRun()
+
+    def delayed(*args, **kwargs):
+        started.set()
+        assert finish.wait(2)
+        return fake(*args, **kwargs)
+
+    client = SmClient(settings, run=delayed)
+    try:
+        assert client.read("release", wait=False).data is None
+        assert started.wait(2)
+        assert client.read("release", wait=False).data is None
+    finally:
+        finish.set()
+    assert client.read("release").data["candidate"] == "1.4.3"
+    assert fake.sm_calls() == [["release"]]
+
+
 def test_a_stale_answer_is_served_at_once_while_one_refresh_runs(settings):
     run, clock = FakeRun(), Clock()
     client = SmClient(settings, run=run, clock=clock, background=True)

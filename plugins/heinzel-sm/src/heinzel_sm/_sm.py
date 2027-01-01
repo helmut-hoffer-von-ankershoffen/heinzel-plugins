@@ -218,7 +218,7 @@ class SmClient:
             return Answer(*files.load(args, datetime.now(UTC), retained=True))
         return None
 
-    def read(self, *args: str) -> Answer:
+    def read(self, *args: str, wait: bool = True) -> Answer:
         """Sm's JSON answer to `args`, at most `cache_seconds` old, or a stale one while it refreshes.
 
         Raises:
@@ -236,10 +236,10 @@ class SmClient:
             cached = self._recalled(args)
         if cached is not None and self._clock() - cached[0] < self._ttl(args):
             return cached[1]
-        if cached is not None and self._background:
+        if self._background and (cached is not None or not wait):
             if gate.acquire(blocking=False):
                 threading.Thread(target=self._refresh, args=(args, gate), daemon=True).start()
-            return cached[1]
+            return cached[1] if cached is not None else Answer(None, None, datetime.now(UTC))
         with gate:
             with self._lock:  # another caller may have refreshed it while this one waited
                 cached = self._answers.get(args)

@@ -188,6 +188,22 @@ for _hour, _count in enumerate(_rc_hours):
                 },
             ]
         }
+# Three or more exact request/publication pairs put the prediction on a measured clock.
+for row in ANSWERS["status --activity"]["releases"]:
+    tag = row["tag"]
+    if not tag.startswith("v1.4.3rc"):
+        continue
+    published = datetime.fromisoformat(row["published_at"])
+    ANSWERS[f"why {tag[1:]}"]["newest"] = {
+        "version": tag[1:], "tag": tag, "published": True, "published_at": published.isoformat(),
+        "start_kind": "request", "start": (published - timedelta(minutes=30)).isoformat(),
+    }
+_previous = "1.5.0rc47"
+_current = "1.5.0rc48"
+ANSWERS["status --metrics"]["rc"] = {"newest": {"version": _previous, "published": True, "accepted": True}}
+ANSWERS["why"]["release"].update(version=_current, ios=f"ios: v{_current} TestFlight upload accepted")
+ANSWERS["release"].update(candidate=_current, candidate_requested_at=(READ_AT - timedelta(minutes=18)).isoformat())
+ANSWERS[f"why {_current}"] = {"version": _current, "stages": []}
 ANSWERS["status --activity"]["prs"]["merged_list"] = [
     {"repo": f"example-org/{repo}", "number": number, "title": title, "url": "", "merged_at": f"2026-01-{at}:00Z"}
     for repo, number, title, at in (
@@ -452,6 +468,14 @@ def ask(self, args, *, stdin=None):
     return Answer(ANSWERS[" ".join(args)], None, READ_AT)
 
 
+# The gallery has the same retained reports as a workspace that already ran its snapshot round.
+def saved_report(self, *args):
+    data = ANSWERS.get(" ".join(args))
+    return Answer(data, None, READ_AT) if data is not None else None
+
+
+SmClient._recalled = lambda self, args: (self._clock(), answer) if (answer := saved_report(self, *args)) else None
+SmClient.saved = saved_report
 SmClient._ask = ask
 _models.version = lambda _: ""  # the gallery must not change with every release: no version in the header
 heinzel_sm.now = lambda: READ_AT  # the cards say "just now" in every capture

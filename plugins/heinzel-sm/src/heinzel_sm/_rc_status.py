@@ -1,6 +1,6 @@
 """Reconcile local tag receipts with the slower publication and acceptance reports."""
 
-from heinzel_sm import _candidates, _flow
+from heinzel_sm import _candidates, _flow, _read
 from heinzel_sm._facts import Reading
 from heinzel_sm._flow_wire import version
 from heinzel_sm._models import Candidate, PageRow, Releases
@@ -29,9 +29,14 @@ def releases(result: Releases, source: Reading) -> Releases:
     final = _latest_final(result)
     accepted = result.accepted_rc
     candidates = {c.version: c for c in result.candidates}
+    settled = {v for v, state in _read.tails(source.data).items() if state.startswith(("ACCEPTED", "NOT ACCEPTED"))}
     for receipt in receipts:
         name = receipt.version
-        if final and key(name) <= key(final):
+        if (
+            name in settled
+            or (receipt.state == "tagged" and name in result.past_cut)
+            or (final and key(name) <= key(final))
+        ):
             continue
         if receipt.state == "accepted":
             if not accepted or key(name) > key(accepted):
