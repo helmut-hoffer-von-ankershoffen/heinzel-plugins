@@ -79,6 +79,10 @@ class WeatherSettings(ModuleSettings):
         description="metric (°C, m/s) or imperial (°F, mph); unset: imperial where your locale is the US, "
         "Liberia or Myanmar, metric everywhere else.",
     )
+    compact_today: bool = Field(
+        default=False,
+        description="Show only the temperature and sky in one square on Today. Turn off for a two-square forecast.",
+    )
     refresh_minutes: int = Field(
         default=15, ge=5, le=24 * 60, description="How often the daemon checks the forecast for changes, in minutes."
     )
@@ -245,6 +249,7 @@ class UiWeather(_Strict):
     conditions: Conditions
     fetched_at: AwareDatetime
     stale: bool = False
+    compact_today: bool = False
 
 
 class PageState(StrEnum):

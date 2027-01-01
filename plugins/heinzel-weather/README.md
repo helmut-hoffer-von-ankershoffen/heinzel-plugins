@@ -33,9 +33,9 @@ Contributed as data (ADR 0056), nothing to install on the app's side:
   and mph by locale. The button beside the place name opens Settings > Weather; without a place it asks for one.
 - A status item in the footer and the sidebar: the temperature and sky, with the place, feels-like, what the
   Heinzelmännchen wears; "Change place" opens Settings > Weather; nothing is typed into a terminal.
-- Today: one card with the Heinzelmännchen dressed for the weather (an umbrella in or near rain, sunglasses in clear
-  daylight, a scarf in the cold), the temperature now, the sky, what it feels like and what it wears, and the next three
-  days (low to high, rain chance; the sky in words for screen readers and as the tooltip).
+- Today: turn on Compact Today in Weather settings for one square with the temperature and sky. The default adds the Heinzelmännchen
+  dressed for the weather, the feels-like temperature and the next three days, including the temperature range and
+  rain chance. The temperature chart shows the hourly outlook.
 - Notices (the daemon's `weather.watch` job) when rain starts within the hour, the temperature swings or, with
   OpenWeather, an alert is issued.
 
@@ -57,9 +57,9 @@ Until a place is set, the status item says "Set a location".
 
 Every command takes `--json`. A place is a city and country (`"Lisbon, PT"`) or coordinates (`"38.72,-9.14"`).
 
-In `hz ui`, Weather adds a condition and temperature status item to the footer and sidebar, a detailed Today card, and
-a Weather entry under Settings. The page, the status and the card share one plugin observation, refreshed every
-15 minutes; if a refresh fails, they keep the last observation and mark it stale. The sidebar entry opens the
+In `hz ui`, Weather adds a condition and temperature status item to the footer and sidebar, Today widgets, and a
+Weather entry under Settings. The page, status item and widgets share one plugin observation. Weather refreshes every
+15 minutes and uses the last observation when a refresh fails. The status item and the weather card mark it as stale. The sidebar entry opens the
 Weather page; Settings stay reachable from its place button.
 
 ## Settings
@@ -70,6 +70,7 @@ Weather page; Settings stay reachable from its place button.
 | `weather.locations` | none | Your places, yours first |
 | `weather.units` | by locale | `metric` or `imperial` |
 | `weather.refresh_minutes` | 15 | How often the job checks the forecast |
+| `weather.compact_today` | false | Show current conditions in one square instead of the two-square forecast |
 | `weather.rain_chance` | 0.5 | From which chance rain within the hour is news |
 | `weather.temperature_swing` | 8 | Degrees within 12 hours that are news |
 | `weather.base_url` | `https://api.openweathermap.org` | OpenWeather only: https, or http on 127.0.0.1 for the fake below |
@@ -96,21 +97,21 @@ Development and release commands: [repository guide](../../README.md).
 <!-- screenshots:start -->
 ## Screenshots
 
-<img src="docs/assets/screenshots/today-weather.png" alt="One weather card on Today: the dressed Heinzel, the temperature now and the next three days — fictional Berlin forecast" width="960">
+<img src="docs/assets/screenshots/today-weather.png" alt="The one-square weather card and hourly outlook on Today — fictional Lisbon forecast" width="960">
 
-One weather card on Today: the dressed Heinzel, the temperature now and the next three days — fictional Berlin forecast
+The one-square weather card and hourly outlook on Today — fictional Lisbon forecast
 
 <img src="docs/assets/screenshots/weather-detail.png" alt="Inspect conditions, feels-like temperature and rain chance — fictional local forecast" width="960">
 
 Inspect conditions, feels-like temperature and rain chance — fictional local forecast
 
-<img src="docs/assets/screenshots/weather-page.png" alt="Explore current conditions, the hourly outlook and a warning — fictional Berlin forecast" width="960">
+<img src="docs/assets/screenshots/weather-page.png" alt="Explore current conditions, the hourly outlook and a warning — fictional Lisbon forecast" width="960">
 
-Explore current conditions, the hourly outlook and a warning — fictional Berlin forecast
+Explore current conditions, the hourly outlook and a warning — fictional Lisbon forecast
 
-<img src="docs/assets/screenshots/phone-weather.png" alt="The one weather card in the phone-sized Today view — fictional local forecast" width="960">
+<img src="docs/assets/screenshots/phone-weather.png" alt="The one-square weather card on Today on a phone — fictional Lisbon conditions" width="960">
 
-The one weather card in the phone-sized Today view — fictional local forecast
+The one-square weather card on Today on a phone — fictional Lisbon conditions
 
 <details>
 <summary>Command line</summary>

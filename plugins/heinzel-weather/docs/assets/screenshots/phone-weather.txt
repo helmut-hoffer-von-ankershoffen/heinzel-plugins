@@ -2,6 +2,7 @@ Skip to content
 M
 Today
 Today
+1
 Temperature and rain, next 24 hours
 12:00
 23:00
@@ -33,37 +34,18 @@ Time	°C	Rain chance
 10:00	14	10%
 11:00	15	10%
 11.5 to 24 °C · Rain chance
-Weather in Berlin, DE
+Weather now in Lisbon, PT
 
 22°C
 
 clear sky
 
-Feels like 21°C · wearing umbrella
-
-Mon
-Broken clouds
-10 to 19°C
-10% rain
-Broken clouds
-Tue
-Moderate rain
-9 to 18°C
-80% rain
-Moderate rain
-Wed
-Clear sky
-12 to 21°C
-10% rain
-Clear sky
-
 Nothing needs you right now. Ask anything below.
 
-v0.9.59
-Updates, off
+v0.9.98
+Updates are off here, off
 0
 System health, warning
 ?
-22°C Berlin, DE, off
+22°C Lisbon, PT, off
 Background service not installed, off
-Audio

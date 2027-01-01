@@ -5,9 +5,10 @@ alerts, `hz weather forecast` the days. Each is a CLI command, an MCP tool and a
 `watch` job, which records a notice when rain starts within the hour, the temperature swings or an alert is issued.
 `hz weather info` names the provider and the attribution its data asks for (Open-Meteo: CC BY 4.0).
 
-The web app gets the weather as data (ADR 0056): a footer and sidebar status item with the temperature and sky, and one
-Today card with the dressed Heinzelmännchen, the temperature now and the next three days. `hz weather conditions` also
-says what the Heinzelmännchen wears for it (an umbrella, sunglasses, a scarf): the `accessories` of its avatar.
+The web app gets the weather as data (ADR 0056): a footer and sidebar status item with the temperature and sky, a
+compact Today card with current conditions, and a forecast card with the dressed Heinzelmännchen and the next three
+days. `hz weather conditions` also says what the Heinzelmännchen wears for it (an umbrella, sunglasses, a scarf): the
+`accessories` of its avatar.
 """
 
 import inspect
@@ -208,23 +209,34 @@ def _day_row(day: Day, degree: str) -> GraphicRow:
     )
 
 
+def _weather_caption(now: Now, *, stale: bool) -> str:
+    age = " · last observation" if stale else ""
+    return f"{now.description[:24]}{age}"
+
+
 def _weather_card(value: UiWeather) -> GraphicWidget | None:
-    """The one Today card: the dressed figure, the temperature now, what it feels like and the next three days."""
+    """Show the dressed figure, the temperature now, what it feels like and the next three days."""
     conditions = value.conditions
     now = conditions.now
     if now is None:
         return None
+    if value.compact_today:
+        return GraphicWidget(
+            label=f"Weather now in {now.location}"[:MAX_TEXT],
+            value=f"{_degrees(now.temperature)}{now.units.degree}",
+            caption=_weather_caption(now, stale=value.stale),
+            size="small",
+        )
     degree = now.units.degree
-    stale = " · last observation" if value.stale else ""
     worn = f" · wearing {', '.join(conditions.accessories)}" if conditions.accessories else ""
     return GraphicWidget(
         label=f"Weather in {now.location}"[:MAX_TEXT],
         value=f"{_degrees(now.temperature)}{degree}",
-        caption=f"{now.description[:24]}{stale}",
+        caption=_weather_caption(now, stale=value.stale),
         detail=f"Feels like {_degrees(now.feels_like)}{degree}{worn}",
         avatar=Avatar(accessories=conditions.accessories),
         rows=[_day_row(day, degree) for day in conditions.days[1 : 1 + FORECAST_DAYS]],
-        size="wide",
+        size="medium",
     )
 
 
@@ -301,7 +313,7 @@ def current_weather(value: UiWeather) -> StatusItem:
 
 @module.widget(source="ui", name="weather-today", refresh="15m", replaces=("forecast-today",), **_menu_bar_options())
 def today_weather(value: UiWeather) -> GraphicWidget | None:
-    """Show the weather on Today in one card: the dressed figure, the temperature now and the next three days."""
+    """Show current conditions on Today, with the three-day forecast unless compact mode is on."""
     return _weather_card(value)
 
 

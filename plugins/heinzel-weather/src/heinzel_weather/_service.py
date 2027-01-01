@@ -216,7 +216,12 @@ class WeatherService:
             provider=observed.provider,
             attribution=observed.attribution,
         )
-        return UiWeather(conditions=conditions, fetched_at=observed.fetched_at, stale=observed.stale)
+        return UiWeather(
+            conditions=conditions,
+            fetched_at=observed.fetched_at,
+            stale=observed.stale,
+            compact_today=self._settings.compact_today,
+        )
 
     def page(self) -> WeatherPage:
         """What the weather page shows: the shared cached report, or why there is none. Never raises."""

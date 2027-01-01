@@ -1,22 +1,27 @@
 {
   "format": 1,
   "bootstrap": "docs/screenshot_fixture.py",
-  "browser_time": "2026-11-01T12:00:00+01:00",
+  "browser_time": "2026-11-01T12:00:00+00:00",
   "scenes": [
     {
       "name": "today-weather",
       "surface": "ui",
       "route": "/",
       "appearance": "light",
-      "caption": "One weather card on Today: the dressed Heinzel, the temperature now and the next three days — fictional Berlin forecast",
+      "caption": "The one-square weather card and hourly outlook on Today — fictional Lisbon forecast",
       "steps": [
         {
           "action": "wait",
-          "text": "Weather in Berlin, DE"
+          "role": "heading",
+          "name": "Weather now in Lisbon, PT"
         },
         {
           "action": "wait",
-          "text": "Feels like 21°C · wearing umbrella"
+          "text": "clear sky"
+        },
+        {
+          "action": "wait",
+          "text": "Temperature and rain, next 24 hours"
         },
         {
           "action": "click",
@@ -40,7 +45,8 @@
       "steps": [
         {
           "action": "wait",
-          "text": "Weather in Berlin, DE"
+          "role": "heading",
+          "name": "Weather now in Lisbon, PT"
         },
         {
           "action": "click",
@@ -51,17 +57,17 @@
         {
           "action": "hover",
           "role": "button",
-          "name_regex": "Berlin",
+          "name_regex": "Lisbon",
           "within_role": "contentinfo"
         },
         {
           "action": "wait",
-          "text": "Clear sky · Berlin, DE"
+          "text": "Clear sky · Lisbon, PT"
         }
       ],
       "focus": {
         "role": "region",
-        "name_regex": "Berlin"
+        "name_regex": "Lisbon"
       }
     },
     {
@@ -69,7 +75,7 @@
       "surface": "ui",
       "route": "/plugins/weather/forecast",
       "appearance": "light",
-      "caption": "Explore current conditions, the hourly outlook and a warning — fictional Berlin forecast",
+      "caption": "Explore current conditions, the hourly outlook and a warning — fictional Lisbon forecast",
       "steps": [
         {
           "action": "wait",
@@ -89,15 +95,16 @@
       "surface": "ui",
       "route": "/",
       "appearance": "dark",
-      "caption": "The one weather card in the phone-sized Today view — fictional local forecast",
+      "caption": "The one-square weather card on Today on a phone — fictional Lisbon conditions",
       "steps": [
         {
           "action": "wait",
-          "text": "Weather in Berlin, DE"
+          "role": "heading",
+          "name": "Weather now in Lisbon, PT"
         },
         {
           "action": "wait",
-          "text": "Feels like 21°C · wearing umbrella"
+          "text": "clear sky"
         },
         {
           "action": "click",

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+
+Choose Compact Today in Weather settings for a one-square view of the current temperature and sky. The default
+two-square view includes the next three days. Your existing card keeps its place and shows when readings are stale.
+
 ## 0.7.2
 
 A project's `hz.toml` may set `units` once Heinzel takes from such a file only what a plugin allows. Places, provider
