@@ -19,8 +19,12 @@ _BULLETS: Final = {
 }
 _BOLD: Final = re.compile(r"\*\*(?P<bold>[^*\n]+)\*\*")
 _JOINS: Final = "\u200d"
-_HANGS: Final = re.compile("[\u200d\U0001f1e6-\U0001f1ff\U0001f3fb-\U0001f3ff\U000e0020-\U000e007f]")
-"""What belongs to the sign before it: a joiner, the second letter of a flag, a tone of skin, a tag."""
+_HANGS: Final = (
+    range(0x1F1E6, 0x1F200),  # regional indicators
+    range(0x1F3FB, 0x1F400),  # skin tones
+    range(0xE0020, 0xE0080),  # tag characters
+)
+"""Unicode code points that stay with the preceding sign."""
 _AROUND: Final = (20, 80, 400, 2000, 9000)
 """How many signs on each side of a changed passage its Undo names; more only where fewer do not say which one."""
 _LONGEST_FIND: Final = 20_000
@@ -156,7 +160,12 @@ def _hangs(text: str, at: int) -> bool:
     """Whether the sign at `at` belongs to the one before it, so that nothing goes between them."""
     if not 0 < at < len(text):
         return False
-    return text[at - 1] == _JOINS or _HANGS.match(text[at]) is not None or unicodedata.category(text[at])[0] == "M"
+    sign = text[at]
+    return (
+        _JOINS in (text[at - 1], sign)
+        or any(ord(sign) in group for group in _HANGS)
+        or unicodedata.category(sign)[0] == "M"
+    )
 
 
 def _shared(one: str, other: str) -> int:

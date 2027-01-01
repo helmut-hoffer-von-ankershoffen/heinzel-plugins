@@ -6,7 +6,7 @@ import pytest
 from heinzel import HeinzelError
 
 from heinzel_google._files import GoogleFiles
-from heinzel_google._markup import places, stands_already, way_back
+from heinzel_google._markup import alike, places, stands_already, way_back
 from tests.support.google_runner import ADAPTER_WRITES, HAS_FILES, needs_file_writes
 
 if HAS_FILES:
@@ -196,3 +196,16 @@ def test_a_core_without_folder_visibility_can_never_send_a_google_files_write(mo
     with pytest.raises(HeinzelError, match="Update Heinzel"):
         drive.trash("a_folder_with_hidden_children")
     session.write.assert_not_called()
+
+
+@pytest.mark.parametrize(("start", "end"), [(0x1F1E6, 0x1F1FF), (0x1F3FB, 0x1F3FF), (0xE0020, 0xE007F)])
+def test_a_document_edit_keeps_each_unicode_range_together(start, end):
+    for point in (start, end):
+        assert alike("x" + chr(point), "xy") == (0, 0)
+    for point in (start - 1, end + 1):
+        assert alike("x" + chr(point), "xy") == (1, 0)
+
+
+def test_a_joiner_keeps_both_neighbors_in_a_document_edit():
+    assert alike("x\u200dy", "xz") == (0, 0)
+    assert alike("x\u200dy", "x\u200dz") == (0, 0)
