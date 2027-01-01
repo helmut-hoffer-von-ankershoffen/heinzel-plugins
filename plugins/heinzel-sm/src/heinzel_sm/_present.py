@@ -117,8 +117,8 @@ def flow_widget(value: FlowPage) -> CardWidget | ListWidget:
     if len(flow) > 2 * (8 - len(entries)):
         flow = wrap(card.body or "", width=TEXT, break_on_hyphens=False)
     for index in range(0, len(flow), 2):
-        detail = flow[index + 1] if index + 1 < len(flow) else None
-        entries.append(ListEntry(text=flow[index], detail=detail, tone=card.tone))
+        continuation = flow[index + 1] if index + 1 < len(flow) else None
+        entries.append(ListEntry(text=flow[index], detail=continuation, tone=card.tone))
     return ListWidget(title=MADE, size="medium", items=entries)
 
 
