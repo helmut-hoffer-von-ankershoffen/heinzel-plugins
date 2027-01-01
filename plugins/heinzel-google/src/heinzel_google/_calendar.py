@@ -10,9 +10,9 @@ prompt (ADR 0028), and nothing this plugin shows besides the capability carries 
 event's meeting: a Zoom meeting number, found in the conferencing data, the location or the description, else a Meet
 code. Conference links lose their query and fragment, which hold passcodes.
 
-Free and busy times come from `gws calendar freebusy query`. Writes go to the primary calendar through `events
-insert`, `patch` and `delete` (ADR 0042), invitations and updates sent when the draft says so (`sendUpdates`). An event
-is moved or cancelled only when the user organizes it (or its guests may change it); an invitation is answered by
+Free and busy times come from `gws calendar freebusy query`. Writes to the selected calendar (primary by default) use
+`events insert`, `patch` and `delete` (ADR 0042), invitations and updates sent when the draft says so (`sendUpdates`).
+Only an organizer or a guest with editing rights can change an event. Invitations are answered by
 setting the user's own attendee entry. Event ids are checked before they reach `gws`, so none can name another path.
 
 Each event carries its `kind` from Google's `eventType` (focus time, out of office, working location, birthday, from
@@ -34,7 +34,9 @@ event, its `originalStartTime`, so that Core shows a meeting several of the user
 too far ahead for its window, and says so when that has moved. An older Core never calls it.
 """
 
+import hashlib
 import html
+import json
 import logging
 import re
 import time as clock
@@ -61,6 +63,7 @@ from heinzel import (
     free_busy_people,
 )
 
+from heinzel_google import _series
 from heinzel_google._gws import GoogleSession
 
 CALENDARS = ("calendar", "calendarList", "list")
@@ -109,6 +112,8 @@ _PRIVATE = frozenset({"private", "confidential"})
 _BREAKS = re.compile(r"<\s*(?:br\s*/?|/p|/div|/ul|/ol|/h[1-6]|/tr)\s*>", re.IGNORECASE)
 _BULLET = re.compile(r"<\s*li\b[^>]*>", re.IGNORECASE)
 _TAG = re.compile(r"<[^>]*>")
+_MARKED = re.compile(r"<[a-zA-Z/][^>]*>|&(?:#\d+|\w+);")
+"""What makes the notes of an event HTML and no plain text."""
 _OPEN_DAY = "https://calendar.google.com/calendar/r"
 """The Google Calendar web app; `/r/day/Y/M/D` and `/r/week/Y/M/D` open that day or the week around it."""
 _KINDS = {
@@ -312,6 +317,34 @@ def _plain(text: object) -> str | None:
     return body[:MAX_DESCRIPTION].rstrip() or None
 
 
+def _with_end(raw: object, instead: str, now: str) -> str:
+    """The notes as Google holds them, with `now` in the place of `instead` at their end and all before it untouched.
+
+    Without `instead`, `now` goes on a line of its own below them; without `now`, that line goes again.
+
+    Raises:
+        HeinzelError: If they don't end with `instead`.
+    """
+    there = raw if isinstance(raw, str) else ""
+    old = next((each for each in (instead, _as_html(instead)) if there.endswith(each)), None)
+    if old is None:
+        msg = (
+            "Nothing was done: the notes of this event hold more than Heinzel can show, such as formatting or a link, "
+            "or were changed since. Change them in Google Calendar itself."
+        )
+        raise HeinzelError(msg)
+    before = there[: len(there) - len(old)]
+    marked = _MARKED.search(before) is not None
+    if not now:
+        return before.removesuffix("<br>" if before.endswith("<br>") else "\n")
+    between = "" if instead or not before else "<br>" if marked else "\n"
+    return before + between + (_as_html(now) if marked else now)
+
+
+def _as_html(text: str) -> str:
+    return html.escape(text, quote=False).replace("\n", "<br>")
+
+
 def _link(url: object) -> str | None:
     """A conferencing link without query or fragment (where passcodes live), or None.
 
@@ -418,6 +451,9 @@ def _identity(item: Json, zone: ZoneInfo | None) -> dict[str, Any]:
     original = _when(item.get("originalStartTime"), zone)
     if _knows("original_start") and original is not None:
         fields["original_start"] = original[0]
+    series = item.get("recurringEventId")
+    if _knows("series") and isinstance(series, str) and _EVENT_ID.fullmatch(series):
+        fields["series"] = series
     return fields
 
 
@@ -479,7 +515,7 @@ class GoogleCalendar:
     """Reads the signed-in user's Google calendars and writes to their primary calendar."""
 
     def __init__(self, session: GoogleSession) -> None:
-        """Build the adapter; the kernel injects the session."""
+        """Read and write the account of `session`."""
         self._session = session
         self._tasks_logged = False
         self._colors_logged = False
@@ -516,7 +552,7 @@ class GoogleCalendar:
         params = {
             "minAccessRole": "reader",
             "showHidden": True,
-            "fields": "nextPageToken,items(id,summary,summaryOverride,primary,accessRole,deleted)",
+            "fields": "nextPageToken,items(id,summary,summaryOverride,primary,accessRole,deleted,timeZone)",
         }
         calendars: dict[str, heinzel.CalendarSource] = {}
         for items, _ in self._session.pages(API, CALENDARS, params, "your calendar list", "items"):
@@ -532,17 +568,44 @@ class GoogleCalendar:
                     self._placeless = self._session.signed_in_at()
                 name = item.get("summaryOverride") or item.get("summary")
                 title = clean_text(name).strip() if isinstance(name, str) else ""
+                extra: dict[str, Any] = {}
+                if "writable" in heinzel.CalendarSource.model_fields:
+                    extra["writable"] = role in {"writer", "owner"}
+                    zone = _zone(item.get("timeZone"))
+                    extra["timezone"] = zone.key if zone else None
                 calendars.setdefault(
                     identifier,
                     heinzel.CalendarSource(
                         id=identifier,
                         title=(title or identifier)[:_CALENDAR_TITLE_LIMIT],
                         primary=item.get("primary") is True,
+                        **extra,
                     ),
                 )
         return sorted(
             calendars.values(), key=lambda calendar: (not calendar.primary, calendar.title.casefold(), calendar.id)
         )
+
+    def private_calendar(self, calendar: str) -> bool:
+        """Whether Google lists a single access rule, naming the owner of the primary calendar.
+
+        A missing scope, missing page or unreadable rule leaves the sharing unverified.
+
+        Raises:
+            HeinzelError: If the calendar id is malformed or Google refuses the read.
+        """
+        self._check_calendar(calendar)
+        owner = False
+        params = {"calendarId": calendar, "fields": "nextPageToken,items(role,scope)", "showDeleted": False}
+        for rules, page in self._session.pages(API, ("calendar", "acl", "list"), params, "calendar sharing", "items"):
+            if not isinstance(page.get("items"), list) or len(rules) != len(page["items"]):
+                return False
+            for rule in rules:
+                scope = _object(rule.get("scope"))
+                if rule.get("role") != "owner" or scope.get("type") != "user" or scope.get("value") != calendar:
+                    return False
+                owner = True
+        return owner
 
     def has_working_locations(self) -> bool:
         """Whether this account can have working locations: not a private one, and not one Google refused one for.
@@ -590,14 +653,18 @@ class GoogleCalendar:
         return sorted(found.values(), key=lambda e: (e.start, e.end, e.id))
 
     def event(self, event: str) -> Event | None:
-        """`event` as the primary calendar has it now, in one request; None when nothing of it is left.
+        """Read one entry of the primary calendar."""
+        return self.event_for(event)
+
+    def event_for(self, event: str, *, calendar: str = "primary") -> Event | None:
+        """`event` as the selected calendar has it now, in one request; None when nothing of it is left.
 
         A cancelled one comes with that status, as in `events`; a series' own id is None, since it is no occurrence.
 
         Raises:
             HeinzelError: If the id is malformed, the sign-in is missing, or Google fails or knows no such event.
         """
-        item = self._item(event)
+        item = self._item(event, calendar)
         return None if item.get("recurrence") else _event(item, None)
 
     def _colors_for(self, calendar: str, items: list[Json]) -> Colors:
@@ -709,34 +776,82 @@ class GoogleCalendar:
         found += [_busy(Participant(email=a), _object(calendars.get(a)), since, until) for a in asked]
         return found
 
-    def create_event(self, event: EventDraft) -> Event:
-        """Put `event` in the primary calendar, the user organizing it, inviting its attendees if it says so.
+    def create_event(self, event: EventDraft, *, repeat: str | None = None) -> Event:
+        """Put an entry or a series into the primary calendar."""
+        return self.create_event_for(event, repeat=repeat)
+
+    def create_event_for(self, event: EventDraft, *, repeat: str | None = None, calendar: str = "primary") -> Event:
+        """Put `event` in the selected calendar, the user organizing it, inviting its attendees if it says so.
+
+        With `repeat`, one RFC 5545 rule, it is a series, and its first occurrence comes back.
 
         Raises:
             HeinzelError: If the sign-in lacks the write scope (the message names the sign-in), or Google refuses.
         """
-        # An id of our own (base32hex: hex digits are), so a retried insert is refused as a duplicate, never doubled.
+        self._check_calendar(calendar)
+        # Core supplies one operation id per deliberate creation. Older clients get stable replay semantics.
+        operation = getattr(event, "request_key", "") or event.model_dump(mode="json")
+        encoded = json.dumps([calendar, repeat, operation], sort_keys=True, separators=(",", ":")).encode()
+        event_id = hashlib.sha256(encoded).hexdigest()
         body: dict[str, object] = {
-            "id": uuid.uuid4().hex,
+            "id": event_id,
             "summary": event.title,
             **_times(event.start, event.end, all_day=event.all_day),
         }
+        if calendar != "primary" and not event.attendees:
+            body["visibility"] = "private"
         if event.attendees:
             body["attendees"] = [{"email": a} for a in event.attendees]
         if event.location:
             body["location"] = event.location
         if event.description:
             body["description"] = event.description
-        params: dict[str, object] = {"calendarId": "primary", "sendUpdates": "all" if event.notify else "none"}
+        params: dict[str, object] = {"calendarId": calendar, "sendUpdates": "all" if event.notify else "none"}
         if event.conference:
             params["conferenceDataVersion"] = 1
             body["conferenceData"] = {
                 "createRequest": {"requestId": uuid.uuid4().hex, "conferenceSolutionKey": {"type": "hangoutsMeet"}}
             }
-        return self._written(self._session.write(API, INSERT, params, body, f"the new event {event.title!r}"))
+        if repeat:
+            body |= {"recurrence": _series.rule(repeat), **_series.with_zone(_part(body), event.start)}
+        try:
+            made = self._session.write(API, INSERT, params, body, f"the new event {event.title!r}")
+        except HeinzelError as exc:
+            if not any(marker in str(exc).casefold() for marker in ("already exists", "duplicate", "409")):
+                raise
+            msg = "This calendar entry may have happened already. Check the calendar before trying again."
+            raise HeinzelError(msg) from exc
+        if not repeat:
+            return self._written(made)
+        return self._written(_series.first_from(self._session, str(made.get("id") or body["id"]), calendar=calendar))
 
-    def update_event(self, event: str, change: EventChange) -> Event:
+    def update_event(
+        self,
+        event: str,
+        change: EventChange,
+        *,
+        series: bool = False,
+        all_day: bool | None = None,
+        notes_end: str | None = None,
+    ) -> Event:
+        """Change one entry or its series in the primary calendar."""
+        return self.update_event_for(event, change, series=series, all_day=all_day, notes_end=notes_end)
+
+    def update_event_for(  # noqa: PLR0913 - calendar contract keywords
+        self,
+        event: str,
+        change: EventChange,
+        *,
+        series: bool = False,
+        all_day: bool | None = None,
+        notes_end: str | None = None,
+        calendar: str = "primary",
+    ) -> Event:
         """Change `event` as `change` says, if the user organizes it or its guests may change it.
+
+        `series` changes every occurrence of its series; `all_day` turns times into whole days or back. With
+        `notes_end` the new notes take only the place of these words at the end of the old ones: what stands before
+        them, formatting and all that an `Event` does not show, stays.
 
         A new start without an end keeps the event's length; new attendees keep the answers of those who stay, and
         rooms stay booked.
@@ -745,45 +860,129 @@ class GoogleCalendar:
             HeinzelError: If the id is malformed, the event is not the user's to change, the times don't fit, the
                 sign-in lacks the write scope, or Google refuses.
         """
-        item = self._item(event)
+        item = self._item(event, calendar)
         current = self._current(item, event)
         if not (current.organized_by_user or item.get("guestsCanModify") is True):
             msg = f"You don't organize {current.title!r}: ask its organizer to change it, or answer it instead."
             raise HeinzelError(msg)
+        whole = item.get("recurringEventId") if series else None
+        held = self._item(whole, calendar) if isinstance(whole, str) else item
         body: dict[str, object] = {}
         if change.title is not None:
             body["summary"] = change.title
         if change.location is not None:
             body["location"] = change.location
         if change.description is not None:
-            body["description"] = change.description
+            keep = notes_end is not None
+            body["description"] = (
+                _with_end(held.get("description"), notes_end or "", change.description) if keep else change.description
+            )
         if change.start is not None or change.end is not None:
             start = change.start or current.start
             end = change.end or (start + (current.end - current.start) if change.start is not None else current.end)
             if end <= start:
                 msg = f"{current.title!r} would end ({end.isoformat()}) before it starts ({start.isoformat()})."
                 raise HeinzelError(msg)
-            body |= _times(start, end, all_day=current.all_day)
+            body |= _times(start, end, all_day=current.all_day if all_day is None else all_day)
+            if all_day is not None and all_day != current.all_day:  # a patch keeps what it does not name
+                gone = {"dateTime": None, "timeZone": None} if all_day else {"date": None}
+                body |= {key: {**gone, **_object(body[key])} for key in ("start", "end")}
         if change.attendees is not None:
             body["attendees"] = _attendees(_objects(item.get("attendees")), change.attendees)
-        params = {"calendarId": "primary", "eventId": event, "sendUpdates": "all" if change.notify else "none"}
+        if isinstance(whole, str):
+            _series.check_guests(item, held)
+            _series.stands_like(item, held, body)
+            return self._change_series(whole, held, item, change, body, all_day=all_day, calendar=calendar)
+        params = {"calendarId": calendar, "eventId": event, "sendUpdates": "all" if change.notify else "none"}
         return self._written(self._session.write(API, PATCH, params, body, f"event {current.title!r}"))
 
-    def cancel_event(self, event: str, notify: bool) -> EventCancellation:
+    def _change_series(  # noqa: PLR0913 - the series, its occurrence, and what of it is new
+        self,
+        series: str,
+        held: Json,
+        item: Json,
+        change: EventChange,
+        body: dict[str, object],
+        *,
+        all_day: bool | None,
+        calendar: str,
+    ) -> Event:
+        """Change a whole series as one of its occurrences was to change, and return that occurrence as it is then.
+
+        It moves from where the series had put that occurrence: one that was moved by itself says nothing of the rest.
+
+        Raises:
+            HeinzelError: If it would become one of whole days or lose its rule, or Google refuses.
+        """
+        current = self._current(item, str(item.get("id")))
+        if all_day is not None and all_day != current.all_day:
+            msg = "A series stays one of times or one of whole days; cancel it and put it in anew."
+            raise HeinzelError(msg)
+        since = current.start
+        if "start" in body or "end" in body:
+            since = change.start or current.start
+            end = change.end or since + (current.end - current.start)
+            put = _when(item.get("originalStartTime"), None)
+            by = _series.shift(held, put[0] if put is not None else current.start, since)
+            longer = (end - since) - (current.end - current.start)
+            body |= _series.moved(held, by, longer)
+        params = {"calendarId": calendar, "eventId": series, "sendUpdates": "all" if change.notify else "none"}
+        self._session.write(API, PATCH, params, body, f"the series {current.title!r}")
+        return self._written(_series.first_from(self._session, series, since, calendar=calendar))
+
+    def cancel_event(self, event: str, notify: bool, *, series: bool = False) -> EventCancellation:
+        """Cancel an entry or its series in the primary calendar."""
+        return self.cancel_event_for(event, notify, series=series)
+
+    def cancel_event_for(
+        self, event: str, notify: bool, *, series: bool = False, calendar: str = "primary"
+    ) -> EventCancellation:
         """Cancel `event` for everyone, if the user organizes it; tell the attendees if `notify`.
+
+        `series` cancels every occurrence of its series; the id that comes back names the series then.
 
         Raises:
             HeinzelError: If the id is malformed, the user doesn't organize the event (answer it with `declined`
                 instead), the sign-in lacks the write scope, or Google refuses.
         """
-        item = self._item(event)
+        item = self._item(event, calendar)
         current = self._current(item, event)
         if not current.organized_by_user:
             msg = f"You don't organize {current.title!r}, so you can't cancel it for everyone: decline it instead."
             raise HeinzelError(msg)
-        params = {"calendarId": "primary", "eventId": event, "sendUpdates": "all" if notify else "none"}
+        whole = item.get("recurringEventId") if series else None
+        if isinstance(whole, str):
+            _series.check_guests(item, self._item(whole, calendar))
+        gone = whole if isinstance(whole, str) else event
+        params = {"calendarId": calendar, "eventId": gone, "sendUpdates": "all" if notify else "none"}
         self._session.write(API, DELETE, params, None, f"event {current.title!r}")
-        return EventCancellation(id=event, notified=notify)
+        return EventCancellation(id=gone, notified=notify)
+
+    def restore_event(self, event: str) -> Event:
+        """Restore an entry of the primary calendar."""
+        return self.restore_event_for(event)
+
+    def restore_event_for(self, event: str, *, calendar: str = "primary") -> Event:
+        """Bring back an event or a series that was cancelled, as it was; nobody is told.
+
+        Google keeps a cancelled event for some time, and `confirmed` makes it one of the calendar again.
+
+        Raises:
+            HeinzelError: If the id is malformed, it is somebody else's, it is not cancelled or Google has dropped it,
+                the sign-in lacks the write scope, or Google refuses.
+        """
+        item = self._item(event, calendar)
+        if _object(item.get("organizer")).get("self") is not True:
+            msg = "Only its organizer may restore a cancelled event."
+            raise HeinzelError(msg)
+        if item.get("status") != "cancelled":
+            msg = "This event is not cancelled, so there is nothing to bring back."
+            raise HeinzelError(msg)
+        params = {"calendarId": calendar, "eventId": event, "sendUpdates": "none"}
+        back = self._session.write(API, PATCH, params, {"status": "confirmed"}, "the cancelled event")
+        return self._written(
+            _series.first_from(self._session, event, calendar=calendar) if back.get("recurrence") else back
+        )
 
     def respond(self, event: str, response: str) -> Event:
         """Answer the invitation to `event` with `response` (`accepted`, `declined`, `tentative`); its organizer hears.
@@ -889,11 +1088,23 @@ class GoogleCalendar:
                     return event_id
         return None
 
-    def _item(self, event: str) -> Json:
+    @staticmethod
+    def _check_calendar(calendar: str) -> None:
+        """Check the exact source id before it reaches Google.
+
+        Raises:
+            HeinzelError: If the calendar identifier is malformed.
+        """
+        if not _valid_calendar_id(calendar):
+            msg = "That Google calendar has an invalid identifier."
+            raise HeinzelError(msg)
+
+    def _item(self, event: str, calendar: str = "primary") -> Json:
+        self._check_calendar(calendar)
         if not _EVENT_ID.fullmatch(event):
             msg = f"{clean_text(event)[:100]!r} is not a Google Calendar event id; `hz calendar` lists them."
             raise HeinzelError(msg)
-        return self._session.get(API, GET, {"calendarId": "primary", "eventId": event}, f"event {event}")[0]
+        return self._session.get(API, GET, {"calendarId": calendar, "eventId": event}, f"event {event}")[0]
 
     @staticmethod
     def _current(item: Json, event: str) -> Event:
@@ -910,7 +1121,7 @@ class GoogleCalendar:
     def _written(item: Json) -> Event:
         found = _event(item, None)
         if found is None:
-            msg = "Google Calendar's answer to the change lacks the event's id or time; check the calendar."
+            msg = "The change may have happened. Google's answer lacks the event's id or time. Check the calendar."
             raise HeinzelError(msg)
         return found
 
@@ -925,6 +1136,10 @@ def _times(start: datetime, end: datetime, *, all_day: bool) -> dict[str, object
         last = end.date() if end.timetz() == time(tzinfo=end.tzinfo) else end.date() + timedelta(days=1)
         return {"start": {"date": start.date().isoformat()}, "end": {"date": max(last, start.date()).isoformat()}}
     return {"start": {"dateTime": start.isoformat()}, "end": {"dateTime": end.isoformat()}}
+
+
+def _part(body: Mapping[str, object]) -> dict[str, object]:
+    return {key: body[key] for key in ("start", "end")}
 
 
 def _attendees(current: list[Json], wanted: list[str]) -> list[Json]:

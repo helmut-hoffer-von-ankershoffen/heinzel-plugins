@@ -113,7 +113,7 @@ def drive_query(text: str) -> str:
     return f"({types}) and trashed = false and fullText contains '{escaped}'"
 
 
-def _line(value: object) -> str:
+def one_line(value: object) -> str:
     """One clean line: control characters gone, whitespace collapsed."""
     return " ".join(clean_text(str(value or "")).split())
 
@@ -172,20 +172,20 @@ class GoogleDocuments:
                 "(an uploaded Word or Excel file needs to be opened as a Google Doc or Sheet first)."
             )
             raise HeinzelError(msg)
-        name = _line(meta.get("name"))
+        name = one_line(meta.get("name"))
         url = f"{EDITORS[kind]}{file_id}/edit"
         if kind == "document":
             data, size = self._session.get(
                 "Google Docs", DOCS_GET, {"documentId": file_id, "includeTabsContent": True}, f"document {file_id}"
             )
-            title = _line(data.get("title") or name)
+            title = one_line(data.get("title") or name)
             revision = data.get("revisionId")
             text = document_to_text(data, size)
         elif kind == "presentation":
             data, _size = self._session.get(
                 "Google Slides", SLIDES_GET, {"presentationId": file_id}, f"slides {file_id}"
             )
-            title = _line(data.get("title") or name)
+            title = one_line(data.get("title") or name)
             revision = data.get("revisionId")
             text = _slides_text(data)
         else:
@@ -196,7 +196,7 @@ class GoogleDocuments:
                 {"spreadsheetId": file_id, "includeGridData": True, "fields": fields},
                 f"spreadsheet {file_id}",
             )
-            title = _line(cast("dict[str, Any]", data.get("properties") or {}).get("title") or name)
+            title = one_line(cast("dict[str, Any]", data.get("properties") or {}).get("title") or name)
             revision = meta.get("version")
             text = spreadsheet_to_text(data, size)
         return Document(
@@ -247,14 +247,14 @@ class GoogleDocuments:
             if kind is None or not isinstance(file_id, str) or not _ID.fullmatch(file_id):
                 continue
             url = f"{EDITORS[kind]}{file_id}/edit"
-            snippet = _line(found.get("description"))[:MAX_SNIPPET]
+            snippet = one_line(found.get("description"))[:MAX_SNIPPET]
             hits.append(
                 DocumentHit(
                     ref=url,
-                    title=_line(found.get("name")),
+                    title=one_line(found.get("name")),
                     url=url,
                     snippet=snippet or None,
-                    updated_at=_modified(found.get("modifiedTime")),
+                    updated_at=moment(found.get("modifiedTime")),
                 )
             )
             if len(hits) == count:
@@ -311,7 +311,7 @@ class Drive:
         return found
 
 
-def _modified(value: object) -> datetime | None:
+def moment(value: object) -> datetime | None:
     try:
         return datetime.fromisoformat(str(value)).astimezone(UTC) if value else None
     except ValueError:
@@ -329,7 +329,7 @@ def _file(item: dict[str, Any]) -> DriveFile | None:
         return None
     return DriveFile(
         ref=f"{EDITORS[kind]}{file_id}/edit",
-        name=_line(item.get("name")),
+        name=one_line(item.get("name")),
         kind=kind,
         modified_at=modified,
     )
