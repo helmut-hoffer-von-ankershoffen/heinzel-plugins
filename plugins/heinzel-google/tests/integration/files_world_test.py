@@ -300,3 +300,27 @@ def test_missing_download_never_becomes_an_empty_original(drive, world, monkeypa
     with pytest.raises(HeinzelError, match="did not return the file content"):
         drive.change(file.ref, FileChange(put=" added"), file.revision)
     assert not any(ask[:3] == ["drive", "files", "update"] for ask in world.state["asked"])
+
+
+def test_a_failed_final_read_after_create_or_edit_is_not_safe_to_retry(drive, world, monkeypatch):
+    look = drive.look
+    files_at_start = set(world.state["files"])
+
+    def offline(*_):
+        msg = "Google could not complete the read."
+        raise HeinzelError(msg)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(drive, "look", offline)
+        with pytest.raises(HeinzelError, match="may have happened"):
+            make(drive, "document", text="First")
+    [created] = set(world.state["files"]) - files_at_start
+    first = look(created)
+
+    def after_change(ref):
+        return offline() if "Second" in stands(world, ref) else look(ref)
+
+    monkeypatch.setattr(drive, "look", after_change)
+    with pytest.raises(HeinzelError, match="may have happened"):
+        drive.change(created, FileChange(put="Second"), first.revision)
+    assert stands(world, created).count("Second") == 1

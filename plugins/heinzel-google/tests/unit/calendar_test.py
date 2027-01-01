@@ -135,7 +135,11 @@ def test_calendar_list_bounds_display_titles_and_keeps_usable_ids(session, fake_
 def test_calendar_source_uses_the_public_core_contract():
     assert get_type_hints(GoogleCalendar.calendars)["return"] == list[CalendarSource]
     source = CalendarSource(id="family@example.com", title="Family")
-    assert source.model_dump() == {"id": "family@example.com", "title": "Family", "primary": False}
+    expected = {"id": "family@example.com", "title": "Family", "primary": False}
+    if "writable" in CalendarSource.model_fields:
+        assert source.model_dump() == {**expected, "writable": None, "timezone": None}
+    else:
+        assert source.model_dump() == expected
     for fields in (
         {"id": "", "title": "Family"},
         {"id": "c" * 1025, "title": "Family"},

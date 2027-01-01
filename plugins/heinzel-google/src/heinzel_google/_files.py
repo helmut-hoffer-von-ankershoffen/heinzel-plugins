@@ -155,8 +155,8 @@ class GoogleFiles:
                 path = Path(folder) / "text"
                 path.write_bytes(draft.text.encode())
                 upload = ("--upload", str(path), "--upload-content-type", PLAIN)
-                return _stored(self._session.write(DRIVE, DRIVE_CREATE, params, body, subject, upload))
-        file = _stored(self._session.write(DRIVE, DRIVE_CREATE, params, body, subject))
+                return _after_write(self._session.write(DRIVE, DRIVE_CREATE, params, body, subject, upload))
+        file = _after_write(self._session.write(DRIVE, DRIVE_CREATE, params, body, subject))
         try:
             if draft.kind == "document" and draft.text:
                 self._docs(file, written(draft.text, 1), "")
@@ -165,10 +165,10 @@ class GoogleFiles:
                 self._put_cells(file, self._sheet(file), 0, 1, rows)
             elif draft.kind == "slides" and draft.text:
                 self._fill_slides(file, draft.text)
+            return self.look(file.ref) if draft.kind != "folder" else file
         except HeinzelError as exc:
             msg = "The file was created, but filling it may have happened only in part. Check it before retrying."
             raise HeinzelError(msg) from exc
-        return self.look(file.ref) if draft.kind != "folder" else file
 
     def _fill_slides(self, file: StoredFile, text: str) -> None:
         first = self._session.get("Google Slides", SLIDES_GET, {"presentationId": file.ref}, "the new slides")[0]
@@ -205,22 +205,32 @@ class GoogleFiles:
             msg = f"“{file.title}” was changed meanwhile. Look at it again first."
             raise HeinzelError(msg)
         back: Json = {}
-        if change.put is not None:
-            back |= self._passage(file, change)
-        if change.rows:
-            back |= self._change_cells(file, change)
-        if change.title is not None or change.folder is not None:
-            params: dict[str, object] = {"fileId": file.ref, "fields": _FIELDS, "supportsAllDrives": True}
-            if change.folder is not None:
-                params["addParents"] = file_id_of(change.folder) if change.folder else "root"
-                if file.folder:
-                    params["removeParents"] = file.folder
-                back["folder"] = file.folder or ""
-            body = {"name": change.title} if change.title is not None else {}
-            if body:
-                back["title"] = file.title
-            self._write(DRIVE, DRIVE_UPDATE, params, body, file)
-        return FileChanged(file=self.look(file.ref), back=FileChange.model_validate(back))
+        changed = False
+        try:
+            if change.put is not None:
+                back |= self._passage(file, change)
+                changed = True
+            if change.rows:
+                back |= self._change_cells(file, change)
+                changed = True
+            if change.title is not None or change.folder is not None:
+                params: dict[str, object] = {"fileId": file.ref, "fields": _FIELDS, "supportsAllDrives": True}
+                if change.folder is not None:
+                    params["addParents"] = file_id_of(change.folder) if change.folder else "root"
+                    if file.folder:
+                        params["removeParents"] = file.folder
+                    back["folder"] = file.folder or ""
+                body = {"name": change.title} if change.title is not None else {}
+                if body:
+                    back["title"] = file.title
+                self._write(DRIVE, DRIVE_UPDATE, params, body, file)
+            changed = True
+            return FileChanged(file=self.look(file.ref), back=FileChange.model_validate(back))
+        except HeinzelError as exc:
+            if not changed:
+                raise
+            msg = "The change may have happened. Check the file before retrying."
+            raise HeinzelError(msg) from exc
 
     def _passage(self, file: StoredFile, change: FileChange) -> Json:
         put = change.put or ""
@@ -359,7 +369,7 @@ class GoogleFiles:
             msg = f"“{file.title}” belongs to somebody else, so it stays where it is."
             raise HeinzelError(msg)
         params: dict[str, object] = {"fileId": file.ref, "fields": _FIELDS, "supportsAllDrives": True}
-        return _stored(self._write(DRIVE, DRIVE_UPDATE, params, {"trashed": gone}, file))
+        return _after_write(self._write(DRIVE, DRIVE_UPDATE, params, {"trashed": gone}, file))
 
     def _write(  # noqa: PLR0913, PLR0917 - the request, and the file it is about
         self,
@@ -430,6 +440,19 @@ class GoogleFiles:
             params: dict[str, object] = {"fileId": file.ref, "fields": "id", "supportsAllDrives": True}
             upload = ("--upload", str(path), "--upload-content-type", kind)  # a CSV stays one
             self._write(DRIVE, DRIVE_UPDATE, params, {}, file, upload)
+
+
+def _after_write(item: Json) -> StoredFile:
+    """Read Google's acknowledgement of a write.
+
+    Raises:
+        HeinzelError: If it sent no usable file record after accepting the write.
+    """
+    try:
+        return _stored(item)
+    except (HeinzelError, ValueError) as exc:
+        msg = "The write may have happened. Google returned no usable file record. Check Drive before retrying."
+        raise HeinzelError(msg) from exc
 
 
 def _stored(item: Json) -> StoredFile:

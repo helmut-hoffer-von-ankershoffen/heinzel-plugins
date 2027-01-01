@@ -1110,7 +1110,7 @@ class GoogleCalendar:
     def _written(item: Json) -> Event:
         found = _event(item, None)
         if found is None:
-            msg = "Google Calendar's answer to the change lacks the event's id or time; check the calendar."
+            msg = "The change may have happened. Google's answer lacks the event's id or time. Check the calendar."
             raise HeinzelError(msg)
         return found
 
