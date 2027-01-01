@@ -374,7 +374,7 @@ class GoogleFiles:
             )
         else:
             if any(cell != "" and not _literal(cell) for line in values for cell in line):
-                msg = "To keep Undo available, append plain words or edit this row in Google Sheets."
+                msg = "This row cannot be safely undone. Append plain words or edit it in Google Sheets."
                 raise HeinzelError(msg)
             if sum(cell != "" for line in values for cell in line) != 1:
                 msg = "Append one nonempty cell. Google cannot take back several cells together if one changes."
@@ -490,7 +490,7 @@ class GoogleFiles:
                 if type(before) is type(after) and before == after:
                     continue
                 if not _literal(before) or not (_literal(after) or (undo and after == "")):
-                    msg = "Google cannot replace this cell safely without changing its type. Edit it in Sheets."
+                    msg = "Google cannot conditionally replace this cell and keep its type. Edit it in Sheets."
                     raise HeinzelError(msg)
                 area = {
                     "sheetId": sheet,
