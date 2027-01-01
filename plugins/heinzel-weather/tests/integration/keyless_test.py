@@ -14,7 +14,8 @@ pytestmark = pytest.mark.integration
 @pytest.fixture(autouse=True)
 def open_meteo(monkeypatch, meteo):
     """No provider, no key, no OPENWEATHER_API_KEY: only the default, with the network replaced."""
-    monkeypatch.setattr(WeatherService, "transport", meteo())
+    requests = []
+    monkeypatch.setattr(WeatherService, "transport", meteo(requests))
     monkeypatch.setenv("HZ_WEATHER__LOCATIONS", '["Lisbon, PT"]')
     monkeypatch.setenv("HZ_WEATHER__UNITS", "metric")
     monkeypatch.delenv("OPENWEATHER_API_KEY", raising=False)
@@ -27,6 +28,7 @@ def open_meteo(monkeypatch, meteo):
         self.clock = lambda: datetime(2026, 10, 26, 10, 0, tzinfo=UTC)
 
     monkeypatch.setattr(WeatherService, "__init__", fixed_clock)
+    return requests
 
 
 def test_hz_weather_works_without_a_key(hz):
@@ -49,7 +51,7 @@ def test_info_shows_the_attribution(hz):
     assert "Open-Meteo" not in hz("weather", "conditions", json=False).output
 
 
-def test_the_web_app_gets_a_status_item_and_widgets_as_data(hz):
+def test_the_web_app_gets_a_status_item_and_widgets_as_data(hz, open_meteo):
     listed = {item["id"]: item for item in hz("system", "ui", "list").json}
     assert {"weather:weather-now", "weather:weather-today"} <= set(listed)
     assert "weather:forecast-today" not in listed  # merged into the one weather card
@@ -60,7 +62,9 @@ def test_the_web_app_gets_a_status_item_and_widgets_as_data(hz):
     assert not any("Open-Meteo" in line["text"] for line in now["item"]["detail"])  # credited on the page instead
     widgets = {entry["id"]: entry["widget"] for entry in hz("system", "ui", "widgets").json}
     graphic = widgets["weather:weather-today"]
-    assert (graphic["kind"], graphic["value"]) == ("graphic", "12°C")
+    assert (graphic["kind"], graphic["value"], graphic["size"]) == ("graphic", "12°C", "medium")
+    assert "weather:weather-compact" not in widgets
+    assert len([request for request in open_meteo if request.url.path == "/v1/forecast"]) == 1
     assert graphic["caption"] == "mainly clear"
     assert graphic["avatar"] == {"accessories": ["umbrella"]}
     assert graphic["detail"].startswith("Feels like ")
@@ -71,6 +75,16 @@ def test_the_web_app_gets_a_status_item_and_widgets_as_data(hz):
     assert not any("Open-Meteo" in json.dumps(row) for row in graphic["rows"])
     page = hz("weather", "page").json  # the attribution the page's info button shows
     assert "Open-Meteo.com (CC BY 4.0)" in page["attribution"]
+
+
+def test_compact_weather_stays_in_the_existing_today_slot(hz, open_meteo, monkeypatch):
+    monkeypatch.setenv("HZ_WEATHER__COMPACT_TODAY", "true")
+    widgets = [row for row in hz("system", "ui", "widgets").json if row["id"].startswith("weather:")]
+    assert sorted(row["id"] for row in widgets) == ["weather:temperature-today", "weather:weather-today"]
+    compact = next(row["widget"] for row in widgets if row["id"] == "weather:weather-today")
+    assert (compact["size"], compact["value"], compact["caption"]) == ("small", "12°C", "mainly clear")
+    assert not compact.get("rows")
+    assert len([request for request in open_meteo if request.url.path == "/v1/forecast"]) == 1
 
 
 def test_no_card_pane_or_chart_names_the_data_provider_while_the_about_data_does(hz):
