@@ -3,18 +3,18 @@
 import itertools
 
 import pytest
+from heinzel import HeinzelError
 
+from heinzel_google._files import GoogleFiles
 from heinzel_google._markup import places, stands_already, way_back
-from tests.support.google_runner import CAN_WRITE, HAS_FILES, needs_file_writes
+from tests.support.google_runner import ADAPTER_WRITES, HAS_FILES, needs_file_writes
 
 if HAS_FILES:
-    from heinzel import FileChange, HeinzelError
+    from heinzel import FileChange
+else:
+    from heinzel_google._files import FileChange
 
-    from heinzel_google._files import GoogleFiles
-
-needs_files = pytest.mark.skipif(not HAS_FILES, reason="Core lacks the Files contract")
-
-pytestmark = pytest.mark.unit
+pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("file_adapter_models")]
 
 PAPER = "1paperPaperPaperPaper"
 
@@ -89,18 +89,18 @@ def test_a_change_beside_a_cell_or_a_picture_is_taken_back_in_its_own_place(part
 
 
 @pytest.mark.parametrize(("text", "find", "put"), [("Milk\n\n", "k\n", "k"), ("Gym\n\n", "Gym\n", "Gym")])
-@needs_files
 def test_what_undo_would_take_for_done_already_is_not_done(text, find, put):
     paper = Paper(text)
-    with pytest.raises(HeinzelError, match="could not take" if CAN_WRITE else "Update Heinzel"):
+    with pytest.raises(HeinzelError, match="could not take" if ADAPTER_WRITES else "Update Heinzel"):
         GoogleFiles(paper).change(PAPER, FileChange(find=find, put=put), "")
     assert paper.text == [text]
 
 
-@needs_files
 def test_a_passage_with_a_picture_in_it_stays():
     paper = Paper("Rent ", " Gym\n")
-    with pytest.raises(HeinzelError, match="a picture or the boundary of a cell" if CAN_WRITE else "Update Heinzel"):
+    with pytest.raises(
+        HeinzelError, match="a picture or the boundary of a cell" if ADAPTER_WRITES else "Update Heinzel"
+    ):
         GoogleFiles(paper).change(PAPER, FileChange(find="Rent  Gym", put="Choir"), "")
     assert paper.text == ["Rent ", " Gym\n"]
 
@@ -184,7 +184,6 @@ def test_sheet_undo_uses_the_same_tab_after_reorder_and_preserves_a_racing_edit(
     assert sheets.cells == {17: "Changed by another person", 26: "Edited"}
 
 
-@needs_files
 def test_a_core_without_folder_visibility_can_never_send_a_google_files_write(monkeypatch):
     from unittest.mock import Mock
 

@@ -247,3 +247,27 @@ def make_kernel():
         return Kernel(settings_ or config.settings(Settings, "hz"), records, config=config)
 
     return make
+
+
+@pytest.fixture
+def file_adapter_models(monkeypatch):
+    """Provide the writable SDK's result shapes for adapter tests on a host without Files.
+
+    Only the adapter's local model bindings change. Kernel registration and native read-only hosts
+    keep their installed contracts. Direct calls with the original host models are tested separately.
+    """
+    import heinzel
+
+    if hasattr(heinzel, "Files"):
+        return
+
+    from heinzel_google import _files
+
+    class FileContent(_files.FileContent):
+        full_fidelity: bool = False
+
+    class StoredFile(_files.StoredFile):
+        all_children_visible: bool = False
+
+    monkeypatch.setattr(_files, "FileContent", FileContent)
+    monkeypatch.setattr(_files, "StoredFile", StoredFile)

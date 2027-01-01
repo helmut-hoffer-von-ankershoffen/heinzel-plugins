@@ -24,7 +24,9 @@ CAN_WRITE = (
     and "all_children_visible" in heinzel.StoredFile.model_fields
     and "sheet_id" in heinzel.FileChange.model_fields
 )
-needs_file_writes = pytest.mark.skipif(not CAN_WRITE, reason="Core lacks the safe Files write and Undo contract")
+# When this SDK predates Files, adapter-only tests supply the writable result models locally.
+ADAPTER_WRITES = not HAS_FILES or CAN_WRITE
+needs_file_writes = pytest.mark.skipif(not ADAPTER_WRITES, reason="Core lacks the safe Files write and Undo contract")
 
 
 class World(Gws):

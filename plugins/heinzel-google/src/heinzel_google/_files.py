@@ -8,9 +8,10 @@ import re
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Final, cast
+from typing import TYPE_CHECKING, Any, Final, cast
 
-from heinzel import FileChange, FileChanged, FileContent, FileDraft, HeinzelError, StoredFile
+import heinzel
+from heinzel import HeinzelError
 
 from heinzel_google._documents import (
     DOCS_GET,
@@ -61,6 +62,71 @@ _MOST_TEXT: Final = 200_000
 _MOST_ROWS: Final = 500
 type Json = dict[str, Any]
 type Cell = str | int | float | bool
+
+# The adapter can be imported without the Files SDK. These local data models describe its
+# inputs and outputs, but lack the visibility and fidelity guarantees needed for writes.
+# With Files installed, the kernel requires its own classes in the method signatures.
+if TYPE_CHECKING or not hasattr(heinzel, "Files"):
+    from datetime import datetime
+    from typing import Literal
+
+    from pydantic import BaseModel, Field
+
+    type _FileKind = Literal["document", "table", "slides", "text", "folder", "other"]
+
+    class StoredFile(BaseModel):
+        """The Drive metadata used to build and read a Core file."""
+
+        ref: str
+        title: str
+        kind: _FileKind
+        url: str
+        folder: str | None
+        updated_at: datetime | None
+        revision: str
+        mine: bool
+        others: bool
+        trashed: bool
+        changeable: bool
+
+    class FileContent(BaseModel):
+        """The content returned for a Core file."""
+
+        file: StoredFile
+        text: str = ""
+        rows: list[list[str]] = Field(default_factory=list[list[str]])
+        cut: bool = False
+
+    class FileDraft(BaseModel):
+        """The fields read when creating a Drive file."""
+
+        title: str
+        kind: _FileKind
+        folder: str | None = None
+        text: str = ""
+        rows: list[list[str]] = Field(default_factory=list[list[str]])
+
+    class FileChange(BaseModel):
+        """The fields read when making or undoing an edit."""
+
+        title: str | None = None
+        folder: str | None = None
+        find: str = Field(default="", max_length=20_000)
+        put: str | None = Field(default=None, max_length=60_000)
+        at: str = ""
+        rows: list[list[Cell]] = Field(default_factory=list[list[Cell]])
+        sheet_id: int | None = None
+        sheet_title: str = ""
+        was: list[list[Cell]] = Field(default_factory=list[list[Cell]])
+        exact: bool = False
+
+    class FileChanged(BaseModel):
+        """The edit result given back to Core."""
+
+        file: StoredFile
+        back: FileChange
+else:
+    from heinzel import FileChange, FileChanged, FileContent, FileDraft, StoredFile
 
 
 def supports_file_writes() -> bool:

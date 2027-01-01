@@ -1,17 +1,17 @@
 """Drive, Docs, Sheets and Slides against a Google that remembers, with thirty files in it."""
 
-import heinzel
 import pytest
-
-if not hasattr(heinzel, "Files"):
-    pytest.skip("this hz has no files capability yet (Core ADR 0248)", allow_module_level=True)
-
-from heinzel import FileChange, FileDraft, HeinzelError
+from heinzel import HeinzelError
 
 from heinzel_google import GoogleSettings
 from heinzel_google._files import GoogleFiles
 from heinzel_google._gws import GoogleSession
-from tests.support.google_runner import CAN_WRITE, World, needs_file_writes
+from tests.support.google_runner import ADAPTER_WRITES, CAN_WRITE, HAS_FILES, World, needs_file_writes
+
+if HAS_FILES:
+    from heinzel import FileChange, FileDraft
+else:
+    from heinzel_google._files import FileChange, FileDraft
 
 pytestmark = pytest.mark.integration
 
@@ -24,8 +24,13 @@ def world(tmp_path) -> World:
 
 
 @pytest.fixture
-def drive(world, gws_path) -> GoogleFiles:
+def host_drive(world, gws_path) -> GoogleFiles:
     return GoogleFiles(GoogleSession(GoogleSettings(gws_path=gws_path), world))
+
+
+@pytest.fixture
+def drive(host_drive, file_adapter_models) -> GoogleFiles:
+    return host_drive
 
 
 def make(drive: GoogleFiles, kind: str, **more):
@@ -98,7 +103,7 @@ def test_cells_are_written_and_come_back_unless_somebody_wrote_there_since(drive
 
 def test_a_cell_with_a_formula_is_not_written_over(drive):
     (budget,) = drive.find("Budget 2027", 5, None)
-    with pytest.raises(HeinzelError, match="holds a formula" if CAN_WRITE else "Update Heinzel"):
+    with pytest.raises(HeinzelError, match="holds a formula" if ADAPTER_WRITES else "Update Heinzel"):
         drive.change(budget.ref, FileChange(at="B4", rows=[["1"]]), "")
 
 
@@ -148,7 +153,7 @@ def test_when_google_refuses_the_reason_is_said(drive, world, fault, said):
     world.fault(fault)
     with pytest.raises(HeinzelError, match=said):
         drive.find("Larch", 5, None)
-    if CAN_WRITE:
+    if ADAPTER_WRITES:
         with pytest.raises(HeinzelError, match=said):
             make(drive, "folder")
 
@@ -214,7 +219,7 @@ def test_a_csv_file_stays_one(drive, world):
 
 def test_a_sign_in_without_the_right_to_make_files_names_that_right(drive, world):
     world.fault("no-right")
-    reason = "allow “Change your Docs, Sheets, Slides and Drive files”" if CAN_WRITE else "Update Heinzel"
+    reason = "allow “Change your Docs, Sheets, Slides and Drive files”" if ADAPTER_WRITES else "Update Heinzel"
     with pytest.raises(HeinzelError, match=reason) as refused:
         make(drive, "folder")
     assert "calendar" not in str(refused.value)
@@ -377,7 +382,8 @@ def test_an_appended_single_word_has_a_safe_clear_for_undo(drive, world):
 
 
 @pytest.mark.skipif(CAN_WRITE, reason="exercises the older, read-only Files contract")
-def test_read_only_core_refuses_every_direct_mutation_before_calling_google(drive, world):
+def test_read_only_core_refuses_every_direct_mutation_before_calling_google(host_drive, world):
+    drive = host_drive
     with pytest.raises(HeinzelError, match="Update Heinzel"):
         drive.make(FileDraft(kind="document", title="Example"))
     with pytest.raises(HeinzelError, match="Update Heinzel"):
