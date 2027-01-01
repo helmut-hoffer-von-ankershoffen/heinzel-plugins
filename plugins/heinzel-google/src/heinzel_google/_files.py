@@ -126,7 +126,13 @@ if TYPE_CHECKING or not hasattr(heinzel, "Files"):
         file: StoredFile
         back: FileChange
 else:
-    from heinzel import FileChange, FileChanged, FileContent, FileDraft, StoredFile
+    # Core checks every named import in a captured package, including inactive branches.
+    # Resolve the optional SDK models only after the Files contract is present.
+    FileChange = heinzel.FileChange
+    FileChanged = heinzel.FileChanged
+    FileContent = heinzel.FileContent
+    FileDraft = heinzel.FileDraft
+    StoredFile = heinzel.StoredFile
 
 
 def supports_file_writes() -> bool:
