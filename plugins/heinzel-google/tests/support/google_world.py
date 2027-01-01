@@ -539,6 +539,9 @@ def slides_update(world: Json, params: Json, body: Json) -> Json:
 
 ANSWERS = {
     ("calendar", "calendarList", "list"): calendars,
+    ("calendar", "acl", "list"): lambda *_: {
+        "items": [{"role": "owner", "scope": {"type": "user", "value": ME["email"]}}]
+    },
     ("calendar", "calendarList", "get"): lambda *_: {"id": ME["email"], "timeZone": ZONE},
     ("calendar", "calendars", "get"): lambda *_: {"id": ME["email"], "timeZone": ZONE},
     ("calendar", "colors", "get"): lambda *_: {"event": {}, "calendar": {}},

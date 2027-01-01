@@ -231,3 +231,16 @@ def test_a_whole_series_never_acts_on_unseen_guests(google, world):
         google.update_event(first.id, EventChange(location="Pool"), series=True)
     assert world.state["events"]["gym"]["status"] == "confirmed"
     assert not world.state["mails"]
+
+
+def test_private_calendar_requires_every_acl_page_to_name_only_the_owner(google, world, monkeypatch):
+    address = "ada@example.com"
+    assert google.private_calendar(address)
+    assert not google.private_calendar("family")
+    owner = {"role": "owner", "scope": {"type": "user", "value": address}}
+    guest = {"role": "reader", "scope": {"type": "domain", "value": "example.com"}}
+    monkeypatch.setattr(
+        google._session, "pages", lambda *_: iter([([owner], {"items": [owner]}), ([guest], {"items": [guest]})])
+    )
+    assert not google.private_calendar(address)
+    assert not world.state["mails"]

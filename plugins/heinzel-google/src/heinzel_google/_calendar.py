@@ -584,6 +584,27 @@ class GoogleCalendar:
             calendars.values(), key=lambda calendar: (not calendar.primary, calendar.title.casefold(), calendar.id)
         )
 
+    def private_calendar(self, calendar: str) -> bool:
+        """Whether Google lists a single access rule, naming the owner of the primary calendar.
+
+        A missing scope, missing page or unreadable rule leaves the sharing unverified.
+
+        Raises:
+            HeinzelError: If the calendar id is malformed or Google refuses the read.
+        """
+        self._check_calendar(calendar)
+        owner = False
+        params = {"calendarId": calendar, "fields": "nextPageToken,items(role,scope)", "showDeleted": False}
+        for rules, page in self._session.pages(API, ("calendar", "acl", "list"), params, "calendar sharing", "items"):
+            if not isinstance(page.get("items"), list) or len(rules) != len(page["items"]):
+                return False
+            for rule in rules:
+                scope = _object(rule.get("scope"))
+                if rule.get("role") != "owner" or scope.get("type") != "user" or scope.get("value") != calendar:
+                    return False
+                owner = True
+        return owner
+
     def has_working_locations(self) -> bool:
         """Whether this account can have working locations: not a private one, and not one Google refused one for.
 
