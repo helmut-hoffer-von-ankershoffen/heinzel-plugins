@@ -6,7 +6,6 @@ the same calls reach all of them. Nothing here shares a file or deletes one for 
 
 import re
 import tempfile
-import uuid
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, cast
@@ -30,7 +29,7 @@ from heinzel_google._documents import (
     moment,
     one_line,
 )
-from heinzel_google._gws import SCOPE_REFUSED, GoogleSession, UnknownWriteError
+from heinzel_google._gws import SCOPE_REFUSED, GoogleSession
 from heinzel_google._markup import (
     Body,
     alike,
@@ -270,36 +269,21 @@ class GoogleFiles:
         Raises:
             HeinzelError: If Google refuses or one private, unchanged file cannot be identified.
         """
-        marker = uuid.uuid4().hex
-        body["appProperties"] = {"hzCreation": marker}
-        fields = f"{_FIELDS},appProperties"
-        params: Json = {"fields": fields, "supportsAllDrives": True}
-        try:
-            made = self._session.write(DRIVE, DRIVE_CREATE, params, body, subject)
-        except UnknownWriteError:
-            made = {}
+        # The session exposes no stable principal to bind a later search to this write.
+        params: Json = {"fields": _FIELDS, "supportsAllDrives": True}
+        made = self._session.write(DRIVE, DRIVE_CREATE, params, body, subject)
+        file = _after_write(made)
+        if (
+            file.mine
+            and not file.others
+            and file.changeable
+            and made.get("trashed") is False
+            and file.revision
+            and re.fullmatch(r"[A-Za-z0-9_-]{10,200}", file.ref)
+            and all(made.get(key) == value for key, value in body.items())
+        ):
+            return file
         msg = "The write may have happened. Check Drive before trying again."
-        if any(key in made and made[key] != value for key, value in body.items()):
-            raise HeinzelError(msg)
-        try:
-            if _private_receipt(made, body) and (file := _stored(made)).revision:
-                return file
-            query = {
-                "q": f"appProperties has {{ key='hzCreation' and value='{marker}' }}",
-                "pageSize": 2,
-                "fields": f"nextPageToken,incompleteSearch,files({fields})",
-            }
-            page = self._session.get(DRIVE, DRIVE_LIST, query, "the new file")[0]
-            # A later revision could include someone else's edits. Never adopt it as the Undo baseline.
-            found = _single_match(page)
-            if (
-                _private_receipt(found, body)
-                and found.get("version") == "1"
-                and all(found.get(key) == value for key, value in made.items())
-            ):
-                return _stored(found)
-        except (HeinzelError, ValueError) as exc:
-            raise HeinzelError(msg) from exc
         raise HeinzelError(msg)
 
     def _fill_slides(self, file: StoredFile, text: str) -> None:
@@ -696,28 +680,6 @@ def _literal(cell: Cell) -> bool:
         and cell[0].isalpha()
         and all(letter.isalpha() or letter == " " for letter in cell)
         and cell.casefold() not in {"true", "false"}
-    )
-
-
-def _single_match(page: Json) -> Json:
-    """Even a malformed second result makes a match ambiguous."""
-    files = page.get("files")
-    if page.get("incompleteSearch") is not False or "nextPageToken" in page or not isinstance(files, list):
-        return {}
-    items = cast("list[object]", files)
-    return held(items[0]) if len(items) == 1 else {}
-
-
-def _private_receipt(item: Json, body: Json) -> bool:
-    """Check both the opaque creation marker and the privacy of the returned file."""
-    return (
-        all(item.get(key) == value for key, value in body.items())
-        and item.get("ownedByMe") is True
-        and item.get("shared") is False
-        and item.get("trashed") is False
-        and held(item.get("capabilities")).get("canEdit") is True
-        and isinstance(item.get("id"), str)
-        and item["id"] == file_id_of(item["id"])
     )
 
 

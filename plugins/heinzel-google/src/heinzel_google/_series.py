@@ -172,14 +172,19 @@ def _like(was: Json, new: datetime) -> Json:
 
 
 def first_from(
-    session: "GoogleSession", series: str, since: datetime | None = None, *, calendar: str = "primary"
+    session: "GoogleSession",
+    series: str,
+    since: datetime | None = None,
+    *,
+    calendar: str = "primary",
+    created: bool = False,
 ) -> Json:
     """The first occurrence of `series`, or the first one from `since` on, that stands where the series put it.
 
     Raises:
         HeinzelError: If Google fails, or the series has none.
     """
-    params: dict[str, object] = {"calendarId": calendar, "eventId": series, "maxResults": 25}
+    params: dict[str, object] = {"calendarId": calendar, "eventId": series, "maxResults": 1 if created else 25}
     if since is not None:
         params["timeMin"] = since.isoformat()
     try:
@@ -210,17 +215,35 @@ def _same_time(actual: object, expected: object) -> bool:
     return stamp.endswith("Z") and stamp[:-1] + "+00:00" == wanted["dateTime"]
 
 
+def _occurrence(item: Json, body: Json) -> bool:
+    """Bind the occurrence ID to the first actual scheduled start, which BYDAY can shift."""
+    original = held(item.get("originalStartTime"))
+    if item.get("recurringEventId") != body["id"] or not _same_time(item.get("start"), original):
+        return False
+    try:
+        if "date" in original:
+            stamp = datetime.fromisoformat(str(original["date"])).strftime("%Y%m%d")
+        else:
+            at = datetime.fromisoformat(str(original.get("dateTime")))
+            if at.tzinfo is None:
+                return False
+            stamp = at.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+        return item.get("id") == f"{body['id']}_{stamp}" and _length(item) == _length(body)
+    except (ValueError, HeinzelError, OverflowError):
+        return False
+
+
 def matches_creation(item: Json, body: Json, *, occurrence: bool = False) -> bool:
-    """Bind the receipt to one private insertion, including the first occurrence's scheduled time."""
+    """Check a confirmed series and the first occurrence Google scheduled for it."""
     if occurrence:
-        if item.get("id") == body["id"] or not _same_time(item.get("originalStartTime"), body["start"]):
+        if not _occurrence(item, body):
             return False
-    elif item.get("recurrence") != body["recurrence"]:
+    elif item.get("recurrence") != body["recurrence"] or not all(
+        _same_time(item.get(key), body[key]) for key in ("start", "end")
+    ):
         return False
     return (
         all(item.get(key) == body.get(key) for key in ("summary", "description", "location"))
-        and all(_same_time(item.get(key), body[key]) for key in ("start", "end"))
-        and item.get("extendedProperties") == body["extendedProperties"]
         and item.get("visibility") == "private"
         and item.get("status") == "confirmed"
         and held(item.get("organizer")).get("self") is True

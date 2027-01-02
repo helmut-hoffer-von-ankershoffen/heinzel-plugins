@@ -397,28 +397,46 @@ def test_read_only_core_refuses_every_direct_mutation_before_calling_google(host
 
 @pytest.mark.parametrize("kind", ["document", "table"])
 @needs_file_writes
-def test_lost_empty_create_finds_only_its_private_marker(drive, world, monkeypatch, kind):
+def test_confirmed_empty_create_uses_only_the_direct_receipt(drive, world, kind):
+    before = set(world.state["files"])
+    receipt = make(drive, kind)
+    [created] = set(world.state["files"]) - before
+    assert receipt.ref == created
+    assert receipt.mine
+    assert not receipt.others
+    assert receipt.changeable
+    assert receipt.revision
+    assert [ask[2] for ask in world.state["asked"]] == ["create"]
+
+
+@pytest.mark.parametrize("kind", ["document", "table"])
+@pytest.mark.parametrize("failure", [None, 503])
+@needs_file_writes
+def test_lost_empty_create_cannot_adopt_another_account_or_repeat(drive, world, monkeypatch, kind, failure):
     from heinzel_google._gws import Process
 
-    previous = make(drive, kind)
     before = set(world.state["files"])
     run = world.run
 
     def late(executable, arguments, timeout):
         result = run(executable, arguments, timeout)
         if arguments[:3] == ["drive", "files", "create"]:
+            if failure:
+                return Process(1, b'{"error":{"code":503,"reason":"rateLimitExceeded"}}')
             return Process(None, b"")
         return result
 
+    def switched(*_):
+        [created] = set(world.state["files"]) - before
+        other = {"parents": ["otherfolder"], "owners": [{"emailAddress": "other@example.test"}], "version": "1"}
+        return {"files": [world.state["files"][created] | other], "incompleteSearch": False}, 1
+
     monkeypatch.setattr(world, "run", late)
-    receipt = make(drive, kind)
-    [created] = set(world.state["files"]) - before
-    assert receipt.ref == created != previous.ref
-    assert receipt.mine
-    assert not receipt.others
-    assert receipt.changeable
-    assert receipt.revision
-    assert world.state["asked"][-1][:3] == ["drive", "files", "list"]
+    monkeypatch.setattr(drive._session, "get", switched)
+    with pytest.raises(HeinzelError, match="may have happened"):
+        make(drive, kind)
+    assert len(set(world.state["files"]) - before) == 1
+    assert [ask[2] for ask in world.state["asked"]] == ["create"]
 
 
 @pytest.mark.parametrize(
@@ -428,28 +446,21 @@ def test_lost_empty_create_finds_only_its_private_marker(drive, world, monkeypat
         {"shared": True},
         {"trashed": True},
         {"capabilities": {}},
-        {"version": "2"},
+        {"version": ""},
         {"name": "Different"},
         {"mimeType": "text/plain"},
         {"id": "bad/id"},
-        {"appProperties": {}},
+        {"shared": None},
     ],
 )
 @needs_file_writes
 def test_uncertain_drive_recovery_never_adopts_another_or_changed_file(drive, monkeypatch, change):
-    created = {}
     write = drive._session.write
 
-    def missing(*args):
-        created.update(write(*args))
-        return {}
+    def changed(*args):
+        return write(*args) | change
 
-    def read(_api, command, _params, _subject):
-        assert command == ("drive", "files", "list")
-        return {"files": [created | change], "incompleteSearch": False}, 1
-
-    monkeypatch.setattr(drive._session, "write", missing)
-    monkeypatch.setattr(drive._session, "get", read)
+    monkeypatch.setattr(drive._session, "write", changed)
     with pytest.raises(HeinzelError, match="may have happened"):
         make(drive, "table")
 

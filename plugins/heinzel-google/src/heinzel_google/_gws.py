@@ -560,12 +560,13 @@ def _output(process: Process, api: str, subject: str, limit: float, *, writing: 
         then = "it may have happened: look in Google before trying again." if writing else "retry, or raise"
         msg = f"gws did not answer {subject} within {limit:g} seconds; {then}" + ("" if writing else " google.timeout.")
         raise error(msg)
+    warning = " The write may have happened. Check Google before trying again." if writing else ""
     if process.truncated:
-        msg = f"{api}'s answer for {subject} is larger than {MAX_BYTES:,} bytes."
+        msg = f"{api}'s answer for {subject} is larger than {MAX_BYTES:,} bytes.{warning}"
         raise error(msg)
     data = _parse(process.stdout)
     if data is TOO_DEEP:
-        msg = f"{api}'s answer for {subject} nests too deeply to read."
+        msg = f"{api}'s answer for {subject} nests too deeply to read.{warning}"
         raise error(msg)
     return data
 
@@ -582,6 +583,12 @@ def _unwritable(api: str, subject: str, said: str) -> str:
         f"{api} refused {subject}: your Google sign-in lets Heinzel read your {capability} but not change it "
         f"({said}). To allow changes, run {SETUP} and let Heinzel change your {capability}."
     )
+
+
+def _rate_limited(error: Mapping[str, Any], *, writing: bool) -> bool:
+    """A rate reason on an uncertain server error does not mean Google refused the write."""
+    code = error.get("code")
+    return code == 429 or (bool(_reasons(error) & _RATE) and (not writing or code == 403))  # noqa: PLR2004
 
 
 def _failed(subject: str, process: Process, code: object, said: str, *, writing: bool) -> str:
@@ -822,7 +829,7 @@ class GoogleSession:
                     msg += " It may have happened: look in Google before trying again."
                     raise UnknownWriteError(msg)
                 raise HeinzelError(msg)
-            limited = _reasons(error) & _RATE or error.get("code") == 429  # noqa: PLR2004 - Too Many Requests
+            limited = _rate_limited(error, writing=writing)
             if limited and waits < RETRIES:
                 self._gws.sleep(float(2**waits))
                 waits += 1
@@ -950,7 +957,7 @@ class GoogleSession:
         said = redact(str(error.get("message") or process.stderr.decode(errors="replace").strip() or "no details"))
         code = error.get("code")
         reasons = _reasons(error)
-        if reasons & _RATE or code == 429:  # noqa: PLR2004 - Too Many Requests
+        if _rate_limited(error, writing=writing):
             return f"{api}'s rate limit is reached for {subject} after {waits} retries: retry in a minute."
         if process.exit_code == 2 or code == 401:  # noqa: PLR2004 - gws's auth error, or Unauthorized
             return f"{NOT_SIGNED_IN} Google, or its sign-in expired ({said}). Sign in again: {SETUP}."

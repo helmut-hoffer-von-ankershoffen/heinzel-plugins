@@ -2,7 +2,7 @@
 
 ## 0.9.22
 
-If Google loses a reply, Heinzel can now confirm a new empty Doc or Sheet in My Drive or a private calendar series without guests. It checks the original creation before reporting success and never repeats an uncertain creation.
+Heinzel uses Google's confirmation directly for an empty Doc or Sheet in My Drive and checks the first scheduled occurrence of a private series. An ambiguous rate error no longer causes a second write. If the creation reply is lost, check Google before trying again.
 
 ## 0.9.21
 
