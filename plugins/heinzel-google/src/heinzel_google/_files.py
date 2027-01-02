@@ -240,6 +240,8 @@ class GoogleFiles:
             body["parents"] = [file_id_of(draft.folder)]
         params: dict[str, object] = {"fields": _FIELDS, "supportsAllDrives": True}
         subject = f"the new file {draft.title!r}"
+        if draft.kind in {"document", "table"} and not (draft.folder or draft.text or draft.rows):
+            return self._empty(body, subject)
         if draft.kind == "text":
             with tempfile.TemporaryDirectory(prefix="hz-") as folder:
                 path = Path(folder) / "text"
@@ -260,6 +262,29 @@ class GoogleFiles:
         except HeinzelError as exc:
             msg = "The file was created, but filling it may have happened only in part. Check it before retrying."
             raise HeinzelError(msg) from exc
+
+    def _empty(self, body: Json, subject: str) -> StoredFile:
+        """For an empty root file the create reply itself is the final receipt.
+
+        Raises:
+            HeinzelError: If Google refuses or one private, unchanged file cannot be identified.
+        """
+        # The session exposes no stable principal to bind a later search to this write.
+        params: Json = {"fields": _FIELDS, "supportsAllDrives": True}
+        made = self._session.write(DRIVE, DRIVE_CREATE, params, body, subject)
+        file = _after_write(made)
+        if (
+            file.mine
+            and not file.others
+            and file.changeable
+            and made.get("trashed") is False
+            and file.revision
+            and re.fullmatch(r"[A-Za-z0-9_-]{10,200}", file.ref)
+            and all(made.get(key) == value for key, value in body.items())
+        ):
+            return file
+        msg = "The write may have happened. Check Drive before trying again."
+        raise HeinzelError(msg)
 
     def _fill_slides(self, file: StoredFile, text: str) -> None:
         first = self._session.get("Google Slides", SLIDES_GET, {"presentationId": file.ref}, "the new slides")[0]

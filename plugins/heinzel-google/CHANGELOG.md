@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.22
+
+Heinzel uses Google's confirmation directly for an empty Doc or Sheet in My Drive and checks the first scheduled occurrence of a private series. An ambiguous rate error no longer causes a second write. If the creation reply is lost, check Google before trying again.
+
 ## 0.9.21
 
 A Heinzel can create a recurring Google Calendar event, move one occurrence and undo its changes. With a compatible Heinzel version, you can also create Drive files and edit Docs, slides and text. Start a spreadsheet with a table or change one plain-text cell at a time. Undoing an append clears the cell and leaves the row.

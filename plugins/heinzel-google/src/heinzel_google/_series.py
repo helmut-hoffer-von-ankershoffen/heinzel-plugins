@@ -172,14 +172,19 @@ def _like(was: Json, new: datetime) -> Json:
 
 
 def first_from(
-    session: "GoogleSession", series: str, since: datetime | None = None, *, calendar: str = "primary"
+    session: "GoogleSession",
+    series: str,
+    since: datetime | None = None,
+    *,
+    calendar: str = "primary",
+    created: bool = False,
 ) -> Json:
     """The first occurrence of `series`, or the first one from `since` on, that stands where the series put it.
 
     Raises:
         HeinzelError: If Google fails, or the series has none.
     """
-    params: dict[str, object] = {"calendarId": calendar, "eventId": series, "maxResults": 25}
+    params: dict[str, object] = {"calendarId": calendar, "eventId": series, "maxResults": 1 if created else 25}
     if since is not None:
         params["timeMin"] = since.isoformat()
     try:
@@ -197,3 +202,70 @@ def first_from(
 def _begins(item: Json, which: str) -> str:
     value = held(item.get(which))
     return str(value.get("dateTime") or value.get("date") or "")
+
+
+def _same_time(actual: object, expected: object) -> bool:
+    """Compare instants independently of their UTC spelling, retaining the series zone."""
+    if actual == expected:
+        return True
+    when, wanted = held(actual), held(expected)
+    if when.get("timeZone") != wanted.get("timeZone") or "dateTime" not in wanted:
+        return False
+    try:
+        shown = datetime.fromisoformat(str(when.get("dateTime")))
+        sent = datetime.fromisoformat(str(wanted["dateTime"]))
+    except ValueError:
+        return False
+    return shown.tzinfo is not None and shown == sent
+
+
+def _first_start(original: Json, body: Json) -> bool:
+    """An unfiltered series starts at DTSTART. For filtered rules Google expands the first matching date."""
+    start = held(body.get("start"))
+    if _same_time(original, start):
+        return True
+    if ";BY" not in body["recurrence"][0] or original.get("timeZone") != start.get("timeZone"):
+        return False
+    key = "date" if "date" in start else "dateTime"
+    first = datetime.fromisoformat(str(original.get(key)))
+    since = datetime.fromisoformat(str(start[key]))
+    return (first.tzinfo is None) == (since.tzinfo is None) and first > since
+
+
+def _occurrence(item: Json, body: Json) -> bool:
+    """Bind the occurrence ID to the first actual scheduled start, which BYDAY can shift."""
+    original = held(item.get("originalStartTime"))
+    if item.get("recurringEventId") != body["id"] or not _same_time(item.get("start"), original):
+        return False
+    try:
+        if not _first_start(original, body):
+            return False
+        if "date" in original:
+            stamp = datetime.fromisoformat(str(original["date"])).strftime("%Y%m%d")
+        else:
+            at = datetime.fromisoformat(str(original.get("dateTime")))
+            if at.tzinfo is None:
+                return False
+            stamp = at.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+        return item.get("id") == f"{body['id']}_{stamp}" and _length(item) == _length(body)
+    except (ValueError, HeinzelError, OverflowError):
+        return False
+
+
+def matches_creation(item: Json, body: Json, *, occurrence: bool = False) -> bool:
+    """Check a confirmed series and the first occurrence Google scheduled for it."""
+    if occurrence:
+        if not _occurrence(item, body):
+            return False
+    elif item.get("recurrence") != body["recurrence"] or not all(
+        _same_time(item.get(key), body[key]) for key in ("start", "end")
+    ):
+        return False
+    return (
+        all(item.get(key) == body.get(key) for key in ("summary", "description", "location"))
+        and item.get("visibility") == "private"
+        and item.get("status") == "confirmed"
+        and held(item.get("organizer")).get("self") is True
+        and not item.get("attendees")
+        and not item.get("attendeesOmitted")
+    )
