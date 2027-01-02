@@ -814,16 +814,44 @@ class GoogleCalendar:
             }
         if repeat:
             body |= {"recurrence": _series.rule(repeat), **_series.with_zone(_part(body), event.start)}
+        made = self._insert(params, body, event.title)
+        if not repeat:
+            return self._written(made)
+        if body.get("visibility") == "private" and not event.notify and not event.conference:
+            return self._private_series(calendar, event_id, made, body)
+        return self._written(_series.first_from(self._session, str(made.get("id") or body["id"]), calendar=calendar))
+
+    def _insert(self, params: Json, body: Json, title: str) -> Json:
         try:
-            made = self._session.write(API, INSERT, params, body, f"the new event {event.title!r}")
+            return self._session.write(API, INSERT, params, body, f"the new event {title!r}")
         except HeinzelError as exc:
             if not any(marker in str(exc).casefold() for marker in ("already exists", "duplicate", "409")):
                 raise
             msg = "This calendar entry may have happened already. Check the calendar before trying again."
             raise HeinzelError(msg) from exc
-        if not repeat:
-            return self._written(made)
-        return self._written(_series.first_from(self._session, str(made.get("id") or body["id"]), calendar=calendar))
+
+    def _private_series(self, calendar: str, event_id: str, made: Json, body: Json) -> Event:
+        """Resolve only a confirmed insert. A later account-relative lookup cannot prove an ambiguous write.
+
+        Raises:
+            HeinzelError: If the receipt or the first occurrence conflicts with the insert.
+        """
+        msg = "The write may have happened. Check the calendar before trying again."
+        organizer = _object(made.get("organizer")).get("email")
+        if (
+            not isinstance(organizer, str)
+            or not organizer
+            or ("@" in calendar and organizer.casefold() != calendar.casefold())
+            or made.get("id") != event_id
+            or not _series.matches_creation(made, body)
+        ):
+            raise HeinzelError(msg)
+        first = _series.first_from(self._session, event_id, calendar=calendar, created=True)
+        if _object(first.get("organizer")).get("email") != organizer or not _series.matches_creation(
+            first, body, occurrence=True
+        ):
+            raise HeinzelError(msg)
+        return self._written(first)
 
     def update_event(
         self,

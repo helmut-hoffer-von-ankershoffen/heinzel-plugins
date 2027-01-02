@@ -393,3 +393,119 @@ def test_read_only_core_refuses_every_direct_mutation_before_calling_google(host
     with pytest.raises(HeinzelError, match="Update Heinzel"):
         drive.untrash("fixture-file")
     assert world.runs == []
+
+
+@pytest.mark.parametrize("kind", ["document", "table"])
+@needs_file_writes
+def test_confirmed_empty_create_uses_only_the_direct_receipt(drive, world, kind):
+    before = set(world.state["files"])
+    receipt = make(drive, kind)
+    [created] = set(world.state["files"]) - before
+    assert receipt.ref == created
+    assert receipt.mine
+    assert not receipt.others
+    assert receipt.changeable
+    assert receipt.revision
+    assert [ask[2] for ask in world.state["asked"]] == ["create"]
+
+
+@pytest.mark.parametrize("kind", ["document", "table"])
+@pytest.mark.parametrize("failure", [None, 503])
+@needs_file_writes
+def test_lost_empty_create_cannot_adopt_another_account_or_repeat(drive, world, monkeypatch, kind, failure):
+    from heinzel_google._gws import Process
+
+    before = set(world.state["files"])
+    run = world.run
+
+    def late(executable, arguments, timeout):
+        result = run(executable, arguments, timeout)
+        if arguments[:3] == ["drive", "files", "create"]:
+            if failure:
+                return Process(1, b'{"error":{"code":503,"reason":"rateLimitExceeded"}}')
+            return Process(None, b"")
+        return result
+
+    def switched(*_):
+        [created] = set(world.state["files"]) - before
+        other = {"parents": ["otherfolder"], "owners": [{"emailAddress": "other@example.test"}], "version": "1"}
+        return {"files": [world.state["files"][created] | other], "incompleteSearch": False}, 1
+
+    monkeypatch.setattr(world, "run", late)
+    monkeypatch.setattr(drive._session, "get", switched)
+    with pytest.raises(HeinzelError, match="may have happened"):
+        make(drive, kind)
+    assert len(set(world.state["files"]) - before) == 1
+    assert [ask[2] for ask in world.state["asked"]] == ["create"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"ownedByMe": False},
+        {"shared": True},
+        {"trashed": True},
+        {"capabilities": {}},
+        {"version": ""},
+        {"name": "Different"},
+        {"mimeType": "text/plain"},
+        {"id": "bad/id"},
+        {"shared": None},
+    ],
+)
+@needs_file_writes
+def test_uncertain_drive_recovery_never_adopts_another_or_changed_file(drive, monkeypatch, change):
+    write = drive._session.write
+
+    def changed(*args):
+        return write(*args) | change
+
+    monkeypatch.setattr(drive._session, "write", changed)
+    with pytest.raises(HeinzelError, match="may have happened"):
+        make(drive, "table")
+
+
+@pytest.mark.parametrize("extra", [{"incompleteSearch": True}, {"nextPageToken": "more"}, {}, None])
+@needs_file_writes
+def test_lost_drive_receipt_needs_one_complete_match(drive, world, monkeypatch, extra):
+    created = {}
+    write = drive._session.write
+
+    def missing(*args):
+        created.update(write(*args))
+        return {}
+
+    def read(*_):
+        if extra is None:
+            msg = "Offline"
+            raise HeinzelError(msg)
+        return {"files": [created] if extra else [created, created], "incompleteSearch": False} | extra, 1
+
+    monkeypatch.setattr(drive._session, "write", missing)
+    monkeypatch.setattr(drive._session, "get", read)
+    with pytest.raises(HeinzelError, match="may have happened"):
+        make(drive, "document")
+    assert len(world.state["asked"]) == 1
+
+
+@needs_file_writes
+def test_refused_create_does_not_trigger_a_search(drive, world):
+    world.fault("no-right")
+    with pytest.raises(HeinzelError, match="refused"):
+        make(drive, "table")
+    assert [ask[:3] for ask in world.state["asked"]] == [["drive", "files", "create"]]
+
+
+@pytest.mark.parametrize("wrong", [{"id": "different123"}, {"name": "another"}, {"shared": True}])
+@needs_file_writes
+def test_conflicting_drive_acknowledgement_is_never_replaced(drive, world, monkeypatch, wrong):
+    write = drive._session.write
+
+    def incomplete(*args):
+        write(*args)
+        return wrong
+
+    monkeypatch.setattr(drive._session, "write", incomplete)
+    with pytest.raises(HeinzelError, match="may have happened"):
+        make(drive, "table")
+    assert [ask[2] for ask in world.state["asked"]].count("create") == 1
