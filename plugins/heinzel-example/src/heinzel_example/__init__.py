@@ -35,9 +35,9 @@ def system_info(service: ExampleService) -> ExampleAbout:
 __all__ = ["ExampleAbout", "ExampleService", "ExampleSettings", "module"]
 
 
-@module.operation
+@module.operation(audience="everyday")
 def sample() -> int:
-    """Read a tiny value used by every example representation."""
+    """Read the answer to everything, shown on Today and in the Example footer pane."""
     return 42
 
 

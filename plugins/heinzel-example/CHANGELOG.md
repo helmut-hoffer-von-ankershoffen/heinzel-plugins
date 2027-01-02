@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.6
+
+Ask a Heinzel for the answer to everything. It reads the same number as Today and the Example footer pane.
+
 ## 0.5.5
 
 The example shows plugin authors how to name what a project's `hz.toml` may set (`allowed_in_project`). It may set
