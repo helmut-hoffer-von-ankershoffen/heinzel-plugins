@@ -205,14 +205,31 @@ def _begins(item: Json, which: str) -> str:
 
 
 def _same_time(actual: object, expected: object) -> bool:
-    """Calendar can render a zero offset as Z."""
+    """Compare instants independently of their UTC spelling, retaining the series zone."""
     if actual == expected:
         return True
     when, wanted = held(actual), held(expected)
     if when.get("timeZone") != wanted.get("timeZone") or "dateTime" not in wanted:
         return False
-    stamp = str(when.get("dateTime"))
-    return stamp.endswith("Z") and stamp[:-1] + "+00:00" == wanted["dateTime"]
+    try:
+        shown = datetime.fromisoformat(str(when.get("dateTime")))
+        sent = datetime.fromisoformat(str(wanted["dateTime"]))
+    except ValueError:
+        return False
+    return shown.tzinfo is not None and shown == sent
+
+
+def _first_start(original: Json, body: Json) -> bool:
+    """An unfiltered series starts at DTSTART. For filtered rules Google expands the first matching date."""
+    start = held(body.get("start"))
+    if _same_time(original, start):
+        return True
+    if ";BY" not in body["recurrence"][0] or original.get("timeZone") != start.get("timeZone"):
+        return False
+    key = "date" if "date" in start else "dateTime"
+    first = datetime.fromisoformat(str(original.get(key)))
+    since = datetime.fromisoformat(str(start[key]))
+    return (first.tzinfo is None) == (since.tzinfo is None) and first > since
 
 
 def _occurrence(item: Json, body: Json) -> bool:
@@ -221,6 +238,8 @@ def _occurrence(item: Json, body: Json) -> bool:
     if item.get("recurringEventId") != body["id"] or not _same_time(item.get("start"), original):
         return False
     try:
+        if not _first_start(original, body):
+            return False
         if "date" in original:
             stamp = datetime.fromisoformat(str(original["date"])).strftime("%Y%m%d")
         else:

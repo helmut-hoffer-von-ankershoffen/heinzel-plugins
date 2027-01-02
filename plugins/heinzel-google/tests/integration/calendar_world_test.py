@@ -1,6 +1,6 @@
 """The calendar against a Google that remembers: series, whole days, summer time, and what comes back."""
 
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -344,3 +344,41 @@ def test_private_series_returns_first_scheduled_weekday(google, world):
     first = google.create_event_for(draft, calendar="ada@example.com", repeat="FREQ=WEEKLY;COUNT=3;BYDAY=TU")
     assert first.start == draft.start + timedelta(days=1)
     assert [ask[2] for ask in world.state["asked"]] == ["insert", "instances"]
+
+
+@pytest.mark.parametrize(("shift", "filter_rule"), [(-1, ""), (7, ""), (-6, ";BYDAY=TU")])
+def test_private_series_rejects_an_earlier_or_later_first_week(google, monkeypatch, shift, filter_rule):
+    start = at(date(2027, 3, 22), "10:00")
+    draft = EventDraft(title="Choir", start=start, end=start + timedelta(hours=1), notify=False)
+    read = google._session.get
+
+    def shifted(api, command, *args, **kwargs):
+        answer, size = read(api, command, *args, **kwargs)
+        [item] = answer["items"]
+        changed = start + timedelta(days=shift)
+        for key in ("start", "end", "originalStartTime"):
+            item[key]["dateTime"] = (changed + timedelta(hours=int(key == "end"))).isoformat()
+        stamp = changed.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+        item["id"] = f"{item['recurringEventId']}_{stamp}"
+        return answer, size
+
+    monkeypatch.setattr(google._session, "get", shifted)
+    with pytest.raises(HeinzelError, match="may have happened"):
+        google.create_event_for(draft, calendar="ada@example.com", repeat=f"FREQ=WEEKLY;COUNT=3{filter_rule}")
+
+
+@pytest.mark.parametrize("key", ["start", "originalStartTime"])
+def test_private_series_accepts_equivalent_utc_spellings(google, monkeypatch, key):
+    start = at(date(2027, 3, 22), "10:00")
+    draft = EventDraft(title="Choir", start=start, end=start + timedelta(hours=1), notify=False)
+    read = google._session.get
+
+    def utc(api, command, *args, **kwargs):
+        answer, size = read(api, command, *args, **kwargs)
+        [item] = answer["items"]
+        item[key]["dateTime"] = "2027-03-22T10:00:00Z"
+        return answer, size
+
+    monkeypatch.setattr(google._session, "get", utc)
+    first = google.create_event_for(draft, calendar="ada@example.com", repeat="FREQ=WEEKLY;COUNT=3")
+    assert first.start == start
