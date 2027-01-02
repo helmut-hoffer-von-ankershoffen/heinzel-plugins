@@ -25,6 +25,17 @@ hz example info --json          # every command speaks JSON, for scripts and age
 hz system info                  # includes a section contributed by this plugin
 ```
 
+## Ask a Heinzel
+
+Ask “What is the answer to everything according to the Example plugin?” A Heinzel can find the public read
+`example_sample` in an ordinary chat. Its description names the question and its result supplies the answer.
+The terminal command `hz example sample --json`, API route `GET /example/sample`, MCP tool `example_sample`,
+Today widget and footer pane share one operation.
+
+Use `audience="everyday"` for a public value a person should be able to ask about. Keep the access checks of
+private sources. Put useful search terms in the operation's description and compute the value in the operation
+so the answer stays current across surfaces.
+
 ## Develop
 
 From the repository root: `make check-fast NAME=example` runs this plugin's edit loop; `make check NAME=example`
