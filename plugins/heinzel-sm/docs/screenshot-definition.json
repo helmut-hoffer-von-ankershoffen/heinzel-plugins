@@ -200,7 +200,7 @@
       "surface": "ui",
       "route": "/",
       "appearance": "dark",
-      "caption": "How hz is made on Today: one card with the sentence every tab begins with — fictional sm answers",
+      "caption": "Today shows the current release, its measured publication estimate, TestFlight and the last accepted version",
       "steps": [
         {
           "action": "wait",
@@ -221,6 +221,36 @@
           "role": "button",
           "name_regex": "^Dismiss Doctor",
           "optional": true
+        },
+        {
+          "action": "wait",
+          "text": "Release v1.5.0rc48"
+        },
+        {
+          "action": "wait",
+          "text": "release PR CI · 18 min elapsed"
+        },
+        {
+          "action": "wait",
+          "text": "Publication in about 12 min"
+        },
+        {
+          "action": "wait",
+          "text": "TestFlight: upload accepted"
+        },
+        {
+          "action": "wait",
+          "text": "Last accepted v1.5.0rc47"
+        },
+        {
+          "action": "click",
+          "role": "button",
+          "name": "How hz is made: today goes well, OK",
+          "within_role": "contentinfo"
+        },
+        {
+          "action": "wait",
+          "text": "Release v1.5.0rc48 · release PR CI · 18 min elapsed"
         }
       ]
     },

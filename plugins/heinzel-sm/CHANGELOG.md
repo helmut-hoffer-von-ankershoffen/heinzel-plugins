@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.0
+
+Today and the footer show the current Core release, its stage and elapsed time, TestFlight progress, and the last
+accepted version. Publication estimates use measured request-to-publication times from at least three earlier candidates.
+
 ## 0.11.1
 
 Flow uses GitHub's author type from sm to group pull requests opened by bots.

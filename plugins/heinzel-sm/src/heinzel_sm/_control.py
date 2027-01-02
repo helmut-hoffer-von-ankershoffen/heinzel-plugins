@@ -226,6 +226,7 @@ def build(client: SmClient, settings: SmSettings, now: datetime, waiting: Waitin
         pace=_pace.headline(overview.trends),
         queue=queued,
         release=release,
+        release_live=live,
         sources=sources,
         read_at=min(reading.answer.read_at for reading in readings),
     )

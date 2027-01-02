@@ -1,6 +1,6 @@
 [project]
 name = "heinzel-sm"
-version = "0.11.1"
+version = "0.12.0"
 description = "Heinzel's changes on one living line, with releases, merge queue and machines, from the local steuermaschine (sm)."
 readme = "README.md"
 license = "MIT"
@@ -170,7 +170,7 @@ caption = "The Releases tab: what is on its way, the version on each channel, an
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/today-sm.png"
 surface = "ui"
-caption = "How hz is made on Today: one card with the sentence every tab begins with — fictional sm answers"
+caption = "Today shows the current release, its measured publication estimate, TestFlight and the last accepted version"
 
 [[tool.heinzel.catalog.screenshots]]
 path = "docs/assets/screenshots/machines-tab.png"
@@ -181,7 +181,6 @@ caption = "The Machines tab: what each Mac tests now, why one waits, where hz do
 path = "docs/assets/screenshots/cli-queue.png"
 surface = "cli"
 caption = "The merge queue in the terminal, read only from sm's JSON — fictional sm answers"
-
 [tool.typos.type.german] # what the line says in German, and its tests: these words count as written there, and nowhere else
 extend-glob = ["_line_words.py", "line_commands_test.py", "line_option_test.py"]
 

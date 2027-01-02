@@ -131,7 +131,10 @@ class Releases(_Frozen):
     stale_minutes: int = Field(default=5, description="After how many minutes these facts count as stale.")
     read_at: AwareDatetime | None = Field(default=None, description=READ_AT)
     problem: Problem | None = None
+    activity_at: AwareDatetime | None = Field(default=None, description="When sm why and sm release were read.")
     active: bool = Field(default=False, description="Whether a release is in flight.")
+    flight_age_minutes: float | None = Field(default=None, description="Time in flight, as sm why reported it.")
+    flight_testflight: str = Field(default="", description="TestFlight observation matching the release in flight.")
     version: str | None = Field(default=None, description="The version in flight.")
     phase: str = Field(default="", description="The phase of the release in flight.")
     next: str | None = Field(default=None, description="The next command, or the blocker, of the release.")
@@ -149,8 +152,10 @@ class Releases(_Frozen):
     candidates: list[Candidate] = Field(
         default_factory=list[Candidate], description="Release candidates newer than the newest final, not yet done."
     )
+    past_cut: list[str] = Field(default_factory=list[str], description="Versions with evidence that the cut has ended.")
     release_links: dict[str, str] = Field(default_factory=dict[str, str])
     metrics_at: AwareDatetime | None = Field(default=None, description="Time of the independent RC metrics sample.")
+    metrics_complete: bool = Field(default=False, description="Whether metrics include a candidate status report.")
     live_at: AwareDatetime | None = Field(
         default=None, description="Time of the health check for the verified version."
     )
@@ -168,6 +173,13 @@ class Releases(_Frozen):
     measures: "ReleaseMeasures | None" = Field(
         default=None, description="Builds, release candidates and releases measured by sm; its numbers and words."
     )
+
+
+class ReleaseGlance(_Frozen):
+    """The release activity shown on Today and in the footer detail."""
+
+    lines: list[str] = Field(default_factory=list[str])
+    tone: Tone = "neutral"
 
 
 class QueueItem(_Frozen):
@@ -1112,6 +1124,8 @@ class ControlPlane(_Frozen):
     driver: str = Field(default="", description="The controller: the host whose sm runs the writing loops.")
     queue: str = ""
     release: str = ""
+    release_live: str = ""
+    release_glance: ReleaseGlance | None = None
     cards: list[PageRow] = Field(
         default_factory=list[PageRow], description="The headline of each Overview card: Throughput, Lead time, Quality."
     )

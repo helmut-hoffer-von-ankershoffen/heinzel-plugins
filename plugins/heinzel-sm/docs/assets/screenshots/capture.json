@@ -2,15 +2,15 @@
   "format": 2,
   "plugin": "heinzel-sm",
   "core_version": "0.9.98",
-  "inputs_sha256": "7e289e14e76b8c35d8c52ff1c61d9c5d3ac59c6515476233b27ae4e62f679c69",
+  "inputs_sha256": "80a1bae6d6630d3af9dc78f7ad6105fbc0ff62cc1fe1ea47759184eda424264a",
   "images": {
-    "docs/assets/screenshots/flow-tab.png": "dec45b1e444ec6edccde5af5c77887325b40010903a38fcd9e2b05ded3aa5486",
+    "docs/assets/screenshots/flow-tab.png": "0cd5c7f8b0d53ea2bae1e6137b8f1703dece63c97a6c2a4b3f5809f37069125b",
     "docs/assets/screenshots/flow-over-time.png": "0e010b2797091e43b18ea7aed76f7e7098eafc7e0bc2509c7571e217399dfded",
     "docs/assets/screenshots/flow-story.png": "a00892431076ec663e5a0c5df6b9e64b9bc66f2e57e4bb0fc54cdb55582b0bfe",
     "docs/assets/screenshots/phone-flow.png": "1231982353875e529a365b7aa61162ad1c65626b69e5e8feca538492051cfba7",
-    "docs/assets/screenshots/releases-tab.png": "3f4dab86d6002e92506ca8c40d61f05526afae7846904a7bdc94c75ce7968190",
-    "docs/assets/screenshots/today-sm.png": "5990d8609abe48c5be83cfe58e3d8fb4970c4faaac30fb3dbe83edd37554b2fc",
-    "docs/assets/screenshots/machines-tab.png": "54d77e22970ba790e7ed1d93628d12edb82b442a2997f68c282e8d22aed1eae2",
+    "docs/assets/screenshots/releases-tab.png": "a3a7cf3760b37510c644ba6f348ab09c7f84c5d195262a765db0e1f572ea8b33",
+    "docs/assets/screenshots/today-sm.png": "2b6ea6087ac4738f3ac0e97d94f5c196215720f4f35f3ca4cd593cff817d0afd",
+    "docs/assets/screenshots/machines-tab.png": "e6f785edba6896a0be25bf052c4904f395d27c0708034348640cc49e923a9c0d",
     "docs/assets/screenshots/cli-queue.png": "ea55df180e5f8b22dd47a0199ee14de7dee0efedea5c14e81f1e48b8bb7fda3a"
   },
   "transcripts": {
@@ -18,8 +18,8 @@
     "flow-over-time.txt": "0648b1a8b82e6fc1de658177ac85f816fefd5be4bcf7501637010e9b059f0217",
     "flow-story.txt": "04a14309b9cc2211598a83e96fc41e0e54391c5b8ca7cd51daf3ebb75bc7be03",
     "phone-flow.txt": "d9eaa782d989ef6fb6fb109f6bb3546be982e43167229ce30f442cb760a6b83c",
-    "releases-tab.txt": "46da84961c1d899c3d92bc112aa4cf98cd8a037dd27f8f8c0cb8612fc4ffc2f9",
-    "today-sm.txt": "bdd35b603990519e8d95fadd5c00f37afd996f53f9f1f72f54342e5e9f464eeb",
+    "releases-tab.txt": "29574ffb61076386dc571d13085bac7ad383132868726e44a0ebf3163645b6dc",
+    "today-sm.txt": "67f39b658bf21f502bbfd1fc759574b1cd254826a86ce3a3a28ae5374250afb8",
     "machines-tab.txt": "62c834ddba13c36dc11f2915f8b260db7f506ebb42c31337ae5bb65479bebe95",
     "cli-queue.txt": "9bca2fa86dd50a1d1f6c81407753545dd9b482747ee67f3240e6b8244cf1c5e0"
   }

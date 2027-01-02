@@ -22,15 +22,13 @@ Machines
 
 ●Today goes well, but more bugs were found than in the days before. 45 changes came to your Macs. You need do nothing. Next: a test version, about 11:40.
 
-The test version of 10:54 is being built with 2 changes, 1.4.3 is in its first tests, the test version of 09:48 passed its tests 51 min ago, Stable has 1.4.2.
+The test version of 10:54 is in its first tests with 2 changes, the test version of 09:48 passed its tests 51 min ago, Stable has 1.4.2.
 
 24 hours
 7 days
 On its way
 Test version of 10:54
-being built for 11 min, 2 changes, through about 11:40
-1.4.3
-in its first tests for 1 h 45 min, through about 11:19
+in its first tests for 11 min, 2 changes, through about 11:40
 Dev
 Test version of 09:48
 passed its tests 51 min ago, 1 change
