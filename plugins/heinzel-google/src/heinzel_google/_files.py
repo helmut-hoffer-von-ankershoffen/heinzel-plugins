@@ -6,6 +6,7 @@ the same calls reach all of them. Nothing here shares a file or deletes one for 
 
 import re
 import tempfile
+import uuid
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, cast
@@ -29,7 +30,7 @@ from heinzel_google._documents import (
     moment,
     one_line,
 )
-from heinzel_google._gws import SCOPE_REFUSED, GoogleSession
+from heinzel_google._gws import SCOPE_REFUSED, GoogleSession, UnknownWriteError
 from heinzel_google._markup import (
     Body,
     alike,
@@ -240,6 +241,8 @@ class GoogleFiles:
             body["parents"] = [file_id_of(draft.folder)]
         params: dict[str, object] = {"fields": _FIELDS, "supportsAllDrives": True}
         subject = f"the new file {draft.title!r}"
+        if draft.kind in {"document", "table"} and not (draft.folder or draft.text or draft.rows):
+            return self._empty(body, subject)
         if draft.kind == "text":
             with tempfile.TemporaryDirectory(prefix="hz-") as folder:
                 path = Path(folder) / "text"
@@ -260,6 +263,44 @@ class GoogleFiles:
         except HeinzelError as exc:
             msg = "The file was created, but filling it may have happened only in part. Check it before retrying."
             raise HeinzelError(msg) from exc
+
+    def _empty(self, body: Json, subject: str) -> StoredFile:
+        """For an empty root file the create reply itself is the final receipt.
+
+        Raises:
+            HeinzelError: If Google refuses or one private, unchanged file cannot be identified.
+        """
+        marker = uuid.uuid4().hex
+        body["appProperties"] = {"hzCreation": marker}
+        fields = f"{_FIELDS},appProperties"
+        params: Json = {"fields": fields, "supportsAllDrives": True}
+        try:
+            made = self._session.write(DRIVE, DRIVE_CREATE, params, body, subject)
+        except UnknownWriteError:
+            made = {}
+        msg = "The write may have happened. Check Drive before trying again."
+        if any(key in made and made[key] != value for key, value in body.items()):
+            raise HeinzelError(msg)
+        try:
+            if _private_receipt(made, body) and (file := _stored(made)).revision:
+                return file
+            query = {
+                "q": f"appProperties has {{ key='hzCreation' and value='{marker}' }}",
+                "pageSize": 2,
+                "fields": f"nextPageToken,incompleteSearch,files({fields})",
+            }
+            page = self._session.get(DRIVE, DRIVE_LIST, query, "the new file")[0]
+            # A later revision could include someone else's edits. Never adopt it as the Undo baseline.
+            found = _single_match(page)
+            if (
+                _private_receipt(found, body)
+                and found.get("version") == "1"
+                and all(found.get(key) == value for key, value in made.items())
+            ):
+                return _stored(found)
+        except (HeinzelError, ValueError) as exc:
+            raise HeinzelError(msg) from exc
+        raise HeinzelError(msg)
 
     def _fill_slides(self, file: StoredFile, text: str) -> None:
         first = self._session.get("Google Slides", SLIDES_GET, {"presentationId": file.ref}, "the new slides")[0]
@@ -655,6 +696,28 @@ def _literal(cell: Cell) -> bool:
         and cell[0].isalpha()
         and all(letter.isalpha() or letter == " " for letter in cell)
         and cell.casefold() not in {"true", "false"}
+    )
+
+
+def _single_match(page: Json) -> Json:
+    """Even a malformed second result makes a match ambiguous."""
+    files = page.get("files")
+    if page.get("incompleteSearch") is not False or "nextPageToken" in page or not isinstance(files, list):
+        return {}
+    items = cast("list[object]", files)
+    return held(items[0]) if len(items) == 1 else {}
+
+
+def _private_receipt(item: Json, body: Json) -> bool:
+    """Check both the opaque creation marker and the privacy of the returned file."""
+    return (
+        all(item.get(key) == value for key, value in body.items())
+        and item.get("ownedByMe") is True
+        and item.get("shared") is False
+        and item.get("trashed") is False
+        and held(item.get("capabilities")).get("canEdit") is True
+        and isinstance(item.get("id"), str)
+        and item["id"] == file_id_of(item["id"])
     )
 
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.22
+
+If Google loses a reply, Heinzel can now confirm a new empty Doc or Sheet in My Drive or a private calendar series without guests. It checks the original creation before reporting success and never repeats an uncertain creation.
+
 ## 0.9.21
 
 A Heinzel can create a recurring Google Calendar event, move one occurrence and undo its changes. With a compatible Heinzel version, you can also create Drive files and edit Docs, slides and text. Start a spreadsheet with a table or change one plain-text cell at a time. Undoing an append clears the cell and leaves the row.

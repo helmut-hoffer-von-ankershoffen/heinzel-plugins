@@ -64,7 +64,7 @@ from heinzel import (
 )
 
 from heinzel_google import _series
-from heinzel_google._gws import GoogleSession
+from heinzel_google._gws import GoogleSession, UnknownWriteError
 
 CALENDARS = ("calendar", "calendarList", "list")
 EVENTS = ("calendar", "events", "list")
@@ -814,16 +814,53 @@ class GoogleCalendar:
             }
         if repeat:
             body |= {"recurrence": _series.rule(repeat), **_series.with_zone(_part(body), event.start)}
+            if body.get("visibility") == "private" and not event.notify and not event.conference:
+                body["extendedProperties"] = {"private": {"hzCreation": uuid.uuid4().hex}}
+        made = self._insert(params, body, event.title)
+        if "extendedProperties" in body:
+            return self._private_series(calendar, event_id, made, body)
+        if not repeat:
+            return self._written(made)
+        return self._written(_series.first_from(self._session, str(made.get("id") or body["id"]), calendar=calendar))
+
+    def _insert(self, params: Json, body: Json, title: str) -> Json:
         try:
-            made = self._session.write(API, INSERT, params, body, f"the new event {event.title!r}")
+            return self._session.write(API, INSERT, params, body, f"the new event {title!r}")
+        except UnknownWriteError:
+            if "extendedProperties" not in body:
+                raise
+            return {}
         except HeinzelError as exc:
             if not any(marker in str(exc).casefold() for marker in ("already exists", "duplicate", "409")):
                 raise
             msg = "This calendar entry may have happened already. Check the calendar before trying again."
             raise HeinzelError(msg) from exc
-        if not repeat:
-            return self._written(made)
-        return self._written(_series.first_from(self._session, str(made.get("id") or body["id"]), calendar=calendar))
+
+    def _private_series(self, calendar: str, event_id: str, made: Json, body: Json) -> Event:
+        """Get the first occurrence of this insert, even if Google lost one answer.
+
+        Raises:
+            HeinzelError: If refused, or if the original series cannot be confirmed.
+        """
+        msg = "The write may have happened. Check the calendar before trying again."
+        try:
+            if made.get("id", event_id) == event_id and "extendedProperties" not in made:
+                made = self._item(event_id, calendar)
+        except HeinzelError as exc:
+            raise HeinzelError(msg) from exc
+        if made.get("id") != event_id or not _series.matches_creation(made, body):
+            raise HeinzelError(msg)
+        try:
+            first = _series.first_from(self._session, event_id, calendar=calendar)
+        except HeinzelError:
+            first = _series.first_from(self._session, event_id, calendar=calendar)
+        if (
+            first.get("recurringEventId") != event_id
+            or not _EVENT_ID.fullmatch(str(first.get("id", "")))
+            or not _series.matches_creation(first, body, occurrence=True)
+        ):
+            raise HeinzelError(msg)
+        return self._written(first)
 
     def update_event(
         self,

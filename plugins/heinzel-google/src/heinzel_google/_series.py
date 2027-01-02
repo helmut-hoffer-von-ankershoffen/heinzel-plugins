@@ -197,3 +197,33 @@ def first_from(
 def _begins(item: Json, which: str) -> str:
     value = held(item.get(which))
     return str(value.get("dateTime") or value.get("date") or "")
+
+
+def _same_time(actual: object, expected: object) -> bool:
+    """Calendar can render a zero offset as Z."""
+    if actual == expected:
+        return True
+    when, wanted = held(actual), held(expected)
+    if when.get("timeZone") != wanted.get("timeZone") or "dateTime" not in wanted:
+        return False
+    stamp = str(when.get("dateTime"))
+    return stamp.endswith("Z") and stamp[:-1] + "+00:00" == wanted["dateTime"]
+
+
+def matches_creation(item: Json, body: Json, *, occurrence: bool = False) -> bool:
+    """Bind the receipt to one private insertion, including the first occurrence's scheduled time."""
+    if occurrence:
+        if item.get("id") == body["id"] or not _same_time(item.get("originalStartTime"), body["start"]):
+            return False
+    elif item.get("recurrence") != body["recurrence"]:
+        return False
+    return (
+        all(item.get(key) == body.get(key) for key in ("summary", "description", "location"))
+        and all(_same_time(item.get(key), body[key]) for key in ("start", "end"))
+        and item.get("extendedProperties") == body["extendedProperties"]
+        and item.get("visibility") == "private"
+        and item.get("status") == "confirmed"
+        and held(item.get("organizer")).get("self") is True
+        and not item.get("attendees")
+        and not item.get("attendeesOmitted")
+    )

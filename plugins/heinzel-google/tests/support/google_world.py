@@ -383,6 +383,12 @@ def _about(file: Json) -> Json:
 
 def files_list(world: Json, params: Json, _body: Json) -> Json:
     asked, found = params["q"], list(world["files"].values())
+    if "appProperties" in asked:
+        nonce = asked.partition("value='")[2].partition("'")[0]
+        assert nonce
+        assert asked == f"appProperties has {{ key='hzCreation' and value='{nonce}' }}"
+        matches = [each for each in found if each.get("appProperties", {}).get("hzCreation") == nonce]
+        return {"files": [_about(each) for each in matches], "incompleteSearch": False}
     if "fullText" in asked and params.get("orderBy"):
         raise GoogleError(403, "forbidden", "Sorting is not supported for queries with fullText terms.")
     words = asked.partition("name contains '")[2].partition("'")[0].casefold().split()
@@ -413,6 +419,8 @@ def files_create(world: Json, _params: Json, body: Json) -> Json:
     upload = body.pop("--upload", None)
     body.pop("--upload-content-type", None)
     file = _new_file(world, f"made{len(world['files']):03d}file", body)
+    if "appProperties" in body:
+        file["version"] = "1"
     if upload:
         file["text"] = Path(upload).read_bytes().decode()
     return _about(file)

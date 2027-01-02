@@ -244,3 +244,73 @@ def test_private_calendar_requires_every_acl_page_to_name_only_the_owner(google,
     )
     assert not google.private_calendar(address)
     assert not world.state["mails"]
+
+
+@pytest.mark.parametrize("lost", ["insert", "instances"])
+def test_private_series_recovers_lost_reply_once(google, world, monkeypatch, lost):
+    from heinzel_google._gws import Process
+
+    draft = EventDraft(title="Choir", start=at(MONDAY, "18:00"), end=at(MONDAY, "19:00"), notify=False)
+    run = world.run
+    dropped = False
+
+    def late(executable, arguments, timeout):
+        nonlocal dropped
+        result = run(executable, arguments, timeout)
+        if not dropped and arguments[:3] == ["calendar", "events", lost]:
+            dropped = True
+            return Process(None, b"")
+        return result
+
+    monkeypatch.setattr(world, "run", late)
+    receipt = google.create_event_for(draft, calendar="family", repeat="FREQ=WEEKLY;COUNT=3")
+    assert dropped
+    assert google.event_for(receipt.id, calendar="family") == receipt
+    assert receipt.start == draft.start
+    assert len([ask for ask in world.state["asked"] if ask[2] == "insert"]) == 1
+    assert not world.state["mails"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"recurringEventId": "other"},
+        {"organizer": {}},
+        {"attendees": [{"email": "guest@example.test"}]},
+        {"status": "cancelled"},
+        {"originalStartTime": {}},
+        {"visibility": "default"},
+    ],
+)
+def test_private_series_rejects_an_unrelated_or_changed_occurrence(google, world, monkeypatch, change):
+    draft = EventDraft(title="Choir", start=at(MONDAY, "18:00"), end=at(MONDAY, "19:00"), notify=False)
+    read = google._session.get
+
+    def unexpected(api, command, *args, **kwargs):
+        answer, size = read(api, command, *args, **kwargs)
+        if command[-1] == "instances":
+            answer["items"][0].update(change)
+        return answer, size
+
+    monkeypatch.setattr(google._session, "get", unexpected)
+    with pytest.raises(HeinzelError, match="may have happened"):
+        google.create_event_for(draft, calendar="family", repeat="FREQ=WEEKLY;COUNT=1")
+    assert [ask[2] for ask in world.state["asked"]] == ["insert", "instances"]
+
+
+def test_private_series_cannot_claim_a_previous_insert(google, world, monkeypatch):
+    from heinzel_google._gws import Process
+
+    draft = EventDraft(title="Choir", start=at(MONDAY, "18:00"), end=at(MONDAY, "19:00"), notify=False)
+    google.create_event_for(draft, calendar="family", repeat="FREQ=WEEKLY;COUNT=3")
+    run = world.run
+
+    def timeout(executable, arguments, limit):
+        if arguments[:3] == ["calendar", "events", "insert"]:
+            return Process(None, b"")
+        return run(executable, arguments, limit)
+
+    monkeypatch.setattr(world, "run", timeout)
+    with pytest.raises(HeinzelError, match="may have happened"):
+        google.create_event_for(draft, calendar="family", repeat="FREQ=WEEKLY;COUNT=3")
+    assert [ask[2] for ask in world.state["asked"]] == ["insert", "instances", "get"]

@@ -158,6 +158,10 @@ SETUP = "hz setup google"
 NOT_SIGNED_IN = "gws is not signed in to"
 
 
+class UnknownWriteError(HeinzelError):
+    """The write may have reached Google. Only read back, never send the write again."""
+
+
 class GwsSignInError(HeinzelError):
     """`gws` is not signed in to Google, or its sign-in expired: the message names the sign-in command."""
 
@@ -551,17 +555,18 @@ def _output(process: Process, api: str, subject: str, limit: float, *, writing: 
     Raises:
         HeinzelError: If it timed out (for a write: look before retrying), printed too much or nested too deeply.
     """
+    error = UnknownWriteError if writing else HeinzelError
     if process.exit_code is None:
         then = "it may have happened: look in Google before trying again." if writing else "retry, or raise"
         msg = f"gws did not answer {subject} within {limit:g} seconds; {then}" + ("" if writing else " google.timeout.")
-        raise HeinzelError(msg)
+        raise error(msg)
     if process.truncated:
         msg = f"{api}'s answer for {subject} is larger than {MAX_BYTES:,} bytes."
-        raise HeinzelError(msg)
+        raise error(msg)
     data = _parse(process.stdout)
     if data is TOO_DEEP:
         msg = f"{api}'s answer for {subject} nests too deeply to read."
-        raise HeinzelError(msg)
+        raise error(msg)
     return data
 
 
@@ -580,11 +585,16 @@ def _unwritable(api: str, subject: str, said: str) -> str:
 
 
 def _failed(subject: str, process: Process, code: object, said: str, *, writing: bool) -> str:
-    """Any other failure; for a write Google didn't refuse (a 4xx), with the warning that it may have happened."""
+    """Any other failure.
+
+    Raises:
+        UnknownWriteError: If Google did not definitively refuse a write.
+    """
     failed = f"gws failed on {subject} (exit {process.exit_code}): {said}"
     refused = isinstance(code, int) and 400 <= code < 500  # noqa: PLR2004 - Google said no: nothing changed
     if writing and not refused:
-        return f"{failed}. It may have happened: look in Google before trying again."
+        msg = f"{failed}. It may have happened: look in Google before trying again."
+        raise UnknownWriteError(msg)
     return failed
 
 
@@ -810,6 +820,7 @@ class GoogleSession:
                 msg = f"gws answered {subject} with something other than a JSON object; is it the Google Workspace CLI?"
                 if writing:
                     msg += " It may have happened: look in Google before trying again."
+                    raise UnknownWriteError(msg)
                 raise HeinzelError(msg)
             limited = _reasons(error) & _RATE or error.get("code") == 429  # noqa: PLR2004 - Too Many Requests
             if limited and waits < RETRIES:
